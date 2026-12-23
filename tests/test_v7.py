@@ -228,7 +228,7 @@ class AgentTests(unittest.TestCase):
     def test_what_it_cannot_do_is_no_success(self) -> None:
         result = self.agent.run("fill this form with my details", Control())
         self.assertFalse(result.success)
-        self.assertIn("do not know how", result.summary)
+        self.assertIn("That takes several steps", result.summary)  # no AI for tasks here: it says so and guesses nothing
 
     def test_a_failed_command_says_why_and_guesses_nothing(self) -> None:
         self.host.ask = lambda _: "no"  # type: ignore[method-assign]

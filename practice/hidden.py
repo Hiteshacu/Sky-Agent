@@ -1,15 +1,16 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
-in the page tells what is on it, and Sky's clicks and keys go only to that page."""
+in the page tells what is on it, and Sky's clicks and keys go only to that page.
+SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
-from skyagent import apps, aware, agent as am, config, inputs, screen, sight, taskbrain, winapi, ocr
+from skyagent import apps, aware, agent as am, config, inputs, screen, sight, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
 inputs._send=refuse; inputs.release_modifiers=lambda: None; winapi.focus_window=lambda *a,**k: True
 taskbrain.TaskBrain._online=refuse; ocr.lines=lambda *a,**k: []
-W=900001; PAGE=None
+W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); tasker.MINUTES*=SLOW
 JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
 const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};
 function snap(){const els=[],texts=[];const R=r=>[r.left,r.top,r.right,r.bottom].map(Math.round);
@@ -22,28 +23,31 @@ function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document
 if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
 function key(k){const e=document.activeElement||document.body;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
-(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go')location.href=c.t;await new Promise(r=>setTimeout(r,c.do=='snap'?0:60));out={id:c.id,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
+(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go')location.href=c.t}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
 class Page:
     def __init__(self, html):
-        self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=0; me=self
+        self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=self.loads=0; me=self
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(s,*a): pass
             def do_GET(s):
-                s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
+                me.loads+=1; s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
             def do_POST(s):
                 d=json.loads(s.rfile.read(int(s.headers["Content-Length"])) or b"null"); r=b""
                 if s.path=="/state": me.state.update(d)
                 else:
                     if d:
+                        if d.get("error"): PAGE_NOTES.append(d["error"])
                         with me.cv: me.got[d["id"]]=d["snap"]; me.cv.notify_all()
-                    try: r=json.dumps(me.q.get(timeout=5)).encode()
-                    except queue.Empty: r=b"null"
+                    r,mine,end=b"null",me.loads,time.time()+5
+                    while mine==me.loads and time.time()<end:
+                        try: r=json.dumps(me.q.get(timeout=.05)).encode(); break
+                        except queue.Empty: pass
                 try: s.send_response(200); s.send_header("Content-Length",str(len(r))); s.end_headers(); s.wfile.write(r)
                 except OSError: pass
         self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); threading.Thread(target=self.srv.serve_forever,daemon=True).start()
     def open(self,q):
         self.dir=tempfile.mkdtemp(prefix="sky-edge-")
-        self.p=subprocess.Popen([apps.browser_exe("edge"),"--headless=new",f"--user-data-dir={self.dir}","--no-first-run","--window-size=1500,1000","--mute-audio",f"http://127.0.0.1:{self.srv.server_port}/x?p={q}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        self.p=subprocess.Popen([os.environ.get("SKY_BROWSER") or apps.browser_exe("edge"),*(["--no-sandbox"] if os.name!="nt" else []),"--headless=new","--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows","--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling",f"--user-data-dir={self.dir}","--no-first-run","--window-size=1500,1000","--mute-audio",f"http://127.0.0.1:{self.srv.server_port}/x?p={q}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     def ask(self,do,**k):
         self.n+=1; i=self.n; self.q.put({"id":i,"do":do,**k}); end=time.time()+20
         with self.cv:
@@ -52,7 +56,8 @@ class Page:
             return self.got.pop(i)
     def close(self):
         self.p.terminate()
-        subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True); self.srv.shutdown()
+        if os.name=="nt": subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True)
+        self.srv.shutdown()
 TOP=90
 def observe():
     d=PAGE.ask("snap"); w,h=d["w"],d["h"]; R=lambda r: Rect(r[0],r[1]+TOP,r[2],r[3]+TOP); els=[]
@@ -72,12 +77,19 @@ inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
 inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
-screen.selected_text_length=lambda *a: 0; screen.observe=lambda h,*a,**k: observe()
+screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe()
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
 A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
+if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers, one JSON object a line
+    _decide=taskbrain.TaskBrain.decide
+    def decide(self,messages,form,*a):
+        s=time.time(); r=_decide(self,messages,form,*a)
+        with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,1),"shown":messages[-1]["content"],"answer":r},ensure_ascii=False)+"\n")
+        return r
+    taskbrain.TaskBrain.decide=decide
 def job(html,q,text,answers=(),yes=False,limit=110,show=True):
     """Run one task on one page; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
     global PAGE
@@ -95,7 +107,7 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
         for _ in range(40):
             try: observe(); break
             except RuntimeError: time.sleep(.2)
-        a=A(config.Settings.load(),Host()); a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit,c.stop); t.daemon=True; t.start()
+        a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model; a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
         s=time.time(); r=a.run(a.heard([text]).text,c,mode="drive",spoken=True); dt=time.time()-s; t.cancel(); time.sleep(.2)
         return PAGE.state.get("log",[]),r,dt,asked,conf,opened
     finally: PAGE.close()

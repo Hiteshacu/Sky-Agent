@@ -939,6 +939,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Travel, Tasker):
             current = self._observe()
             if line := self._line_with_cursor(current):
                 return self._run_instant([instant.Command("add_person", {"line": line, "name": words})], control, steps)
+        if (missing := self._needs_task_ai(words)) is not None:
+            return missing
         if self.mode == modes.DRIVE and (done := self._best_guess(words, control, steps)) is not None:
             return done
         if len(words.split()) >= 4 and not talk.is_talk(words) and (worked := self._run_job(words, control, steps)) is not None:

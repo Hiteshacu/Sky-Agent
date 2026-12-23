@@ -5,17 +5,39 @@ from __future__ import annotations
 import re
 
 from . import instant, talk
+from .dates import DAY
 
 _GOAL = re.compile(
     r"\b(?:book|reserve|schedule|compare|fill (?:in|out|up)?|complete|order|add .{2,60} to (?:my |the )?(?:cart|basket|bag|list|calendar)|check (?:the )?(?:price|availability|status|timings?)|"
     r"find .{2,80}\b(?:on|from|to|under|below|for|in|near|between)\b|look for .{2,80}\b(?:on|from|under|for|in|near)\b|(?:the )?(?:cheapest|lowest|best rated|nearest|earliest|latest|top \w+)|"
-    r"show me .{2,60} (?:on|from|under|for)|filter|sort (?:by|them)|go through|one by one|each (?:one|of)|all (?:the )?\w+|until|keep (?:on )?\w+ing)\b", re.IGNORECASE)  # fmt: skip
+    r"show me .{2,60} (?:on|from|under|for)|filter|sort (?:by|them)|go through|one by one|each (?:one|of)|every (?!(?:one\b|thing|day|time|week|month|year|morning|evening|night|hour|minute|\w+day))\w+|all (?:the )?\w+|until|keep (?:on )?\w+ing)\b", re.IGNORECASE)  # fmt: skip
 _ONLY_SEARCH = re.compile(r"^(?:please |can you |could you )*(?:google|search (?:the web |the internet |google |online )?(?:for )?|look up|web search)\b", re.IGNORECASE)
-_NOT_HERE = re.compile(r"\b(?:e-?mail|mail|message|whats\s?app|text) (?:to )?\w+|\b(?:remind me|remember|joke|story|poem|essay|research)\b", re.IGNORECASE)
+_NOT_HERE = re.compile(r"\b(?:e-?mail|mail|message|whats\s?app|text(?! (?:files?|box\w*|fields?|documents?|size|in|on|of|from|here|below|above|is)\b)) (?:to )?\w+|\b(?:remind me|remember|joke|story|poem|essay|research)\b", re.IGNORECASE)
 
 _TELLS = re.compile(r"^(?:(?:and|so|but|well|okay|ok|yes|no)[\s,]+)*(?:(?:i|we|he|she|they|you)(?:'(?:m|ll|ve|re|d|s))?|my|our|his|her|their)\b(?! (?:want|need|would like|'d like)(?: you)? to\b)", re.IGNORECASE)  # told, not asked for
 _BEGINS = re.compile(r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:want|need) you to)[\s,]+)*(?:book|reserve|compare|fill|order|add|check|find|look|go|sort|filter|complete|schedule|open|select|choose|show)\b", re.IGNORECASE)
 _MORE = re.compile(r"\b(?:cheapest|lowest|fastest|earliest|latest|best|tell me|sort|filter|select|choose|check|compare|after|before \d|under|below)\b", re.IGNORECASE)
+
+
+_PLACE = re.compile(r"^(?:in|on|from) (?:this|the|that) (?:\w+ ){0,2}?\w+(?:,\s*|\s+)", re.IGNORECASE)  # "in this table, mark ..."
+# What makes one instruction more than one action: things to be filled in, and a second action.
+_NAMED = re.compile(r"\b(?:called|named|titled|with the (?:name|title|number|date|time|text|price))\b", re.IGNORECASE)
+_CLOCK = re.compile(r"\b(?:\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b|\d{1,2}:\d\d\b|(?:at|from) (?:noon|midnight|\d{1,2}\b))", re.IGNORECASE)
+_VALUE = re.compile(r"\b(?:age|size|quantity|colou?r|number|price|time|date|language|name|town|city|status|amount)\b.{0,20}?\b(?:to|is|of|above|below|over|under|\d+)\b|\b(?:in|of) size \w+", re.IGNORECASE)
+_THEN = re.compile(r"(?:,|\band\b|\bthen\b)\s*(?:(?:and|then|also|please|after that)\s+)*(?P<verb>[a-z]+)(?P<it>\s+(?:it|them|that one|those)\b)?", re.IGNORECASE)
+_ALSO = re.compile(r"(?:mark|tick|untick|label|assign|sort|filter|answer|join|attach|apply|reserve|compare|expand|collapse)\b", re.IGNORECASE)  # acts too, but not worth a rule of their own in talk.py
+_ASKED = re.compile(r"\b(?:you to|can you|could you|please|you (?:should|must|have to|need to))\b", re.IGNORECASE)
+
+
+def _acts(text: str) -> bool:
+    return bool(talk.ACTION.match(text) or _ALSO.match(text))
+
+
+def _parts(text: str) -> int:
+    """How many things does this instruction name that have to be filled in or done one after the other?"""
+    more = [m for m in _THEN.finditer(text) if _acts(m["verb"]) or m["verb"].lower() in ("tell", "read", "say")]
+    chained = len(text.split()) >= 10  # "... and put it in the cart": the second action needs what came out of the first
+    return sum(1 + bool(m["it"] and chained) for m in more) + sum(bool(p.search(text)) for p in (_NAMED, _CLOCK, _VALUE, DAY))
 
 
 def is_job(text: str) -> bool:
@@ -32,4 +54,9 @@ def is_job(text: str) -> bool:
         return bool(_GOAL.search(text)) and (len(commands) > 1 and bool(ways & {"turn", "do_shown"}) or bool(ways & {"bus_search", "visit_site"}) and bool(_MORE.search(text)))
     if talk.clearly(text) and not begins:
         return False
+    acts = _acts(_PLACE.sub("", talk.bare_instruction(text)))
+    if not acts and not begins and not _ASKED.search(text) and talk.to_others(text):
+        return False  # "the bus was late and then it broke down"
+    if acts and _parts(text) >= 2:
+        return True
     return bool(_GOAL.search(text)) or len(words) >= 12 and len(re.findall(r"\b(?:and|then|after|next|so)\b", text, re.IGNORECASE)) >= 2

@@ -24,6 +24,7 @@ memory.Memory.__init__ = _elsewhere  # type: ignore[method-assign]
 # A test never asks a real AI for the next step, and never reaches one online. Tests of longer tasks bring their own.
 from skyagent import taskbrain  # noqa: E402
 
+REAL_ONLINE = taskbrain.TaskBrain._online  # for a test that also replaces the connection
 taskbrain.on_this_pc = lambda fresh=False: []  # type: ignore[assignment]
 taskbrain.TaskBrain._laptop = taskbrain.TaskBrain._online = lambda *_, **__: (_ for _ in ()).throw(AssertionError("a test asked a real AI"))  # type: ignore[method-assign,assignment,return-value]
 

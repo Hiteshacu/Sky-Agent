@@ -884,6 +884,8 @@ class App:
             try:
                 if text := sense.once(self.ears.hear(samples)):
                     self.ui_queue.put(functools.partial(self._new_words, text))
+                    if self.agent:
+                        self.agent.prepare_for(text)
             finally:
                 self.showing.clear()
 

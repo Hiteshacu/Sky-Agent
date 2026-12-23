@@ -68,12 +68,12 @@ def _question(items: list[Element], previous: Question | None = None) -> Questio
             if e.kind not in ("button", "text", "listitem", "custom", "group", "ocr"):
                 continue
             name = e.name.upper() if e.kind == "ocr" and len(e.name) == 1 else e.name
-            match = _LABEL.fullmatch(name)
-            if not match or (e.kind in ("ocr", "text") and match[2] and e.name[1:2] == " "
+            found = _LABEL.fullmatch(name)
+            if not found or (e.kind in ("ocr", "text") and found[2] and e.name[1:2] == " "
                              and (e.name.endswith("?") or (previous and e.name == previous.text)
-                                  or any(x.name == match[1] for x in body))):
+                                  or any(x.name == found[1] for x in body))):
                 continue
-            letter, answer = match.groups()
+            letter, answer = found.groups()
             if not answer:
                 near = [x for x in body if x.kind in ("text", "ocr") and 0 <= x.rect.left - e.rect.right <= 4 * e.rect.height
                         and abs(x.center[1] - e.center[1]) <= max(6, e.rect.height // 2) and not re.fullmatch("[A-H]", x.name)]
@@ -186,7 +186,7 @@ def _highlighted(o: Observation, e: Element) -> bool:
         sample = o.screenshot().crop((max(0, x-12), y-6, x, y+6)).convert("RGB")
     except (OSError, RuntimeError, ValueError):
         return False
-    colors = sample.getcolors(500) or []
+    colors: Any = sample.getcolors(500) or []
     return sum(n for n, (r, g, b) in colors if g > r+12 and g > b+4 or r > g+14 and r > b+10) >= 60
 
 
@@ -244,11 +244,14 @@ class Choices(_Base):
         check(initial)
         if tasker.real_exam(initial):
             raise safety.Declined("This looks like a real test that counts for something. I only help with practice pages.", final=True)
-        q = read(initial)
-        if not q:
+        first = read(initial)
+        if not first:
             raise LookupError("I need one visible question and its complete set of labeled answers or radio buttons.")
         done: set[tuple[Any, ...]] = set()
+        following: Question | None = first
         for _ in range(limit):
+            assert following is not None
+            q: Question = following
             if q.key in done:
                 raise safety.Unverified("The page returned to a previous question. I stopped.")
             if any(e.selected for e in q.options):
@@ -266,7 +269,7 @@ class Choices(_Base):
             self.host.status(f"Question {position} · {chr(65+choice)} · {q.options[choice].name[:55]}")
             click(q.options[choice], q, choice)
 
-            def selected(o: Observation) -> Question | None:
+            def selected(o: Observation, q: Question = q, choice: int = choice) -> Question | None:
                 check(o)
                 after = read(o, q)
                 if not after or after.key != q.key:
@@ -293,7 +296,7 @@ class Choices(_Base):
                 raise safety.Unverified(summary + ". The page changed before Next.")
             click(ready.onward, ready)
 
-            def advanced(o: Observation) -> Question | None:
+            def advanced(o: Observation, q: Question = q) -> Question | None:
                 check(o)
                 item = read(o)
                 if not item or item.key == q.key or item.key[2:] == q.key[2:]:
@@ -307,5 +310,4 @@ class Choices(_Base):
                 raise safety.Unverified(summary + ". I could not verify a new question after Next.")
             if not args.get("repeat"):
                 return summary + " and verified the next question"
-            q = following
         return f"stopped at the limit of {limit} verified selections. I did not press Submit"

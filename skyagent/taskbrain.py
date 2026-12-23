@@ -26,6 +26,7 @@ CHOICES = ("laptop", "online", "off")  # Settings: which AI does longer tasks
 HOST, PORT = "127.0.0.1", 11434
 CONTEXT = 8192
 KEEP = "10m"  # how long the model stays in memory after a task
+_last_warm = [-1e9]  # when the model was last loaded ahead
 ONLINE = "nvidia"  # the only online service that may be used for tasks
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
@@ -54,6 +55,12 @@ def on_this_pc(fresh: bool = False) -> list[str]:
     return names
 
 
+def shape(form: Mapping[str, Any]) -> str:
+    """The wanted answer in words, for an AI that is not held to the form."""
+    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false"}.get(part["type"], '"…"')) for name, part in form["properties"].items())
+    return "Answer only with one JSON object: {" + fields + "}"
+
+
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
@@ -65,7 +72,9 @@ class TaskBrain:
 
     def decide(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int = 260) -> dict[str, Any]:
         """The answer in the wanted form. One more try if it is not readable."""
-        for attempt in (0, 1):
+        # Ollama 0.17.6 to about 0.31.1 ignored "format" for Qwen without thinking (ollama issue 14645): say it in words too.
+        messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form)}"}, *messages[1:]]
+        for _ in (0, 1):
             text = self._online(messages, form, stop, most) if self.online else self._laptop(messages, form, stop, most)
             if stop():
                 raise GroqError("Cancelled")
@@ -78,16 +87,20 @@ class TaskBrain:
                 return answer
         raise GroqError("The task AI gave no usable answer.")
 
-    def warm_up(self) -> None:
-        """Load the model while the user is still speaking; the first time it takes long."""
-        if not self.online:
-            def work() -> None:
-                try:
-                    self._laptop([{"role": "user", "content": "ok"}], None, lambda: False, 1)
-                except GroqError:
-                    pass
+    def warm_up(self, instructions: str) -> None:
+        """Load the model while the user is still speaking; the first time it takes long. The instructions that every
+        step begins with are read already."""
+        if self.online or time.monotonic() - _last_warm[0] < 120:
+            return
+        _last_warm[0] = time.monotonic()
 
-            threading.Thread(target=work, name="sky-task-warm", daemon=True).start()
+        def work() -> None:
+            try:
+                self._laptop([{"role": "system", "content": instructions}, {"role": "user", "content": "ok"}], None, lambda: False, 1)
+            except GroqError:
+                pass
+
+        threading.Thread(target=work, name="sky-task-warm", daemon=True).start()
 
     def _laptop(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any] | None, stop: Callable[[], bool], most: int) -> str:
         body: dict[str, Any] = {
@@ -130,8 +143,8 @@ class TaskBrain:
     def _online(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int) -> str:
         service = providers.PROVIDERS[ONLINE]
         why = "no answer"
-        shape = "Answer only with one JSON object of this form: " + json.dumps(form["properties"])
-        asked = [*messages[:-1], {**messages[-1], "content": f"{messages[-1]['content']}\n\n{shape}"}]
+        meaning = "What belongs into the JSON object: " + json.dumps(form["properties"])
+        asked = [*messages[:-1], {**messages[-1], "content": f"{messages[-1]['content']}\n\n{meaning}"}]
         for model in service.models:
             if stop():
                 raise GroqError("Cancelled")

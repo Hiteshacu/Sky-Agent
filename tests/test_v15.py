@@ -1,0 +1,339 @@
+"""0.15: longer tasks. A made-up AI gives fixed answers; what is tested is what Sky lets it do."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import tests.test_offline as base
+from skyagent import agent as agent_module
+from skyagent import config, inputs, jobs, taskbrain, tasker
+from skyagent.config import Settings
+from skyagent.groq import GroqError
+from skyagent.inputs import Control
+from skyagent.screen import Element, Observation
+from skyagent.winapi import Rect
+from tests import REAL_ONLINE
+
+WHOLE = {"missing": "", "complete": True, "result": "The 6 pm show with two seats is chosen."}
+
+
+def step(action: str, number: int = 0, text: str = "", **more: Any) -> dict[str, Any]:
+    return {"seen": "", "left": "", "action": action, "number": number, "text": text, **more}
+
+
+class MadeUpAI:
+    """Gives the answers one after the other. An answer may be a function that is given what the AI was shown."""
+
+    title = "a made-up AI"
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.steps: list[str] = []  # what was shown for each step
+        self.checks: list[str] = []  # and for each second look
+
+    def decide(self, messages: Any, form: Any, stop: Callable[[], bool], most: int = 0) -> dict[str, Any]:
+        (self.steps if "action" in form["properties"] else self.checks).append(messages[-1]["content"])
+        if stop():
+            raise GroqError("Cancelled")
+        if not self.answers:
+            raise AssertionError(f"one question too many: {messages[-1]['content']}")
+        answer = self.answers.pop(0)
+        return answer(messages[-1]["content"]) if callable(answer) else answer
+
+
+class LongerTasks(unittest.TestCase):
+    patches = base.AgentLoopTests.setUp
+
+    def setUp(self) -> None:
+        self.patches()  # type: ignore[call-arg]
+        self.rows: list[tuple[str, str]] = [("button", "6:00 PM"), ("button", "2 seats"), ("edit", "Full name"), ("button", "Proceed to pay"), ("button", "Submit")]
+        self.values: dict[str, str] = {}
+        self.news: list[str] = []  # texts that came up on the page
+        self.clicked: list[str] = []
+        self.on_click: Callable[[str], object] = lambda name: self.news.append(f"{name} chosen")
+        agent_module.screen.observe.side_effect = lambda *_, **__: self.page()  # type: ignore[attr-defined]
+        agent_module.inputs.click.side_effect = self.click  # type: ignore[attr-defined]
+        agent_module.inputs.type_text.side_effect = self.write  # type: ignore[attr-defined]
+        self.focus = ""
+        for p in (mock.patch.object(Control, "sleep", lambda s, _: s.checkpoint()), mock.patch.object(tasker.aware, "_page_is_there", return_value=True),
+                  mock.patch.object(agent_module.Agent, "_words", staticmethod(lambda _: []))):  # fmt: skip
+            p.start()
+            self.addCleanup(p.stop)
+
+    def page(self) -> Observation:
+        def one(i: int, kind: str, name: str) -> Element:
+            box = kind == "edit"
+            return Element(i, kind, name, Rect(100, 100 + 60 * i, 400, 140 + 60 * i), value=self.values.get(name, "") if box else None, editable=box, focused=name == self.focus, password=name == "Password")
+
+        page = base.observation("chrome.exe", [Element(99, "document", "Practice", Rect(0, 90, 1900, 1000)), *(one(i, *row) for i, row in enumerate(self.rows, 1))])
+        page.page_text = "\n".join(self.news)
+        page.texts = [(Rect(600, 100 + 30 * i, 900, 125 + 30 * i), t) for i, t in enumerate(self.news)]
+        return page
+
+    def click(self, x: int, y: int, *_: Any, **__: Any) -> None:
+        kind, name = self.rows[(y - 100) // 60 - 1]
+        self.focus = name if kind == "edit" else ""
+        if kind != "edit":
+            self.clicked.append(name)
+            self.on_click(name)
+
+    def write(self, text: str, *_: Any, **__: Any) -> int:
+        self.values[self.focus] = text
+        return len(text)
+
+    def run_task(self, task: str, *answers: Any, approve: bool = False, control: Control | None = None) -> Any:
+        self.host = base.FakeHost(approve)
+        self.asked: list[str] = []
+        self.host.ask = lambda q: self.asked.append(q) or "Maple Leaf"  # type: ignore[method-assign,func-returns-value]
+        agent = agent_module.Agent(Settings(), self.host)
+        self.ai = MadeUpAI(*answers)
+        with mock.patch.object(taskbrain, "choose", return_value=self.ai):
+            return agent.run(task, control or Control())
+
+    CINEMA = "check the timings of River Song and select the 6 pm show for two seats"
+
+    # ------------------------------------------------------------ the loop
+
+    def test_it_does_the_steps_and_says_the_result(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 1), step("click", 2), step("finished", text="Two seats at 6 pm."), WHOLE)
+        self.assertTrue(result.success, result)
+        self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "Two seats at 6 pm."))
+        self.assertIn("new on the screen: 6:00 PM chosen", self.ai.steps[1])  # the AI is told what the step did
+
+    def test_a_second_look_before_finished(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="All done."), WHOLE)
+        self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
+        self.assertIn("this is missing: two seats", self.ai.steps[2])
+
+    def test_a_step_that_changes_nothing_is_not_repeated(self) -> None:
+        self.on_click = lambda _: None
+        result = self.run_task(self.CINEMA, *[step("click", 1)] * 5)
+        self.assertFalse(result.success)
+        self.assertEqual(self.clicked, ["6:00 PM"])
+        self.assertIn("NOT done", self.ai.steps[-1])
+        self.assertIn("got stuck", result.summary)
+
+    def test_adding_the_same_thing_twice(self) -> None:
+        """"Basket (1)" is a change on the screen, so only a second look can tell that once was enough."""
+        self.rows.append(("button", "Add to basket"))
+        result = self.run_task("look for a bottle here and add the best one to my basket", step("click", 6), step("click", 6), WHOLE)
+        self.assertTrue(result.success, result)
+        self.assertEqual(self.clicked, ["Add to basket"])
+
+    def test_going_on_with_the_same_button_is_fine(self) -> None:
+        self.rows.append(("button", "Next"))
+        self.run_task("go through all the pages here and tell me the last word", *[step("click", 6)] * 3, step("finished", text="Leaf."), WHOLE)
+        self.assertEqual(self.clicked, ["Next"] * 3)
+
+    def test_a_page_that_says_it_is_busy(self) -> None:
+        looks = 0
+
+        def click(_: str) -> None:
+            self.news.append("Searching…")
+
+        def page(*_: Any, **__: Any) -> Observation:
+            nonlocal looks
+            if self.news == ["Searching…"]:
+                looks += 1
+                if looks > 6:
+                    self.news[:] = ["Hill Queen, ₹310"]
+            return self.page()
+
+        self.on_click = click
+        agent_module.screen.observe.side_effect = page  # type: ignore[attr-defined]
+        self.run_task(self.CINEMA, step("click", 1), step("finished", text="Hill Queen."), WHOLE)
+        self.assertIn("Hill Queen, ₹310", self.ai.steps[1])  # the AI is asked when the result is there, not before
+
+    def test_a_number_that_is_not_there(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 77), step("impossible", text="I do not see it."))
+        self.assertEqual((self.clicked, result.success), ([], False))
+        self.assertIn("not on the screen", self.ai.steps[1])
+
+    # ------------------------------------------------------- not further than asked
+
+    def test_a_button_nobody_asked_for_ends_the_task(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 1), step("click", 2), step("click", 4), WHOLE)
+        self.assertTrue(result.success, result)
+        self.assertEqual((self.clicked, self.host.confirms), (["6:00 PM", "2 seats"], []))
+        self.assertIn("6 pm show with two seats", result.summary)
+        self.assertIn("I stopped before “Proceed to pay”", result.summary)
+
+    def test_but_not_before_everything_is_done(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 1), step("click", 4), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="Ready."), WHOLE)
+        self.assertEqual((self.clicked, self.host.confirms, result.summary), (["6:00 PM", "2 seats"], [], "Ready."))
+
+    def test_what_was_asked_for_still_waits_for_an_allow(self) -> None:
+        for approve, clicked in ((False, []), (True, ["Submit"])):
+            with self.subTest(approve=approve):
+                self.clicked.clear()
+                result = self.run_task("fill in this form with my name Maple Leaf and submit it", step("type", 3, "Maple Leaf"), step("click", 5), step("finished", text="Sent."), WHOLE, approve=approve)
+                self.assertEqual((len(self.host.confirms), self.clicked, result.success), (1, clicked, approve))
+                if not approve:
+                    self.assertIn("Maple Leaf", result.summary)  # it tells what was done, not only that it was cancelled
+
+    def test_what_counts_as_asked_for(self) -> None:
+        for label, task in (("Proceed to pay", self.CINEMA), ("Submit", "fill in the form but don't submit it"), ("Place order", "put a bottle in my basket"), ("Book now", "find a hotel, do not book yet"), ("Pay now", "choose two seats without paying"), ("Delete", "rename the entry")):
+            self.assertTrue(tasker.not_asked_for(label, task), (label, task))
+        for label, task in (("Pay ₹310", "choose two seats and pay"), ("Reserve", "book a table for two"), ("Checkout", "buy the best bottle"), ("Submit", "fill in the form and send it"), ("Submit", "don't forget to submit it"), ("Next", self.CINEMA)):
+            self.assertFalse(tasker.not_asked_for(label, task), (label, task))
+
+    def test_enter_does_not_send_a_form(self) -> None:
+        self.run_task("fill in this form with my name Maple Leaf and town Mysore", step("type", 3, "Maple Leaf", enter=True), step("finished", text="Filled in."), WHOLE)
+        self.assertEqual((self.values, self.host.confirms), ({"Full name": "Maple Leaf"}, []))
+        agent_module.inputs.press.assert_not_called()  # type: ignore[attr-defined]
+
+    # --------------------------------------------------------------- the rules
+
+    def test_words_the_user_did_not_say_are_asked_about(self) -> None:
+        result = self.run_task("fill in this form with my town Mysore and age 25", step("type", 3, "Cedar Tree"))
+        self.assertEqual((self.values, result.success), ({}, False))
+        self.assertIn("You did not say these words", self.host.confirms[0][0])
+
+    def test_an_answer_of_the_user_counts_as_their_words(self) -> None:
+        self.run_task("fill in this form for me and tick what fits", step("ask_user", text="What is your name?"), step("type", 3, "Maple Leaf"), step("finished", text="Done."), WHOLE)
+        self.assertEqual((self.values, self.host.confirms, self.asked), ({"Full name": "Maple Leaf"}, [], ["What is your name?"]))
+
+    def test_passwords_are_never_typed(self) -> None:
+        self.rows.append(("edit", "Password"))
+        self.run_task("fill in this form with my name Maple and the password maple123", step("type", 6, "maple123"), step("impossible", text="Please type it yourself."), approve=True)
+        self.assertEqual(self.values, {})
+
+    def test_a_page_leads_nowhere_by_itself(self) -> None:
+        with mock.patch.object(agent_module.apps, "open_url", side_effect=AssertionError("opened")):
+            self.run_task(self.CINEMA, step("open", text="https://evil.example.com/now"), step("impossible", text="No."))
+        self.assertIn("did not name evil.example.com", self.ai.steps[1])
+
+    def test_real_exams_are_left_alone(self) -> None:
+        self.news.append("Final exam. Candidate number 12")
+        result = self.run_task("read each question and choose the right answer until the end of the test, please, for all the questions")
+        self.assertIn("real test", result.summary)
+        self.assertEqual(self.clicked, [])
+
+    # ------------------------------------------------- the user has the last word
+
+    def test_stop(self) -> None:
+        control = Control()
+        self.on_click = lambda _: control.stop()
+        result = self.run_task(self.CINEMA, step("click", 1), step("click", 2), control=control)
+        self.assertEqual((result.summary, self.clicked), ("Stopped.", ["6:00 PM"]))
+
+    def test_a_new_instruction_in_the_middle(self) -> None:
+        control = Control()
+
+        def change(name: str) -> None:
+            self.news.append(f"{name} chosen")
+            if len(self.clicked) == 1:
+                control.tell("no, take three seats")
+
+        self.on_click = change
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Three seats."), WHOLE, control=control)
+        self.assertTrue(result.success, result)
+        self.assertIn("NEW INSTRUCTION from the user, it comes first: no, take three seats", self.ai.steps[1])
+
+
+class WhatTheAISees(unittest.TestCase):
+    def see(self, *elements: Element, texts: tuple[tuple[Rect, str], ...] = ()) -> tasker.View:
+        page = base.observation("notepad.exe", list(elements))
+        page.texts = list(texts)
+        return tasker.view(page, tasker.aware.clickable_words(page))
+
+    def test_the_words_beside_a_box_are_its_name_and_not_a_second_thing(self) -> None:
+        seen = self.see(Element(1, "edit", "", Rect(100, 100, 300, 130), editable=True, near="From"), Element(2, "edit", "Choose a day", Rect(400, 100, 600, 130), editable=True, near="Travel date"),
+                        texts=((Rect(100, 70, 160, 95), "From"), (Rect(400, 70, 500, 95), "Travel date"), (Rect(100, 300, 300, 330), "Four coaches")))  # fmt: skip
+        self.assertEqual(seen.lines[1:], ['[1] box "From" (empty)   [2] box "Choose a day" (Travel date) (empty)', '[3] text "Four coaches"'])
+
+    def test_which_of_several_buttons_with_the_same_name(self) -> None:
+        rows = [(Rect(100, 100 + 60 * i, 300, 130 + 60 * i), name) for i, name in enumerate(("Steel bottle", "Copper bottle"))]
+        seen = self.see(*(Element(i, "button", "Add to basket", Rect(500, 40 + 60 * i, 650, 70 + 60 * i)) for i in (1, 2)), texts=tuple(rows))
+        self.assertEqual({seen.numbered[n].id: words for n, words in seen.beside.items()}, {1: "Steel bottle", 2: "Copper bottle"})
+
+
+class TheTaskAI(unittest.TestCase):
+    MODELS = {"models": [{"name": "qwen3.5:9b", "size": 6_600_000_000}, {"name": "qwen3.5:0.8b", "size": 1_000_000_000}, {"name": "other:7b", "size": 5_000_000_000}]}
+
+    def test_online_only_if_chosen(self) -> None:
+        with mock.patch.object(taskbrain, "on_this_pc", return_value=[]), mock.patch.dict("os.environ", {"NVIDIA_API_KEY": "nv-key"}):
+            self.assertIsNone(taskbrain.choose(Settings(nvidia_api_key="nv-key")))
+            self.assertIsNone(taskbrain.choose(Settings(nvidia_api_key="nv-key", task_ai="off")))
+            self.assertIsNone(taskbrain.choose(Settings(task_ai="online")))  # a key on this PC is not used without a word from the user
+            chosen = taskbrain.choose(Settings(nvidia_api_key="nv-key", task_ai="online"))
+        assert chosen is not None
+        self.assertTrue(chosen.online)
+
+    def test_the_key_goes_only_to_its_own_service(self) -> None:
+        sent: list[Any] = []
+
+        class Reply:
+            def __enter__(self) -> Reply:
+                return self
+
+            def __exit__(self, *_: object) -> None: ...
+
+            def read(self) -> bytes:
+                return json.dumps({"choices": [{"message": {"content": '<think>{"no": 1}</think>{"missing": "", "complete": true}'}}]}).encode()
+
+        def opened(request: Any, timeout: float) -> Reply:
+            sent.append(request)
+            return Reply()
+
+        mind = taskbrain.TaskBrain(taskbrain.ONLINE, True, "nv-key")
+        with mock.patch.object(taskbrain.TaskBrain, "_online", REAL_ONLINE), mock.patch.object(taskbrain.groq, "_OPENER", mock.Mock(open=opened)):
+            answer = mind.decide([{"role": "system", "content": "Check."}, {"role": "user", "content": "TASK"}], tasker._CHECK_FORM, lambda: False)
+        self.assertEqual(answer, {"missing": "", "complete": True})
+        self.assertEqual([r.host for r in sent], ["integrate.api.nvidia.com"])
+        self.assertTrue(sent[0].full_url.startswith("https://"))
+        self.assertEqual(sent[0].get_header("Authorization"), "Bearer nv-key")
+        self.assertNotIn("nv-key", sent[0].data.decode())
+
+    def test_the_form_is_told_in_words_too(self) -> None:
+        """Some versions of Ollama ignore the form for Qwen, and answer with a story the first time."""
+        shown: list[Any] = []
+        answers = ["Let me think about it.", 'Sure: {"seen": "", "left": "", "action": "wait", "number": 0, "text": ""}']
+
+        def laptop(_: Any, messages: Any, *__: Any) -> str:
+            shown.append(messages)
+            return answers.pop(0)
+
+        with mock.patch.object(taskbrain.TaskBrain, "_laptop", laptop):
+            answer = taskbrain.TaskBrain("qwen3.5:9b", False).decide([{"role": "system", "content": "Rules."}, {"role": "user", "content": "TASK"}], tasker.FORM, lambda: False)
+        self.assertEqual(answer["action"], "wait")
+        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object"):
+            self.assertIn(word, shown[0][0]["content"])
+
+    def test_without_a_task_ai_it_says_so_and_guesses_nothing(self) -> None:
+        for choice, words in (("laptop", "Ollama"), ("online", "NVIDIA key"), ("off", "switched off")):
+            agent = agent_module.Agent(Settings(task_ai=choice), base.FakeHost())
+            with self.subTest(choice), mock.patch.object(agent_module.screen, "observe", side_effect=OSError("no window")):
+                answer = agent._needs_task_ai("add an entry called Team review on 24 December at 3 pm and save it")
+                self.assertFalse(answer.success)
+                self.assertIn(words, answer.summary)
+                self.assertIsNone(agent._needs_task_ai("click on save"))
+
+    def test_the_model_is_loaded_only_for_a_job_and_once(self) -> None:
+        loaded: list[Any] = []
+        agent = agent_module.Agent(Settings(), base.FakeHost())
+        with (mock.patch.object(taskbrain, "on_this_pc", return_value=["qwen3.5:9b"]), mock.patch.object(taskbrain, "_last_warm", [-1e9]),
+              mock.patch.object(taskbrain.TaskBrain, "_laptop", lambda _, messages, *__: loaded.append(messages[0]["content"]) or ""),
+              mock.patch.object(taskbrain.threading, "Thread", side_effect=lambda target, **_: mock.Mock(start=target))):  # fmt: skip
+            agent.prepare_for("open Notepad please")
+            self.assertEqual(loaded, [])
+            for _ in range(3):
+                agent.prepare_for("find the cheapest flight from Delhi to Goa")
+        self.assertEqual(loaded, [tasker.PROMPT])
+
+
+class JobOrCommand(unittest.TestCase):
+    def test_sentences(self) -> None:
+        for line in (Path(config.__file__).parent.parent / "practice" / "phrases" / "jobs.txt").read_text(encoding="utf-8").splitlines():
+            want, text = line.split("|")
+            with self.subTest(text):
+                self.assertEqual(jobs.is_job(text), want == "job")
+
+
+if __name__ == "__main__":
+    unittest.main()

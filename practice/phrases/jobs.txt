@@ -1,0 +1,81 @@
+job|add an entry called Team review on 24 December at 3 pm and save it
+job|create a new event named Dentist for Friday at 10 am
+job|Can you make a new task called water the plants and set it to tomorrow
+job|put a new row in this table with the name Maple Leaf and the age 25
+job|make a new folder called Holiday, open it and create a text file in it
+job|change the start time to 4 pm and save the entry
+job|set the quantity to three and add it to the basket
+job|enter my name and town here and choose the age group 18 to 60
+job|find buses from Bangalore to Mysore on 25 December and tell me the cheapest one
+job|check the timings of River Song in Mysore and select the 6 pm show for two seats
+job|look for a bottle here and add the best rated one to my basket
+job|fill in this form with my name Maple Leaf and town Mysore, I am 25 years old and I like history and science
+prepared|So I want you to read the question, okay? Find the answer and click the correct answer, and then you can see the next button, click on it and like that keep on going and complete all the 6 questions
+job|go through all the emails from today and tell me which ones need an answer
+job|find the cheapest flight from Delhi to Goa next Friday
+job|open the settings of this page and switch the language to Hindi, then save
+job|compare the prices of the first three phones here
+job|filter the laptops under 50000 and sort them by rating
+job|pick a red shirt in size M and put it in the cart
+job|book a table for two at Maple Cafe tomorrow evening
+job|rename this list to Groceries and add milk, eggs and bread to it
+job|please select the second option, then press next and do the same on the next page
+job|download the latest invoice from this page and tell me the amount
+job|in this table mark every row with a price above 500
+prepared|answer the next five questions on this page one by one
+job|I want you to add a contact with the name Maple Leaf and the number 12345 and save it
+command|open notepad
+command|scroll down a little
+command|open YouTube and search for guitar lessons
+command|open Notepad and type good morning everyone
+command|click on save
+command|save it
+command|add a new tab
+command|close this tab and open Gmail
+command|type hello how are you in the search box
+command|create a new folder
+command|create a folder called Holiday
+command|make the window bigger
+command|set the volume to 30
+command|search for the weather in Mysore tomorrow
+command|google cheap flights from Delhi to Goa
+command|turn the volume down and scroll to the top
+command|go back to the previous page and refresh it
+command|open the calculator, then open Notepad
+command|send an email to Maple saying I will be late at 5 pm
+command|send a message to Leaf on WhatsApp saying the meeting is at 3 and bring the papers
+command|remind me to call the dentist on Friday at 10 am
+command|remember that my exam is on Friday at 9 am
+command|minimize the browser and show me the desktop
+command|copy this and paste it into Notepad
+command|select all and copy it
+talk|I added a new entry to my diary yesterday and saved it
+talk|my sister booked a table for two tomorrow evening
+talk|how do I add an event to my calendar and save it
+talk|what is the cheapest way to travel from Delhi to Goa
+talk|we are going to find a new flat and move in on Friday
+talk|tell me a story about a fox and a crow and then a joke
+talk|I think I should change my job and set up a shop
+talk|can you explain how to create a table and fill it in
+talk|why did you add an entry on 24 December
+talk|the bus from Bangalore to Mysore was late and then it broke down
+talk|do you think I should book the hotel for Friday
+talk|he said he will add me to the list and call me at 3 pm
+talk|write a poem about rain and then make it shorter
+job|save this text file as notes and create another one called ideas
+job|tick all the boxes on this page and press continue
+job|I need you to change my town to Mysore and my age to 25, then save the changes
+job|open the third article, scroll to the end and tell me who wrote it
+command|close the calculator
+command|make this text bold
+command|write Maple Leaf in the name box
+command|add Maple to the subject
+command|move the window to the left side
+command|play some music on YouTube
+command|text Leaf that I am on my way and will be there at 5 pm
+talk|Mark is my brother and he added me to the list at 3 pm
+talk|I set the alarm to 6 am and then I slept until 9
+talk|should I add another task and change the date to Friday
+talk|you never save the date and the name when I tell you
+talk|please don't tell anyone about the party on Friday at 7 pm
+talk|good morning, I was thinking about the trip on 24 December and the price of the hotel
