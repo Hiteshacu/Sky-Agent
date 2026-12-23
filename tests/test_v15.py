@@ -160,9 +160,12 @@ class LongerTasks(unittest.TestCase):
             self.assertIn("- Copper bottle has 4.7 stars", shown)
 
     def test_done_without_proof_is_not_done(self) -> None:
-        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof": "6 pm: step 1; two seats: NO PROOF", "missing": "two seats", "complete": True}, step("click", 2), step("finished", text="All done."), WHOLE)
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof": ["step 1", "NO PROOF"], "missing": "", "complete": True}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
         self.assertIn("ANSWER to check: Both done.", self.ai.checks[0])
+        for shown in (self.ai.steps[0], self.ai.checks[0]):
+            self.assertIn("PARTS:\n1. check the timings of River Song\n2. select the 6 pm show for two seats", shown)
+        self.assertIn("this is missing: select the 6 pm show for two seats", self.ai.steps[2])
 
     def test_suggestions_under_a_box(self) -> None:
         agent_module.inputs.type_text.side_effect = lambda words, *_, **__: (self.write(words), self.news.extend(["Mysore", "Mysore Airport"]))  # type: ignore[attr-defined]
@@ -466,6 +469,16 @@ class TheTaskAI(unittest.TestCase):
 
 
 class JobOrCommand(unittest.TestCase):
+    def test_the_parts_of_a_task(self) -> None:
+        for text, parts in (
+            ("change the language to Hindi, switch off the newsletter and save the changes", ["change the language to Hindi", "switch off the newsletter", "save the changes"]),
+            ("find buses from Bangalore to Mysore on 25 December and tell me the cheapest one", ["find buses from Bangalore to Mysore on 25 December", "tell me the cheapest one"]),
+            ("fill in the form with Maple Leaf, Mysore, and tick History and Science", ["fill in the form with Maple Leaf, Mysore", "tick History and Science"]),
+            ("add bread, butter and tomato to the list", ["add bread, butter and tomato to the list"]),
+            ("sort the table by price", ["sort the table by price"]),
+        ):
+            self.assertEqual(jobs.parts(text), parts)
+
     def test_sentences(self) -> None:
         for line in (Path(config.__file__).parent.parent / "practice" / "phrases" / "jobs.txt").read_text(encoding="utf-8").splitlines():
             want, text = line.split("|")

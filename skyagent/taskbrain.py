@@ -58,7 +58,7 @@ def on_this_pc(fresh: bool = False) -> list[str]:
 def shape(form: Mapping[str, Any]) -> str:
     """The wanted answer in words: Ollama holds the AI to the form, but does not show it what the parts mean."""
     parts = form["properties"].items()
-    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false"}.get(part["type"], '"…"')) for name, part in parts)
+    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false", "array": '["…"]'}.get(part["type"], '"…"')) for name, part in parts)
     meaning = "\n".join(f"{name}: {part['description']}" for name, part in parts if "description" in part)
     return "Answer only with one JSON object: {" + fields + "}\n" + meaning
 

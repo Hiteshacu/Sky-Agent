@@ -33,6 +33,16 @@ def _acts(text: str) -> bool:
     return bool(talk.ACTION.match(text) or _ALSO.match(text))
 
 
+def parts(text: str) -> list[str]:
+    """The instructions in one sentence, in the words of the user: "change the language, switch off the newsletter and save it" has three."""
+    found, begin = [], 0
+    for m in _THEN.finditer(text):
+        if _acts(text[m.start("verb"):]) or m["verb"].lower() in ("tell", "read", "say"):
+            found.append(text[begin:m.start()])
+            begin = m.start("verb")
+    return [p for part in (*found, text[begin:]) if (p := part.strip(" ,.;"))]
+
+
 def _parts(text: str) -> int:
     """How many things does this instruction name that have to be filled in or done one after the other?"""
     more = [m for m in _THEN.finditer(text) if _acts(m["verb"]) or m["verb"].lower() in ("tell", "read", "say")]
