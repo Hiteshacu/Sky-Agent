@@ -59,6 +59,7 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 | `skyagent/skills.py`, `letters.py` | emails: the task AI writes subject and text, and may add nothing the user did not say | new; works on the practice page with the real local AI |
 | `skyagent/travel.py` | a trip by bus begins on the list of buses for that day, then the loop goes on | new; **the real site was not tried** |
 | `skyagent/media.py` | "open YouTube and play some funny song": search, no advertisement, start it, "Skip ad", and "playing" is said only when a Pause button or the sound sign shows it. No AI needed | new; works on the practice page. **Real YouTube, Spotify and the others were not tried**; their search addresses are from memory |
+| `skyagent/guess.py`, `ears.py`, `sense.py` | hearing: names on the screen go to the second recogniser; two hearings are weighed together; the task AI guesses what is still unclear | new; measured with made-up voices only, see "Hearing". **The guess has 8 seconds in the app** (`aware.GUESSING`); on a computer without a graphics card it needs about 20, so there the user is asked as before. Not timed on a graphics card |
 | `practice/` | thirteen practice pages in an invisible Edge; the real mouse is never used | works, also in the workflow with fixed answers instead of an AI (`check_pages.py`) |
 
 Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on. On 23 December the owner chose **Nemotron 3.5 Super VL** for the online way and named three examples of what must work: an email with subject and text that is sent, a quiz with single choice, SQL and code, and a bus from Udupi to Bangalore with a list and the best seats. They are only examples: the agent should do any task. Later the same day: **put NVIDIA aside for now and make the open model on the laptop (Qwen) good**; "open YouTube and play some funny comedy song" must really play one, as Skydive does; look at Skydive, Instinct AI and open projects on GitHub.
@@ -112,9 +113,26 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 501 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 520 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
+
+### Hearing
+
+On 23 December the owner asked that Sky understands the screen first, guesses what was meant even if it heard badly, and then does it. `practice/listen.py` measures this with made-up voices (4 Indian, 2 US, 2 British): once near the microphone, once in a "room" with echo, a fan and a weak microphone. "Right" means that exactly the right thing would be done without a question.
+
+| Sentences | Near: before → now | Room: before → now | Room, "Better hearing" on | Wrong action in the room: before → now |
+|---|---|---|---|---|
+| `spoken.txt` (used to make the rules), 126 each | 113 → 123 | 80 → 86 | 95 | 16 → 6 |
+| `spoken2.txt` (some rules came from it), 99 each | 84 → 96 | 68 → 75 | 74 | 10 → 7 |
+| `spoken3.txt`, before any rule was made for it, 112 each | 103 → 104 | 83 → 86 | 96 | 6 → 6 |
+| `spoken3.txt`, after two gaps it showed were closed | 112 | 94 | 102 | 5 |
+
+Read the third row first: with sentences nobody had prepared, near hearing was already good and the gain is small. The larger recogniser ("Better hearing") helps most in a room, on two of three sets; it makes no fewer wrong actions there (10 instead of 6 on the first set).
+
+The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done, 8 asked), 4 wrong but only asked, 5 without a guess, none wrongly done. It is only used where the rules are unsure. **What stays wrong:** a sentence that was misheard into another sensible one ("play ring sound"); nobody notices that. No real voice and no real microphone was measured.
+
+How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
 
@@ -127,6 +145,8 @@ Can be done from the phone (code, checked by the workflow):
 5. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.
 
 Need a Windows laptop, plugged in:
+
+- **Hearing with a real voice:** Settings → Voice → "Better hearing" on; towns and people into Settings → "Names and words I say". Say the sentences of `practice/phrases/spoken3.txt`, near and from two metres, and note how long "Working out what you said…" takes.
 
 6. **On the Windows laptop, with real sites:** "open YouTube and play some funny comedy song", then "play another one"; the same with Spotify. If it finds nothing to play, look at the names and addresses of the links there (`media.found`). Then an open practice quiz with a code question, and the bus from Udupi to Bangalore.
 7. Run all tasks of `practice/run_tasks.py` on the graphics card, several times each, and note the times.
@@ -165,6 +185,10 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - From others: [Windows-Use](https://github.com/Jeomon/Windows-Use) (MIT) reads the screen through UI Automation as Sky does, and warns its AI when it repeats itself or comes back to the same screen; Sky has that too (`tried`, `led_to`). [browser-use](https://github.com/browser-use/browser-use) (MIT) lets its AI write program code, which needs a much larger model, and has a strict judge at the end; Sky has its second look. Nothing was copied. [A test of small models](https://madappgang.com/blog/local-browser-agent-benchmark/) says that looking at the real state after each action helps more than another model (73% to 95%, their own test, read only in search results).
 - Instinct AI is closed and by invitation; it works on its own computer in the cloud with the user's logins. Users reported trouble with captchas, two-factor codes and a wrong booking. Sky leaves signing in and paying to the user.
 - About Skydive: [OpenAI's page](https://openai.com/index/meet-skydive/), [ITPro](https://www.itpro.com/artificial-intelligence/agentic-ai/everything-you-need-to-know-about-skydive-openais-new-computer-agent), [DataCamp](https://www.datacamp.com/blog/openai-skydive).
+
+- An AI must see when a text is cut. Sky showed the first 80 letters of what stood in a box; Qwen thought its own right code was incomplete and typed over it.
+- Test voices skip words they do not know, without a word about it. `listen.py` checks every word first.
+- Telling the recogniser everyday names ("Google") makes it hear them everywhere. Only uncommon names are told.
 
 ## Where to look in the code
 
