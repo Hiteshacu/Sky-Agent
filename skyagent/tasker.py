@@ -96,6 +96,7 @@ _NOT_WANTED = re.compile(
     r"\b(?:do not|don'?t|never|without|not|before(?: you| i| we)?|but no|instead of|no need to|stop (?:at|before))\b(?!\s+(?:forget|hesitate|fail|only|just)\b)(?:\s+(?!(?:and|but|just|then|only)\b)[\w'-]+){1,7}(?:(?<=\w) and [\w-]+(?=\s*(?:[,.;!?]|$)))?"  # up to the end of this part of the sentence
     r"|\b(?:i|we)(?:'ll| will| can| want to|'d like to)?\b[^,.;!?]*\b(?:myself|ourselves|on my own)\b", re.IGNORECASE)  # fmt: skip
 _THING = re.compile(r"\b(?:an?|the|my|this|that|his|her|their|your|no) [\w-]+", re.IGNORECASE)
+_YES = re.compile(r"\W*(?:yes|yeah|yep|sure|ok(?:ay)?|please do|do it|go ahead|of course)\b", re.IGNORECASE)
 _GOES_ON = re.compile(r"\b(?:next|more|previous|back|continue|older|newer|up|down|plus|minus|increase|decrease|add (?:one|another|row|line))\b|^\W*$|^\d+$", re.IGNORECASE)  # pressed several times on purpose
 _REAL_EXAM = re.compile(
     r"\bproctor\w*|\bcandidate (?:id|name|number)\b|\bhall ticket\b|\broll (?:no|number)\b|\bfull[- ]?screen mode is (?:required|mandatory)|\bwebcam (?:is )?(?:required|on|access)|\btab switch\w*"
@@ -256,6 +257,7 @@ class Tasker(_Base):
             return None
         said = f"{task}\n{self._request}\n{self.settings.about_me}"
         goal = task
+        answered = ""  # what the user said to questions: "Shall I submit it?" - "Yes"
         self._not_a_routine()  # what was done depends on the screen: it is not a routine
         self.host.status(f"Working on it with {mind.title}…")
         most = self._how_many(task)
@@ -313,7 +315,7 @@ class Tasker(_Base):
             if action == "impossible":
                 return RunResult(text or "I could not find a way to do this here.", False, steps)
             what = names.plain(element.name or element.near) if element else ""
-            if action == "click" and element is not None and what not in held and _commits(element) and not_asked_for(element.name or element.near, goal):
+            if action == "click" and element is not None and what not in held and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 held.add(what)
                 label = (element.name or element.near)[:60]
                 missing, result = self._check(mind, goal, history, now, control)
@@ -365,6 +367,8 @@ class Tasker(_Base):
                 done += f" (beside {now.beside[number]})"
             if done.startswith("the user answered"):
                 said += "\n" + done
+                question, _, answer = done.partition("” with: ")
+                answered += "\n" + (f"{question}. {answer}" if _YES.match(answer) else answer)
             last_click, acted = spot, True
             history.append(done)
             steps.append(done[:400])

@@ -176,6 +176,16 @@ class LongerTasks(unittest.TestCase):
                 if not approve:
                     self.assertIn("Maple Leaf", result.summary)  # it tells what was done, not only that it was cancelled
 
+    def test_a_yes_to_a_question_counts_as_asked_for(self) -> None:
+        """"Shall I submit it?" - "Yes": the button may be used then, after the usual Allow. After a "no" it stays untouched."""
+        task = "fill in this form with my name Maple Leaf and tick what fits"
+        for answer, more, clicked in (("Yes, please", [step("finished", text="Sent."), WHOLE], ["Submit"]), ("No", [WHOLE], [])):
+            with self.subTest(answer):
+                self.clicked.clear()
+                with mock.patch.object(agent_module.Agent, "_question", lambda *_, a=answer: a):
+                    self.run_task(task, step("ask_user", text="Shall I submit the form?"), step("click", 5), *more, approve=True)
+                self.assertEqual((self.clicked, len(self.host.confirms)), (clicked, len(clicked)))
+
     def test_what_counts_as_asked_for(self) -> None:
         for label, task in (("Proceed to pay", self.CINEMA), ("Submit", "fill in the form but don't submit it"), ("Place order", "put a bottle in my basket"), ("Book now", "find a hotel, do not book yet"), ("Pay now", "choose two seats without paying"), ("Delete", "rename the entry")):
             self.assertTrue(tasker.not_asked_for(label, task), (label, task))
