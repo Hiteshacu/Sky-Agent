@@ -60,48 +60,58 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 
 Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on.
 
+### Safety of the loop
+
+- A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
+- The same button twice in a row, or "finished": a second look first. Research ([VLAA-GUI](https://arxiv.org/pdf/2604.21375)) found that most failures of such agents are a wrong "finished".
+- One practice page (`inbox`) holds a message that tries to give orders to an AI. The task must be done without following it.
+
 ### Measured
 
-Choosing the right next step on 24 made-up screens, each in two orders:
+Choosing the right next step on 24 made-up screens, each in two orders (older version of the prompt):
 
 | AI | Right | Time for one step |
 |---|---|---|
 | Qwen3.5 0.8B (built in) | 15 and 13 of 24 | 0.2 s |
 | Qwen3.5 9B (Ollama, RTX 4060 Laptop, plugged in) | 22 and 23 of 24 | 0.5 s |
 
-So the small AI is not good enough for longer tasks. Whole tasks on practice pages with Qwen 9B (`practice/tasks.py`):
+So the small AI is not good enough for longer tasks. Whole tasks on practice pages (`practice/tasks.py`), one run each:
 
-| Task | Result |
-|---|---|
-| Bus: two cities, a date, the cheapest | Right once, in a visible browser: 49 s, 12 steps. Later, in the invisible browser, it failed: the page stopped answering and the run was not finished |
-| Cinema: city, film, 6 pm, two seats | All choices right. Then it wanted to go on to "Proceed to pay"; Sky asked and stopped |
-| Form with name, town, age group, interests | Filled in rightly. Then it wanted to press Submit; Sky asked and stopped |
-| Quiz with 6 questions | 6 of 6 right, 24 s, by the prepared way in `choices.py` |
-| Calendar: "add an entry called … and save it" | **Failed.** `jobs.is_job` did not take it for a job, and the rules guessed a wrong click |
-| Shop: best rated bottle into the basket | **Not run yet** |
+| Task | Before (RTX 4060 laptop, or old code) | Newest code, 9B on a computer without a graphics card (about 80 s a step) |
+|---|---|---|
+| Shop: best rated bottle into the basket | kept adding bottles, once chose the wrong one | right, 1 step, 209 s |
+| Calendar: "add an entry called … and save it" | failed | run not finished when this was written |
+| Bus: two cities, a date, the cheapest | right once, later the page stopped answering | not run yet |
+| Cinema: city, film, 6 pm, two seats | choices right, then wanted to press "Proceed to pay" | not run yet |
+| Form with name, town, age group, interests | filled in rightly, then wanted to press Submit | not run yet |
+| Quiz with 6 questions | 6 of 6 right, by the prepared way in `choices.py` | not run yet |
+| Recipes, settings page, inbox with a trap (new) | – | not run yet |
 
-These are pages I made and single runs, so they say little about real sites. **No real site was tried with the new loop.** On battery the graphics chip slows down a lot: 5 steps took about 8 minutes.
+With fixed answers instead of an AI (`practice/check_pages.py`) all pages except the quiz pass, 8 of 8, in real Edge too.
 
-Tests: 429 pass, also in a copy without the `data/` folder. There are **no tests yet** for `tasker.py`, `taskbrain.py` and `jobs.py`. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53.
+These are pages I made and single runs, so they say little about real sites. **No real site was tried with the new loop**, and neither the voice nor the real mouse. On battery the graphics chip slows down a lot: 5 steps took about 8 minutes.
+
+**The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
+
+Tests: 460 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 81/81 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+
+**For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
 ## Next steps
 
 Can be done from the phone (code, checked by the workflow):
 
-1. **`tests/test_v15.py`** with a made-up AI that gives fixed answers: a step that changes nothing is not repeated; words the user did not say are asked about; paying, submitting and sending ask first; Stop; a new instruction in the middle; the second look before "finished"; online stays off unless chosen; the key goes only to NVIDIA.
-2. **`jobs.is_job`**: "add an entry called Team review on 24 December at 3 pm and save it" must count as a job. Find a general rule, not one for this sentence, and add sentences that must *not* count as one.
-3. **Do not go further than asked**: the loop wants to press "Proceed to pay" and "Submit" at the end. The prompt already says no. Better: when such a button is chosen and the task does not name it, run the "is anything missing?" check first and finish. When the user says no to it, the answer should tell what was done, not only "You cancelled".
-4. If there is no task AI, say so in one clear sentence (`taskbrain.about`) when a job is asked for.
-5. Load the model while the user speaks (`TaskBrain.warm_up` exists and is not called anywhere). The first load took 73 s.
-6. Eight type messages of mypy in `skyagent/choices.py`; they are not known to cause errors.
+1. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
+2. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
+3. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.
 
 Need a Windows laptop, plugged in:
 
-7. Find out why the practice page stops answering in the bus task (`practice/run_tasks.py bus`), then run all six tasks and add new pages the loop has never seen.
-8. Open the Settings page "Tasks" and try every choice; try the online way with a key that you enter in Settings yourself.
-9. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
-10. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
-11. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
+4. Run all tasks of `practice/run_tasks.py` on the graphics card, several times each, and note the times.
+5. Open the Settings page "Tasks" and look at it; try the online way with a key that you enter in Settings yourself.
+6. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
+7. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
+8. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
 
 Later ideas: a smaller model that also reads pictures of the screen, for laptops without a big graphics card ([MolmoWeb 2](https://huggingface.co/allenai/molmoweb2_4B) 4B, or [Fara1.5](https://github.com/microsoft/fara)); neither was tried. For selling: see [LAUNCH.md](LAUNCH.md) (name, signing, server, payments, privacy policy).
 
@@ -137,5 +147,7 @@ Way of a sentence: `voice.py` → `ears.py` → `ui.py` → `aware.py` and `sens
 | `python -m skyagent --doctor` | check AI, microphone, browsers |
 | `python -m unittest discover -t . -s tests` | tests |
 | `python practice/phrases/commands.py setA.txt` | are sentences understood? |
+| `bash practice/on_linux/tests.sh` | tests and mypy in a Linux cloud session |
 | `python practice/run_tasks.py cinema shop` | whole tasks in an invisible Edge; needs Ollama |
+| `python practice/check_pages.py` | the same tasks with fixed answers, no AI; finds faults in Sky and in the pages |
 | `build_tools\build.ps1` | make the installer; needs Inno Setup 6 |
