@@ -97,7 +97,7 @@ _CHOICE_FORM: dict[str, Any] = {
     "properties": {
         "weighed": {"type": "string", "maxLength": 700, "description": "every option with its number: good / bad"},
         "number": {"type": "integer", "minimum": 1, "maximum": 40, "description": "the best option"},
-        "why": {"type": "string", "maxLength": 120, "description": "why, in a few words"},
+        "why": {"type": "string", "maxLength": 120, "description": "why, in a few words, without its number or name"},
     },
     "required": ["weighed", "number", "why"],
 }
@@ -649,7 +649,12 @@ class Tasker(_Base):
             control.checkpoint()
             return ""
         number = int(answer.get("number") or 0)
-        return f"Best one at {options[0]}: {options[number]} ({str(answer.get('why') or '').strip(' .')[:120]})" if 0 < number < len(options) else ""
+        if not 0 < number < len(options):
+            return ""
+        why = str(answer.get("why") or "").strip(" .")[:120]
+        if any(w not in options[number] for w in re.findall(r"\b[A-Za-z]{0,3}\d+\b", why)):
+            why = ""  # it mixed up the number in this list with the name: "Seat L2" for option 2, which is seat L5
+        return f"Best one at {options[0]}: {options[number]}" + (f" ({why})" if why else "")
 
     def _not_a_routine(self) -> None:
         self._recorded: list[dict[str, Any]] | None = None

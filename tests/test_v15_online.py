@@ -242,9 +242,10 @@ class Questions(unittest.TestCase):
         agent = agent_module.Agent(Settings(), mock.Mock())
         options = ["City Runner, 09:00", "Seat L1, window, over the wheel", "Seat L5, window, middle"]
         mind = mock.Mock()
-        mind.decide.side_effect = [{"weighed": "", "number": 2, "why": "it is steady."}, {"weighed": "", "number": 9, "why": ""}, GroqError("slow")]
+        mind.decide.side_effect = [{"weighed": "", "number": 2, "why": "it is steady."}, {"weighed": "", "number": 2, "why": "Seat L2 is steady"}, {"weighed": "", "number": 9, "why": ""}, GroqError("slow")]
         best = agent._best_of(mind, "suggest the best seats", options, Control())
         self.assertEqual(best, "Best one at City Runner, 09:00: Seat L5, window, middle (it is steady)")
+        self.assertEqual(agent._best_of(mind, "x", options, Control()), "Best one at City Runner, 09:00: Seat L5, window, middle")  # a reason about another seat
         self.assertEqual([agent._best_of(mind, "x", options, Control()) for _ in (1, 2)], ["", ""])  # a number that is not there; no answer
         self.assertEqual(tasker._with_advice("Four buses.", {"a": best, "b": ""}), "Four buses.\n" + best)
         self.assertEqual(tasker._with_advice("Take Seat L5.", {"a": best}), "Take Seat L5.")
