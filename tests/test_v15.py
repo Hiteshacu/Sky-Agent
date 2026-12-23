@@ -145,6 +145,14 @@ class LongerTasks(unittest.TestCase):
         self.assertIn("your book is due", refused[0])
         self.assertNotIn("nothing changed", self.ai.steps[5])
 
+    def test_going_round_in_circles(self) -> None:
+        """Two sections are opened in turn, and the third one is overlooked: it is named then. "Delete account" is not."""
+        self.rows[:] = [("button", "Profile"), ("button", "Language"), ("button", "Messages"), ("button", "Delete account")]
+        self.on_click = lambda name: self.news.__setitem__(slice(None), [f"part {name}"])
+        self.run_task(self.CINEMA, step("click", 1), step("click", 2), step("click", 1), step("finished", text="Done."), WHOLE)
+        self.assertNotIn("not opened yet", self.ai.steps[2])
+        self.assertIn("clicked “Profile” again (not opened yet, if something is still to be found: “Messages”) ->", self.ai.steps[3])
+
     def test_what_was_read_is_kept(self) -> None:
         self.run_task(self.CINEMA, step("click", 1, note="Copper bottle has 4.7 stars"), step("click", 2, note=""), step("finished", text="Done."), WHOLE)
         self.assertNotIn("NOTES", self.ai.steps[0])
