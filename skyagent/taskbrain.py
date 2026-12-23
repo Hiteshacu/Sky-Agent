@@ -56,9 +56,11 @@ def on_this_pc(fresh: bool = False) -> list[str]:
 
 
 def shape(form: Mapping[str, Any]) -> str:
-    """The wanted answer in words, for an AI that is not held to the form."""
-    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false"}.get(part["type"], '"…"')) for name, part in form["properties"].items())
-    return "Answer only with one JSON object: {" + fields + "}"
+    """The wanted answer in words: Ollama holds the AI to the form, but does not show it what the parts mean."""
+    parts = form["properties"].items()
+    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false"}.get(part["type"], '"…"')) for name, part in parts)
+    meaning = "\n".join(f"{name}: {part['description']}" for name, part in parts if "description" in part)
+    return "Answer only with one JSON object: {" + fields + "}\n" + meaning
 
 
 class TaskBrain:
@@ -143,12 +145,10 @@ class TaskBrain:
     def _online(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int) -> str:
         service = providers.PROVIDERS[ONLINE]
         why = "no answer"
-        meaning = "What belongs into the JSON object: " + json.dumps(form["properties"])
-        asked = [*messages[:-1], {**messages[-1], "content": f"{messages[-1]['content']}\n\n{meaning}"}]
         for model in service.models:
             if stop():
                 raise GroqError("Cancelled")
-            body = {"model": model, "messages": asked, "temperature": 0, "max_tokens": most + 2500}
+            body = {"model": model, "messages": list(messages), "temperature": 0, "max_tokens": most + 2500}
             request = urllib.request.Request(
                 service.base + "/chat/completions", json.dumps(body).encode(),
                 {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},

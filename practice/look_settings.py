@@ -21,6 +21,11 @@ for models in ([],["qwen3.5:9b","qwen3.5:4b"]):
         tabs.select(i); w.update(); w.after(300,w.quit); w.mainloop()
         high=w.winfo_rooty()+w.winfo_height()
         if high>w.winfo_screenheight() or w.winfo_reqwidth()>w.winfo_width()+2: faults.append(f"{title}: does not fit on the screen ({w.winfo_width()}x{w.winfo_height()})")
+        for x in under(w):  # nothing may be cut off, or shown smaller than its words need
+            if not x.winfo_viewable() or x.winfo_class() not in ("TLabel","TButton","TCheckbutton","TRadiobutton","Label","Button","Checkbutton","Radiobutton"): continue
+            right,low=x.winfo_rootx()+x.winfo_width(),x.winfo_rooty()+x.winfo_height()
+            if x.winfo_reqwidth()>x.winfo_width()+2 or x.winfo_reqheight()>x.winfo_height()+2 or right>w.winfo_rootx()+w.winfo_width()+1 or low>high+1:
+                faults.append(f"{title}: cut off: {str(x.cget('text'))[:60]!r}")
         screen.grab(winapi.Rect(w.winfo_rootx()-8,w.winfo_rooty()-34,w.winfo_rootx()+w.winfo_width()+8,high+8)).save(OUT/f"{title}{'-with-Ollama' if models else ''}.png")
     for choice in taskbrain.CHOICES:
         d.vars["task_ai"].set(choice); got=d._values()

@@ -36,8 +36,8 @@ _ACTIONS = ("click", "type", "press", "scroll_down", "scroll_up", "open", "searc
 FORM: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "seen": {"type": "string", "maxLength": 140, "description": "what the screen shows now and whether the last step worked"},
-        "left": {"type": "string", "maxLength": 120, "description": "what is still missing for the task"},
+        "seen": {"type": "string", "maxLength": 220, "description": "the facts on the SCREEN that decide the next step, compared if there are several (names, prices, ratings, dates), and whether the last step worked"},
+        "left": {"type": "string", "maxLength": 120, "description": "the part of the TASK to do now"},
         "action": {"type": "string", "enum": list(_ACTIONS)},
         "number": {"type": "integer", "minimum": 0, "maximum": 400, "description": "the [number] to click or type into, else 0"},
         "text": {"type": "string", "maxLength": 400, "description": "the words to type, the key, the site, the search, the question or the final answer"},
@@ -141,7 +141,7 @@ def view(observation: screen.Observation, words: list[screen.Element]) -> View:
     things.sort(key=lambda t: (t[0].center[1], t[0].rect.left))
     rows: list[list[tuple[screen.Element, bool]]] = []
     for item in things:
-        if rows and abs(rows[-1][0][0].center[1] - item[0].center[1]) <= max(8, min(rows[-1][0][0].rect.height, item[0].rect.height) // 2):
+        if rows and _one_row([e for e, _ in rows[-1]], item[0]):
             rows[-1].append(item)
         else:
             rows.append([item])
@@ -149,7 +149,8 @@ def view(observation: screen.Observation, words: list[screen.Element]) -> View:
     size, number = 0, 0
     for row in rows:
         parts = []
-        for e, live in sorted(row, key=lambda t: t[0].rect.left):
+        row.sort(key=lambda t: (t[0].rect.left, t[0].rect.top))
+        for e, live in row:
             if not live or number >= CONTROLS and not e.editable:
                 parts.append(e.name[:160])
                 continue
@@ -159,7 +160,7 @@ def view(observation: screen.Observation, words: list[screen.Element]) -> View:
         for n in range(number - sum(p.startswith("[") for p in parts) + 1, number + 1):
             name = result.numbered[n].name
             if name and sum(e.name == name for e, _ in things) > 1:
-                result.beside[n] = " ".join(e.name for e, _ in sorted(row, key=lambda t: t[0].rect.left) if e.name and e.name != name)[:60]
+                result.beside[n] = " ".join(e.name for e, _ in row if e.name and e.name != name)[:60]
         line = "   ".join(parts)
         size += len(line)
         if size > LETTERS:
@@ -170,6 +171,17 @@ def view(observation: screen.Observation, words: list[screen.Element]) -> View:
         now = next((n for n, e in result.numbered.items() if e is observation.focused), None)
         result.lines.append(f"The cursor is in box [{now}]." if now else "The cursor is in a box.")
     return result
+
+
+def _one_row(row: list[screen.Element], e: screen.Element) -> bool:
+    """Is this beside the things of the row? The two lines of text beside one button, a name and its price or rating, are one row."""
+    if abs(row[0].center[1] - e.center[1]) <= max(8, min(row[0].rect.height, e.rect.height) // 2):
+        return True
+    band = max((o.rect for o in row if o.rect.height <= 60), key=lambda r: r.height, default=None)
+    if band is None or e.rect.height > 60:
+        return False
+    shared = min(band.bottom, e.rect.bottom) - max(band.top, e.rect.top)
+    return shared >= 0.6 * min(band.height, e.rect.height)
 
 
 def _within(a: Rect, b: Rect) -> bool:

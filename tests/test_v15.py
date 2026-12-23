@@ -253,6 +253,23 @@ class WhatTheAISees(unittest.TestCase):
         self.assertEqual({seen.numbered[n].id: words for n, words in seen.beside.items()}, {1: "Steel bottle", 2: "Copper bottle"})
 
 
+    def test_two_lines_beside_one_button_are_one_row(self) -> None:
+        """A name with its rating below, and one button for both: the rating must not look as if it belonged to the next name."""
+        texts, buttons = [], []
+        for i, (name, stars) in enumerate((("Steel bottle", "★ 4.1"), ("Copper bottle", "★ 4.7"))):
+            top = 100 + 64 * i
+            texts += [(Rect(100, top, 300, top + 20), name), (Rect(100, top + 22, 160, top + 40), stars)]
+            buttons.append(Element(i + 1, "button", "Add to basket", Rect(500, top, 650, top + 40)))
+        lines = self.see(*buttons, texts=tuple(texts)).lines[1:]
+        self.assertEqual(len(lines), 2, lines)
+        for line, name, stars in zip(lines, ("Steel", "Copper"), ("4.1", "4.7"), strict=True):
+            self.assertTrue(name in line and stars in line and "Add to basket" in line, lines)
+
+    def test_lines_of_a_text_stay_separate(self) -> None:
+        seen = self.see(texts=tuple((Rect(100, 100 + 24 * i, 500, 120 + 24 * i), f"Line {i}") for i in range(4)))
+        self.assertEqual(len(seen.lines[1:]), 4)
+
+
 class TheTaskAI(unittest.TestCase):
     MODELS = {"models": [{"name": "qwen3.5:9b", "size": 6_600_000_000}, {"name": "qwen3.5:0.8b", "size": 1_000_000_000}, {"name": "other:7b", "size": 5_000_000_000}]}
 
@@ -302,7 +319,7 @@ class TheTaskAI(unittest.TestCase):
         with mock.patch.object(taskbrain.TaskBrain, "_laptop", laptop):
             answer = taskbrain.TaskBrain("qwen3.5:9b", False).decide([{"role": "system", "content": "Rules."}, {"role": "user", "content": "TASK"}], tasker.FORM, lambda: False)
         self.assertEqual(answer["action"], "wait")
-        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object"):
+        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object", "left: the part of the TASK to do now"):
             self.assertIn(word, shown[0][0]["content"])
 
     def test_without_a_task_ai_it_says_so_and_guesses_nothing(self) -> None:
