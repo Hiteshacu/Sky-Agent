@@ -134,6 +134,7 @@ class View:
 
     lines: list[str] = field(default_factory=list)
     numbered: dict[int, screen.Element] = field(default_factory=dict)
+    listed: list[str] = field(default_factory=list)  # the rows of a list: those with the same button in each
     beside: dict[int, str] = field(default_factory=dict)  # for one of several things with the same name: what stands in its row
 
     def text(self) -> str:
@@ -185,7 +186,10 @@ def view(observation: screen.Observation, words: list[screen.Element], whole: bo
         for n in range(number - sum(p.startswith("[") for p in parts) + 1, number + 1):
             name = result.numbered[n].name
             if name and sum(e.name == name for e, _ in things) > 1:
-                result.beside[n] = " ".join(e.name for e, _ in row if e.name and e.name != name)[:60]
+                whole_row = " ".join(e.name for e, _ in row if e.name and e.name != name)
+                result.beside[n] = whole_row[:60]
+                if len(whole_row) > 4 and whole_row[:140] not in result.listed and result.numbered[n].kind in ("button", "link", "splitbutton"):
+                    result.listed.append(whole_row[:140])
         line = "   ".join(parts)
         size += len(line)
         if size > letters:
@@ -305,6 +309,13 @@ def own_words(box: screen.Element, task: str) -> bool:
     return bool(_WRITES.search(_NOT_WANTED.sub(" ", task))) and not _PERSONAL.search(f"{box.name} {box.near}")
 
 
+def _gone_list(last: View | None, now: View) -> str:
+    """The rows of a list that was left. A small AI forgets to note them, and then looks for the same list again."""
+    if last is None or len(last.listed) < 3 or set(last.listed) & set(now.listed):
+        return ""
+    return ("The list on an earlier page: " + "; ".join(last.listed))[:1200]
+
+
 def _suggested(typed: str, before: screen.Observation, now: screen.Observation) -> list[screen.Element]:
     """What came up under the box for the words typed into it: "Udupi" for Udupi. Not for a search box, where results come up."""
     box = now.focused
@@ -399,6 +410,7 @@ class Tasker(_Base):
         key = typed = ""
         offered: list[screen.Element] = []  # what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
+        now: View | None = None
         opened: set[str] = set()  # names of what was clicked
         checked = refused = 0
         held: set[str] = set()  # buttons that nobody asked for
@@ -442,7 +454,9 @@ class Tasker(_Base):
                         continue
             acted = False
             before = observation
-            now = view(observation, self._words(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
+            last_view, now = now, view(observation, self._words(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
+            if (rows := _gone_list(last_view, now)) and rows not in notes:
+                notes.append(rows)
             messages = [
                 {"role": "system", "content": PROMPT + f"\nToday is {datetime.now():%A, %d %B %Y}."},
                 {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}\n\nSTEPS SO FAR:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}\n\nThe next step:"},

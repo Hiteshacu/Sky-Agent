@@ -205,6 +205,17 @@ class Questions(unittest.TestCase):
         now.elements[1].name = "Search products"
         self.assertEqual(tasker._suggested("Udupi", before, now), [])
 
+    def test_a_list_that_was_left_is_remembered(self) -> None:
+        from skyagent import aware
+
+        rows = [("Sea Breeze 899", 100), ("Coast King 520", 200), ("Green Hills 1150", 300)]
+        first = page(*(t for name, top in rows for t in (("text", name, 50, top), ("button", "View seats", 400, top))))
+        then = page(("button", "Seat L5", 50, 100))
+        listed, seats = (tasker.view(o, aware.clickable_words(o)) for o in (first, then))
+        self.assertEqual(tasker._gone_list(listed, seats), "The list on an earlier page: Sea Breeze 899; Coast King 520; Green Hills 1150")
+        self.assertEqual(tasker._gone_list(listed, listed), "")
+        self.assertEqual(tasker._gone_list(seats, listed), "")
+
     def test_an_answer_that_was_cut_off(self) -> None:
         self.assertTrue(tasker._cut_off("The message says: 'Dear reader, "))
         self.assertFalse(tasker._cut_off("The book is due on 4 January."))
