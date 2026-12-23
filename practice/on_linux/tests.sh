@@ -17,4 +17,4 @@ known='test_speech|test_it_tells_what_it_sees|test_code_for_this_pc|test_words_a
 cat "$out"/* | grep -E "^Ran" | awk '{n += $2} END {print n " tests"}'
 new=$(cat "$out"/* | grep -E "^(ERROR|FAIL):" | grep -vE "$known")
 echo "Not possible on Linux:"; cat "$out"/* | grep -E "^(ERROR|FAIL):" | grep -E "$known"
-[ -z "$new" ] && [ "$(grep -LE '^Ran' "$out"/* | wc -l)" = 0 ] && echo "Everything else passes" || { echo "Failed:"; echo "$new"; grep -LE '^Ran' "$out"/*; for f in $(grep -lE "^(ERROR|FAIL):" "$out"/*); do tail -30 "$f"; done; exit 1; }
+[ -z "$new" ] && [ "$(grep -LE '^Ran' "$out"/* | wc -l)" = 0 ] && echo "Everything else passes" || { echo "Failed:"; echo "$new"; grep -LE '^Ran' "$out"/*; cat "$out"/* | awk '/^=+$/ {show = 0} /^(ERROR|FAIL):/ {show = $0 !~ /'"$known"'/} show'; exit 1; }

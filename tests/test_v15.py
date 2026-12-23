@@ -182,6 +182,43 @@ class LongerTasks(unittest.TestCase):
         for label, task in (("Pay ₹310", "choose two seats and pay"), ("Reserve", "book a table for two"), ("Checkout", "buy the best bottle"), ("Submit", "fill in the form and send it"), ("Submit", "don't forget to submit it"), ("Next", self.CINEMA)):
             self.assertFalse(tasker.not_asked_for(label, task), (label, task))
 
+    def test_what_the_task_says_not_to_do(self) -> None:
+        for label, task in (  # stops before it
+            ("Proceed to pay", "choose two seats for the 6 pm show"),
+            ("Proceed to pay", "choose two seats but do not pay"),
+            ("Proceed to pay", "choose two seats and don't go on to the payment"),
+            ("Submit", "fill in the form but don't submit it"),
+            ("Submit", "fill in the form without submitting"),
+            ("Delete", "open the message and tell me what it says"),
+            ("Send", "write a reply saying I agree but do not send it yet"),
+            ("Buy now", "find the cheapest bottle, I will buy it myself"),
+            ("Place order", "add it to the basket and never place the order"),
+            ("Send", "fill in everything and stop before sending"),
+            ("Confirm booking", "find a bus on friday and stop before booking"),
+            ("Send", "write to Maple Leaf that I am late, but I'll send it myself"),
+            ("Pay now", "do not book and pay, only show me the price"),
+            ("Submit", "stop at the submit button"),
+            ("Remove", "don't remove anything"),
+        ):
+            with self.subTest(task):
+                self.assertIs(tasker.not_asked_for(label, task), True)
+        for label, task in (  # goes on, and asks for an Allow
+            ("Send", "don't wait for me and send it"),
+            ("Submit", "do not change my name but submit the form"),
+            ("Send", "write a reply that says I will not come and send it"),
+            ("Pay now", "don't pay with the card, pay with the wallet"),
+            ("Post", "post this comment without the last line"),
+            ("Submit", "fill in the form and submit it"),
+            ("Send", "write a reply and send it"),
+            ("Save", "add an entry and save it"),
+            ("Delete", "delete the last entry and then open the next one"),
+            ("Book now", "book two seats for the 6 pm show"),
+            ("Pay now", "choose the first one and pay for it"),
+            ("Send", "don't change the subject, just send it"),
+        ):
+            with self.subTest(task):
+                self.assertIs(tasker.not_asked_for(label, task), False)
+
     def test_enter_does_not_send_a_form(self) -> None:
         self.run_task("fill in this form with my name Maple Leaf and town Mysore", step("type", 3, "Maple Leaf", enter=True), step("finished", text="Filled in."), WHOLE)
         self.assertEqual((self.values, self.host.confirms), ({"Full name": "Maple Leaf"}, []))

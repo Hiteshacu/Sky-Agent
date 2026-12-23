@@ -12,8 +12,8 @@ Written on 23 December 2026, so that the work can go on from another computer or
 
 1. Open the Claude app, go to **Code**, connect GitHub and choose the repository `Sky-Agent`.
 2. Start with, for example: *"Read HANDOVER.md and go on with the first open step."* `CLAUDE.md` gives Claude the rules of this project by itself.
-3. Claude works on a Linux computer in the cloud, where this Windows program cannot run. So every push starts the workflow **Tests** (tab **Actions** on GitHub), which runs all tests on a Windows computer. Wait for the green tick before merging.
-4. What cannot be done from the phone: hearing tests, tests with the real mouse, tests of the task AI, and the installer. Collect these for the next time at a laptop.
+3. Claude works on a Linux computer in the cloud. The program itself cannot run there, but nearly all tests can, with a stand-in for Windows: `bash practice/on_linux/tests.sh` (half a minute). Every push also starts the workflow **Tests** (tab **Actions** on GitHub), which runs everything on a real Windows computer. Wait for the green tick before merging.
+4. What cannot be done from the phone: hearing tests, tests with the real mouse, real sites, and the installer. Collect these for the next time at a laptop.
 
 **On another Windows laptop:** clone the repository and double-click `Start Sky Agent.bat`. It installs Python and the packages and downloads the offline AI (about 780 MB). For longer tasks also install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:9b` (6.6 GB).
 
@@ -53,10 +53,10 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 |---|---|---|
 | `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA if switched on | works with Ollama; **the online way was never tried** |
 | `skyagent/tasker.py` | the loop, its limits and its safety rules | works on practice pages, see the results |
-| `skyagent/jobs.py` | one clear command, or a job? | new, tried with 28 sentences |
+| `skyagent/jobs.py` | one clear command, or a job? | counts the parts of a sentence (actions, names, times, values); 81 sentences in `practice/phrases/jobs.txt` |
 | `skyagent/agent.py`, `aware.py`, `choices.py` | send jobs to the loop; practice questions use the task AI | done |
-| `skyagent/dialogs.py` | Settings page "Tasks" | written, **never opened and looked at** |
-| `practice/` | practice pages in an invisible Edge; the real mouse is never used | works |
+| `skyagent/dialogs.py` | Settings page "Tasks" | opens, and every choice is taken over (checked by the workflow, which also keeps pictures of it: Actions → Tests → `settings-window`). Nobody has looked at it with their own eyes yet |
+| `practice/` | nine practice pages in an invisible Edge; the real mouse is never used | works, also in the workflow with fixed answers instead of an AI (`check_pages.py`) |
 
 Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on.
 

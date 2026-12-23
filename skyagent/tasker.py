@@ -92,7 +92,10 @@ _SAME_THING = tuple(re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for words in 
     r"register|registration|enrol\w*|sign (?:me )?up|join|create (?:an? |my )?account",
     r"sign out|log ?out|deactivate",
 ))  # fmt: skip
-_NOT_WANTED = re.compile(r"\b(?:do not|don'?t|never|without|not|before(?: you| i| we)?|but no|instead of|no need to)\s+(?:(?:yet|actually|even|really|the|any|a|it|to|click|press|on)\s+)*[\w-]+(?: (?:or|and|nor) [\w-]+)?", re.IGNORECASE)
+_NOT_WANTED = re.compile(
+    r"\b(?:do not|don'?t|never|without|not|before(?: you| i| we)?|but no|instead of|no need to|stop (?:at|before))\b(?!\s+(?:forget|hesitate|fail|only|just)\b)(?:\s+(?!(?:and|but|just|then|only)\b)[\w'-]+){1,7}(?:(?<=\w) and [\w-]+(?=\s*(?:[,.;!?]|$)))?"  # up to the end of this part of the sentence
+    r"|\b(?:i|we)(?:'ll| will| can| want to|'d like to)?\b[^,.;!?]*\b(?:myself|ourselves|on my own)\b", re.IGNORECASE)  # fmt: skip
+_THING = re.compile(r"\b(?:an?|the|my|this|that|his|her|their|your|no) [\w-]+", re.IGNORECASE)
 _GOES_ON = re.compile(r"\b(?:next|more|previous|back|continue|older|newer|up|down|plus|minus|increase|decrease|add (?:one|another|row|line))\b|^\W*$|^\d+$", re.IGNORECASE)  # pressed several times on purpose
 _REAL_EXAM = re.compile(
     r"\bproctor\w*|\bcandidate (?:id|name|number)\b|\bhall ticket\b|\broll (?:no|number)\b|\bfull[- ]?screen mode is (?:required|mandatory)|\bwebcam (?:is )?(?:required|on|access)|\btab switch\w*"
@@ -225,8 +228,10 @@ def not_asked_for(label: str, task: str) -> bool:
     """Is this a button that pays, sends, books or deletes, while the task says nothing of the kind? The user is not
     asked about such a button: the work is done before it."""
     wanted = _NOT_WANTED.sub(" ", task)
+    unwanted = " ".join(m.group() for m in _NOT_WANTED.finditer(task))
     groups = [g for g in _SAME_THING if g.search(label)]
-    return bool(groups) and not any(g.search(wanted) for g in groups)
+    # "write a reply, but do not send it": the reply is a thing here, not something to be done
+    return bool(groups) and not any(g.search(_THING.sub(" ", wanted) if g.search(unwanted) else wanted) for g in groups)
 
 
 def _commits(e: screen.Element) -> bool:
