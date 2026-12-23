@@ -35,8 +35,11 @@ class MadeUpAI:
         self.answers = list(answers)
         self.steps: list[str] = []  # what was shown for each step
         self.checks: list[str] = []  # and for each second look
+        self.forms: list[Any] = []  # the form of the answer for each step
 
     def decide(self, messages: Any, form: Any, stop: Callable[[], bool], most: int = 0) -> dict[str, Any]:
+        if "action" in form["properties"]:
+            self.forms.append(form)
         (self.steps if "action" in form["properties"] else self.checks).append(messages[-1]["content"])
         if stop():
             raise GroqError("Cancelled")
@@ -117,6 +120,46 @@ class LongerTasks(unittest.TestCase):
         self.assertEqual(self.clicked, ["6:00 PM"])
         self.assertIn("NOT done", self.ai.steps[-1])
         self.assertIn("got stuck", result.summary)
+
+    def test_scrolling_that_changes_nothing_is_not_offered_again(self) -> None:
+        with mock.patch.object(agent_module.inputs, "scroll"):
+            self.run_task(self.CINEMA, step("scroll_down"), step("scroll_down"), step("click", 1), step("finished", text="Done."), WHOLE)
+        self.assertIn("scroll_down", self.ai.forms[0]["properties"]["action"]["enum"])
+        self.assertNotIn("scroll_down", self.ai.forms[1]["properties"]["action"]["enum"])
+        self.assertIn("scroll_down", self.ai.forms[3]["properties"]["action"]["enum"])  # the screen is another one now
+
+    def test_it_is_not_told_that_nothing_changed_when_something_did(self) -> None:
+        """Open a message, back to the list, open it again: the screen is the same as before, but the first click did work."""
+        self.rows[:] = [("button", "Library"), ("button", "Service")]
+        letter = [("button", "Back")]
+        first = list(self.rows)
+
+        def click(name: str) -> None:
+            self.rows[:] = first if name == "Back" else letter
+            self.news[:] = [] if name == "Back" else [f"{name}: your book is due"]
+
+        self.on_click = click
+        self.run_task(self.CINEMA, *[step("click", 1)] * 5, step("click", 2), step("finished", text="Done."), WHOLE)
+        refused = [line for line in self.ai.steps[5].splitlines() if "NOT done" in line]
+        self.assertEqual(len(refused), 1, self.ai.steps[5])
+        self.assertIn("your book is due", refused[0])
+        self.assertNotIn("nothing changed", self.ai.steps[5])
+
+    def test_what_was_read_is_kept(self) -> None:
+        self.run_task(self.CINEMA, step("click", 1, note="Copper bottle has 4.7 stars"), step("click", 2, note=""), step("finished", text="Done."), WHOLE)
+        self.assertNotIn("NOTES", self.ai.steps[0])
+        for shown in (self.ai.steps[2], self.ai.checks[0]):
+            self.assertIn("- Copper bottle has 4.7 stars", shown)
+
+    def test_done_without_proof_is_not_done(self) -> None:
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof": "6 pm: step 1; two seats: NO PROOF", "missing": "two seats", "complete": True}, step("click", 2), step("finished", text="All done."), WHOLE)
+        self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
+        self.assertIn("ANSWER to check: Both done.", self.ai.checks[0])
+
+    def test_suggestions_under_a_box(self) -> None:
+        agent_module.inputs.type_text.side_effect = lambda words, *_, **__: (self.write(words), self.news.extend(["Mysore", "Mysore Airport"]))  # type: ignore[attr-defined]
+        self.run_task("fill in this form with my town Mysore and tick what fits", step("type", 3, "Mysore"), step("finished", text="Done."), WHOLE)
+        self.assertIn("These are suggestions", self.ai.steps[1])
 
     def test_adding_the_same_thing_twice(self) -> None:
         """"Basket (1)" is a change on the screen, so only a second look can tell that once was enough."""
