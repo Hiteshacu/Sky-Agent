@@ -355,6 +355,21 @@ class WhatTheAISees(unittest.TestCase):
         for line, name, stars in zip(lines, ("Steel", "Copper"), ("4.1", "4.7"), strict=True):
             self.assertTrue(name in line and stars in line and "Add to basket" in line, lines)
 
+    def test_a_list_that_goes_on(self) -> None:
+        page = base.observation("notepad.exe", [Element(1, "link", "Lemon rice", Rect(100, 100, 300, 130)), Element(2, "button", "Next page ›", Rect(100, 200, 300, 230))])
+        self.assertIn('The list goes on: [2] "Next page', tasker.view(page, [], whole=True).text())
+        self.assertNotIn("goes on", tasker.view(page, []).text())
+        for words, whole in (("find the cheapest bus", True), ("the recipe that takes the least time", True), ("the best rated one", True), ("open the first result", False), ("a request from the guest", False), ("the latest news", True)):
+            self.assertEqual(bool(tasker._WHOLE_LIST.search(words)), whole, words)
+
+    def test_what_a_switch_or_list_stands_on_now(self) -> None:
+        def page(on: bool, language: str) -> Observation:
+            return base.observation("notepad.exe", [Element(1, "checkbox", "Newsletter", Rect(1, 1, 90, 20), selected=on), Element(2, "combobox", "Language", Rect(1, 40, 90, 60), value=language)])
+
+        self.assertEqual(tasker._changed(page(True, "English"), page(False, "English")), " -> “Newsletter” is off now")
+        self.assertEqual(tasker._changed(page(True, "English"), page(True, "Hindi")), " -> “Language” is “Hindi” now")
+        self.assertIn('checkbox "Newsletter" (off)', tasker.view(page(False, "English"), []).text())
+
     def test_lines_of_a_text_stay_separate(self) -> None:
         seen = self.see(texts=tuple((Rect(100, 100 + 24 * i, 500, 120 + 24 * i), f"Line {i}") for i in range(4)))
         self.assertEqual(len(seen.lines[1:]), 4)

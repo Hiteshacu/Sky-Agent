@@ -85,7 +85,7 @@ class TaskBrain:
                 answer = json.loads(found[0]) if found else None
             except ValueError:
                 answer = None
-            if isinstance(answer, dict) and all(k in answer for k in form["required"]):
+            if isinstance(answer, dict) and all(k in answer for k in form["required"] if k not in ("note", "proof", "result")):  # it can go on without these
                 return answer
         raise GroqError("The task AI gave no usable answer.")
 

@@ -44,7 +44,7 @@ FORM: dict[str, Any] = {
         "text": {"type": "string", "maxLength": 400, "description": "the words to type, the key, the site, the search, the question or the final answer"},
         "enter": {"type": "boolean", "description": "press Enter after typing"},
     },
-    "required": ["seen", "left", "action", "number", "text"],
+    "required": ["seen", "note", "left", "action", "number", "text"],
 }
 _CHECK_FORM: dict[str, Any] = {
     "type": "object",
@@ -54,7 +54,7 @@ _CHECK_FORM: dict[str, Any] = {
         "complete": {"type": "boolean"},
         "result": {"type": "string", "maxLength": 260, "description": "one or two sentences for the user: what is done now, with the facts on the SCREEN"},
     },
-    "required": ["missing", "complete"],
+    "required": ["proof", "missing", "complete", "result"],
 }
 PROMPT = """You operate the user's Windows computer, one step at a time, to finish their TASK.
 Every turn you see the steps done so far and the SCREEN. Controls have a [number]; other lines are plain text.
@@ -100,6 +100,9 @@ _NOT_WANTED = re.compile(
     r"\b(?:do not|don'?t|never|without|not|before(?: you| i| we)?|but no|instead of|no need to|stop (?:at|before))\b(?!\s+(?:forget|hesitate|fail|only|just)\b)(?:\s+(?!(?:and|but|just|then|only)\b)[\w'-]+){1,7}(?:(?<=\w) and [\w-]+(?=\s*(?:[,.;!?]|$)))?"  # up to the end of this part of the sentence
     r"|\b(?:i|we)(?:'ll| will| can| want to|'d like to)?\b[^,.;!?]*\b(?:myself|ourselves|on my own)\b", re.IGNORECASE)  # fmt: skip
 _THING = re.compile(r"\b(?:an?|the|my|this|that|his|her|their|your|no) [\w-]+", re.IGNORECASE)
+_MORE = re.compile(r"\W*(?:next(?: page)?|(?:show|load|see|view) (?:more|all)(?: [\w ]{1,20})?|more (?:results|items|offers))\W*", re.IGNORECASE)
+_WHOLE_LIST = re.compile(r"\b(?:(?:cheap|low|high|short|long|fast|quick|small|larg|bigg|new|lat|old|earli|near|clos|light|strong|great|easi)est|best|worst|least|most)\b", re.IGNORECASE)
+MOST_PAGES = 5  # of a list are looked at
 _YES = re.compile(r"\W*(?:yes|yeah|yep|sure|ok(?:ay)?|please do|do it|go ahead|of course)\b", re.IGNORECASE)
 _GOES_ON = re.compile(r"\b(?:next|more|previous|back|continue|older|newer|up|down|plus|minus|increase|decrease|add (?:one|another|row|line))\b|^\W*$|^\d+$", re.IGNORECASE)  # pressed several times on purpose
 _REAL_EXAM = re.compile(
@@ -129,8 +132,9 @@ class View:
         return "\n".join(self.lines)
 
 
-def view(observation: screen.Observation, words: list[screen.Element]) -> View:
-    """Everything in reading order, row by row, so that a price stands beside its button as it does for people."""
+def view(observation: screen.Observation, words: list[screen.Element], whole: bool = False) -> View:
+    """Everything in reading order, row by row, so that a price stands beside its button as it does for people.
+    whole: the task needs the whole list ("the cheapest"), so it is said if there is more of it."""
     browser = observation.window.process in screen.BROWSER_PROCESSES
     page = skills._page(observation)
     things: list[tuple[screen.Element, bool]] = []
@@ -176,6 +180,8 @@ def view(observation: screen.Observation, words: list[screen.Element]) -> View:
             result.lines.append("(more below: scroll_down)")
             break
         result.lines.append(line)
+    if whole and (more := next((n for n, e in result.numbered.items() if _MORE.fullmatch(e.name.strip()) and not e.editable), None)):
+        result.lines.append(f'The list goes on: [{more}] "{result.numbered[more].name[:40]}" shows more of it. Note the best so far, then look there too, or sort the list, before you choose.')
     if observation.focused and observation.focused.editable:
         now = next((n for n, e in result.numbered.items() if e is observation.focused), None)
         result.lines.append(f"The cursor is in box [{now}]." if now else "The cursor is in a box.")
@@ -211,6 +217,8 @@ def _told(e: screen.Element, observation: screen.Observation) -> str:
         text += f' = "{e.value[:50]}"' if e.value and names.plain(e.value) != names.plain(name) else " (empty)" if e.editable and not e.value else ""
     if e.selected:
         text += " (on)" if e.kind in ("checkbox", "radio", "button") else " (selected)"
+    elif e.kind == "checkbox" and e.selected is False:
+        text += " (off)"
     return text
 
 
@@ -271,6 +279,7 @@ class Tasker(_Base):
         before: screen.Observation | None = None
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
         led_to: dict[str, str] = {}  # and what came of it
+        pages = 0  # how often a list was opened further
         key = typed = ""
         notes: list[str] = []  # facts from earlier screens
         checked = refused = 0
@@ -300,7 +309,7 @@ class Tasker(_Base):
                 refused = refused if came == NOTHING else max(0, refused - 1)
             acted = False
             before = observation
-            now = view(observation, self._words(observation))
+            now = view(observation, self._words(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)))
             messages = [
                 {"role": "system", "content": PROMPT + f"\nToday is {datetime.now():%A, %d %B %Y}."},
                 {"role": "user", "content": f"TASK: {goal}\n\nSTEPS SO FAR:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}\n\nThe next step:"},
@@ -385,6 +394,7 @@ class Tasker(_Base):
                 if refused >= 5:
                     return RunResult(f"I stopped after several errors. The last one: {error}", False, steps)
                 continue
+            pages += action == "click" and element is not None and bool(_MORE.fullmatch(element.name.strip()))
             if action == "click" and now.beside.get(number):
                 done += f" (beside {now.beside[number]})"
             if done.startswith("the user answered"):
@@ -549,16 +559,36 @@ def _short(history: list[str]) -> str:
     return "; ".join(d[:70] for d in done[-4:]) or "nothing yet"
 
 
+def _switched(before: screen.Observation, now: screen.Observation) -> str:
+    """Switches and lists that stand on something else now: "“Newsletter” is off now". That is the proof of such a step."""
+    def states(observation: screen.Observation) -> dict[tuple[str, str], str]:
+        found: dict[tuple[str, str], str] = {}
+        for e in observation.elements:
+            name = e.name or e.near
+            if not name or e.kind not in ("checkbox", "radio", "combobox"):
+                continue
+            state = f"“{e.value[:60]}”" if e.kind == "combobox" and e.value else "" if e.selected is None else "on" if e.selected else "off"
+            found[e.kind, name] = "" if (e.kind, name) in found else state  # two with the same name: nobody knows which
+        return found
+
+    old, new = states(before), states(now)
+    told = [f"“{name[:60]}” is {state} now" for (kind, name), state in new.items() if state and old.get((kind, name), state) != state]
+    return "; ".join(told[:3]) + "; " if told else ""
+
+
 def _changed(before: screen.Observation, now: screen.Observation) -> str:
     if before.window.hwnd != now.window.hwnd or before.window.title != now.window.title:
         return f' -> now in "{now.window.title[:70]}"'
     if screen.change_signature(before) == screen.change_signature(now):
         return NOTHING
+    news = _switched(before, now)
     old = {names.plain(t) for _, t in before.texts} | {names.plain(e.name) for e in before.elements}
     shown = [*(t for _, t in now.texts), *(e.name for e in now.elements)]
     fresh = list(dict.fromkeys(t[:160] for t in shown if t and names.plain(t) not in old))
     if fresh:
-        return " -> new on the screen: " + " | ".join(fresh[:6])[:360]
+        return f" -> {news}new on the screen: " + " | ".join(fresh[:6])[:360]
+    if news:
+        return f" -> {news.rstrip('; ')}"
     left = {names.plain(t) for t in shown}
     gone = list(dict.fromkeys(t[:60] for t in (*(t for _, t in before.texts), *(e.name for e in before.elements)) if t and names.plain(t) not in left))
     return f" -> no longer on the screen: {' | '.join(gone[:4])}" if gone else " -> the screen changed"
