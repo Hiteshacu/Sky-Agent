@@ -61,8 +61,16 @@ Every sentence is sorted first, by rules:
 "Look for a bottle here and add the best rated one to my basket" needs several steps that depend on what the page shows. Sky looks at the screen, lets an AI choose one step, does it, checks what changed, and goes on. ⋯ → Settings → **Tasks** says who chooses the steps:
 
 - **laptop** (normal): a bigger AI on this laptop through [Ollama](https://ollama.com), tried with `qwen3.5:9b` (6.6 GB, a graphics card with 8 GB, plugged in). Without it, longer tasks are not done and everything else works as before.
-- **online**: only if you switch it on, with an NVIDIA key. The text on your screen is then sent to NVIDIA while a task runs.
+- **online**: only if you switch it on, with an NVIDIA key. Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
 - **off**.
+
+To use Nemotron: get a key at [build.nvidia.com](https://build.nvidia.com/settings/api-keys), open ⋯ → Settings → **Tasks**, choose **online**, paste the key, press **Test the AI**, then **Save**.
+
+| Say | What happens |
+| --- | --- |
+| “Write an email to maple@example.com, tell her I am sick today and cannot come, write a proper subject and send it” | Subject and text are written in clear sentences, only with what you said. You see the whole email and press Allow; then it is sent. |
+| “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
+| “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
 
 It asks before paying, submitting, sending and before typing words you did not say. It does not do real exams or hiring tests. This part is new and has had few tests: see [HANDOVER.md](HANDOVER.md).
 

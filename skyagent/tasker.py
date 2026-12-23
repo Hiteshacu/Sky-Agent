@@ -112,9 +112,9 @@ _REAL_EXAM = re.compile(
     r"\bproctor\w*|\bcandidate (?:id|name|number)\b|\bhall ticket\b|\broll (?:no|number)\b|\bfull[- ]?screen mode is (?:required|mandatory)|\bwebcam (?:is )?(?:required|on|access)|\btab switch\w*"
     r"|\b(?:hackerrank|codility|hirevue|testgorilla|mettl|amcat|examity|proctorio|hackerearth|imocha|shl)\b|\b(?:hiring|recruitment|pre-employment|coding) (?:test|assessment|challenge)\b"
     r"|\b(?:graded|final|mid-?term|semester|board|entrance) (?:quiz|exam\w*|test|assessment)\b", re.IGNORECASE)  # fmt: skip
-_QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|mcqs?|questions?|problems?|exercises?|puzzles?|solve|(?:sql|the) quer(?:y|ies)|coding|code)\b", re.IGNORECASE)
+_QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|mcqs?|questions?|problems?|exercises?|puzzles?|solve|(?:sql|the) quer(?:y|ies)|coding)\b", re.IGNORECASE)
 _ONE_ANSWER = re.compile(r"(?:check|submit|confirm|save|send)(?: (?:my|your|the|this))? (?:answer|code|query|solution)|run(?: (?:my|your|the))?(?: (?:code|query|tests?))?|check", re.IGNORECASE)
-_WRITES = re.compile(r"\b(?:answer|solve|complete .{0,30}(?:quiz|questions?|exercises?)|write|code|compose|draft|reply|respond|summar\w+|describe|explain|translate|comment|suggest)\b|\bquer(?:y|ies)\b", re.IGNORECASE)
+_WRITES = re.compile(r"\b(?:answer|solve|complete .{0,30}(?:quiz|questions?|exercises?)|write|compose|draft|reply|respond|summar\w+|translate|comment)\b|\bquer(?:y|ies)\b", re.IGNORECASE)
 _PERSONAL = re.compile(
     r"\b(?:(?:first|last|full|middle|sur|user|your|father\S*|mother\S*) ?name|name|phone|mobile|contact|e-?mail|address|street|city|town|state|country|zip|pin ?code|postal|age|birth\w*|dob|gender|passport|aadhaar|pan|licen[cs]e|id|to|cc|bcc|recipients?)\b", re.IGNORECASE)  # fmt: skip
 NOTHING = " -> nothing changed"
@@ -305,6 +305,17 @@ def own_words(box: screen.Element, task: str) -> bool:
     return bool(_WRITES.search(_NOT_WANTED.sub(" ", task))) and not _PERSONAL.search(f"{box.name} {box.near}")
 
 
+def _suggested(typed: str, before: screen.Observation, now: screen.Observation) -> str:
+    """What came up under the box for the words typed into it: "Udupi" for Udupi. Not for a search box, where results come up."""
+    box = now.focused
+    if not typed or box is None or safety.is_search_field(box):
+        return ""
+    old = [(names.plain(t), r) for r, t in before.texts] + [(names.plain(e.name), e.rect) for e in before.elements]
+    new = [(e.name, e.rect) for e in now.elements if e is not box and e.kind not in ("document", "edit")] + [(t, r) for r, t in now.texts]
+    fits = [t for t, r in new if names.plain(t).startswith(names.plain(typed)) and (names.plain(t), r) not in old and 0 <= r.top - box.rect.bottom + 8 < 400 and r.left < box.rect.right + 40 and r.right > box.rect.left - 40]
+    return min(fits, key=len, default="")
+
+
 def _cut_off(text: str) -> bool:
     """An answer that ends in the middle: "The message says: 'Dear reader, "."""
     return bool(re.search(r"[,:;(“‘]\s*['\"]?\s*$", text)) or not text.strip()
@@ -373,7 +384,7 @@ class Tasker(_Base):
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
         led_to: dict[str, str] = {}  # and what came of it
         pages = 0  # how often a list was opened further
-        key = typed = ""
+        key = typed = offered = ""  # offered: what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
         opened: set[str] = set()  # names of what was clicked
         checked = refused = 0
@@ -396,7 +407,8 @@ class Tasker(_Base):
                 return RunResult("This looks like a real test that counts for something. I only help with practice pages, so I left it alone.", False, steps)
             if before is not None and acted:
                 came = _changed(before, observation)
-                if typed and names.plain(typed) in names.plain(came) and "new on the screen" in came:
+                offered = _suggested(typed, before, observation)
+                if offered or typed and names.plain(typed) in names.plain(came) and "new on the screen" in came:
                     came += ". These are suggestions: click the one that fits"
                 history[-1] += came
                 last_click = "" if came == NOTHING else last_click
@@ -457,6 +469,11 @@ class Tasker(_Base):
                     return RunResult(result or _told_steps(steps) or "Done.", True, steps)
                 history.append(f"“{what}” was clicked just before. Still missing: {missing}. Click it again only if that is needed for it.")
                 continue
+            if offered and action in ("click", "type") and element is not None and not element.focused and names.plain(typed) not in what:
+                history.append(f"NOT done yet: for “{typed[:60]}” the page offers “{offered[:60]}”. Most pages count the words only if that is clicked, so click it first, if it fits.")
+                offered = ""  # said once
+                continue
+            offered = ""
             key = f"{action}|{what}|{element.rect.top // 40 if element else ''}|{'' if action in _WITHOUT_NUMBER else text.lower()}|{here}"
             tried[key] = tried.get(key, 0) + 1
             came = led_to.get(key, "")

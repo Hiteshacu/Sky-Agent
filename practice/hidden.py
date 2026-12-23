@@ -1,6 +1,6 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
 in the page tells what is on it, and Sky's clicks and keys go only to that page.
-SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
+SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=1: the online AI, with the key in NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
@@ -9,7 +9,9 @@ from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
 inputs._send=refuse; inputs.release_modifiers=lambda: None; winapi.focus_window=lambda *a,**k: True
-taskbrain.TaskBrain._online=refuse; ocr.lines=lambda *a,**k: []
+ONLINE=bool(os.environ.get("SKY_ONLINE"))
+if not ONLINE: taskbrain.TaskBrain._online=refuse
+ocr.lines=lambda *a,**k: []
 W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); tasker.MINUTES*=SLOW
 JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
 const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};
@@ -109,7 +111,9 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
         for _ in range(40):
             try: observe(); break
             except RuntimeError: time.sleep(.2)
-        a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model; a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
+        a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
+        if ONLINE: a.settings.task_ai="online"; a.settings.task_model=os.environ.get("SKY_MODEL",""); a.settings.nvidia_api_key=os.environ.get("NVIDIA_API_KEY") or "kept-by-the-network"  # a cloud session may add the key itself on the way
+        a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
         s=time.time(); r=a.run(a.heard([text]).text,c,mode="drive",spoken=True); dt=time.time()-s; t.cancel(); time.sleep(.2)
         return PAGE.state.get("log",[]),r,dt,asked,conf,opened
     finally: PAGE.close()
