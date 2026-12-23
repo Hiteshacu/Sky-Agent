@@ -196,7 +196,7 @@ Your own mouse and keys always win. Nothing glows and nothing is asked when you 
 
 ## How it works
 
-1. **It looks before it listens.** As soon as you start to speak, it reads the names of everything on the screen (`aware.py`). Two small recognisers of different makes write down your words (`ears.py`), and the reading that fits the screen, your programs and your browser profiles wins (`sense.py`, `sounds.py`). So "WartsApp" or "What's up?" in the address bar becomes WhatsApp, and in a chat "what's up" stays a greeting. If it is not sure, it asks. Words that only sound like "send", "delete" or "close" are always asked about.
+1. **It looks before it listens.** As soon as you start to speak, it reads the names of everything on the screen (`aware.py`). Two small recognisers of different makes write down your words (`ears.py`), and the reading that fits the screen, your programs and your browser profiles wins (`sense.py`, `sounds.py`). So "WartsApp" or "What's up?" in the address bar becomes WhatsApp, and in a chat "what's up" stays a greeting. If it is not sure, it asks. Words that only sound like "send", "delete" or "close" are always asked about. The second recogniser is also told the names that are on the screen, so it hears "Udupi" when a button says so. If a sentence stays unclear and a task AI is there (Settings → Tasks), that AI looks at the screen and guesses what was meant (`guess.py`); a guess that could do harm, or is not clear, is only offered as a question. Names of towns and people that you often say can be added in Settings → "Names and words I say".
 2. **Rules decide what is done** (`talk.py`, `instant.py`, `letters.py`, `offline.py`), never the AI. For a wording that no rule fits, the AI may suggest a simpler one (`reword.py`); the rules check it, and when in doubt you are asked.
 3. **The offline AI talks, writes and reads** (`brain.py`, `talk.py`): conversation, poems, essays, small programs, answers, summaries. It is Qwen3.5 0.8B, run by llama.cpp in a process of its own that only this program can use. It starts when it is needed (about 2 seconds here), uses about 1 GB of memory, and ends after 10 minutes without work or when you quit.
 4. **Its work is checked.** A model this small makes things up. So numbers and names that are not in the page are thrown out of summaries, page questions and research notes use the exact sentences, and letters and emails keep your own words. In a test it understood only 15 of 36 commands, which is why it never decides on an action.
@@ -254,6 +254,7 @@ skyagent/
   ears.py      speech recognition on this PC (two recognisers, “Better hearing”) and the speech detector
   sounds.py    how alike two names sound
   sense.py     what was meant: the words measured against what is really there; the best guess if no rule fits
+  guess.py     the task AI guesses an unclear sentence from its sound and the screen; rules check the guess
   sight.py     what a box without a name is for, places and colours, telling what is on the screen
   fields.py    text boxes: which one, what is in it, did the words arrive
   writing.py   typing, unsent drafts, approvals for the exact words, deleting a message

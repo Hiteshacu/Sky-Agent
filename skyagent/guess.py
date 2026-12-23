@@ -56,6 +56,17 @@ def ask(mind: TaskBrain, heard: Sequence[str], shown: str, stop: Callable[[], bo
     return check(heard, mind.decide(messages(heard, shown, options), FORM, stop, 200)) if heard else None
 
 
+def _in_a_part(heard: Sequence[str], ways: set[str]) -> bool:
+    """"The second one is right, choose foreign key" -> "select Foreign key": right, but much shorter. Then the user is asked."""
+    for way in ways:
+        wanted = re.sub(r"[^\w ]", "", re.sub(r" (?:button|option|link|box|field|tab)$", "", way.lower())).split()
+        for h in heard:
+            words = re.sub(r"[^\w ]", "", h.lower()).split()
+            if len(wanted) > 1 and any(alike(" ".join(words[i:i + len(wanted)]), " ".join(wanted)) >= _CLOSE for i in range(len(words) - len(wanted) + 1)):
+                return True
+    return False
+
+
 def check(heard: Sequence[str], answer: dict[str, Any]) -> Guess | None:
     """The AI only suggests: what does not sound like the sentence was made up, and what could do harm is asked."""
     meant = " ".join(str(answer.get("meant") or "").split()).strip(" .\"'")
@@ -63,7 +74,7 @@ def check(heard: Sequence[str], answer: dict[str, Any]) -> Guess | None:
         return None
     ways = {meant, re.sub(r"^(?:click(?: on)?|open|choose|select|press) (?=\w.{3})", "", meant, flags=re.IGNORECASE)}  # "view santa": only the name was said
     close = max((alike(re.sub(r"[^\w' ]", "", h.lower()), re.sub(r"[^\w' ]", "", w.lower())) for h in heard for w in ways), default=0.0)
-    if close < _FAR:
+    if close < _FAR and not _in_a_part(heard, ways):
         return None
     commands = instant.parse(meant)
     if commands is None and not jobs.is_job(meant):

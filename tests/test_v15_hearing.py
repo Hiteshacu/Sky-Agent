@@ -93,6 +93,9 @@ class Guessing(unittest.TestCase):
     def test_only_the_name_was_said(self) -> None:
         self.assertEqual(guess.check(["Dear Sita", "View santa"], self.answer("click View seats")), guess.Guess("click View seats", True))  # a button that buys or sends still asks by itself
 
+    def test_a_short_guess_from_a_long_sentence_is_asked(self) -> None:
+        self.assertEqual(guess.check(["This second one is right. Choose foreign means.", "The second one is what choose foreign key."], self.answer("Select the 'Foreign key' button.")), guess.Guess("Select the 'Foreign key' button", False))
+
     def test_made_up_or_no_instruction(self) -> None:
         self.assertIsNone(guess.check(["we should eat something"], self.answer("delete all emails")))
         self.assertIsNone(guess.check(["Open no pad"], self.answer("open Notepad", kind="talk")))
