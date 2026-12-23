@@ -378,6 +378,14 @@ class WhatTheAISees(unittest.TestCase):
         self.assertEqual(tasker._changed(page(True, "English"), page(True, "Hindi")), " -> “Language” is “Hindi” now")
         self.assertIn('checkbox "Newsletter" (off)', tasker.view(page(False, "English"), []).text())
 
+    def test_a_date_that_is_picked_and_not_typed(self) -> None:
+        def page(value: str | None) -> Observation:
+            return base.observation("notepad.exe", [Element(1, "edit", "Choose a day", Rect(1, 1, 90, 20), value=value, near="Travel date")])
+
+        self.assertIn('box "Choose a day" (Travel date) (empty)', tasker.view(page(None), []).text())
+        self.assertIn('box "Choose a day" (Travel date) = "25 December 2026"', tasker.view(page("25 December 2026"), []).text())
+        self.assertEqual(tasker._changed(page(None), page("25 December 2026")), " -> “Choose a day” is “25 December 2026” now")
+
     def test_lines_of_a_text_stay_separate(self) -> None:
         seen = self.see(texts=tuple((Rect(100, 100 + 24 * i, 500, 120 + 24 * i), f"Line {i}") for i in range(4)))
         self.assertEqual(len(seen.lines[1:]), 4)

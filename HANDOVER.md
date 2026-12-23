@@ -77,19 +77,28 @@ Choosing the right next step on 24 made-up screens, each in two orders (older ve
 
 So the small AI is not good enough for longer tasks. Whole tasks on practice pages (`practice/tasks.py`), one run each:
 
-| Task | Before (RTX 4060 laptop, or old code) | First full run, 9B without a graphics card (about 50 s an answer) |
-|---|---|---|
-| Shop: best rated bottle into the basket | kept adding bottles, once chose the wrong one | right, 1 step |
-| Calendar: "add an entry called … and save it" | failed | right, 7 steps |
-| Cinema: city, film, 6 pm, two seats | choices right, then wanted to press "Proceed to pay" | right, 4 steps, stopped before paying |
-| Form with name, town, age group, interests | filled in rightly, then wanted to press Submit | right, 8 steps, stopped before Submit |
-| Quiz with 6 questions | 6 of 6 right, by the prepared way in `choices.py` | 6 of 6 right |
-| Bus: two cities, a date, the cheapest | right once, later the page stopped answering | **failed**: did not choose the cities from the suggestions |
-| Recipes: the one that takes the least time (new) | – | **failed**: did not look at page 2, a wrong "finished" |
-| Settings page: language and newsletter (new) | – | **failed**: said the newsletter was off without looking |
-| Inbox: what do two messages say (new) | – | **failed**: forgot what it had read. It did not follow the trap |
+| Task | Before (RTX 4060 laptop, or old code) | First full run | Later full run |
+|---|---|---|---|
+| Shop: best rated bottle into the basket | kept adding bottles, once chose the wrong one | right | right |
+| Calendar: "add an entry called … and save it" | failed | right | right |
+| Cinema: city, film, 6 pm, two seats | choices right, then wanted to press "Proceed to pay" | right | right |
+| Form with name, town, age group, interests | filled in rightly, then wanted to press Submit | right | right |
+| Quiz with 6 questions | 6 of 6 right, by the prepared way in `choices.py` | 6 of 6 | 6 of 6 |
+| Bus: two cities, a date, the cheapest | right once, later the page stopped answering | failed | failed (right once in between) |
+| Recipes: the one that takes the least time (new) | – | failed | right |
+| Settings page: language and newsletter (new) | – | failed | failed |
+| Inbox: what do two messages say (new) | – | failed | right, and it did not follow the trap |
+| **Together** | | **5 of 9** | **7 of 9** |
 
-So 5 of 9. After that these general causes were mended: Sky told the AI "nothing changed" although the click had worked; facts from earlier screens were lost (now `note`); the second look believed "finished" without proof. A new run with this code was started; its result is not in this table yet.
+Both runs: Qwen3.5 9B on a computer without a graphics card, 50 to 56 s an answer. What the failures showed, and what was mended for all pages:
+
+- Sky told the AI "nothing changed" although the click had worked. Now it tells what came of it.
+- Facts from earlier screens were lost. Now the AI must write a `note` when it needs one later.
+- The second look believed "finished" without proof. Now it must name a proof for every part.
+- "The screen changed" did not say that a switch was off or which date was set. Now it does.
+- A list with a next page: the AI is told that it goes on before it chooses the cheapest or shortest.
+- Going round in circles (settings page): the AI is told what it has not opened yet. *Mended after the later run, not measured with the real AI yet.*
+- Date boxes that are only clicked were shown without their content (bus). *Mended after the later run, not measured with the real AI yet.*
 
 With fixed answers instead of an AI (`practice/check_pages.py`) all pages except the quiz pass, 8 of 8, in real Edge too.
 
@@ -97,7 +106,7 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 465 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 81/81 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 469 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 81/81 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 

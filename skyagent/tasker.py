@@ -207,14 +207,15 @@ def _told(e: screen.Element, observation: screen.Observation) -> str:
     if is_address(e, observation):
         return f"address bar: {(e.value or '')[:80]}"
     name = " ".join((e.name or e.near).split())[:90]
-    kind = "box" if e.editable else {"combobox": "list", "listitem": "item", "dataitem": "item"}.get(e.kind, e.kind)
+    box = e.editable or e.kind == "edit"  # also one that is only clicked, such as a date that is picked from a calendar
+    kind = "box" if box else {"combobox": "list", "listitem": "item", "dataitem": "item"}.get(e.kind, e.kind)
     text = f'{kind} "{name}"' if kind else f'"{name}"'
     if e.near and names.plain(e.near) != names.plain(name):
         text += f" ({' '.join(e.near.split())[:60]})"
     if e.password:
         return text + " (password: only the user)"
-    if e.editable or e.kind == "combobox":
-        text += f' = "{e.value[:50]}"' if e.value and names.plain(e.value) != names.plain(name) else " (empty)" if e.editable and not e.value else ""
+    if box or e.kind == "combobox":
+        text += f' = "{e.value[:50]}"' if e.value and names.plain(e.value) != names.plain(name) else " (empty)" if box and not e.value else ""
     if e.selected:
         text += " (on)" if e.kind in ("checkbox", "radio", "button") else " (selected)"
     elif e.kind == "checkbox" and e.selected is False:
@@ -578,9 +579,10 @@ def _switched(before: screen.Observation, now: screen.Observation) -> str:
         found: dict[tuple[str, str], str] = {}
         for e in observation.elements:
             name = e.name or e.near
-            if not name or e.kind not in ("checkbox", "radio", "combobox"):
+            picked = e.kind == "combobox" or e.kind == "edit" and not e.editable and not e.password
+            if not name or not picked and e.kind not in ("checkbox", "radio"):
                 continue
-            state = f"“{e.value[:60]}”" if e.kind == "combobox" and e.value else "" if e.selected is None else "on" if e.selected else "off"
+            state = (f"“{e.value[:60]}”" if e.value else "empty") if picked else "" if e.selected is None else "on" if e.selected else "off"
             found[e.kind, name] = "" if (e.kind, name) in found else state  # two with the same name: nobody knows which
         return found
 
