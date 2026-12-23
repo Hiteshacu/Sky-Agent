@@ -10,6 +10,7 @@ import contextlib
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,7 @@ from . import (
     browsers,
     drawing,
     ears,
+    guess,
     inputs,
     instant,
     jobs,
@@ -33,9 +35,11 @@ from . import (
     sight,
     skills,
     taskbrain,
+    tasker,
     winapi,
 )
 from .fields import chosen, is_address, same_box
+from .groq import GroqError
 from .instant import Command
 from .safety import Declined, Instead
 from .sense import MAYBE, SURE, Reading, Thing, World
@@ -45,6 +49,7 @@ from .writing import TYPED_AGAIN, Writing
 if TYPE_CHECKING:
     from .inputs import Control
 
+GUESSING = 8.0  # seconds the task AI may think about what was said; a question to the user is quicker than more
 FRESH = 2.5  # seconds a look at the screen stays good for
 NUMBERS_LAST = 60.0  # seconds the numbers on the screen stay good for
 _SEEN = "text"  # an element that was only read off the screen
@@ -156,6 +161,7 @@ class _Base:
     _address_line: Any
     _do_add_person: Any
     _confirm: Any
+    _spoken: bool
     _observe: Any
     _do_click: Any
     _do_type_text: Any
@@ -178,6 +184,8 @@ class Aware(Writing, _Base):
         self._numbered_at: tuple[float, int, str] = (0.0, 0, "")  # when, in which window and with which title
         self._spots: list[Spot] = []  # where the work was, the latest one last
         self._common: frozenset[str] = frozenset()
+        self._heard_as: tuple[str, tuple[str, ...]] = ("", ())  # the last long task, and how else it was heard
+        self._hearings: dict[str, tuple[str, ...]] = {}  # the last sentence that was not clear, and all that was heard of it
         self._start_writing()
 
     # --------------------------------------------------------------- looking
@@ -237,6 +245,19 @@ class Aware(Writing, _Base):
         """Is exactly this on the screen, as far as it was just looked at?"""
         return bool(self._seen and time.monotonic() - self._seen[0] < 10 and any(sense.fit(name, t) >= 0.97 for t in self._seen[3].of("control", "tab")))
 
+    def names_here(self) -> list[str]:
+        """What may be named in the next sentence, for the speech recognition on this PC: first what is on the screen, as it was just looked at."""
+        try:
+            things = self._seen[3].things if self._seen and time.monotonic() - self._seen[0] < 30 else self._always()
+        except (OSError, RuntimeError):
+            return []
+        own = [w.strip() for w in self.settings.vocabulary.split(",") if w.strip()]
+        kinds = ("control", "field", "tab", "window", "profile", "place", "browser", "site", "app")
+        # Programs with an everyday name are heard anyway; told as names they are heard where nobody said them ("Google" for "choose").
+        things = [t for t in things if t.kind not in ("window", "browser", "site", "app") or any(w not in self._common for w in names.plain(t.name).split())]
+        # A page can have hundreds of links, and the programs must still be among the names.
+        return [*own, *(t.name for kind in kinds for t in [t for t in things if t.kind == kind][:70 if kind == "control" else 25])]
+
     def doubts(self, text: str) -> bool:
         """Would the user be asked what this means?"""
         return text in self._doubts
@@ -285,7 +306,7 @@ class Aware(Writing, _Base):
     def heard(self, texts: list[str]) -> Reading:
         """What was meant by what the recognisers wrote, or by what was typed."""
         if any(sense.explicit(t) for t in texts):
-            return sense.read(texts, World())  # no learned click alias can override an explicit destination
+            return sense.read(texts, self.look() if len(texts) > 1 and any(re.match(r"\W*play\b", t, re.IGNORECASE) for t in texts) else World())  # no learned click alias can override an explicit destination
         for text in texts:
             if m := re.fullmatch(r"(?:open|launch|start) (?:the )?([\w.-]+(?: [\w.-]+){0,2})", instant._clean(text), re.I):
                 matches = browsers.exact_profiles(m[1])
@@ -293,24 +314,51 @@ class Aware(Writing, _Base):
                     return Reading(f"open the {m[1]} profile", 1.0)
         if said := sense.conversation(texts, self._common):
             return Reading(said, 0.95)
-        if texts and jobs.is_job(texts[0]) and self.mode == modes.DRIVE and taskbrain.choose(self.settings):
-            return Reading(self.mind.fill(texts[0]), 0.95)  # the task AI reads the whole sentence with the screen beside it
+        long = [t for t in texts if jobs.is_job(t)]
+        if long and len(long) < len(texts) and (short := sense.read([t for t in texts if t not in long], self.look())).score >= 0.9 and instant.parse(short.text) is not None:
+            long = []  # the other recogniser heard one clear command
+        if long and self.mode == modes.DRIVE and taskbrain.choose(self.settings):
+            meant = self.mind.fill(sense.job(long, self.look()) if len(texts) > 1 else long[0])  # the task AI reads the whole sentence with the screen beside it
+            self._heard_as = (meant, tuple(t for t in texts if names.plain(t) != names.plain(meant)))
+            return Reading(meant, 0.95)
         texts = [self.mind.fill(self.mind.learned(t) or t) for t in texts]
         began = time.monotonic()
         reading = sense.read(texts, self.look())
         looked = self._seen
         if looked and looked[0] < began and (not reading.sure or looked[3].menu or sense.launches(reading.text)):
             reading = sense.read(texts, self.look(fresh=True))  # a menu or page may have opened since: look before doing or asking
-        if MAYBE <= reading.score and not reading.sure:
-            self._doubts[reading.text] = reading
+        if not reading.sure:
+            self._hearings = {reading.text: tuple(texts)}
+            if reading.score >= MAYBE:
+                self._doubts[reading.text] = reading
         return reading
 
-    def _settled(self, task: str) -> str:
+    def predict(self, task: str, options: tuple[str, ...], stopped: Callable[[], bool]) -> guess.Guess | None:
+        """What was most likely said, from its sound and from what is on the screen. None without a task AI, or if that is too slow today."""
+        heard = self._hearings.pop(task, ())
+        mind = taskbrain.choose(self.settings) if heard and self._spoken and self.mode == modes.DRIVE else None
+        if mind is None:
+            return None
+        self.host.status("Working out what you said…")
+        ends = time.monotonic() + GUESSING
+        try:
+            observation = self._observe()
+            shown = tasker.view(observation, self._words(observation)).text()
+            return guess.ask(mind, heard, shown, lambda: stopped() or time.monotonic() > ends, options)
+        except (GroqError, OSError, RuntimeError):
+            return None  # then the user is asked, as without it
+
+    def _settled(self, task: str, stopped: Callable[[], bool] = lambda: False) -> str:
         """The instruction, after asking the user which of two readings is right."""
         reading = self._doubts.pop(task, None)
         if reading is None:
             return task
         options = [reading.text, *reading.choices][:3]
+        if meant := self.predict(task, tuple(options), stopped):
+            if meant.sure:
+                self.host.status(f"I take it as: {meant.meant}")
+                return meant.meant
+            options = [meant.meant, *(o for o in options if names.plain(o) != names.plain(meant.meant))][:3]
         shown = [o.replace('"', "“", 1).replace('"', "”", 1) for o in options]
         question = f"Did you mean: {shown[0]}?" if len(shown) == 1 else "Did you mean\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(shown, 1)) + "\nSay the number."
         answer = self.host.ask(question) or ""

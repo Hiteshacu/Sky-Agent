@@ -4,6 +4,7 @@ Two small recognisers of different makes listen to the same words: they seldom m
 sense.py takes the reading that fits what is on the screen. They are Moonshine v2 (MIT licence) and, on PCs with
 enough memory, NVIDIA's Parakeet 110M (CC-BY-4.0), run by sherpa-onnx (Apache-2.0). Who switches on "Better
 hearing" gets the much larger Parakeet Ultra (CC-BY-4.0) in place of the 110M.
+Parakeet is also told the names on the screen: "Udupi" beside the pointer is heard as that, and not as "you do be".
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import tarfile
 import threading
 import time
 from array import array
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,8 @@ BETTER = "better"  # only when it is switched on: three times the memory of the 
 MODELS[BETTER] = ("sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", 487_134_290, "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09", 11)
 _FILES = ("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 _SECOND_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+EXPECTED = 2.0  # how much the names on the screen count: more of it, and they are heard where nobody said them
+MOST_NAMES = 150
 MAX_SECONDS = 20  # longer speech is dictation: for the better recognition only
 
 
@@ -184,12 +187,35 @@ def _unquoted(text: str) -> str:
     return re.sub(r"[\"“”]", "", text).strip()
 
 
+def expected(names: Iterable[str]) -> str:
+    """The names on the screen in the form the recogniser takes: short ones whole, of long ones the beginning."""
+    found: dict[str, None] = {}
+    for name in names:
+        words = re.findall(r"[A-Za-z]+(?:'[a-z]+)?", name)[:3]
+        said = " ".join(words)
+        if 4 <= len(said) <= 30 and len(words) == len(re.findall(r"[^\W_]+(?:'[a-z]+)?", name)[:3]):  # letters it can write
+            found[said] = found[said.lower()] = None
+        if len(found) >= 2 * MOST_NAMES:
+            break
+    return "/".join(found)
+
+
+def _pieces(model: str) -> str:
+    """The recogniser's word pieces as the list that cuts names into them; made once from its own file."""
+    path = folder(model) / "pieces.vocab"
+    if not path.is_file():
+        lines = (folder(model) / "tokens.txt").read_text(encoding="utf-8").splitlines()
+        path.write_text("".join(f"{piece}\t-{number}\n" for piece, _, number in (line.rpartition(" ") for line in lines) if piece), encoding="utf-8")
+    return str(path)
+
+
 class Ears:
     """The recogniser, loaded in the background so that the app starts at once."""
 
     def __init__(self) -> None:
         self._recogniser: Any = None
         self._other: Any = None
+        self._takes_names = False  # can the second recogniser be told what is on the screen?
         self._lock = threading.Lock()
         self._other_lock = threading.Lock()
         self._loading = threading.Lock()
@@ -233,18 +259,24 @@ class Ears:
 
                 encoder, decoder, joiner, tokens = (str(folder(model) / f) for f in _SECOND_FILES)
                 threads = 4 if model == BETTER and (os.cpu_count() or 2) >= 8 else 2
-                new = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=encoder, decoder=decoder, joiner=joiner, tokens=tokens, num_threads=threads, model_type="nemo_transducer")
-                self._read(new, array("h", bytes(32_000)))
+                parts = {"encoder": encoder, "decoder": decoder, "joiner": joiner, "tokens": tokens, "num_threads": threads, "model_type": "nemo_transducer"}
+                takes_names = True
+                try:
+                    new = sherpa_onnx.OfflineRecognizer.from_transducer(**parts, decoding_method="modified_beam_search", modeling_unit="bpe", bpe_vocab=_pieces(model), hotwords_score=EXPECTED)
+                    self._read(new, array("h", bytes(32_000)), expected(["Settings"]))
+                except Exception:  # noqa: BLE001 - then without the names on the screen, as before
+                    new, takes_names = sherpa_onnx.OfflineRecognizer.from_transducer(**parts), False
+                    self._read(new, array("h", bytes(32_000)))
             except Exception:  # noqa: BLE001 - the next one, or the first alone, is enough to go on
                 continue
             with self._other_lock:
-                self._other, self.second = new, model
+                self._other, self.second, self._takes_names = new, model, takes_names
             return
         with self._other_lock:
             self._other, self.second = None, ""
 
-    def readings(self, samples: array[int]) -> list[str]:
-        """What each of the recognisers understood, the better one first."""
+    def readings(self, samples: array[int], names: Iterable[str] = ()) -> list[str]:
+        """What each of the recognisers understood, the better one first. ``names``: what is on the screen."""
         if not samples or len(samples) > MAX_SECONDS * 16_000 or self._other is None:
             return [t for t in (_unquoted(self.hear_all(samples)),) if t]
         started, second = time.monotonic(), [""]
@@ -252,7 +284,7 @@ class Ears:
         def also() -> None:
             with self._other_lock:
                 if self._other is not None:  # it may just have been switched off
-                    second[0] = self._read(self._other, samples)
+                    second[0] = self._read(self._other, samples, expected(names)) if self._takes_names else self._read(self._other, samples)
 
         helper = threading.Thread(target=also, daemon=True)
         helper.start()
@@ -282,10 +314,10 @@ class Ears:
         return self._read(self._recogniser, samples)
 
     @staticmethod
-    def _read(recogniser: Any, samples: array[int]) -> str:
+    def _read(recogniser: Any, samples: array[int], names: str = "") -> str:
         loudest = max(1, max(samples), -min(samples))
         factor = min(0.7 / loudest, 20 / 32768)  # quiet microphones are common on laptops
-        stream = recogniser.create_stream()
+        stream = recogniser.create_stream(names) if names else recogniser.create_stream()
         stream.accept_waveform(16_000, array("f", (s * factor for s in samples)))
         recogniser.decode_stream(stream)
         text = str(stream.result.text).strip()

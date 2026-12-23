@@ -1,0 +1,43 @@
+# screen|what must come out (pattern)|what is said. A pattern that begins with JOB: is for the task AI; the words after it must all be in the sentence it gets.
+video|open youtube|open YouTube
+video|(open youtube (and|then) )?play .*comedy song|open YouTube and play some funny comedy song
+video|click .?"?skip ad|skip the ad
+video|click .?"?subscribe|click on subscribe
+video|click .?"?watch later|click watch later
+video|click .?"?the mango song|open the mango song
+video|search .*cricket highlights|search for cricket highlights
+video|scroll down|scroll down a little
+video|pause|pause the video
+video|(make it )?full ?screen|make it full screen
+mail|click .?"?compose|click compose
+mail|click .?"?sent items|open the sent items
+mail|type .*thank you .*help.* in the .?"?(message )?body|type thank you for your help in the message body
+mail|type .*holiday.* in the .?"?subject|write holiday in the subject
+mail|click .?"?starred|go to starred
+mail|open .?"?whatsapp|open WhatsApp
+mail|open .?"?calculator|open the calculator
+mail|minimize .*chrome|minimize Chrome
+mail|(switch|go) to (the )?.?"?train times|go to the train times tab
+mail|refresh|refresh the page
+quiz|click .?"?next question|go to the next question
+quiz|click .?"?(the )?primary key|select primary key
+quiz|click .?"?clear answer|clear the answer
+quiz|click .?"?foreign key|choose foreign key
+quiz|read each question,? answer(ed| it),?|read each question, answer it and go to the next one
+quiz|click .?"?mark for review|mark for review
+quiz|scroll(ing)? (it )?up|scroll up
+bus|type .*(udupi).* in the .?"?from|type Udupi in the from box
+bus|click .?"?search buses|click search buses
+bus|JOB:book bus udupi bangalore 28 december|book a bus from Udupi to Bangalore on 28 December
+bus|JOB:cheapest bus mysore|find the cheapest bus from Udupi to Mysore
+bus|click .?"?green hills|open green hills
+bus|click .?"?lower deck|show me the lower deck
+bus|click .?"?view seats|view seats
+bus|JOB:best seats list|list all the buses and suggest me the best seats
+desk|open .?"?notepad|open Notepad
+desk|open .?"?visual studio code|open Visual Studio Code
+desk|open .?"?spotify|open Spotify
+desk|(open .?"?spotify"? (and|then) play .*jazz|play .*jazz.*spotify)|open Spotify and play jazz
+desk|open (my )?.?"?downloads|open my downloads folder
+desk|(turn the )?volume (up|down)|turn the volume up
+desk|TALK|what can you do for me

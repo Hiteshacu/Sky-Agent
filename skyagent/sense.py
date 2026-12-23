@@ -10,6 +10,7 @@ Nothing here knows single tasks. It knows kinds of actions (open, click, type, c
 
 from __future__ import annotations
 
+import difflib
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -146,9 +147,10 @@ def rank(said: str, things: Iterable[Thing], prefer: Sequence[str] = ()) -> list
 _HEARD = {
     "type": "tight tie tied dive died dye time typed types tai taipei stifi tip pipe hype", "write": "right rite ride wright", "click": "clip clique quick lick kick play clock claude cliff",
     "hide": "height hied hyde heighten", "close": "clothes claws clue claus chlorus plus claude", "open": "over oven oben orban orden upon hope opens often", "pause": "was for what what's photos paws post both",
-    "refresh": "replace repress", "delete": "believe", "scroll": "school scrawl crawl stroll scrolls", "search": "such church surge", "play": "nate blay pay plate", "press": "breast dress",
+    "refresh": "replace repress", "delete": "believe", "scroll": "school scrawl crawl stroll scrolls", "search": "such church surge", "play": "nate blay pay plate lay blame", "press": "breast dress",
     "select": "selected", "minimize": "minimum minimise minimized", "maximize": "maximum", "switch": "which witch", "send": "then sent", "paste": "face based taste past waste", "copy": "coffee", "double": "devil trouble", "right": "write light", "go": "goto", "zoom": "soon",
 }  # fmt: skip
+_OTHER_VERBS = frozenset(["read", "answer", "book", "skip", "list", "check", "mark", "add", "reply", "solve", "look", "call", "tell"])  # not commands of one step, but words that were meant
 _VERB = {heard: verb for verb, words in _HEARD.items() for heard in words.split()}
 _VERBS = (
     "open", "close", "click", "type", "write", "search", "scroll", "minimize", "maximize", "switch", "go", "press", "select", "play", "pause", "refresh", "delete", "launch", "start", "erase",
@@ -199,7 +201,7 @@ def _variants(clause: str, world: World) -> Iterator[tuple[str, float]]:
         begins.append((" ".join([verb, *words[1:]]), 0.05))
         if verb == "click":  # "clique one", "play compute" for "click on"
             begins.append((" ".join(["click on", *words[2:]]), 0.1))
-    if first not in _VERBS:
+    if first not in _VERBS and first not in _OTHER_VERBS:
         for count in (1, 2):
             said = " ".join(words[:count])
             if len(words) > count:
@@ -518,7 +520,7 @@ def _for_field(text: str, field: str, world: World) -> str:
 def _named_field(text: str, world: World) -> tuple[str, float, tuple[str, ...]] | None:
     """"Type Mysore in the city", "type in the feedback box thank you": the name of a field that is here."""
     fields = world.of("field")
-    m = re.fullmatch(r"(?P<text>.+)\s(?:in|into|on|under|for)\s(?:the |my |your )?(?P<field>[^\"]{2,40}?)(?: field| box| bar| column)?", text, re.IGNORECASE | re.DOTALL)
+    m = re.fullmatch(r"(?P<text>.+)\s(?:in|into|on|under|for)\s(?:the |my |your |a |an |me )?(?P<field>[^\"]{2,40}?)(?: field| box| bar| column)?", text, re.IGNORECASE | re.DOTALL)
     tries = [(m["text"], m["field"], 0.8)] if m else []
     if m := re.match(r"(?:in|into)\s(?:to )?(?:the |my |your )?", text, re.IGNORECASE):
         words = text[m.end() :].split()
@@ -546,11 +548,15 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
     if command.action == "web_search":
         said = str(args["query"])
         meant = mend(said, world, search=True)
-        return clause.replace(said, meant) if said in clause else clause, 0.93, ()
+        return clause.replace(said, meant) if said in clause else clause, 0.93 - _strange(meant, world), ()
     if command.action == "click_nth" and (m := _ANY_NAME.fullmatch(clause)) and (exact := rank(m["name"], world.of("control", "tab"))) and exact[0][0] >= 0.95:
         return f'click "{_short(exact[0][1].name)}"', exact[0][0], ()  # it is called "First class"
     if command.action in ("click_name", "open_app", "focus_field") and sight.is_a_place(str(args.get("name") or "")) and not _is_a_name(str(args["name"]), world):
         return clause, 0.78 if blind else 0.35, ()
+    if command.action == "play" and args.get("what"):
+        return clause, 0.97 - _strange(str(args["what"]) + " " + clause, world), ()
+    if command.action == "scroll" and args.get("where") and not re.search(r"\b(?:up|down|left|right|top|bottom|end|beginning|start|more|further|lower|higher)\b", clause, re.IGNORECASE):
+        return clause, 0.85, ()  # "scroll icon": the direction was not heard, and the other recogniser may have it
     if command.action not in _TARGETS:
         return clause, 0.9 if command.action in ("message", "email", "research") else 1.0, ()
     key, kinds = _TARGETS[command.action]
@@ -634,6 +640,49 @@ def _unknown(text: str, world: World) -> float:
     return min(0.2, 0.1 * sum(not _a_word(w, world) and w not in known for w in words))
 
 
+def _own_names(world: World) -> list[str]:
+    """The words on the screen that no dictionary has: names of people, places and products."""
+    found = {w: None for t in world.of("control", "field", "tab") for w in re.findall(r"[^\W\d_]{5,}", t.name)[:8]}
+    return [w for w in found if not _a_word(w, world)]
+
+
+def _joined(heard: Sequence[str], world: World) -> list[str]:
+    """One recogniser got the name and the other the rest: "Type you be in the from box" and "Type Udupi in the different barks"."""
+    result = []
+    for a in heard:
+        for b in heard:
+            if a is b or here(b, world) <= here(a, world):
+                continue
+            one, two = a.split(), b.split()
+            new = list(one)
+            for what, i, j, k, m in reversed(difflib.SequenceMatcher(None, [names.plain(w) for w in one], [names.plain(w) for w in two], autojunk=False).get_opcodes()):
+                if what == "replace" and here(" ".join(two[k:m]), world) and j - i <= 4:
+                    # Only the name itself goes over, to where it sounds most alike.
+                    name = max((" ".join(two[x:y]) for x in range(k, m) for y in range(x + 1, m + 1)), key=lambda n: (here(n, world), -len(n)))
+                    spots = [(x, y) for x in range(i, j) for y in range(x + 1, j + 1)]
+                    x, y = max(spots, key=lambda s: alike("".join(one[s[0] : s[1]]), name))
+                    if alike("".join(one[x:y]), name) >= 0.5:
+                        new[x:y] = [name]
+            if new != one:
+                result.append(" ".join(new))
+    return result
+
+
+def here(text: str, world: World) -> int:
+    """How many names from the screen are in this? The reading that has them was heard better: nobody hears "Udupi" by chance."""
+    plain = names.plain(text)
+    said = set(plain.split())
+    whole = {names.plain(f) for t in world.of("control", "field", "tab") for f, _ in _short_forms(t.name, 2) if 2 <= len(f.split()) <= 4 and len(f) >= 8}
+    return sum(names.plain(n) in said for n in _own_names(world)) + sum(f" {n} " in f" {plain} " for n in whole)
+
+
+def job(heard: Sequence[str], world: World) -> str:
+    """The better reading of a longer task, with the names on the screen put right in it."""
+    plain = World(world.things, "text", False, "", world.common)
+    ways = list(dict.fromkeys(mend(h, plain) for h in (*heard, *_joined(heard, world))))
+    return max(ways, key=lambda h: here(h, world) - 6 * _unknown(h, world) - 0.1 * ways.index(h))
+
+
 def _a_word(word: str, world: World) -> bool:
     return word.lower().replace("’", "'") in world.common or spelling.available() and spelling.known(word)
 
@@ -658,12 +707,17 @@ def mend(text: str, world: World, search: bool = False) -> str:
     if not world.common:
         return text
 
+    here = _own_names(world)
+
     def one(match: re.Match[str]) -> str:
         word = match[0]
         if len(word) < 4 or _a_word(word, world) or any(names.plain(word) == names.plain(t.name) for t in known):
             return word
         found = [f for f in rank(word, known, ("word", "site")) if f[0] >= 0.78]
-        return found[0][1].name if found and " " not in found[0][1].name else word
+        if found and " " not in found[0][1].name:
+            return found[0][1].name
+        near = max(here, key=lambda n: alike(word, n), default="") if len(word) > 4 else ""
+        return near if near and alike(word, near) >= 0.86 else word
 
     return re.sub(r"[^\W\d_]+(?:['’][^\W\d_]+)?", one, text)
 
@@ -728,6 +782,47 @@ def _hurts(command: Command) -> bool:
 _CHOOSING = re.compile(r"(?:open|click|tap|press|select|choose|pick|hit|go to)(?: on| at)?\s+(?:the )?(?P<name>.+)", re.IGNORECASE)
 
 
+# "Go to the previous question" where the button is only called "Previous". Tabs, windows and songs have keys of their own.
+_STEP = re.compile(r"(?:(?:go|move|jump)(?: back| on)? to|show(?: me)?|open|click(?: on)?|press|take me to) (?:the )?(next|previous)(?: (?!tab|window|song|track|chat|video)\w+)?", re.IGNORECASE)
+_CLICK_IT = re.compile(r"(?P<about>.{4,120}?)[\s.,;]+(?:(?:and|so|then|please|just|now) )*(?:click|select|choose|press|tick|mark|pick|take|tap)(?: on)? (?:it|that|that one|this one)", re.IGNORECASE)
+
+
+def _click_it(text: str, world: World) -> Reading | None:
+    """"The answer is unique index, click it": what was named just before is meant, if it is here once."""
+    m = _CLICK_IT.fullmatch(text.strip(" .!?"))
+    if not m or _REFUSES.search(m["about"]):
+        return None
+    about = f" {names.plain(m['about'])} "
+    found = {names.plain(t.name): t for t in world.of("control") if len(names.plain(t.name)) >= 3 and f" {names.plain(t.name)} " in about}
+    longest = [t for n, t in found.items() if not any(n != o and n in o for o in found)]
+    return Reading(f'click "{_short(longest[0].name)}"', 0.93) if len(longest) == 1 else None
+
+
+def _then_choose(text: str, world: World) -> Reading | None:
+    """"The second one is right, choose foreign key": a reason first, then a clear instruction about something that is here."""
+    m = re.fullmatch(r"(?P<why>.{6,120}?)[\s,.;]+(?:(?:and|so|then|please|just|now) )*(?P<do>(?:click|select|choose|press|tick|mark|pick|tap)(?: on)? .{3,70}?)", text.strip(" .!?"), re.IGNORECASE)
+    if not m or _REFUSES.search(m["why"]) or _acts_itself(m["why"]):
+        return None
+    entry = _ANY_NAME.fullmatch(m["do"])
+    found = rank(entry["name"], world.of("control")) if entry else []
+    return Reading(f'click "{_short(found[0][1].name)}"', 0.9) if found and found[0][0] >= 0.95 and (len(found) == 1 or found[1][0] < 0.95) else None
+
+
+def _acts_itself(text: str) -> bool:
+    """An instruction of its own, not only a reason: then nothing of it may get lost."""
+    first = text.split()[0].lower().strip(",.!?")
+    return first in _VERBS or first in _OTHER_VERBS or first in _VERB or instant.parse(text) is not None or talk.is_talk(text) and "?" in text
+
+
+def _named_exactly(clause: str, world: World) -> Reading | None:
+    """"Skip the ad" while there is a button "Skip ad": the whole sentence is its name, apart from the small words."""
+    said = [w for w in names.plain(clause).split() if w not in _SMALL]
+    if len(said) < 2:
+        return None
+    same = {names.plain(t.name): t for t in world.of("control") if [w for w in names.plain(t.name).split() if w not in _SMALL] == said}
+    return Reading(f'click "{_short(next(iter(same.values())).name)}"', 0.97) if len(same) == 1 else None
+
+
 def _in_menu(clause: str, world: World) -> Reading | None:
     """An entry of the menu that is open. Its name may begin with a verb: "Open Recent", "Close Window"."""
     entries = [Thing(name, "control", (m["name"],) if (m := _CHOOSING.fullmatch(name)) else ()) for name in world.menu]
@@ -763,6 +858,10 @@ def _understand(clause: str, world: World, blind: bool) -> tuple[Reading, bool]:
         return Reading(clause, 0.85), False
     if not blind and (entry := _in_menu(clause, world)):
         return entry, True
+    if not blind and instant._one(clause) is None and (exact := _named_exactly(clause, world)):
+        return exact, True
+    if not blind and (m := _STEP.fullmatch(clause)) and (step := next((t for t in world.of("control") if re.sub(r"\W+", "", t.name).lower() == m[1].lower()), None)):
+        return Reading(f'click "{_short(step.name)}"', 0.95), True
     if place := _by_place(clause, world, blind):
         return place, not place.text.startswith(("type", "where"))
     if not blind and re.match(r"(?:open|show) \w", clause, re.IGNORECASE) and len(same := [t for t in world.of("control") if names.plain(t.name) == names.plain(clause)]) == 1:
@@ -782,6 +881,9 @@ def _understand(clause: str, world: World, blind: bool) -> tuple[Reading, bool]:
             best, changes = Reading(said, points, choices), command.action in _CHANGES_SCREEN
     if best.score < 0.95 and (m := _PUT.match(clause)) and (into := _named_field(clause[m.end() :], world)) and into[1] > best.score:
         best, changes = Reading(*into), False
+    if best.score < 0.86 and (m := re.match(r"([a-z]+),? (?=\w)", clause, re.IGNORECASE)) and m[1].lower() not in _VERBS and m[1].lower() not in _OTHER_VERBS and alike(m[1], "type") >= 0.5 \
+            and (into := _named_field(clause[m.end() :], world)) and into[1] >= 0.9:
+        best, changes = Reading(into[0], 0.86), False  # "that thank you in the message body": only typing goes into a box
     if best.score < 0.95 and (named := _by_any_name(clause, world)) and named[1] > best.score:
         best, changes = Reading(*named), True
     for other in (_to_a_window, _called):
@@ -805,6 +907,16 @@ def _understand(clause: str, world: World, blind: bool) -> tuple[Reading, bool]:
 _UH = re.compile(r"[\s,]*\b(?:uh+|um+|uhm+|erm+|hmm+)\b[\s,.]*", re.IGNORECASE)
 
 
+def _box(text: str, world: World) -> str:
+    """The word "box" and the name "To" are heard as other words: "in the from barks", "into box"."""
+    if not world.of("field") or not re.match(r"\W*\w+ .+ (?:in|into|to|two)\b", text, re.IGNORECASE):
+        return text
+    text = re.sub(r"\b(box|field)\W*$", r"\1", re.sub(r"(?<=\w )(?:barks?|bars?|bugs?|bucks?|books?|backs?|bikes?)\W*$", "box", text, flags=re.IGNORECASE), flags=re.IGNORECASE)
+    if any(names.plain(f) == "to" for t in world.of("field") for f in (t.name, *t.also)):
+        text = re.sub(r"\b(?:in the|in|into|in to|into the) ?(?:to|two|too)? (box|field)$", r"in the To \1", text, flags=re.IGNORECASE)
+    return text
+
+
 _ONE_WORD = re.compile(r"\b(mail|text|check|message|search|chat|comment)box\b", re.IGNORECASE)  # "the search mailbox": the box "Search mail"
 
 
@@ -816,7 +928,9 @@ def _sentence(text: str, world: World) -> Reading:
         return moved if moved and moved.sure else Reading(text, 0.9)
     if meant := _announced(text, world):
         return meant
-    parts = _clauses(text)
+    if clicked := _click_it(text, world) or _then_choose(text, world):
+        return clicked
+    parts = _clauses(_box(text, world))
     if not parts or len(parts) > 6:
         return Reading(text, 0.0)
     said: list[str] = []
@@ -893,6 +1007,11 @@ def read(heard: Sequence[str], world: World) -> Reading:
         if offline.direct_reply(text) or (q := sight.question(text)) and q.about == "visible_text":
             return Reading(text, 1.0)
     directed = [(text, cmd) for text in heard if (cmd := instant.directed(text))]
+    if len(heard) > 1 and any(cmd.action == "play" for _, cmd in directed):  # what is to be played may be right only in the other one
+        ways = [f"play {rest}" if _VERB.get(first.lower().strip(",.")) == "play" and rest else t for t in heard for first, _, rest in [t.partition(" ")]]
+        plays = [t for t in ways if (cmd := instant.directed(t)) and cmd.action == "play"]
+        best_play = max(plays, key=lambda t: 0.06 * min(2, here(t, world)) - _unknown(t, world) - 0.01 * plays.index(t))
+        return Reading(best_play, 1.0)
     if directed:
         # A field name is a destination, not a request to click a similarly named menu.
         text, _ = max(directed, key=lambda t: bool(t[1].args.get("text") or t[1].args.get("name")))
@@ -913,11 +1032,66 @@ def read(heard: Sequence[str], world: World) -> Reading:
                         return Reading(other, 0.95)
     if again := _correction(heard, world):
         return again
+    heard += [t for t in _joined(heard, world) if t not in heard]
     readings = [_sentence(text, world) for text in heard]
-    best = max(range(len(readings)), key=lambda i: readings[i].score - 0.01 * i)
+    best = max(range(len(readings)), key=lambda i: readings[i].score - 0.01 * i + 0.06 * min(2, here(readings[i].text, world)))
+    # Two hearings that have nothing in common: neither can be trusted, unless what it names is really here.
+    apart = len(heard) > 1 and alike(heard[0], heard[1]) < 0.62
+    if (readings[best].score < 0.9 or apart and readings[best].score < 0.95) and (asked := _by_all(heard, readings[best], world, apart)):
+        return asked
     if readings[best].score < MAYBE:
         return Reading(heard[0], readings[best].score)
+    if apart and readings[best].score >= SURE and not readings[best].choices and any(c.action in ("web_search", "type", "play") for c in instant.parse(readings[best].text) or ()):
+        return Reading(readings[best].text, SURE - 0.02)  # any nonsense can be searched for or typed: ask
     return readings[best]
+
+
+def _by_all(heard: Sequence[str], best: Reading, world: World, apart: bool) -> Reading | None:
+    """No reading is clear. What sounds most like all of them together, among the things one could say here? "Open no pad"
+    and "open no cat" are both a little like "open Notepad". It is asked, never just done: a wrong click costs more than a question."""
+    said = [s for h in heard if 1 < len((s := re.sub(r"[^\w' ]", "", instant._clean(h).lower()).strip()).split()) <= 7]
+    chat = [h for h in heard if talk.clearly(h) or offline.only_talk(h) and not _like_a_command(h)]
+    if not said or len(chat) == len(heard) or best.choices and best.score >= SURE:
+        return None
+    needed = 0.8 if len(heard) == 1 else 0.72 if chat else 0.64  # typed, or heard by one alone: then it is probably right as it is
+    if best.score >= SURE and not apart and any(c.action in _TARGETS for c in instant.parse(best.text) or ()):
+        return None  # it names something that is really here
+
+    def near(words: str) -> float:
+        points = [alike(s, words) for s in said]
+        return 0.6 * max(points) + 0.4 * sum(points) / len(points)
+
+    could: dict[str, str] = {}  # what may have been said: what it means
+    for t in world.of("control", "field", "tab"):
+        name = _short(t.name)
+        if len(names.plain(name)) >= 4:
+            for form in {f for f, _ in _short_forms(t.name, 3) if len(f.split()) <= 4 and len(names.plain(f)) >= 4} or {name}:
+                for way in ("", "click ", "open ", "choose ", "go to "):
+                    could.setdefault(f"{way}{form}".lower(), f'click "{name}"')
+    for t in world.of("app", "site", "browser", "folder"):
+        could.setdefault(f"open {t.name}".lower(), f"open {t.name}")
+    one_of: dict[str, str] = {}  # "refresh page" and "refresh this page" are one thing to ask about
+    could |= {p: one_of.setdefault(repr(instant.parse(p)), p) for p in _phrases(world) if len(p) > 5}
+    points: dict[str, float] = {}
+    for words, meaning in could.items():
+        if " " in words:
+            points[meaning] = max(points.get(meaning, 0.0), near(words))
+    top = sorted(points.items(), key=lambda p: -p[1])[:3]
+    if not top or top[0][1] < needed:
+        return None
+    if best.score >= SURE and not apart:
+        now = near(re.sub(r"[^\w' ]", "", best.text.lower()))
+        rival = max((p for m, p in top if m != best.text and names.plain(m) != names.plain(best.text)), default=0.0)
+        if rival < now - 0.05:
+            return None  # nothing else comes near it
+    options = list(dict.fromkeys([m for m, p in top if p >= top[0][1] - 0.08] + ([best.text] if best.score >= MAYBE else [])))[:3]
+    return Reading(options[0], SURE - 0.05, tuple(options[1:]))
+
+
+def _like_a_command(text: str) -> bool:
+    """Does it begin like something one tells a computer to do?"""
+    first = text.split()[0].lower().strip(",.!?") if text.split() else ""
+    return first in _VERBS or first in _OTHER_VERBS or first in _VERB
 
 
 _NO_APP = re.compile(r"\.(?:txt|html?|pdf|url|md|chm|rtf)$|^(?:uninstall|read ?me|licen[sc]e|release notes)|\b(?:uninstaller|documentation|help file)$", re.IGNORECASE)

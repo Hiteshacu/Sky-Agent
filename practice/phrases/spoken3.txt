@@ -1,0 +1,29 @@
+# A third set, written after the rules and measured before any rule was changed for it; the numbers are in HANDOVER.md. For a new honest number write a new set.
+video|(open|go to|click) .*home|go to home
+video|click .?"?subscriptions|open my subscriptions
+video|(search|find|open youtube|play) .*birthday songs?|find birthday songs on YouTube
+video|(open youtube (and|then) )?play .*rain sounds for sleep|play rain sounds for sleep
+video|(scroll|go) .*down.*|go down the page
+mail|click .?"?inbox|open the inbox
+mail|click .?"?help|click on help
+mail|type .*leave.* in the .?"?subject|type leave request in the subject box
+mail|open .?"?(microsoft )?excel|open Excel
+mail|(open|go to) .*(google )?maps|open Google Maps
+quiz|click .?"?submit quiz|press submit quiz
+quiz|click .?"?foreign key|the second one is right, choose foreign key
+quiz|type .*select name from students.* in the .?"?your answer|type select name from students in your answer
+quiz|click .?"?next question|next question please
+bus|click .?"?city runner|open city runner
+bus|click .?"?coast king|select coast king
+bus|click .?"?offers|show me the offers
+bus|JOB:window seat lower|find a window seat on the lower deck and select it
+bus|JOB:cheapest after|which bus is the cheapest one after nine at night, open it
+desk|open .?"?whatsapp|open WhatsApp please
+desk|open .?"?file explorer|open File Explorer
+desk|(turn the )?volume down|turn the volume down
+desk|(search|google) .*weather.*bangalore|search for the weather in Bangalore
+desk|TALK|can you hear me
+desk|TALK|I will call you after dinner
+video|TALK|she likes this song very much
+quiz|TALK|the teacher gave us a lot of work
+bus|TALK|when is the next holiday

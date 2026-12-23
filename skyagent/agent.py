@@ -222,6 +222,11 @@ class RunResult:
     replacement: str = ""
 
 
+def _begins(text: str) -> str:
+    """For the steps: the beginning of a long text, and that all of it was typed."""
+    return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
+
+
 class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
@@ -355,7 +360,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             if not product.ONLINE_AI and plan is None and routine is None and self.mode != modes.GUIDE:
                 if not spoken and task not in self._doubts:
                     task = self._typed_task(task)
-                task = self._request = self._settled(task)
+                task = self._request = self._settled(task, lambda: control.stopped)
             if explicit and explicit.action == "read_question" and plan is None:
                 result = self._run_instant([explicit], control, steps)
             elif self.mode == modes.GUIDE:
@@ -946,6 +951,12 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return missing
         if self.mode == modes.DRIVE and (done := self._best_guess(words, control, steps)) is not None:
             return done
+        if meant := self.predict(words, (), lambda: control.stopped):
+            if not meant.sure and not aware.yes(self.host.ask(f"Did you mean: {meant.meant}?") or ""):
+                raise Declined("All right. Please say it once more, in other words.", final=True)
+            self.also_heard = ()
+            self.host.status(f"I take it as: {meant.meant}")
+            raise Instead(meant.meant)
         if len(words.split()) >= 4 and not talk.is_talk(words) and (worked := self._run_job(words, control, steps)) is not None:
             return worked
         if sight.is_a_place(words) and offline._VERBS.match(talk.bare_instruction(words)):
@@ -1801,7 +1812,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             )
         with background.visible(observation.window.hwnd), background.keeping_focus(observation.window.hwnd, control):
             background.set_text(observation.window.hwnd, target, text, bool(args.get("replace")), control)
-        return f'typed "{text[:80]}" into {target.label()}'
+        return f'typed "{_begins(text)}" into {target.label()}'
 
     def _do_type_text(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         text = str(args.get("text") or "")
@@ -1841,7 +1852,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             control.sleep(0.1)
             inputs.press("enter", control)
         where = f" into {field.label()}" if field else ""
-        return f'typed "{text[:80]}"{where}' + (" and pressed Enter" if enter else "")
+        return f'typed "{_begins(text)}"{where}' + (" and pressed Enter" if enter else "")
 
     def _do_type(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         return self._do_type_text(args, context, control)

@@ -65,6 +65,10 @@ def shape(form: Mapping[str, Any]) -> str:
     return "Answer only with one JSON object: {" + fields + "}\n" + meaning
 
 
+class Fell(GroqError):
+    """The model on this laptop broke off in the middle, for example because the memory was full."""
+
+
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
@@ -79,8 +83,13 @@ class TaskBrain:
         (only online; on a laptop that would take minutes)."""
         # Ollama 0.17.6 to about 0.31.1 ignored "format" for Qwen without thinking (ollama issue 14645): say it in words too.
         messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form)}"}, *messages[1:]]
-        for _ in (0, 1):
-            text = self._online(messages, stop, most, deep) if self.online else self._laptop(messages, form, stop, most)
+        for again in (1, 0):
+            try:
+                text = self._online(messages, stop, most, deep) if self.online else self._laptop(messages, form, stop, most)
+            except Fell:
+                if not again or stop():
+                    raise
+                continue  # Ollama loads the model again by itself; a task of many steps must not end because of it
             if stop():
                 raise GroqError("Cancelled")
             found = _first_object(text)
@@ -130,7 +139,7 @@ class TaskBrain:
             while raw := reply.readline():
                 piece = json.loads(raw)
                 if piece.get("error"):
-                    raise GroqError(f"The task AI stopped: {str(piece['error'])[:200]}")
+                    raise Fell(f"The task AI stopped: {str(piece['error'])[:200]}. Is the memory full? Close some programs.")
                 words.append(str((piece.get("message") or {}).get("content") or ""))
         except (OSError, ValueError, http.client.HTTPException) as error:
             if stop():

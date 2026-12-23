@@ -9,6 +9,7 @@ from email.message import Message
 from typing import Any
 from unittest import mock
 
+from skyagent import agent as agent_module
 from skyagent import jobs, letters, providers, screen, skills, taskbrain, tasker, travel, winapi
 from skyagent.config import Settings
 from skyagent.groq import GroqError
@@ -204,6 +205,16 @@ class Questions(unittest.TestCase):
         self.assertEqual(tasker._suggested("Udupi", now, now), [])  # it was there before
         now.elements[1].name = "Search products"
         self.assertEqual(tasker._suggested("Udupi", before, now), [])
+
+    def test_a_long_text_in_a_box_is_not_shown_as_if_it_were_cut_off(self) -> None:
+        """The real Qwen saw the first 80 letters of its own right code, thought the rest was missing, and overwrote it."""
+        code = "def count_vowels(text):\n    count = 0\n    for char in text:\n        if char in 'aeiouAEIOU':\n            count += 1\n    return count"
+        shown = page(("edit", "Your answer", 50, 100))
+        shown.elements[-1].value = code
+        self.assertIn("return count", tasker.view(shown, []).text())
+        shown.elements[-1].value = code * 20
+        self.assertIn("more letters are there", tasker.view(shown, []).text())
+        self.assertIn("all 160 letters", agent_module._begins("a" * 160))
 
     def test_a_list_that_was_left_is_remembered(self) -> None:
         from skyagent import aware

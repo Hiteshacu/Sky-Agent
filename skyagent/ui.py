@@ -776,7 +776,7 @@ class App:
 
     def _take_early(self, samples: array[int], quiet: float, agent: Agent) -> float:
         offline = not product.ONLINE_AI
-        readings = self.ears.readings(samples) if offline else [self.ears.hear(samples)]
+        readings = self.ears.readings(samples, agent.names_here()) if offline else [self.ears.hear(samples)]
         text = readings[0] if readings else ""
         if offline and text and not self.pending and not self._special(readings):
             text = agent.heard(readings).text if len(readings) and not self.settings.wake_word else text
@@ -818,7 +818,7 @@ class App:
         if not product.ONLINE_AI:
             if not self.ears.ready:
                 raise RuntimeError(self.ears.problem or "the speech recognition is still being downloaded; please type for a moment")
-            readings = self.ears.readings(array("h", wav[44:]))
+            readings = self.ears.readings(array("h", wav[44:]), agent.names_here())
             if settings.wake_word and readings:
                 woken = [r for r in readings if _WAKE.match(r)]
                 if woken and not self.pending:

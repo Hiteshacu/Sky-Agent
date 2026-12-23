@@ -41,6 +41,7 @@ def interpret(text: str) -> tuple[str, dict[str, object]] | None:
     next_step = bool(_NEXT.search(words))
     choose = bool(_CHOOSE.search(words) or _SOLVE.search(words)
                   or re.search(r"\b(?:questions?|mcqs?|quiz)\b.{0,80}\b(?:answer|solve) (?:it|them|each|this|that)\b", words)
+                  or re.search(r"\b(?:each|every) (?:question|mcq) (?:answered|solved) and\b", words)  # "answer it" is heard like that
                   or (count is not None and re.search(r"\b(?:answer|complete|finish|solve|attempt)\b", words))
                   or (has_question and asks_answer and next_step))
     if _NO_ACTION.search(words):

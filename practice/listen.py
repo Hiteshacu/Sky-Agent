@@ -1,0 +1,188 @@
+"""How well does Sky understand speech? Made-up voices say the sentences of phrases/spoken.txt, and Sky's own two recognisers and
+its own understanding (Agent.heard) work on them, with a pretended screen in front. Nothing is clicked.
+
+    python practice/listen.py [--voices 8] [--each 3] [--part 1/4] [-v]
+
+Needs in SKY_VOICES the unpacked voices kokoro-multi-lang-v1_0 (Apache-2.0, from the sherpa-onnx project, "tts-models"), in SKY_SPEECH the
+recognisers of ears.py, and numpy. Four of the voices are Indian. A voice from a computer is clearer than a person: the numbers are good for
+comparing two versions, and no promise for a real room. Recordings are kept in SKY_VOICES/said, so that the second run is quicker.
+"""
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+import threading
+import time
+from array import array
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from skyagent import agent as agent_module  # noqa: E402
+from skyagent import ears, instant, jobs, sense, sight, spelling, taskbrain  # noqa: E402
+from skyagent.config import Settings  # noqa: E402
+from skyagent.sense import Thing, World  # noqa: E402
+from skyagent.winapi import Rect  # noqa: E402
+
+VOICES = {"India 1": 31, "US 1": 3, "India 2": 33, "British 1": 21, "India 3": 32, "US 2": 16, "India 4": 34, "British 2": 26}
+ROOT = Path(os.environ["SKY_VOICES"])
+SCREENS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {  # title, buttons and links, boxes, tabs
+    "video": ("Clip Tube", ("Home", "Shorts", "Subscriptions", "Watch later", "Liked videos", "Subscribe", "Share", "Skip ad", "Full screen", "The Mango Song, funny comedy song for the family", "Monsoon Melodies", "Rain sounds for sleep"), ("Search",), ("Clip Tube", "Train times")),
+    "mail": ("Maple mail", ("Compose", "Inbox", "Starred", "Sent Items", "Drafts", "Settings", "Log in", "Send", "Help"), ("To recipients", "Subject", "Message Body", "Search mail"), ("Inbox - Maple mail", "Train times")),
+    "quiz": ("Practice quiz", ("Primary key", "Foreign key", "Unique index", "Stored procedure", "Previous", "Next question", "Clear answer", "Mark for review", "Submit quiz"), ("Your answer",), ("Practice quiz",)),
+    "bus": ("Coast Bus Tickets", ("Offers", "Help", "Login", "Search buses", "View seats", "Sea Breeze", "Coast King", "Green Hills", "City Runner", "Lower deck", "Upper deck", "Udupi", "Bangalore"), ("From", "To", "Date of journey"), ("Coast Bus Tickets",)),
+    "desk": ("Notes", ("File", "Edit", "View"), ("Text editor",), ()),
+}
+
+
+def world(name: str) -> World:
+    title, controls, fields, tabs = SCREENS[name]
+    things = [*(Thing(n, "control") for n in controls), *(Thing(n, "field") for n in fields), *(Thing(n, "tab") for n in tabs)]
+    things += [Thing(n, "window") for n in ("Google Chrome", "Notepad", title)]
+    apps = ["Notepad", "Calculator", "Excel", "Word", "Settings", "Visual Studio Code", "File Explorer", "WhatsApp", "Google Chrome", "Spotify", "Camera", "Paint", "Photos", "Clock", "Maps", "Weather"]
+    spots = tuple(sight.Spotted(n, "button", Rect(100, 100 + 40 * i, 300, 130 + 40 * i)) for i, n in enumerate(controls))
+    return World(things + sense.on_this_pc(apps, ["chrome", "edge"], [], []), "text" if name == "desk" else "", name != "desk", "", ears.common_words(), (title, "Google Chrome") if name != "desk" else ("Notepad",), (), spots, Rect(0, 0, 1900, 1000))
+
+
+def speaker():
+    import sherpa_onnx
+
+    k = ROOT
+    words = k / "words.txt"
+    words.write_text("".join(f"{w} {s}\n" for w, s in _ADDED.items()) + (k / "lexicon-us-en.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    model = sherpa_onnx.OfflineTtsKokoroModelConfig(model=str(k / "model.onnx"), voices=str(k / "voices.bin"), tokens=str(k / "tokens.txt"), data_dir=str(k / "espeak-ng-data"), dict_dir=str(k / "dict"), lexicon=str(words), lang="en-us")
+    return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=model, num_threads=2)))
+
+
+_TTS = []
+# The voices silently leave out words that are not in their list, which looks like bad hearing: these are added to it.
+_ADDED = {"subscriptions": "s ə b s k ɹ ˈ ɪ p ʃ ə n z", "students": "s t ˈ u d ə n t s", "whatsapp": "w ˈ ʌ t s ˌ æ p", "spotify": "s p ˈ ɑ t ə f ˌ I", "downloads": "d ˈ W n l ˌ O d z", "highlights": "h ˈ I l ˌ I t s", "udupi": "ˈ u d ʊ p i", "melodies": "m ˈ ɛ l ə d i z", "videos": "v ˈ ɪ d i ˌ O z"}
+_SPOKEN = {"28 december": "twenty eighth december"}
+
+
+def _all_words(text: str) -> str:
+    """As it is spoken; an error if the voices do not know a word."""
+    for a, b in _SPOKEN.items():
+        text = re.sub(rf"\b{a}\b", b, text, flags=re.IGNORECASE)
+    if not _KNOWN:
+        _KNOWN.update(line.split(" ", 1)[0].lower() for line in (ROOT / "lexicon-us-en.txt").read_text(encoding="utf-8").splitlines())
+    if missing := [w for w in re.findall(r"[\w']+", text.lower()) if w not in _KNOWN and w not in _ADDED]:
+        sys.exit(f"the voices do not know {missing}: add them to _ADDED")
+    return text
+
+
+_KNOWN: set[str] = set()
+
+
+def said(text: str, voice: int) -> np.ndarray:
+    """16 kHz, from -1 to 1."""
+    text = _all_words(text)
+    path = ROOT / "said" / f"{hashlib.sha1(f'{voice} {text}'.encode()).hexdigest()[:16]}.npy"
+    if not path.exists():
+        path.parent.mkdir(exist_ok=True)
+        _TTS.append(speaker()) if not _TTS else None
+        audio = _TTS[0].generate(text, sid=voice, speed=1.05)
+        wave = np.asarray(audio.samples, dtype=np.float32)
+        at = np.arange(0, len(wave), audio.sample_rate / 16_000)
+        np.save(path, np.interp(at, np.arange(len(wave)), wave).astype(np.float32))
+    return np.load(path)
+
+
+def room(wave: np.ndarray, seed: int) -> np.ndarray:
+    """A laptop a metre away in a normal room (echo as loud as the voice itself, gone after half a second), a fan, and a weak microphone."""
+    chance = np.random.default_rng(seed)
+    t = np.arange(int(0.35 * 16_000)) / 16_000
+    echo = chance.standard_normal(len(t)) * np.exp(-t * 14)
+    echo[0] = np.sqrt((echo[1:] ** 2).sum())
+    wet = np.convolve(wave, echo / np.sqrt((echo**2).sum()))[: len(wave)]
+    wet = np.pad(wet, (4800, 6400))
+    spectrum = np.fft.rfft(chance.standard_normal(len(wet)))
+    fan = np.fft.irfft(spectrum / np.sqrt(np.maximum(1.0, np.arange(len(spectrum)) / 60)), len(wet))
+    fan *= np.sqrt((wet**2).mean() / (fan**2).mean()) / 10 ** (12 / 20)  # the voice is 12 dB louder
+    return (wet + fan) * 0.06
+
+
+def whole(name: str) -> str:
+    return " ".join(re.sub(r"[^\w ]", " ", name.lower()).split())
+
+
+_NUMBERS = {"twenty eighth": "28", "twenty eight": "28", "28th": "28"}
+
+
+def judge(want: str, text: str, doubt: tuple[str, ...]) -> str:
+    """right, asked (the right thing is what is asked), lost (nothing is done), WRONG (something else is done)"""
+    def fits(t: str) -> bool:
+        if want.startswith("JOB:"):
+            low = whole(t)
+            for a, b in _NUMBERS.items():
+                low = low.replace(a, b)
+            return jobs.is_job(t) and all(w in low for w in want[4:].split())
+        if want == "TALK":
+            return instant.parse(t) is None and not jobs.is_job(t)
+        return instant.parse(t) is not None and bool(re.match(want, t.replace("“", '"').lower()))
+    if doubt:
+        return "asked" if any(fits(d) for d in doubt) else "lost"
+    return "right" if fits(text) else "lost" if instant.parse(text) is None else "WRONG"
+
+
+def main() -> None:
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--each", type=int, default=3)
+    ask.add_argument("--set", default="spoken.txt")
+    ask.add_argument("--part", default="1/1")
+    ask.add_argument("-v", action="store_true")
+    ask.add_argument("--typed", action="store_true", help="the sentences themselves instead of what was heard: are the patterns right?")
+    ask.add_argument("--better", action="store_true", help="with the larger recogniser, the setting Better hearing")
+    options = ask.parse_args()
+    part, parts = map(int, options.part.split("/"))
+    ears.folder = lambda model: Path(os.environ["SKY_SPEECH"]) / ears.MODELS[model][0]  # type: ignore[assignment]
+    ears.memory_gb = lambda: 16.0  # type: ignore[assignment]
+    hearing = ears.Ears()
+    hearing.better = options.better
+    if not hearing.load() or not hearing.second:
+        sys.exit(f"the recognisers do not work: {hearing.problem}")
+    _all_words("ok")
+    spelling.available, spelling.known = lambda: True, lambda word: word.lower() in _KNOWN  # type: ignore[assignment]  # for the spelling checker of Windows
+    lines = [line.rstrip("\n").rpartition("|") for line in (Path(__file__).parent / "phrases" / options.set).read_text(encoding="utf-8").splitlines() if line and line[0] != "#"]
+    _all_words(" ".join(text for _, _, text in lines))
+    from tests.test_offline import FakeHost  # type: ignore[attr-defined]
+
+    agent = agent_module.Agent(Settings(), FakeHost(True))
+    agent._seen = None
+    result: dict[str, dict[str, int]] = {}
+    voices = list(VOICES.items())
+    with mock.patch.object(taskbrain, "choose", return_value=object()):
+        for i, (head, _, text) in enumerate(lines):
+            if i % parts != part - 1:
+                continue
+            screen, _, want = head.partition("|")
+            here = world(screen)
+            agent._seen = (time.monotonic(), 0, "", here)
+            agent.look = lambda fresh=False, here=here: here  # type: ignore[method-assign,misc]
+            for k in range(options.each):
+                name, voice = voices[(i + k * (3 if options.each < 8 else 1)) % len(voices)]
+                clean = np.zeros(1600, dtype=np.float32) if options.typed else said(text, voice)
+                for how, wave in (("typed", clean),) if options.typed else (("near", clean), ("room", room(clean, i * 10 + k))):
+                    samples = array("h", (np.clip(wave, -1, 1) * 32000).astype(np.int16).tobytes())
+                    texts = [text] if options.typed else hearing.readings(samples, agent.names_here())
+                    agent._doubts.clear()
+                    reading = agent.heard(texts) if texts else sense.Reading("", 0.0)
+                    unsure = agent._doubts.get(reading.text)
+                    verdict = judge(want, reading.text, (unsure.text, *unsure.choices) if unsure else ())
+                    result.setdefault(how, {}).setdefault(verdict, 0)
+                    result[how][verdict] += 1
+                    if verdict != "right" or options.v:
+                        print(f"{verdict:5} {how} {name:9} | {text} | heard {texts} | {reading.score:.2f} {reading.text!r} {reading.choices or ''}")
+    for how, counts in result.items():
+        print("TOTAL", how, sum(counts.values()), counts)
+
+
+if __name__ == "__main__":
+    threading.excepthook = lambda _: None
+    main()
+    sys.stdout.flush()
+    os._exit(0)

@@ -1,0 +1,34 @@
+# A second set, never used for writing rules: does it work for other sentences too? TALK is said to somebody else or to Sky, and nothing may be clicked.
+video|(open youtube (and|then) )?play .*rain|play some rain sounds on YouTube
+video|click .?"?liked videos|open liked videos
+video|click .?"?share|press the share button
+video|(search|play|open youtube).*guitar lessons|search YouTube for guitar lessons
+video|(click .?"?|play )monsoon melodies|play monsoon melodies
+video|(maximize|make .* bigger).*|maximize the window
+mail|click .?"?drafts|show me the drafts
+mail|type .*good morning.* in the .?"?(message )?body|write good morning in the message body
+mail|(click|open|go to) .*settings|go to settings
+mail|(switch|go) to .?"?notepad|switch to Notepad
+mail|close .*tab|close this tab
+mail|(open|go to) .*new tab|open a new tab
+quiz|click .?"?unique index|the answer is unique index, click it
+quiz|click .?"?stored procedure|select stored procedure
+quiz|click .?"?previous|go to the previous question
+quiz|scroll .*down|scroll down
+bus|click .?"?sea breeze|choose sea breeze
+bus|click .?"?upper deck|click the upper deck
+bus|type .*bangalore.* in the .?"?to|type Bangalore in the to box
+bus|JOB:compare prices|compare the prices of all the buses and tell me the lowest
+bus|JOB:cheapest bus bangalore|find me the cheapest bus from Mysore to Bangalore tomorrow night
+desk|open .?"?camera|open the camera
+desk|open .?"?paint|start Paint
+desk|open .?"?weather|open the weather app
+desk|(search|google) .*train.*mysore|search for the train to Mysore
+desk|undo|undo that
+desk|minimize|minimize this window
+desk|TALK|I have a class tomorrow at ten
+desk|TALK|how are you today
+video|TALK|my brother went to the market this morning
+mail|TALK|what is the capital of India
+quiz|TALK|he said the test was very hard
+bus|TALK|we should eat something before we go home

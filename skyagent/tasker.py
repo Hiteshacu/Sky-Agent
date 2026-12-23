@@ -32,6 +32,7 @@ STEPS = 30  # for an ordinary task; more when the user named a number of things
 MOST_STEPS = 120
 MINUTES = 12
 CONTROLS, LETTERS = 80, 5200  # what the AI is shown of one screen
+BOX = 900  # letters of what stands in a box
 MORE_CONTROLS, MORE_LETTERS = 220, 18_000  # and an online one, which reads more in the same time
 _ACTIONS = ("click", "type", "press", "scroll_down", "scroll_up", "open", "search_web", "go_back", "wait", "ask_user", "finished", "impossible")
 FORM: dict[str, Any] = {
@@ -282,12 +283,17 @@ def _told(e: screen.Element, observation: screen.Observation, most: int = 160) -
     if e.password:
         return text + " (password: only the user)"
     if box or e.kind == "combobox":
-        text += f' = "{(observation.focused_text or e.value if e.focused else e.value)[:most // 2]}"' if e.value and names.plain(e.value) != names.plain(name) else " (empty)" if box and not e.value else ""
+        text += f' = "{_in_short((observation.focused_text or e.value if e.focused else e.value) or "", most // 2 if e.kind == "combobox" else BOX)}"' if e.value and names.plain(e.value) != names.plain(name) else " (empty)" if box and not e.value else ""
     if e.selected:
         text += " (on)" if e.kind in ("checkbox", "radio", "button") else " (selected)"
     elif e.kind == "checkbox" and e.selected is False:
         text += " (off)"
     return text
+
+
+def _in_short(text: str, most: int) -> str:
+    """Never cut without saying so: an AI that sees half of its own code in a box thinks the rest is missing, and types it again."""
+    return text if len(text) <= most else f"{text[: most - most // 4]} […{len(text) - most} more letters are there…] {text[-(most // 4):]}"
 
 
 def real_exam(observation: screen.Observation) -> bool:
@@ -394,6 +400,9 @@ class Tasker(_Base):
             return None
         said = f"{task}\n{self._request}\n{self.settings.about_me}"
         goal = task
+        if self._heard_as[0] == task and self._heard_as[1]:
+            goal += "\n(This was spoken, and speech recognition writes wrong words that sound alike. Another one wrote: " + " / ".join(self._heard_as[1])[:300] + ". Take the words that make sense with the SCREEN.)"
+            said += "\n" + "\n".join(self._heard_as[1])
         wanted = jobs.parts(task)
         answered = ""  # what the user said to questions: "Shall I submit it?" - "Yes"
         self._allowed_answers: set[tuple[str, str, str]] = set()  # the "Submit answer" buttons the user allowed for this quiz

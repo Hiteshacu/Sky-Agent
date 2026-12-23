@@ -61,12 +61,17 @@ _READ_THEN_ANSWER = re.compile(
     r"^(?:(?:please|now|okay|ok|can you|could you|i (?:want|need) you to)[\s,]+)*(?:read|open|check|go through|look at) .{0,60}?\b(?:e-?mails?|mails?|messages?|chats?|comments?|reviews?)\b.{0,60}?\b(?:and|then)\s+(?:then\s+|also\s+)?(?:reply|answer|respond|write back|forward)\b", re.IGNORECASE)  # fmt: skip
 
 
+# "Which bus is the cheapest one after nine, open it": the question has to be answered from the screen before the second part can be done.
+_FIND_THEN_ACT = re.compile(
+    r"^(?:(?:please|now|okay|ok|so|then|tell me|see|check|find(?: out)?)[\s,]+)*(?:which|what|who|where|whichever)\b.{8,160}?[\s,.;?!]+(?:(?:and|then|please|just) )*(?:open|click|select|choose|pick|book|play|tick|mark|take|press)(?: on)? (?:it|that|that one|this one|them)\W*$", re.IGNORECASE)
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
     if _SOLVE.match(text) and instant.parse(text) is None:
         return True
-    if media.elsewhere(text) or _READ_THEN_ANSWER.match(text):
+    if media.elsewhere(text) or _READ_THEN_ANSWER.match(text) or _FIND_THEN_ACT.match(text):
         return True
     if len(words) < 5 or _ONLY_SEARCH.match(text) and not re.search(r"\b(?:and|then)\b", text, re.IGNORECASE):
         return False
