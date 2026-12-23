@@ -7,7 +7,7 @@ import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import apps, letters, names, question_intent, talk, travel
+from . import apps, letters, media, names, question_intent, talk, travel
 from .inputs import VK
 
 
@@ -499,10 +499,15 @@ _COMPOSE = re.compile(
     re.I)
 
 
+_POLITE_START = re.compile(r"^(?:(?:can|could|will|would) you |please |just |now |i want you to |i want to (?=watch|listen))+", re.IGNORECASE)
+
+
 def _workflow(t: str) -> Command | None:
     low = " ".join(t.lower().split())
     if trip := travel.interpret(t):
         return Command(*trip)
+    if music := media.interpret(_POLITE_START.sub("", t)):
+        return Command(*music)
     if re.fullmatch(r"click (?:on )?g ?mail", low):
         return Command("click_name", {"name": "Gmail", "kind": ""})
     if m := re.fullmatch(r"(?:fill(?: in| out)?|complete) (?:the |this )?(?:visible fields|form)(?: with (.+))?", t, re.I):
@@ -770,7 +775,7 @@ def parse(text: str) -> list[Command] | None:
             continue
         commands = [_one(part) for part in parts]
         if all(c is not None for c in commands):
-            return _fresh_window_for_typing(_one_opening([c for c in commands if c is not None]))
+            return _fresh_window_for_typing(_one_opening(media.on_its_site([c for c in commands if c is not None])))
     return None
 
 

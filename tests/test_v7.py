@@ -56,7 +56,7 @@ class RuleTests(unittest.TestCase):
             "where is the settings button": [("guide", "where is the settings button")],
             "how do I take a screenshot": [("lookup", "how do I take a screenshot")],
             "what is the capital of Australia": [("groq", "what is the capital of Australia")],
-            "open YouTube and play lofi music": [("desktop", "open YouTube"), ("desktop", "search for lofi music on youtube")],
+            "open YouTube and play lofi music": [("desktop", "open YouTube and play lofi music")],
             "open Chrome and fill the form": [("desktop", "open Chrome and fill the form")],
         }.items():
             with self.subTest(text):

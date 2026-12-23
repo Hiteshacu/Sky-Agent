@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from . import instant, letters, memory, planner, talk
+from . import instant, media, letters, memory, planner, talk
 from .brain import Brain
 from .groq import GroqError
 from .planner import Plan, Step
@@ -132,7 +132,7 @@ def _one(part: str) -> Step | None:
         return Step("write", f"{what.strip()}|{place}")
     if _READ.fullmatch(text) and (_READ_ONLY_THIS.fullmatch(text) or re.search(_THIS, text, re.IGNORECASE)):
         return Step("read", text)
-    if m := re.fullmatch(r"(?:play|listen to|watch|put on)(?: some| a| the)? (?P<q>(?!pause\b|this\b|it\b|that\b).{3,80}?)(?: (?:on|in|from) (?:you ?tube|the browser))?", text, re.IGNORECASE):
+    if (m := re.fullmatch(r"(?:play|listen to|watch|put on)(?: some| a| the)? (?P<q>(?!pause\b|this\b|it\b|that\b).{3,80}?)(?: (?:on|in|from) (?:you ?tube|the browser))?", text, re.IGNORECASE)) and media.searchable(m["q"]):
         return Step("desktop", f"search for {m['q']} on youtube")
     if m := _COLLECT.fullmatch(text):
         return Step("research", m["topic"].strip())

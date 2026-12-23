@@ -196,11 +196,14 @@ class Questions(unittest.TestCase):
         before = page(("edit", "From", 50, 100), ("text", "Udupi is lovely", 700, 160))
         now = page(("edit", "From", 50, 100), ("text", "Udupi", 50, 130), ("text", "Udupi Beach", 50, 156), ("text", "Udupi is lovely", 700, 160))
         now.elements[1].focused = True
-        self.assertEqual(tasker._suggested("Udupi", before, now), "Udupi")
-        self.assertEqual(tasker._suggested("Mysore", before, now), "")
-        self.assertEqual(tasker._suggested("Udupi", now, now), "")  # it was there before
+        offered = tasker._suggested("Udupi", before, now)
+        self.assertEqual([e.name for e in offered], ["Udupi", "Udupi Beach"])
+        self.assertIs(tasker._clearly("Udupi", offered), offered[0])  # Sky clicks it without asking the AI
+        self.assertIsNone(tasker._clearly("Udu", offered))  # which one? that is for the AI
+        self.assertEqual(tasker._suggested("Mysore", before, now), [])
+        self.assertEqual(tasker._suggested("Udupi", now, now), [])  # it was there before
         now.elements[1].name = "Search products"
-        self.assertEqual(tasker._suggested("Udupi", before, now), "")
+        self.assertEqual(tasker._suggested("Udupi", before, now), [])
 
     def test_an_answer_that_was_cut_off(self) -> None:
         self.assertTrue(tasker._cut_off("The message says: 'Dear reader, "))

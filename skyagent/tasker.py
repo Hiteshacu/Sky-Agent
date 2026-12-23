@@ -305,15 +305,27 @@ def own_words(box: screen.Element, task: str) -> bool:
     return bool(_WRITES.search(_NOT_WANTED.sub(" ", task))) and not _PERSONAL.search(f"{box.name} {box.near}")
 
 
-def _suggested(typed: str, before: screen.Observation, now: screen.Observation) -> str:
+def _suggested(typed: str, before: screen.Observation, now: screen.Observation) -> list[screen.Element]:
     """What came up under the box for the words typed into it: "Udupi" for Udupi. Not for a search box, where results come up."""
     box = now.focused
     if not typed or box is None or safety.is_search_field(box):
-        return ""
+        return []
     old = [(names.plain(t), r) for r, t in before.texts] + [(names.plain(e.name), e.rect) for e in before.elements]
-    new = [(e.name, e.rect) for e in now.elements if e is not box and e.kind not in ("document", "edit")] + [(t, r) for r, t in now.texts]
-    fits = [t for t, r in new if names.plain(t).startswith(names.plain(typed)) and (names.plain(t), r) not in old and 0 <= r.top - box.rect.bottom + 8 < 400 and r.left < box.rect.right + 40 and r.right > box.rect.left - 40]
-    return min(fits, key=len, default="")
+    new = [e for e in now.elements if e is not box and e.kind not in ("document", "edit")] + [screen.Element(10_000 + i, "text", t, r) for i, (r, t) in enumerate(now.texts)]
+    fits: list[screen.Element] = []
+    for e in new:
+        r = e.rect
+        if (names.plain(e.name).startswith(names.plain(typed)) and (names.plain(e.name), r) not in old and 0 <= r.top - box.rect.bottom + 8 < 400 and r.left < box.rect.right + 40 and r.right > box.rect.left - 40
+                and not any(o.rect.contains(*e.center) for o in fits)):  # fmt: skip
+            fits.append(e)
+    return sorted(fits, key=lambda e: len(e.name))
+
+
+def _clearly(typed: str, offered: list[screen.Element]) -> screen.Element | None:
+    """The suggestion that says just what was typed, or the only one. Nobody has to think about that."""
+    same = [e for e in offered if names.plain(e.name) == names.plain(typed)]
+    one = same[0] if len(same) == 1 else offered[0] if len(offered) == 1 and not same else None
+    return one if one is not None and len(typed) > 2 and not _commits(one) else None
 
 
 def _cut_off(text: str) -> bool:
@@ -384,7 +396,8 @@ class Tasker(_Base):
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
         led_to: dict[str, str] = {}  # and what came of it
         pages = 0  # how often a list was opened further
-        key = typed = offered = ""  # offered: what the page suggested for the words that were just typed
+        key = typed = ""
+        offered: list[screen.Element] = []  # what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
         opened: set[str] = set()  # names of what was clicked
         checked = refused = 0
@@ -414,6 +427,19 @@ class Tasker(_Base):
                 last_click = "" if came == NOTHING else last_click
                 led_to[key] = came
                 refused = refused if came == NOTHING else max(0, refused - 1)
+                if (sure := _clearly(typed, offered)) is not None:
+                    try:
+                        self._expected = observation.window.hwnd
+                        done = self._click_element(sure, TurnContext(observation), control)
+                    except (Interrupted, Declined, OSError, ValueError, LookupError, RuntimeError):
+                        control.checkpoint()  # then the AI decides, on the screen as it is
+                    else:
+                        history.append(f"{done}, the suggestion for “{typed[:60]}”")
+                        steps.append(done[:400])
+                        self.host.status(done[:160])
+                        self._done.append("click")
+                        before, key, typed, offered = observation, "", "", []
+                        continue
             acted = False
             before = observation
             now = view(observation, self._words(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
@@ -470,10 +496,10 @@ class Tasker(_Base):
                 history.append(f"“{what}” was clicked just before. Still missing: {missing}. Click it again only if that is needed for it.")
                 continue
             if offered and action in ("click", "type") and element is not None and not element.focused and names.plain(typed) not in what:
-                history.append(f"NOT done yet: for “{typed[:60]}” the page offers “{offered[:60]}”. Most pages count the words only if that is clicked, so click it first, if it fits.")
-                offered = ""  # said once
+                history.append(f"NOT done yet: for “{typed[:60]}” the page offers “{offered[0].name[:60]}”. Most pages count the words only if that is clicked, so click it first, if it fits.")
+                offered = []  # said once
                 continue
-            offered = ""
+            offered = []
             key = f"{action}|{what}|{element.rect.top // 40 if element else ''}|{'' if action in _WITHOUT_NUMBER else text.lower()}|{here}"
             tried[key] = tried.get(key, 0) + 1
             came = led_to.get(key, "")

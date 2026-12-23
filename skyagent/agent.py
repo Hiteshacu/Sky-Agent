@@ -67,6 +67,7 @@ from .safety import Declined, Instead, Level, Risk, Unverified
 from .sense import SURE
 from .skills import Skills
 from .tasker import Tasker
+from .media import Media
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -221,7 +222,7 @@ class RunResult:
     replacement: str = ""
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Travel, Tasker):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -1346,7 +1347,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Travel, Tasker):
             "form": "check and fill named empty fields without submitting",
             "calendar_event": "prepare a Calendar event for review",
             "bus_search": "search redBus for the route and dates without booking",
-            "visit_site": "open {name} and verify the browser address",
+            "visit_site": "open {name} and verify the browser address", "play": "search for {what} and play it",
             "open_app": "open {name}", "open_url": "open {url}", "web_search": 'search the web for "{query}"',
             "switch_window": 'switch to "{title}"', "press": "press {keys}", "press_keys": "press {keys}",
             "scroll": "scroll {direction}", "close_app": "close {name}", "research": "research {topic} in your browser",
@@ -1355,7 +1356,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Travel, Tasker):
             "open_profile": "open the browser profile {name}", "message": 'write "{text}" to {person}', "email": "write an email to {to}", "tab": "go to the tab {name}", "send": "send it", "open_folder": "open {name}", "window": "{do} {name}", "volume": "set the volume to {percent}%", "global_key": "press {keys}", "open_result": "open search result {n}", "look_at": "go to the {where} part", "which_browser": "ask which browser", "drag": "drag something", "insert_result": "put in {result}", "click_here": "click where the pointer is",
         }.get(name)  # fmt: skip
         if details:
-            what = details.format_map({k: args.get(k) or "" for k in ("person", "text", "to", "field", "name", "url", "query", "title", "keys", "direction", "result", "topic", "n", "where", "do", "percent")})
+            what = details.format_map({k: args.get(k) or "" for k in ("person", "text", "to", "field", "what", "name", "url", "query", "title", "keys", "direction", "result", "topic", "n", "where", "do", "percent")})
         elif name in ("click", "click_name"):
             what = f"click {element.label() if element else 'at a point on the screen'}"
         else:
@@ -2302,11 +2303,11 @@ _LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_
 _NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
 _MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
-_HANDED_ON = {"answer_choices", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
-_WORKFLOWS = {"answer_choices", "calendar_event", "compose", "draft_second", "restore_browser", "form", "bus_search", "visit_site"}
+_HANDED_ON = {"answer_choices", "play", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
+_WORKFLOWS = {"answer_choices", "calendar_event", "compose", "draft_second", "restore_browser", "form", "bus_search", "visit_site", "play"}
 _LOOKS_FIRST |= {"read_question", "answer_choices", "compose", "draft_second", "form"}
 _NEEDS_TARGET |= {"answer_choices", "compose", "draft_second", "form"}
-_MOVES_TARGET |= {"calendar_event", "compose", "restore_browser", "bus_search", "visit_site"}
+_MOVES_TARGET |= {"calendar_event", "compose", "restore_browser", "bus_search", "visit_site", "play"}
 _ACTS = _NEEDS_TARGET | _MOVES_TARGET | {"research", "volume", "global_key"}
 _SOUND_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack"])
 _GLOBAL_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack", "win+d", "win+l", "win+tab", "win+shift+s", "alt+tab"])
@@ -2343,7 +2344,7 @@ def _doing(command: instant.Command) -> str:
     name = str(a.get("name") or a.get("title") or a.get("person") or a.get("query") or a.get("field") or "")
     words = {
         "read_question": "Reading the visible question", "answer_choices": "Checking the question and options",
-        "bus_search": "Checking the bus route and dates", "visit_site": f"Opening {name}",
+        "bus_search": "Checking the bus route and dates", "visit_site": f"Opening {name}", "play": f"Looking for {a.get('what') or 'another one'}",
         "open_app": f"Opening {name}", "click_name": f"Clicking {name}", "type": f"Typing “{str(a.get('text'))[:40]}”", "type_in": f"Filling in {name}", "switch_window": f"Going to {name}", "tab": f"Going to {name}",
         "web_search": f"Searching for {name}", "scroll": f"Scrolling {a.get('direction', '')}", "press": f"Pressing {a.get('keys')}", "close_app": f"Closing {name}", "window": f"{str(a.get('do', '')).title()} {name}", "message": f"Writing to {name}",
         "open_tab": f"Opening {name} in a new tab", "add_person": f"Adding {name}", "email": "Writing an email", "send": "Getting it ready to send", "focus_field": f"Going to {name}", "clear_field": f"Emptying {name}",

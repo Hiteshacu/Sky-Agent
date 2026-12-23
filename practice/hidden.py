@@ -4,7 +4,7 @@ SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
-from skyagent import apps, aware, agent as am, config, inputs, screen, sight, skills, taskbrain, tasker, winapi, ocr
+from skyagent import apps, aware, agent as am, config, inputs, media, screen, sight, skills, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
@@ -16,8 +16,8 @@ W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); 
 JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
 const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};
 function snap(){const els=[],texts=[];const R=r=>[r.left,r.top,r.right,r.bottom].map(Math.round);
-document.querySelectorAll('input,textarea,select,button,a,[role],[contenteditable]').forEach(e=>{const r=e.getBoundingClientRect();if(!vis(r)||!top(e,r))return;const t=e.type,tag=e.tagName;let kind=e.getAttribute('role')||'',name=(e.getAttribute('aria-label')||(e.labels&&e.labels[0]&&e.labels[0].innerText)||e.placeholder||'').trim(),value=null,sel=null,edit=false;
-if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.selectedOptions[0]?.text}else if(t=='checkbox'||t=='radio'){kind=t;sel=e.checked}else if(tag=='INPUT'||tag=='TEXTAREA'||e.isContentEditable){kind='edit';edit=!e.readOnly;value=e.value??e.innerText}else if(tag=='A'){kind='link';name=name||e.innerText}else {kind=kind||'button';name=name||e.innerText}
+document.querySelectorAll('input,textarea,select,button,a,[role],[contenteditable]').forEach(e=>{const r=e.getBoundingClientRect();if(!vis(r)||!top(e,r))return;const t=e.type,tag=e.tagName;let href=tag=='A'?e.href:'',kind=e.getAttribute('role')||'',name=(e.getAttribute('aria-label')||(e.labels&&e.labels[0]&&e.labels[0].innerText)||e.placeholder||'').trim(),value=null,sel=null,edit=false;
+if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.selectedOptions[0]?.text}else if(t=='checkbox'||t=='radio'){kind=t;sel=e.checked}else if(tag=='INPUT'||tag=='TEXTAREA'||e.isContentEditable){kind='edit';edit=!e.readOnly;value=e.value??e.innerText}else if(tag=='A'){kind='link';value=href;name=name||e.innerText}else {kind=kind||'button';name=name||e.innerText}
 els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
 const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
 const blocks={};document.querySelectorAll('pre').forEach(p=>{const raw=p.innerText;if(raw.includes('\n'))blocks[raw.replace(/\s+/g,' ').trim()]=raw});
@@ -26,14 +26,14 @@ function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document
 if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
 function key(k){const e=document.activeElement||document.body;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
-(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go')location.href=c.t}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
+(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
 class Page:
     def __init__(self, html):
         self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=self.loads=0; me=self
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(s,*a): pass
             def do_GET(s):
-                me.loads+=1; s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
+                me.loads+=s.path.startswith("/x"); s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
             def do_POST(s):
                 d=json.loads(s.rfile.read(int(s.headers["Content-Length"])) or b"null"); r=b""
                 if s.path=="/state": me.state.update(d)
@@ -57,6 +57,10 @@ class Page:
             while i not in self.got:
                 if not self.cv.wait(max(.01,end-time.time())) and time.time()>end: raise RuntimeError("the hidden page does not answer")
             return self.got.pop(i)
+    def go(self,where):
+        """Another page. The old one asks for nothing more, and nothing is asked before the new one is there."""
+        old=self.loads; self.n+=1; self.q.put({"id":self.n,"do":"go","t":where}); end=time.time()+20
+        while self.loads==old and time.time()<end: time.sleep(.02)
     def close(self):
         self.p.terminate()
         if os.name=="nt": subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True)
@@ -86,7 +90,10 @@ A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
-A._open_page=lambda s,u,b,c: apps.OpenResult("Opened.",W) if "mail" in (PAGE and observe().window.title.lower()) and u in skills.COMPOSE.values() else apps.open_url(u)  # the practice page stands for the user's mail program
+def open_page(s,u,b,c):
+    if u.startswith(media.SITES["youtube"][:-2]) and PAGE: return PAGE.go("/x?p=tunes&q="+u.split("=",1)[1]) or apps.OpenResult("Opened.",W)  # the practice page stands for the video site
+    return apps.OpenResult("Opened.",W) if "mail" in (PAGE and observe().window.title.lower()) and u in skills.COMPOSE.values() else apps.open_url(u)  # the practice page stands for the user's mail program
+A._open_page=open_page
 if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers, one JSON object a line
     _decide=taskbrain.TaskBrain.decide
     def decide(self,messages,form,*a,**k):

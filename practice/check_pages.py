@@ -15,7 +15,8 @@ def step(action,label="",text="",row="",**more):
     return answer
 ok={"missing":"","complete":True,"result":"Everything is chosen."}
 FIXED={
-"bus":[step("type","From",'Bangalore'),step("click","Bangalore"),step("type","To","Mysore"),step("click","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
+"tunes":[],  # no AI is asked here
+"bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
 "cinema":[step("click","Mysuru"),step("click","See timings",row="River Song"),step("click","6:00 PM"),step("click","2"),step("click","Proceed to pay"),ok],
 "diary":[step("click","+ New entry"),step("type","Title","Team review"),step("type","Day","24 December 2026"),step("click","Starts"),step("click","3:00 PM"),step("click","Save"),step("finished",text="The entry is saved."),ok],
 "shop":[step("type","Search products","bottle",enter=True),step("click","Add to basket",row="Copper bottle"),step("finished",text="The copper bottle is in the basket."),ok],
@@ -27,7 +28,7 @@ FIXED={
 "coder":[{"why":"1 + 3","answer":"C"},step("click","Submit answer"),step("click","Next question"),step("click","DROP"),step("click","Submit answer"),step("click","Next question"),
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;"),step("click","Submit answer"),step("click","Next question"),
  step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())"),step("click","Submit answer"),step("click","Next question"),step("click","Binary search"),step("click","Submit answer"),step("finished",text="All five questions are answered."),ok],
-"seats":[step("type","From","Udupi"),step("type","To","Bangalore"),step("click","Udupi"),step("type","To","Bangalore"),step("click","Bangalore"),step("click","Choose a day"),step("click","28"),step("click","Search buses"),step("click","View seats",row="Green Hills"),
+"seats":[step("type","From","Udupi"),step("type","To","Bangalore"),step("click","Choose a day"),step("click","28"),step("click","Search buses"),step("click","View seats",row="Green Hills"),
  step("finished",text="Sea Breeze 21:30 ₹899, Coast King 20:15 ₹520, Green Hills 22:45 ₹1150, City Runner 09:00 ₹610. Best seats: L5, lower berth, window, middle."),ok]}
 class Fixed:
     title="fixed answers"; online=False
