@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from . import instant, talk
+from . import instant, media, talk
 from .dates import DAY
 
 _GOAL = re.compile(
@@ -56,10 +56,17 @@ _SOLVE = re.compile(
     r"(?:to )?(?:this|these|that|the|each|every|all)\b.{0,40}\b(?:questions?|problems?|exercises?|puzzles?|quer(?:y|ies)|one)\b", re.IGNORECASE)  # fmt: skip
 
 
+# "Read my latest email and reply that I will come": what is answered has to be opened first.
+_READ_THEN_ANSWER = re.compile(
+    r"^(?:(?:please|now|okay|ok|can you|could you|i (?:want|need) you to)[\s,]+)*(?:read|open|check|go through|look at) .{0,60}?\b(?:e-?mails?|mails?|messages?|chats?|comments?|reviews?)\b.{0,60}?\b(?:and|then)\s+(?:then\s+|also\s+)?(?:reply|answer|respond|write back|forward)\b", re.IGNORECASE)  # fmt: skip
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
     if _SOLVE.match(text) and instant.parse(text) is None:
+        return True
+    if media.elsewhere(text) or _READ_THEN_ANSWER.match(text):
         return True
     if len(words) < 5 or _ONLY_SEARCH.match(text) and not re.search(r"\b(?:and|then)\b", text, re.IGNORECASE):
         return False

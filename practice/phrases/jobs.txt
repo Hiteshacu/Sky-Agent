@@ -88,3 +88,13 @@ job|I want to go from Udupi to Bangalore on 28 December, show me all the buses a
 command|write an email to maple@example.com about the meeting tomorrow and send it
 talk|how would you solve the traffic problem in Bangalore
 talk|write a program that prints hello
+job|open Netflix and play a comedy movie
+job|play a comedy movie on Netflix
+job|read my latest email and reply that I will come
+job|open the last message from Maple and answer that I agree
+command|open YouTube and play some funny comedy song
+command|open the calculator and play some music
+command|open Spotify and play jazz
+command|play some old songs from the nineties
+command|play the latest news in Kannada
+talk|I read your email and replied to it yesterday

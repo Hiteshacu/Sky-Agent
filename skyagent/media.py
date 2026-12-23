@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import names, safety, screen
+from . import apps, names, safety, screen
 from .fields import is_address
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ _BARE = re.compile(rf"{_PLAY}(?P<what>.+)", re.IGNORECASE)
 _ANOTHER = re.compile(rf"(?:play|put on|watch|show)(?: me)? (?:(?:another|a different|some other|the other)(?: (?:one|{_KIND}))?|something else|a different one)(?: instead)?|(?:another|a different) {_KIND}(?: please)?", re.IGNORECASE)
 # Not something to search for: what is on the screen already, a place in a list, a game.
 _HERE = re.compile(
-    r"(?:it|this|that|these|those|them|out|over|again|back|now|here|me|(?:the |my |this |that )(?:video|song|music|film|movie|screen|game|page|next|previous|last|same|current|rest)\b.*|(?:the )?(?:next|previous|last|same|current)\b.*|"
+    r"(?:it|this|that|them)\b(?: \w+){1,4}|(?:it|this|that|these|those|them|out|over|again|back|now|here|me|(?:the |my |this |that )(?:video|song|music|film|movie|screen|game|page|next|previous|last|same|current|rest)\b.*|(?:the )?(?:next|previous|last|same|current)\b.*|"
     r"(?:the |number |no\.? )?(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: (?:one|result|" + _KIND + r"))?|(?:music|video|songs?|sound|audio)|(?:full ?screen|in full ?screen|from the (?:start|beginning))\b.*)", re.IGNORECASE)  # fmt: skip
 _GAME = re.compile(r"\b(?:games?|chess|ludo|cards|sudoku|solitaire|minesweeper|quiz|tic tac toe|2048|with me|against|role|a part|a trick)\b", re.IGNORECASE)
 _ANY_ONE = re.compile(rf"(?:(?:the |any |some )?(?:(?:first|best|top|good|nice|random|funny)\s*)*(?:one|result|{_KIND})(?: (?:of them|you like|there|from (?:there|the list|the results)))?|it|that|any|some|anything|something|whatever(?: you like)?)", re.IGNORECASE)
@@ -66,6 +66,8 @@ def interpret(text: str) -> tuple[str, dict[str, object]] | None:
     if not m:
         return None
     named = m.groupdict().get("site") or ""
+    if not named and elsewhere(t):
+        return None  # "play a comedy movie on Netflix": the task AI goes there and looks
     if _MORE.search(t[m.start("what"):]):
         return None  # more than one instruction: they are taken apart first
     what = re.sub(r"(?: for me| please| now)+$", "", _THEN_CHOOSE.sub("", " " + m["what"]).strip(" ,.;"), flags=re.IGNORECASE)
@@ -88,6 +90,19 @@ def interpret(text: str) -> tuple[str, dict[str, object]] | None:
         return None
     site = re.sub(r"\s", "", named.lower()).replace("youtubemusic", "youtube music") or "youtube"
     return "play", {"what": query, "site": site}
+
+
+_PLACE = re.compile(rf"(?:(?:open|go to|start|launch|visit) (?:the )?(?P<a>[\w .+-]{{2,25}}?)(?: app| website)?(?:\s*,\s*|\s+)(?:and |then |and then )?(?:please )?{_PLAY.replace('verb', 'v1')}.+|{_PLAY.replace('verb', 'v2')}.+ (?:on|in|from|using) (?P<b>[\w.+-]+(?: \w+)?))", re.IGNORECASE)
+
+
+def elsewhere(text: str) -> str:
+    """The other program or site on which something should be played: "Netflix", or "VLC"."""
+    m = _PLACE.fullmatch(" ".join(text.split()).strip(" .,!?"))
+    place = (m["a"] or m["b"]).strip() if m else ""
+    site = apps.site_name(place) or ""
+    if site in SITES or not site and not re.fullmatch(r"(?:the )?(?:vlc|(?:windows )?media player|itunes|winamp|plex|kodi)", place, re.IGNORECASE):
+        return ""  # "songs from the nineties", "news in Kannada", "open the calculator and play some music"
+    return place
 
 
 def searchable(what: str) -> bool:

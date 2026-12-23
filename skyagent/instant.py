@@ -454,7 +454,7 @@ _FILL = (
 )
 _ITEM = "one|link|video|item|chat|conversation|message|result|mail|email|option|button|photo|picture|image|file|folder|product|song|post|row|card|story|article|news|contact|person|name|line|entry|suggestion|app|icon"
 _NTH_ITEM = re.compile(rf"(?:click|tap|press|open|play|select|choose|pick|go to|show|read|watch|start)(?: on| me)?\s+(?:the |that )?(?P<n>{_NTH}|\d+(?:st|nd|rd|th))(?:\s+(?:\w+\s+)?(?P<what>{_ITEM})s?|\s+(?P<other>[a-z]{{3,}}))?(?: (?:in|on|from) (?:the |this |my )?(?:list|page|screen|results?|left|right))?", re.IGNORECASE)
-_TURN = re.compile(r"(?:turn|switch|put)\s+(?P<on>on|off)\s+(?:the |my )?(?P<name>[\w' /-]{2,40})|(?:turn|switch|put)\s+(?:the |my )?(?P<name2>[\w' /-]{2,40}?)\s+(?P<on2>on|off)|(?P<do>enable|disable|check|uncheck|tick|untick)\s+(?:the |my )?(?P<name3>[\w' /-]{2,40}?)(?: (?:checkbox|check box|box|option|switch))?", re.IGNORECASE)
+_TURN = re.compile(r"(?:turn|switch|put)\s+(?P<on>on|off)\s+(?:the |my )?(?P<name>[\w' /-]{2,40})|(?:turn|switch|put)\s+(?:the |my )?(?P<name2>[\w' /-]{2,40}?)\s+(?P<on2>on|off)|(?P<do>enable|disable|check|uncheck|tick|untick)\s+(?!(?:if|whether|for|how|what|when|where|who|why|with)\b)(?:the |my )?(?P<name3>[\w' /-]{2,40}?)(?: (?:checkbox|check box|box|option|switch))?", re.IGNORECASE)
 _CHECK_SITE = re.compile(rf"(?:check|see|view|look at|get|have a look at|go through)(?: on)? (?:(?:my|the|all|new|latest|any) )*(?P<n>e-?mails?|mails?|inbox|{_SITE_NAMES})(?: (?:messages?|chats?|inbox|feed|page|account|website|site|app))?", re.IGNORECASE)
 _SNAP = re.compile(r"(?:drag|move|snap|put|push|shift)\s+(?:the |this |that |my )?(?:window|app|screen|it)\s+(?:to|on|towards)?\s*(?:the )?(?P<side>left|right)(?: hand)?(?: side| half| corner)?(?: of (?:the |my )?screen)?", re.IGNORECASE)
 _RENAME = re.compile(r"rename\s+(?:this|that|it|the)?(?:\s*(?:selected )?(?:file|folder|item|document))?\s*(?:to|as)\s+(?P<text>.+)", re.IGNORECASE)
@@ -763,6 +763,8 @@ def parse(text: str) -> list[Command] | None:
                 return [first, last]
     if target := directed(text):
         return [target]
+    if media.elsewhere(text):
+        return None  # "open Netflix and play a comedy movie" is not opening Netflix and playing something on YouTube
     text = names.unspell(text)
     if m := re.match(r'(type ".+?" in the "[^"]+" field) then (.+)', text, re.IGNORECASE | re.DOTALL):  # already in clear words: the quotes end what is typed
         first, rest = _one(m[1]), parse(m[2])
