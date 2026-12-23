@@ -154,6 +154,16 @@ class LongerTasks(unittest.TestCase):
         self.assertNotIn("not opened yet", self.ai.steps[2])
         self.assertIn("clicked “Profile” again (not opened yet, if something is still to be found: “Messages”) ->", self.ai.steps[3])
 
+    def test_round_and_round_between_two_pages_ends_with_what_is_known(self) -> None:
+        """The facts of the first page are in the notes: at the third visit a second look gives the answer."""
+        self.rows[:] = [("button", "List"), ("button", "Seats")]
+        self.on_click = lambda name: self.news.__setitem__(slice(None), [f"part {name}"])
+        known = {"proof": ["note"], "missing": "", "complete": True, "result": "Sea Breeze 899, Coast King 520."}
+        result = self.run_task("compare the prices of the buses on this page and list them", step("click", 1, note="Sea Breeze 899"), step("click", 2, note="Coast King 520"), step("click", 1), step("click", 2), step("click", 1), known)
+        self.assertEqual((result.summary, len(self.ai.checks)), ("Sea Breeze 899, Coast King 520.", 1))
+        self.assertNotIn("on this very screen before", self.ai.steps[2])
+        self.assertIn("on this very screen before", self.ai.steps[3])
+
     def test_what_was_read_is_kept(self) -> None:
         self.run_task(self.CINEMA, step("click", 1, note="Copper bottle has 4.7 stars"), step("click", 2, note=""), step("finished", text="Done."), WHOLE)
         self.assertNotIn("NOTES", self.ai.steps[0])
