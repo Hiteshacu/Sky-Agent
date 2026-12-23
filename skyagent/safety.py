@@ -47,7 +47,8 @@ class Declined(Exception):
 
 _SEND = re.compile(
     r"\b(send|post|publish|reply|tweet|comment|share|submit|forward|invite|upload|"
-    r"announce|broadcast|schedule send)\b",
+    r"announce|broadcast|schedule send|(?:hand|turn) (?:it )?in|"
+    r"(?:finish|end|complete|close|finali[sz]e) (?:(?:the|my|your|this|and) )*(?:quiz|test|exam\w*|assessment|attempt|paper|survey|assignment|homework))\b",  # this hands it in, whatever it is called
     re.IGNORECASE,
 )
 _DANGER = re.compile(

@@ -27,7 +27,7 @@ FIXED={
 "mail":[{"subject":"Absent from class today","body":"Hello,\n\nI am sick today and cannot come to the class. Could you please send me the notes?\n\nThank you."}],
 "coder":[{"why":"1 + 3","answer":"C"},step("click","Submit answer"),step("click","Next question"),step("click","DROP"),step("click","Submit answer"),step("click","Next question"),
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;"),step("click","Submit answer"),step("click","Next question"),
- step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())"),step("click","Submit answer"),step("click","Next question"),step("click","Binary search"),step("click","Submit answer"),step("finished",text="All five questions are answered."),ok],
+ step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())"),step("click","Submit answer"),step("click","Next question"),step("click","Binary search"),step("click","Submit answer"),step("click","Finish quiz"),ok],
 "seats":[step("type","From","Udupi"),step("type","To","Bangalore"),step("click","Choose a day"),step("click","28"),step("click","Search buses"),step("click","View seats",row="Coast K"),step("click","Back to the buses"),step("click","View seats",row="Green Hills"),
  step("finished",text="Sea Breeze 21:30 ₹899, Coast King 20:15 ₹520, Green Hills 22:45 ₹1150, City Runner 09:00 ₹610. Best seats: L5, lower berth, window, middle."),ok]}
 class Fixed:

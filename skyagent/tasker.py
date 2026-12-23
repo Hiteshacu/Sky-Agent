@@ -79,6 +79,7 @@ Rules:
 - Best, cheapest, shortest, all: look at the whole list first, also the next pages and what comes after scrolling, and keep the best so far in note.
 - "text" is mostly only to read. Click the button, link or box that belongs to it; click a text only if there is none.
 - After typing into a box with suggestions, click the suggestion that fits.
+- To suggest the best of several (seats, rooms, products): compare what is written beside every one that is free, not only the first. Leave out one with a drawback if another has none, and say why yours is better. Call something the cheapest, highest or shortest only after comparing all the numbers.
 - An error message can still be there after you mended what it says: press the button again, then look.
 - A question on a practice page: solve it yourself, step by step in "seen", then choose or type the answer. For code or SQL type only the code, complete, with the names from the question.
 - Close cookie questions and advertisements when they are in the way; refuse what is not needed.
@@ -95,7 +96,7 @@ _COMMITS = re.compile(r"\b(?:book now|reserve|rsvp|place (?:the |my |your )?orde
 # Words for one and the same thing. A button with one of them is only for a task that names that thing too.
 _SAME_THING = tuple(re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for words in (
     r"pay\w*|purchas\w*|buy\w*|check\s?out|orders?|ordering|donat\w*|recharg\w*|top ?up|bid|subscrib\w*|trial",
-    r"submit\w*|send\w*|apply\w*|application|post|publish\w*|share|reply|hand (?:it )?in|invite\w*",
+    r"submit\w*|send\w*|apply\w*|application|post|publish\w*|share|reply|(?:hand|turn) (?:it |them |\w+ \w+ )?in|invite\w*|(?:finish|end|complete|close|finali[sz]e) (?:(?:the|my|your|this|and) )*(?:quiz|test|exam\w*|assessment|attempt|paper|survey|assignment|homework)",
     r"book|booking|reserv\w*|rsvp",
     r"delet\w*|remov\w*|eras\w*|discard|clear|empty|trash|get rid of",
     r"register|registration|enrol\w*|sign (?:me )?up|join|create (?:an? |my )?account",
@@ -138,6 +139,7 @@ class View:
     lines: list[str] = field(default_factory=list)
     numbered: dict[int, screen.Element] = field(default_factory=dict)
     listed: list[str] = field(default_factory=list)  # the rows of a list: those with the same button in each
+    alike: list[str] = field(default_factory=list)  # several things of one sort to choose from, such as seats or sizes, with what stands above them
     beside: dict[int, str] = field(default_factory=dict)  # for one of several things with the same name: what stands in its row
 
     def text(self) -> str:
@@ -175,6 +177,7 @@ def view(observation: screen.Observation, words: list[screen.Element], whole: bo
     things = [(e, live) for e, live in things if not any(o is not e and o.name == e.name and e.name and o.kind != "text" and _within(e.rect, o.rect) for o, _ in things)]
     rows = _in_rows(things)
     result = View([f'Window: "{observation.window.title[:90]}" ({observation.window.process})'])
+    result.alike = _of_one_sort([e for row in rows for e, _ in row])
     size, number = 0, 0
     for row in rows:
         parts = []
@@ -205,6 +208,23 @@ def view(observation: screen.Observation, words: list[screen.Element], whole: bo
         now = next((n for n, e in result.numbered.items() if e is observation.focused), None)
         result.lines.append(f"The cursor is in box [{now}]." if now else "The cursor is in a box.")
     return result
+
+
+_GONE = re.compile(r"\b(?:booked|sold|taken|occupied|reserved|unavailable|not available|out of stock)\b", re.IGNORECASE)
+
+
+def _of_one_sort(things: list[screen.Element]) -> list[str]:
+    """"Seat L5, lower berth, window, middle", "Seat L6, ...": what can be chosen here, after the last two lines above it."""
+    sorts: dict[tuple[str, str], list[int]] = {}
+    for i, e in enumerate(things):
+        words = e.name.split()
+        if len(words) > 3 and e.kind in ("button", "link", "listitem", "dataitem", "radio", "checkbox"):
+            sorts.setdefault((e.kind, words[0].lower()), []).append(i)
+    most = max(sorts.values(), key=len, default=[])
+    if len(most) < 4:
+        return []
+    above = [e.name[:60] for e in things[: most[0]] if e.kind in _PLAIN and e.name][-2:]
+    return [", ".join(above), *(things[i].name[:90] for i in most if not _GONE.search(things[i].name))]
 
 
 def _in_rows(things: list[tuple[screen.Element, bool]]) -> list[list[tuple[screen.Element, bool]]]:
@@ -319,7 +339,11 @@ def own_words(box: screen.Element, task: str) -> bool:
 
 def _gone_list(last: View | None, now: View) -> str:
     """The rows of a list that was left. A small AI forgets to note them, and then looks for the same list again."""
-    if last is None or len(last.listed) < 3 or set(last.listed) & set(now.listed):
+    if last is None:
+        return ""
+    if len(last.alike) > 2 and last.alike != now.alike:
+        return (f"Free to choose on an earlier page ({last.alike[0]}): " + "; ".join(last.alike[1:]))[:1200]
+    if len(last.listed) < 3 or set(last.listed) & set(now.listed):
         return ""
     return ("The list on an earlier page: " + "; ".join(last.listed))[:1200]
 

@@ -227,6 +227,26 @@ class Questions(unittest.TestCase):
         self.assertEqual(tasker._gone_list(listed, listed), "")
         self.assertEqual(tasker._gone_list(seats, listed), "")
 
+    def test_what_was_free_to_choose_is_remembered_too(self) -> None:
+        """The real Qwen saw the seats of four buses, but only the first two of each were kept, and it advised a bad one."""
+        from skyagent import aware
+
+        seats = page(("text", "City Runner, 09:00", 50, 50), *(("button", f"Seat {n}", 50, top) for n, top in (("L1, window, over the wheel", 100), ("L2, window, front, booked", 130), ("L5, window, middle", 160), ("L6, aisle, middle", 190))))
+        then = page(("button", "Search buses", 50, 100))
+        self.assertEqual(tasker._gone_list(tasker.view(seats, aware.clickable_words(seats)), tasker.view(then, [])), "Free to choose on an earlier page (City Runner, 09:00): Seat L1, window, over the wheel; Seat L5, window, middle; Seat L6, aisle, middle")
+        self.assertEqual(tasker._gone_list(tasker.view(seats, []), tasker.view(seats, [])), "")
+
+    def test_the_button_that_hands_in_a_quiz(self) -> None:
+        """The real Qwen pressed "Finish quiz", and nobody had asked for that."""
+        questions = "read each question, answer it and go to the next one until all 5 questions are done"
+        for label in ("Finish quiz", "End test", "Hand in", "Turn in", "Complete the assessment", "Finish attempt"):
+            button = screen.Element(1, "button", label, Rect(0, 0, 90, 20))
+            self.assertTrue(tasker._commits(button), label)
+            self.assertTrue(tasker.not_asked_for(label, questions), label)
+        self.assertFalse(tasker.not_asked_for("Finish quiz", "answer all questions and submit the quiz"))  # and then the Allow comes
+        for label in ("Finish", "Next question", "Start quiz", "End date", "Paper size", "Complete list"):
+            self.assertFalse(tasker._commits(screen.Element(1, "button", label, Rect(0, 0, 90, 20))), label)
+
     def test_an_answer_that_was_cut_off(self) -> None:
         self.assertTrue(tasker._cut_off("The message says: 'Dear reader, "))
         self.assertFalse(tasker._cut_off("The book is due on 4 January."))
