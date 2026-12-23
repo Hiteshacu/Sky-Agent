@@ -30,6 +30,7 @@ class MadeUpAI:
     """Gives the answers one after the other. An answer may be a function that is given what the AI was shown."""
 
     title = "a made-up AI"
+    online = False
 
     def __init__(self, *answers: Any) -> None:
         self.answers = list(answers)
@@ -37,7 +38,7 @@ class MadeUpAI:
         self.checks: list[str] = []  # and for each second look
         self.forms: list[Any] = []  # the form of the answer for each step
 
-    def decide(self, messages: Any, form: Any, stop: Callable[[], bool], most: int = 0) -> dict[str, Any]:
+    def decide(self, messages: Any, form: Any, stop: Callable[[], bool], most: int = 0, deep: bool = False) -> dict[str, Any]:
         if "action" in form["properties"]:
             self.forms.append(form)
         (self.steps if "action" in form["properties"] else self.checks).append(messages[-1]["content"])

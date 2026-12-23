@@ -71,7 +71,7 @@ class LetterTests(unittest.TestCase):
 
     def test_emails(self) -> None:
         mail = letters.email("send an email to rahul dot k at gmail dot com saying I will come tomorrow")
-        self.assertEqual(mail, letters.Email("rahul.k@gmail.com", "", "I will come tomorrow", True, ""))
+        self.assertEqual(mail, letters.Email("rahul.k@gmail.com", "", "I will come tomorrow", True, "", True))
         mail = letters.email("compose a mail in outlook to Anil with subject Fees and body I paid the fees today")
         self.assertEqual(mail, letters.Email("Anil", "Fees", "I paid the fees today", True, "outlook"))
         self.assertEqual(letters.email("open gmail and write an email"), letters.Email(app="gmail"))

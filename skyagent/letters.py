@@ -32,6 +32,7 @@ class Email:
     body: str = ""
     exact: bool = False  # the body holds the user's own words; otherwise it says what to write about
     app: str = ""
+    told: bool = False  # "saying that I am late": own words, but told to Sky and not dictated for the email
 
 
 _APP = "|".join(sorted(map(re.escape, CHAT_APPS), key=len, reverse=True))
@@ -148,6 +149,24 @@ _BODY = re.compile(
 _BREAK = r"(?:saying|say|to say|with|the|that|telling|tell|informing|asking|ask|requesting|about|regarding|on|for|subject|and|:|,)"
 
 
+_SEND_IT = re.compile(
+    r"(?P<sep>\s*[,.;]+\s*|\s+)(?:(?:and|then|also|after that|now|finally|please|just|once (?:it is |it's )?done)[,\s]+)+(?:please |just )*(?:send|mail|shoot|deliver)(?: off)?(?: (?:it|this|that|the (?:e-?mail|mail|message)))?(?: off)?(?: to (?:him|her|them))?(?: now| please| right away| directly| for me)*[\s.!]*$", re.IGNORECASE)
+_MANNER = re.compile(  # how it should be written, not what it should say
+    r"\s*(?:[,.;]\s*(?:and\s+)?|\s+and\s+)(?:(?:also|please|then)\s+)*(?:(?:keep|make|write) (?:it|this|the (?:e-?mail|mail|message|tone))(?: (?:very|a bit|a little|more|nice(?:ly)?|and|short|brief|polite(?:ly)?|formal(?:ly)?|friendly|professional(?:ly)?|simple|clear(?:ly)?|proper(?:ly)?))+"
+    r"|(?:write|add|give|put|make|choose|use)(?: it)? (?:a |an |the )?(?:(?:good|proper|suitable|nice|short|clear|fitting) )*subject(?: line)?(?: (?:too|also|properly|clearly|yourself|as well|for it|accordingly))*)(?=\s*[,.;]|\s*$|\s+and\b)", re.IGNORECASE)
+
+
+def only_what_it_says(text: str) -> str:
+    """"I cannot come, keep it polite, and send it" -> "I cannot come": instructions to Sky are no part of the email.
+    "Asking her to sign it and send it" stays: there it is said to the receiver."""
+    m = _SEND_IT.search(text)
+    if m and (re.search(r"[,.;]", m["sep"]) or not re.search(r"\b(?:to|please|can you|could you) (?!be\b|have\b|say\b|you\b|me\b|the\b|my\b|our\b)[a-z]+ [^,.;]*$", text[: m.start()], re.IGNORECASE)):
+        text = text[: m.start()]
+    while (shorter := _MANNER.sub("", text)) != text:
+        text = shorter
+    return text.rstrip(" ,;")
+
+
 def email(text: str) -> Email | None:
     text = address(text.strip())
     start = _START.fullmatch(text)
@@ -157,7 +176,7 @@ def email(text: str) -> Email | None:
     if not new:
         return None
     app = MAIL_APPS.get((start["app"] or "").lower(), "")
-    rest = new["rest"]
+    rest = only_what_it_says(new["rest"])
     if m := re.search(rf"\s+(?:in|on|from|using|with|through)\s+(?:the |my )?(?P<app>{_MAIL})(?= |,|$)", rest, re.IGNORECASE):
         app, rest = MAIL_APPS[m["app"].lower()], rest[: m.start()] + rest[m.end() :]
     if not rest.strip(" ,."):
@@ -173,8 +192,11 @@ def email(text: str) -> Email | None:
     subject = ""
     if s := _SUBJECT.match(rest):
         subject, body = s["s"].strip(" ,."), (s["b"] or "").strip()
-        exact = bool(body) and (s["how"] or "").lower() not in ("telling", "tell", "write")
-        return Email(to, _capital(subject), body, exact, app)
+        how = (s["how"] or "").lower()
+        exact = bool(body) and how not in ("telling", "tell", "write")
+        if how in ("telling", "tell"):
+            body = re.sub(r"^(?:(?:him|her|them)\b\s*)?(?:that\b\s*)?", "", body, flags=re.IGNORECASE)
+        return Email(to, _capital(subject), body, exact, app, how in ("say", "saying"))
     if not rest.strip(" ,."):
         return Email(to, app=app)
     b = _BODY.match(rest)
@@ -185,7 +207,7 @@ def email(text: str) -> Email | None:
     body = b["b"].strip()
     if how.startswith(("ask", "request")):
         body = f"{how} {body}"
-    return Email(to, "", body, exact, app)
+    return Email(to, "", body, exact, app, how.startswith(("say", "to say")))
 
 
 _SPOKEN_DOMAIN = re.compile(

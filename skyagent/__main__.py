@@ -75,9 +75,10 @@ class ConsoleHost:
 def _doctor(settings: Settings) -> int:
     from . import apps
     from .config import keys_on_this_pc
+    from . import taskbrain
     from .groq import check_services
 
-    lines = check_services(settings)
+    lines = [*check_services(settings), *taskbrain.check(settings)]
     ok = not lines[0].startswith("✗")
     print("\n".join(lines))
     waiting = [providers.PROVIDERS[n].title for n in keys_on_this_pc() if n not in settings.other_keys()]

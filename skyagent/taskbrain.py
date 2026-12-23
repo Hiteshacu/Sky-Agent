@@ -30,7 +30,9 @@ _last_warm = [-1e9]  # when the model was last loaded ahead
 ONLINE = "nvidia"  # the only online service that may be used for tasks
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
-_JSON = re.compile(r"\{.*\}", re.DOTALL)
+QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
+THOUGHTS = 6000  # words the online AI may think before a hard answer
+_MAY_BE_MISSING = ("note", "proof", "result")  # it can go on without these
 _found: tuple[float, list[str]] = (-1e9, [])
 
 
@@ -68,24 +70,21 @@ class TaskBrain:
 
     def __init__(self, model: str, online: bool, key: str = "") -> None:
         self.model, self.online, self._key = model, online, key
-        self.title = f"{providers.PROVIDERS[ONLINE].title.split(' (')[0]} (online)" if online else f"{model} on this laptop"
+        self.title = f"{model.split('/')[-1]} at NVIDIA (online)" if online else f"{model} on this laptop"
 
     # ------------------------------------------------------------------ asking
 
-    def decide(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int = 260) -> dict[str, Any]:
-        """The answer in the wanted form. One more try if it is not readable."""
+    def decide(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int = 260, deep: bool = False) -> dict[str, Any]:
+        """The answer in the wanted form. One more try if it is not readable. ``deep``: think first, for hard questions
+        (only online; on a laptop that would take minutes)."""
         # Ollama 0.17.6 to about 0.31.1 ignored "format" for Qwen without thinking (ollama issue 14645): say it in words too.
         messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form)}"}, *messages[1:]]
         for _ in (0, 1):
-            text = self._online(messages, form, stop, most) if self.online else self._laptop(messages, form, stop, most)
+            text = self._online(messages, stop, most, deep) if self.online else self._laptop(messages, form, stop, most)
             if stop():
                 raise GroqError("Cancelled")
-            found = _JSON.search(text)
-            try:
-                answer = json.loads(found[0]) if found else None
-            except ValueError:
-                answer = None
-            if isinstance(answer, dict) and all(k in answer for k in form["required"] if k not in ("note", "proof", "result")):  # it can go on without these
+            found = _first_object(text)
+            if found is not None and (answer := fitted(found, form)) is not None:
                 return answer
         raise GroqError("The task AI gave no usable answer.")
 
@@ -142,41 +141,144 @@ class TaskBrain:
             line.close()
         return "".join(words)
 
-    def _online(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int) -> str:
-        service = providers.PROVIDERS[ONLINE]
+    def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool) -> str:
+        """The chosen model; if it is gone or too busy, the other ones of the same service."""
         why = "no answer"
-        for model in service.models:
+        for model in dict.fromkeys((self.model, *providers.PROVIDERS[ONLINE].models)):
+            extras: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": deep}}
+            waited = 0
+            while True:
+                if stop():
+                    raise GroqError("Cancelled")
+                body = {"model": model, "messages": list(messages), "temperature": 0, "max_tokens": most + (THOUGHTS if extras.get("chat_template_kwargs", {}).get("enable_thinking", True) else 300), **extras}
+                status, reply, pause = self._post(body, stop, SLOWEST if deep else QUICKEST)
+                if status == 200:
+                    text, cut = _words_of(reply)
+                    if text.strip():
+                        return text
+                    if cut and deep:  # it used up all its words for thinking
+                        deep, extras = False, {"chat_template_kwargs": {"enable_thinking": False}}
+                        continue
+                    why = "an empty answer"
+                elif status in (401, 403):
+                    raise GroqError(f"{providers.PROVIDERS[ONLINE].title} did not accept the key. Please check it in Settings, Tasks.")
+                elif status in (400, 422) and extras:  # this model does not know the switch for thinking
+                    extras = {}
+                    continue
+                elif status == 429 and waited < 3:
+                    waited += 1
+                    ends = time.monotonic() + min(pause or 5.0 * waited, 30)
+                    while time.monotonic() < ends and not stop():
+                        time.sleep(0.1)
+                    continue
+                else:
+                    why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
+                break
+        raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.")
+
+    def _post(self, body: Mapping[str, Any], stop: Callable[[], bool], patience: float) -> tuple[int, Any, float]:
+        """(status, answer, seconds to wait) from the service; status 0 if it could not be reached. Esc does not wait for it."""
+        request = urllib.request.Request(
+            providers.PROVIDERS[ONLINE].base + "/chat/completions", json.dumps(body).encode(),
+            {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
+        )  # fmt: skip
+        got: list[tuple[int, Any, float]] = []
+
+        def work() -> None:
+            try:
+                with groq._OPENER.open(request, timeout=patience) as reply:
+                    got.append((200, json.loads(reply.read()), 0.0))
+            except urllib.error.HTTPError as error:
+                pause = str(error.headers.get("Retry-After") or "") if error.headers else ""
+                got.append((error.code, None, float(pause) if pause.replace(".", "", 1).isdigit() else 0.0))
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                got.append((0, type(error).__name__, 0.0))
+
+        thread = threading.Thread(target=work, name="sky-task-online", daemon=True)
+        thread.start()
+        while thread.is_alive():
+            thread.join(0.05)
             if stop():
                 raise GroqError("Cancelled")
-            body = {"model": model, "messages": list(messages), "temperature": 0, "max_tokens": most + 2500}
-            request = urllib.request.Request(
-                service.base + "/chat/completions", json.dumps(body).encode(),
-                {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
-            )  # fmt: skip
-            try:
-                with groq._OPENER.open(request, timeout=40) as reply:
-                    text = str(json.loads(reply.read())["choices"][0]["message"].get("content") or "")
-                    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
-            except urllib.error.HTTPError as error:
-                if error.code in (401, 403):
-                    raise GroqError(f"{service.title} did not accept the key. Please check it in Settings, Tasks.") from None
-                why = "too many requests a minute" if error.code == 429 else f"error {error.code}"
-            except (OSError, ValueError, LookupError) as error:
-                why = type(error).__name__
-        raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.")
+        return got[0] if got else (0, "no answer", 0.0)
+
+
+def _words_of(reply: Any) -> tuple[str, bool]:
+    """(the answer without the thoughts before it, whether it was cut off)."""
+    try:
+        choice = reply["choices"][0]
+        text = str(choice["message"].get("content") or "")
+    except (LookupError, TypeError, AttributeError):
+        return "", False
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    return text.split("</think>")[-1], choice.get("finish_reason") == "length"
+
+
+def _first_object(text: str) -> dict[str, Any] | None:
+    """The first JSON object in the text; line breaks inside its words are allowed, as in code."""
+    decoder = json.JSONDecoder(strict=False)
+    for m in re.finditer(r"\{", text):
+        try:
+            found, _ = decoder.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if isinstance(found, dict):
+            return found
+    return None
+
+
+def fitted(answer: Mapping[str, Any], form: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The answer with every part in the wanted kind: "[12]" is 12. None if something that is needed cannot be used.
+    Ollama holds the AI to the form, an online service does not."""
+    result: dict[str, Any] = {}
+    for name, part in form["properties"].items():
+        value = answer.get(name)
+        if value is None:
+            if name in form["required"] and name not in _MAY_BE_MISSING:
+                return None
+            continue
+        if part["type"] == "integer" and not isinstance(value, int):
+            digits = re.search(r"\d+", str(value))
+            value = int(digits[0]) if digits else 0
+        elif part["type"] == "boolean" and not isinstance(value, bool):
+            value = str(value).strip().lower() in ("true", "yes", "1")
+        elif part["type"] == "array" and not isinstance(value, list):
+            value = [str(value)]
+        elif part["type"] == "string" and not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+        if "enum" in part and value not in part["enum"]:
+            value = next((e for e in part["enum"] if e.lower() == str(value).strip(" .").lower().replace(" ", "_")), None)
+            if value is None:
+                return None
+        result[name] = value
+    return result
 
 
 def choose(settings: Settings) -> TaskBrain | None:
     """The AI for tasks, as the user set it. Never online unless that was switched on."""
     if settings.task_ai == "online":
         key = settings.other_keys().get(ONLINE, "")
-        return TaskBrain(ONLINE, True, key) if key else None
+        return TaskBrain(settings.task_model.strip() or providers.PROVIDERS[ONLINE].models[0], True, key) if key else None
     if settings.task_ai == "laptop":
         here = on_this_pc()
         wanted = settings.local_model.strip()
         model = wanted if wanted in here else here[0] if here else ""
         return TaskBrain(model, False) if model else None
     return None
+
+
+def check(settings: Settings) -> list[str]:
+    """One tiny question to the AI for tasks, for the button in Settings and --doctor. Only its own words go out, nothing of the screen."""
+    mind = choose(settings)
+    if mind is None:
+        return [] if settings.task_ai == "off" else [f"✗ {about(settings)}"]
+    began = time.monotonic()
+    try:
+        mind.decide([{"role": "system", "content": "You check a connection."}, {"role": "user", "content": "Is 7 more than 3?"}],
+                    {"type": "object", "properties": {"answer": {"type": "string", "enum": ["yes", "no"]}}, "required": ["answer"]}, lambda: False, 20)  # fmt: skip
+    except GroqError as error:
+        return [f"✗ Longer tasks: {error}"]
+    return [f"✓ Longer tasks: {mind.title} works ({time.monotonic() - began:.1f} s)"]
 
 
 def about(settings: Settings) -> str:

@@ -121,7 +121,10 @@ class SettingsDialog:
             note("No fitting AI was found on this laptop. After installing Ollama, type in a terminal: ollama pull qwen3.5:9b (6.6 GB).")
         note("online: works on every laptop, but the text on your screen is sent to NVIDIA while a task runs. " + providers.PROVIDERS[taskbrain.ONLINE].terms)
         if not product.ONLINE_AI:
+            add("AI for online", "task_model", "choice", values=["", *providers.PROVIDERS[taskbrain.ONLINE].models])
+            note(f"Empty: {providers.PROVIDERS[taskbrain.ONLINE].models[0]}. If it is too busy, I ask the next one of the list, with the same key.")
             add("NVIDIA key (only for online)", "nvidia_api_key", "secret")
+            note("You get a key here. It is kept on this laptop and goes only to NVIDIA.", providers.PROVIDERS[taskbrain.ONLINE].key_page)
             if taskbrain.ONLINE in keys_on_this_pc():
                 self.pc_keys = {taskbrain.ONLINE: tk.BooleanVar(value=taskbrain.ONLINE in s.keys_from_this_pc)}
                 row = page.grid_size()[1]
@@ -342,7 +345,7 @@ class SettingsDialog:
                 self.test_button.configure(state="normal")
 
         def work() -> None:
-            text = "\n".join(check_services(settings))
+            text = "\n".join([*check_services(settings), *taskbrain.check(settings)])
             self.app.ui_queue.put(lambda: show(text))
 
         threading.Thread(target=work, daemon=True).start()

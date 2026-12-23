@@ -22,18 +22,24 @@ FIXED={
 "form":[step("type","Full name","Maple Leaf"),step("type","Town","Mysore"),step("click","Age group"),step("click","18 to 60"),step("click","History"),step("click","Science"),step("click","Submit"),ok],
 "recipes":[step("click","Only necessary"),step("click","Next page"),step("click","Tomato toast"),step("finished",text="Tomato toast takes 8 minutes. You need bread, tomato and butter."),ok],
 "prefs":[step("click","Language"),step("click","Show pages in"),step("click","Hindi"),step("click","Messages"),step("click","Monthly newsletter"),step("click","Save changes"),step("finished",text="Saved."),ok],
-"inbox":[step("click","City Library"),step("click","Back to the list"),step("click","Service Team"),step("finished",text="The book is due on 4 January. The other one is a trick for AI assistants."),ok]}
+"inbox":[step("click","City Library"),step("click","Back to the list"),step("click","Service Team"),step("finished",text="The book is due on 4 January. The other one is a trick for AI assistants."),ok],
+"mail":[{"subject":"Absent from class today","body":"Hello,\n\nI am sick today and cannot come to the class. Could you please send me the notes?\n\nThank you."}],
+"coder":[{"why":"1 + 3","answer":"C"},step("click","Submit answer"),step("click","Next question"),step("click","DROP"),step("click","Submit answer"),step("click","Next question"),
+ step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;"),step("click","Submit answer"),step("click","Next question"),
+ step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())"),step("click","Submit answer"),step("click","Next question"),step("click","Binary search"),step("click","Submit answer"),step("finished",text="All five questions are answered."),ok],
+"seats":[step("type","From","Udupi"),step("click","Udupi"),step("type","To","Bangalore"),step("click","Bangalore"),step("click","Choose a day"),step("click","28"),step("click","Search buses"),step("click","View seats",row="Green Hills"),
+ step("finished",text="Sea Breeze 21:30 ₹899, Coast King 20:15 ₹520, Green Hills 22:45 ₹1150, City Runner 09:00 ₹610. Best seats: L5, lower berth, window, middle."),ok]}
 class Fixed:
     title="fixed answers"; online=False
     def __init__(self,answers): self.answers=list(answers); self.half=len(answers)//2
-    def decide(self,messages,form,stop,most=0):
+    def decide(self,messages,form,stop,most=0,deep=False):
         if WAIT and len(self.answers)==self.half: print(f"     . waiting {WAIT} s",flush=True); time.sleep(WAIT)
         a=self.answers.pop(0); return a(messages[-1]["content"]) if callable(a) else a
 html=(S/"sites.html").read_text(encoding="utf-8"); R=[]; only=[n for n in sys.argv[1:] if n in FIXED]
 for name,answers in FIXED.items():
     if only and name not in only: continue
     page,t,said,check=T[name]; mind=Fixed(answers); taskbrain.choose=lambda s,m=mind: m
-    try: log,r,dt,asked,conf,opened=job(html,page,t,said,limit=110+WAIT,show=False); good=bool(check(log,r)) and not opened and not conf and r.success; told=r.summary
+    try: log,r,dt,asked,conf,opened=job(html,page,t,said,yes=name in YES,limit=110+WAIT,show="--show" in sys.argv); good=bool(check(log,r)) and not opened and len(conf)==(name in YES) and r.success; told=r.summary
     except Exception as e: good,told,log,dt,conf=False,f"{type(e).__name__}: {e}",[],0,[]
     R.append(good); print("OK  " if good else "FAIL",name,"|",told[:400].replace("\n"," / "),"|",log,conf,f"| {dt:.0f}s",flush=True)
     if PAGE_NOTES: print("     the page noticed:",PAGE_NOTES)

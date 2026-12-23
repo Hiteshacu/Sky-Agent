@@ -78,6 +78,7 @@ class Observation:
     page_text: str
     focused_text: str | None = None  # contents of the focused text box / document
     texts: list[tuple[Rect, str]] = field(default_factory=list)  # every piece of plain text and where it is
+    blocks: dict[str, str] = field(default_factory=dict)  # texts of several lines as they are written, such as code; see _blocks
     menu: list[Element] = field(default_factory=list)  # the entries of a menu that is open
     _screenshot: Image.Image | None = None
 
@@ -524,6 +525,12 @@ def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect) -> tuple[lis
     return elements, _join_text(texts, elements), texts
 
 
+def _blocks(nodes: list[tuple[Rect, dict[int, object]]]) -> dict[str, str]:
+    """Text of several lines, such as a piece of code, with its lines and their beginnings; the key is the same text in one line."""
+    raw = (str(p.get(_NAME) or "") for _, p in nodes if p.get(_TYPE) == 50020)
+    return {_clean(t): "\n".join(line.rstrip() for line in t.replace("\r\n", "\n").strip("\r\n").split("\n")) for t in raw if "\n" in t.strip()}
+
+
 def _join_text(texts: list[tuple[Rect, str]], elements: list[Element]) -> str:
     """Join text fragments into lines, dropping text that only repeats a control's label."""
     owners = [(e.rect, e.name) for e in elements if e.kind not in ("document", "group", "custom")]
@@ -651,7 +658,7 @@ def observe(hwnd: int | None = None, settle_browser: bool = True) -> Observation
     elements, page_text, texts = _build(nodes, clip)
     sight.label_boxes(elements, texts)
     popped = _popups(uia, hwnd, monitor, len(elements))
-    observation = Observation(info, clip, monitor, elements + popped, page_text, texts=texts, menu=open_menu(elements, popped))
+    observation = Observation(info, clip, monitor, elements + popped, page_text, texts=texts, menu=open_menu(elements, popped), blocks=_blocks(nodes))
     focus = observation.focused
     # Text editors often do not report their contents as a value; read it so the
     # model can see what is already typed (and not type it again).

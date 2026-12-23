@@ -74,6 +74,28 @@ def route(text: str) -> tuple[str, str]:
     return city(start[1]) if start else "", city(finish[1]) if finish else ""
 
 
+def whole_trip(text: str) -> bool:
+    """A bus from one city to another: both are named."""
+    if not re.search(r"\bbus(?:es)?\b", text, re.I):
+        return False
+    try:
+        return all(route(_only_trip(text)))
+    except ValueError:
+        return False
+
+
+def _only_trip(text: str) -> str:
+    """"Book a bus from Udupi to Bangalore on Friday and suggest the best seats": without what comes after the trip."""
+    return re.sub(r"\b(?:book|reserve|get|need|want|take|catch)(?: me)? (?:a |the |an |one |some )?(?:(?:ac|sleeper|night|seater|non-ac|volvo) )*bus(?:es)?(?: tickets?| seats?)?\b", "find buses", text, flags=re.I)
+
+
+def about_trip(o: Observation, text: str) -> bool:
+    """Is a page in front already that searches or lists buses?"""
+    shown = f"{o.window.title}\n{o.page_text}\n" + "\n".join(f"{e.name} {e.near}" for e in o.elements if not is_address(e, o))
+    boxes = {w.lower() for e in o.elements if e.editable or e.kind in ("edit", "combobox") for w in re.findall(r"\b(?:from|to|leaving|going|source|destination)\b", f"{e.name} {e.near}", re.I)}
+    return len(boxes) >= 2 and bool(re.search(r"\b(?:bus|coach)(?:es)?\b", shown, re.I)) or bool(_body(o, "redbus.in")) and all(_has_city(_body(o, "redbus.in"), c) for c in route(_only_trip(text)))
+
+
 def bus_url(origin: str, destination: str, when: date) -> str:
     def slug(key: str) -> str:
         return _SLUG.get(key, key).replace(" ", "-")
@@ -153,7 +175,7 @@ class Travel(_Base):
             if instant.directed(answer):
                 raise Instead(answer)
             return answer
-        text = str(args["text"])
+        text = _only_trip(str(args["text"]))
         origin, destination = route(text)
         today = date.today()
         days = dates.travel_dates(text, today)

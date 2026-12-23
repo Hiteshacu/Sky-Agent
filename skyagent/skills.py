@@ -38,6 +38,7 @@ COMPOSE = {
 # A row reads "Hitesh U 1:20 PM see you": the title ends where the time begins.
 _WHEN = re.compile(
     r"\s+(?:\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?|yesterday|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(?=\s|$).*$", re.IGNORECASE | re.DOTALL)
+_POLITE_WORDS = frozenset(["sir", "madam", "team", "regards", "dear", "hello", "hi", "thank", "thanks", "wishes", "sincerely", "faithfully", "best", "kind", "yours", "please", "good", "morning", "afternoon", "evening"])
 _MAIL_SENT = re.compile(r"\b(?:message|mail|email)(?: has been| was)? sent\b", re.IGNORECASE)
 SURE = 0.8  # a chat's name has to fit at least this well
 
@@ -511,10 +512,10 @@ class Skills(_Base):
             body = self._question(f"What should the email to {to} say?")
         written: list[tuple[str, str]] = []
         writer = None
-        if args.get("exact"):
+        if args.get("exact") and not (self._task_brain() is not None and (args.get("told") and len(body.split()) >= 4 or not subject)):
             written.append((subject or letters.plain_email(to, body)[0], body))
         else:  # the page needs a few seconds to open anyway
-            writer = threading.Thread(target=lambda: written.append(self._word_email(to, subject, body, control)), daemon=True)
+            writer = threading.Thread(target=lambda: written.append(self._word_email(to, subject, body, control, bool(args.get("exact") and not args.get("told")))), daemon=True)
             writer.start()
         app = letters.MAIL_APPS.get(app.lower(), "") or self.settings.mail_service
         address = COMPOSE.get(app, COMPOSE["gmail"])
@@ -557,8 +558,39 @@ class Skills(_Base):
         inputs.click(x, y, control)
         return self._mail_sent(subject, receiver, control, now)
 
-    def _word_email(self, to: str, subject: str, about: str, control: Control) -> tuple[str, str]:
-        """The AI words the email; if it cannot be reached in time, a plain text has to do."""
+    def _well_worded(self, mind: Any, to: str, subject: str, about: str, exact: bool, control: Control) -> tuple[str, str] | None:
+        """Subject and text of an email from the task AI. None if it says something the user did not say, or gives no answer in time."""
+        from . import offline  # it is made of this module too
+
+        until = time.monotonic() + (60 if mind.online else 150)
+        about_me = self.settings.about_me
+        source = f"{self._request}\n{to}\n{subject}\n{about}\n{about_me}"
+        rules = ("You write an email for the user. It was dictated, so a word may be misheard: use what fits the sense. Use only what the user said: never add names, dates, numbers, reasons, offers or promises, and no placeholders in brackets. "
+                 "What the user says to you, such as “keep it polite” or “then send it”, is not part of the email. body: a greeting, then every point the user named in clear, correct sentences in paragraphs, then a closing"
+                 + (" with the user's name if it is in ABOUT THE USER, else without a name." if about_me else " without a name.")
+                 + " Write as the user (I), to the receiver (you). subject: three to eight words that say what it is about" + (", exactly as the user gave it." if subject else "."))
+        job = f"THE USER SAID: {self._request}\n\nTO: {to}\n" + (f"SUBJECT: {subject}\n" if subject else "") + f"WHAT IT SAYS: {about}\n" + (f"ABOUT THE USER: {about_me}\n" if about_me else "")
+        form = {"type": "object", "properties": {"subject": {"type": "string", "maxLength": 120}, "body": {"type": "string", "maxLength": 3000}}, "required": ["subject", "body"]}
+        for _ in (0, 1):
+            try:
+                answer = mind.decide([{"role": "system", "content": rules}, {"role": "user", "content": job}], form, lambda: control.stopped or time.monotonic() > until, 900)
+            except (GroqError, OSError):
+                return None
+            title, body = subject or answer["subject"].strip(" ."), re.sub(r"\n+\s*\[[^\]\n]{1,30}\][\s,.]*$", "", answer["body"].strip())
+            if exact:
+                return title, about
+            new = [w for part in re.split(r"[\n.!?]+", body) for w in offline._names(part) if w not in source.lower() and w not in _POLITE_WORDS]
+            if len(body) > 10 and "[" not in body and not new and offline._numbers(body) <= offline._numbers(source):
+                return title, body
+            job += f"\n\nYour last text held something the user did not say ({', '.join(new) or 'a number or a placeholder'}). Write it again without that."
+        return None
+
+    def _word_email(self, to: str, subject: str, about: str, control: Control, exact: bool = False) -> tuple[str, str]:
+        """The AI words the email; if it cannot be reached in time, a plain text has to do. exact: only the subject is wanted."""
+        if (mind := self._task_brain()) is not None and (made := self._well_worded(mind, to, subject, about, exact, control)) is not None:
+            return made
+        if exact:
+            return subject or letters.plain_email(to, about)[0], about
         until = time.monotonic() + 15
         if not product.ONLINE_AI:
             plain_subject, body = letters.plain_email(to, about)  # the small model adds reasons nobody gave

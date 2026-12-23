@@ -4,7 +4,7 @@ SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
-from skyagent import apps, aware, agent as am, config, inputs, screen, sight, taskbrain, tasker, winapi, ocr
+from skyagent import apps, aware, agent as am, config, inputs, screen, sight, skills, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
@@ -18,7 +18,8 @@ document.querySelectorAll('input,textarea,select,button,a,[role],[contenteditabl
 if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.selectedOptions[0]?.text}else if(t=='checkbox'||t=='radio'){kind=t;sel=e.checked}else if(tag=='INPUT'||tag=='TEXTAREA'||e.isContentEditable){kind='edit';edit=!e.readOnly;value=e.value??e.innerText}else if(tag=='A'){kind='link';name=name||e.innerText}else {kind=kind||'button';name=name||e.innerText}
 els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
 const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
-return{title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
+const blocks={};document.querySelectorAll('pre').forEach(p=>{const raw=p.innerText;if(raw.includes('\n'))blocks[raw.replace(/\s+/g,' ').trim()]=raw});
+return{blocks,title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
 function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document.querySelectorAll('.pop').forEach(p=>{if(!p.contains(e))p.remove()});const b=e.closest('button,input,select,a,textarea,label')||e;if(b.disabled)return;if(b.tagName=='SELECT'){const r=b.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.style.cssText=`position:fixed;left:${r.left}px;top:${Math.min(r.bottom,innerHeight-26*b.options.length)}px;background:#fff;border:1px solid #333;z-index:99`;[...b.options].forEach((o,i)=>{const d=document.createElement('div');d.setAttribute('role','option');d.textContent=o.text;d.style.cssText='height:24px;min-width:140px';d.onclick=ev=>{ev.stopPropagation();b.selectedIndex=i;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));p.remove()};p.append(d)});document.body.append(p);return}
 if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -72,7 +73,7 @@ def observe():
         c=t[2]
         if c.startswith("rgb("): dr.rectangle([t[3][0],t[3][1]+TOP,t[3][2],t[3][3]+TOP],fill=tuple(int(x) for x in c[4:-1].split(",")))
     o=screen.Observation(winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
-    o._screenshot=im; return o
+    o.blocks=d.get("blocks",{}); o._screenshot=im; return o
 inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
 inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
@@ -83,10 +84,11 @@ A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
+A._open_page=lambda s,u,b,c: apps.OpenResult("Opened.",W) if "mail" in (PAGE and observe().window.title.lower()) and u in skills.COMPOSE.values() else apps.open_url(u)  # the practice page stands for the user's mail program
 if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers, one JSON object a line
     _decide=taskbrain.TaskBrain.decide
-    def decide(self,messages,form,*a):
-        s=time.time(); r=_decide(self,messages,form,*a)
+    def decide(self,messages,form,*a,**k):
+        s=time.time(); r=_decide(self,messages,form,*a,**k)
         with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,1),"shown":messages[-1]["content"],"answer":r},ensure_ascii=False)+"\n")
         return r
     taskbrain.TaskBrain.decide=decide

@@ -37,6 +37,7 @@ class Settings:
     # On: the other services do everything first, also the work on the screen; Groq is the backup.
     others_first: bool = False
     task_ai: str = "laptop"  # who does longer tasks: laptop (a capable model in Ollama) | online (only if switched on) | off
+    task_model: str = ""  # which model of the online service does them; empty: the first one in providers.py
     local_model: str = ""  # an Ollama model on this PC, e.g. "qwen3.5:9b": free, private, slow
     vision_model: str = "qwen/qwen3.8-27b"
     text_models: list[str] = field(

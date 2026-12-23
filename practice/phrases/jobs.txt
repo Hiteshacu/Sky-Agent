@@ -79,3 +79,12 @@ talk|should I add another task and change the date to Friday
 talk|you never save the date and the name when I tell you
 talk|please don't tell anyone about the party on Friday at 7 pm
 talk|good morning, I was thinking about the trip on 24 December and the price of the hotel
+job|solve this SQL question
+job|write the code for this question and go to the next one
+job|please write the query for the question on this page
+job|solve all the coding problems on this page
+job|book a bus from Udupi to Bangalore on Friday, list everything and suggest me the best seats
+job|I want to go from Udupi to Bangalore on 28 December, show me all the buses and tell me which seats are best
+command|write an email to maple@example.com about the meeting tomorrow and send it
+talk|how would you solve the traffic problem in Bangalore
+talk|write a program that prints hello

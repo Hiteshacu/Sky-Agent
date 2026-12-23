@@ -444,6 +444,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Travel, Tasker):
         try:
             return self._run_instant(commands, control, steps)
         except (LookupError, FileNotFoundError) as error:
+            if str(error).startswith("answered "):
+                steps.append(str(error))
             if commands[0].action in _HANDED_ON and not self._changes and (worked := self._run_job(task, control, steps)) is not None:
                 return worked  # the prepared way does not fit this page: look and decide step by step
             if any(c.action in _WORKFLOWS or c.action == "focus_field" for c in commands):

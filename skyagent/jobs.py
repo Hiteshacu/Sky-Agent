@@ -50,9 +50,17 @@ def _parts(text: str) -> int:
     return sum(1 + bool(m["it"] and chained) for m in more) + sum(bool(p.search(text)) for p in (_NAMED, _CLOCK, _VALUE, DAY))
 
 
+# A question on the page that needs more than a letter: code, a query, a text.
+_SOLVE = re.compile(
+    r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:want|need) you to)[\s,]+)*(?:solve|answer|work out|(?:write|type|give|find) (?:me )?(?:the |a |an )?(?:\w+ )?(?:code|quer(?:y|ies)|program|function|solution|answer)s? (?:for|to|of)) "
+    r"(?:to )?(?:this|these|that|the|each|every|all)\b.{0,40}\b(?:questions?|problems?|exercises?|puzzles?|quer(?:y|ies)|one)\b", re.IGNORECASE)  # fmt: skip
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
+    if _SOLVE.match(text) and instant.parse(text) is None:
+        return True
     if len(words) < 5 or _ONLY_SEARCH.match(text) and not re.search(r"\b(?:and|then)\b", text, re.IGNORECASE):
         return False
     if _NOT_HERE.search(text) or _TELLS.match(text):

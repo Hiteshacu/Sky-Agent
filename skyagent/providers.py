@@ -37,7 +37,8 @@ PROVIDERS: dict[str, Provider] = {
         ("NVIDIA_API_KEY",), "https://build.nvidia.com/settings/api-keys",
         # Measured on 2026-12-22: the first three mostly answer in 1 to 7 seconds. MiniMax, GLM and Kimi did
         # not answer within 50 seconds (a queue), so only MiniMax is kept, as the last resort.
-        ("qwen/qwen4-35b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        # The owner chose Nemotron 3.5 Super VL for longer tasks (23 December 2026).
+        ("nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b",
          "nvidia/nemotron-3.5-lightning-30b-a3b", "minimaxai/minimax-m3.1-flash"),
         ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         "For trying things out, not for business use; NVIDIA may keep what is sent.",
