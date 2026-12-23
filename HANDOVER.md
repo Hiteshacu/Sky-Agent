@@ -53,14 +53,15 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 |---|---|---|
 | `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA (Nemotron 3.5 Super VL) if switched on | works with Ollama. Online: NVIDIA is reached, the model is on its list and a wrong key is reported; **no task was done with a real key yet** |
 | `skyagent/tasker.py` | the loop, its limits and its safety rules | works on practice pages, see the results |
-| `skyagent/jobs.py` | one clear command, or a job? | counts the parts of a sentence (actions, names, times, values); 90 sentences in `practice/phrases/jobs.txt` |
+| `skyagent/jobs.py` | one clear command, or a job? | counts the parts of a sentence (actions, names, times, values); 100 sentences in `practice/phrases/jobs.txt` |
 | `skyagent/agent.py`, `aware.py`, `choices.py` | send jobs to the loop; practice questions use the task AI | done |
 | `skyagent/dialogs.py` | Settings page "Tasks" | opens, and every choice is taken over (checked by the workflow, which also keeps pictures of it: Actions → Tests → `settings-window`). Nobody has looked at it with their own eyes yet |
 | `skyagent/skills.py`, `letters.py` | emails: the task AI writes subject and text, and may add nothing the user did not say | new; works on the practice page with the real local AI |
 | `skyagent/travel.py` | a trip by bus begins on the list of buses for that day, then the loop goes on | new; **the real site was not tried** |
-| `practice/` | twelve practice pages in an invisible Edge; the real mouse is never used | works, also in the workflow with fixed answers instead of an AI (`check_pages.py`) |
+| `skyagent/media.py` | "open YouTube and play some funny song": search, no advertisement, start it, "Skip ad", and "playing" is said only when a Pause button or the sound sign shows it. No AI needed | new; works on the practice page. **Real YouTube, Spotify and the others were not tried**; their search addresses are from memory |
+| `practice/` | thirteen practice pages in an invisible Edge; the real mouse is never used | works, also in the workflow with fixed answers instead of an AI (`check_pages.py`) |
 
-Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on. On 23 December the owner chose **Nemotron 3.5 Super VL** for the online way and named three examples of what must work: an email with subject and text that is sent, a quiz with single choice, SQL and code, and a bus from Udupi to Bangalore with a list and the best seats. They are only examples: the agent should do any task.
+Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on. On 23 December the owner chose **Nemotron 3.5 Super VL** for the online way and named three examples of what must work: an email with subject and text that is sent, a quiz with single choice, SQL and code, and a bus from Udupi to Bangalore with a list and the best seats. They are only examples: the agent should do any task. Later the same day: **put NVIDIA aside for now and make the open model on the laptop (Qwen) good**; "open YouTube and play some funny comedy song" must really play one, as Skydive does; look at Skydive, Instinct AI and open projects on GitHub.
 
 ### Safety of the loop
 
@@ -105,13 +106,13 @@ All runs: Qwen3.5 9B on a computer without a graphics card, 50 to 63 s an answer
 - Date boxes that are only clicked were shown without their content (bus).
 - The middle part of a task was forgotten (settings page). Now Sky lists the parts itself, and the second look needs a proof for each one. With this the settings page came out right for the first time.
 
-With fixed answers instead of an AI (`practice/check_pages.py`) all pages except the quiz pass, 11 of 11 (the first eight in real Edge too).
+With fixed answers instead of an AI (`practice/check_pages.py`) all pages except the quiz pass, 12 of 12, on Linux; the workflow runs the same ones on Windows.
 
 These are pages I made and single runs, so they say little about real sites. **No real site was tried with the new loop**, and neither the voice nor the real mouse. On battery the graphics chip slows down a lot: 5 steps took about 8 minutes.
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 493 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 90/90 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 501 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -119,7 +120,7 @@ Tests: 493 (app and server together). On Linux all but four pass; those four nee
 
 Can be done from the phone (code, checked by the workflow):
 
-1. **Run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
+1. When the owner wants the online way again: **run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
 2. Pictures: Nemotron 3.5 Super VL can also look at pictures. Sky sends it only text so far. A picture of the window would help with seat maps and questions that are drawn; it needs a switch in Settings, because more leaves the laptop.
 3. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
 4. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
@@ -127,11 +128,12 @@ Can be done from the phone (code, checked by the workflow):
 
 Need a Windows laptop, plugged in:
 
-6. Run all tasks of `practice/run_tasks.py` on the graphics card, several times each, and note the times.
-7. Open the Settings page "Tasks" and look at it; choose online, enter the NVIDIA key, press "Test the AI".
-8. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
-9. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
-10. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
+6. **On the Windows laptop, with real sites:** "open YouTube and play some funny comedy song", then "play another one"; the same with Spotify. If it finds nothing to play, look at the names and addresses of the links there (`media.found`). Then an open practice quiz with a code question, and the bus from Udupi to Bangalore.
+7. Run all tasks of `practice/run_tasks.py` on the graphics card, several times each, and note the times.
+8. Open the Settings page "Tasks" and look at it; choose online, enter the NVIDIA key, press "Test the AI".
+9. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
+10. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
+11. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
 
 Later ideas: a smaller model that also reads pictures of the screen, for laptops without a big graphics card ([MolmoWeb 2](https://huggingface.co/allenai/molmoweb2_4B) 4B, or [Fara1.5](https://github.com/microsoft/fara)); neither was tried. For selling: see [LAUNCH.md](LAUNCH.md) (name, signing, server, payments, privacy policy).
 
@@ -157,7 +159,11 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - Let the AI choose only from things that are really there, and check after every step. This is also what current papers find: [building browser agents](https://arxiv.org/html/2511.19477), [going back after a mistake](https://arxiv.org/pdf/2504.11788), [small models with narrow questions](https://arxiv.org/html/2606.10423), [why web agents fail](https://arxiv.org/pdf/2603.14248).
 - Emails held the words "and send it", which were only meant for Sky. Try sentences as people say them, with everything in one breath.
 - Letters that stand alone (`n`, `=`) are lost if only "words" are read off the screen; for code every piece counts.
-- After typing into a box with suggestions the real AI often forgets to click one, and the site then does not know the city. Sky now insists on it once.
+- After typing into a box with suggestions the real AI often forgets to click one, and the site then does not know the city. If one suggestion says exactly what was typed, or there is only one, Sky clicks it itself; that also saves a slow answer for each box.
+- A small AI does not note a list before it leaves the page, and then searches again. Sky now puts the rows of a list into the notes by itself.
+- A practice page or the invisible browser can be at fault too. Look at what the AI was shown (SKY_TRACE) before blaming it.
+- From others: [Windows-Use](https://github.com/Jeomon/Windows-Use) (MIT) reads the screen through UI Automation as Sky does, and warns its AI when it repeats itself or comes back to the same screen; Sky has that too (`tried`, `led_to`). [browser-use](https://github.com/browser-use/browser-use) (MIT) lets its AI write program code, which needs a much larger model, and has a strict judge at the end; Sky has its second look. Nothing was copied. [A test of small models](https://madappgang.com/blog/local-browser-agent-benchmark/) says that looking at the real state after each action helps more than another model (73% to 95%, their own test, read only in search results).
+- Instinct AI is closed and by invitation; it works on its own computer in the cloud with the user's logins. Users reported trouble with captchas, two-factor codes and a wrong booking. Sky leaves signing in and paying to the user.
 - About Skydive: [OpenAI's page](https://openai.com/index/meet-skydive/), [ITPro](https://www.itpro.com/artificial-intelligence/agentic-ai/everything-you-need-to-know-about-skydive-openais-new-computer-agent), [DataCamp](https://www.datacamp.com/blog/openai-skydive).
 
 ## Where to look in the code

@@ -69,6 +69,7 @@ To use Nemotron: get a key at [build.nvidia.com](https://build.nvidia.com/settin
 | Say | What happens |
 | --- | --- |
 | “Write an email to maple@example.com, tell her I am sick today and cannot come, write a proper subject and send it” | Subject and text are written in clear sentences, only with what you said. You see the whole email and press Allow; then it is sent. |
+| “Open YouTube and play some funny comedy song”, “Open Spotify and play jazz”, “Play another one” | Searches there, leaves out advertisements, starts one and says “playing” only when it sees that. Needs no AI. |
 | “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
 | “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
 
