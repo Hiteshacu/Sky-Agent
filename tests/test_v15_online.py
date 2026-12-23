@@ -13,6 +13,7 @@ from skyagent import agent as agent_module
 from skyagent import jobs, letters, providers, screen, skills, taskbrain, tasker, travel, winapi
 from skyagent.config import Settings
 from skyagent.groq import GroqError
+from skyagent.inputs import Control
 from skyagent.winapi import Rect
 from tests import REAL_ONLINE
 
@@ -235,6 +236,26 @@ class Questions(unittest.TestCase):
         then = page(("button", "Search buses", 50, 100))
         self.assertEqual(tasker._gone_list(tasker.view(seats, aware.clickable_words(seats)), tasker.view(then, [])), "Free to choose on an earlier page (City Runner, 09:00): Seat L1, window, over the wheel; Seat L5, window, middle; Seat L6, aisle, middle")
         self.assertEqual(tasker._gone_list(tasker.view(seats, []), tasker.view(seats, [])), "")
+
+    def test_the_best_of_what_is_free(self) -> None:
+        """One narrow question for each screen; what the AI chose is never missing in the answer."""
+        agent = agent_module.Agent(Settings(), mock.Mock())
+        options = ["City Runner, 09:00", "Seat L1, window, over the wheel", "Seat L5, window, middle"]
+        mind = mock.Mock()
+        mind.decide.side_effect = [{"weighed": "", "number": 2, "why": "it is steady."}, {"weighed": "", "number": 9, "why": ""}, GroqError("slow")]
+        best = agent._best_of(mind, "suggest the best seats", options, Control())
+        self.assertEqual(best, "Best one at City Runner, 09:00: Seat L5, window, middle (it is steady)")
+        self.assertEqual([agent._best_of(mind, "x", options, Control()) for _ in (1, 2)], ["", ""])  # a number that is not there; no answer
+        self.assertEqual(tasker._with_advice("Four buses.", {"a": best, "b": ""}), "Four buses.\n" + best)
+        self.assertEqual(tasker._with_advice("Take Seat L5.", {"a": best}), "Take Seat L5.")
+
+    def test_only_things_that_can_be_compared(self) -> None:
+        links = page(*(("link", f"Read more about {n}", 50, top) for n, top in (("tea", 100), ("milk", 130), ("rice", 160), ("bread", 190))))
+        self.assertEqual(tasker.view(links, []).alike, [])
+
+    def test_the_number_of_a_question(self) -> None:
+        self.assertEqual(tasker._question_number(page(("text", "Question 3 of 5", 50, 100))), (3, 5))
+        self.assertIsNone(tasker._question_number(page(("text", "Page 3 of 5", 50, 100))))
 
     def test_the_button_that_hands_in_a_quiz(self) -> None:
         """The real Qwen pressed "Finish quiz", and nobody had asked for that."""
