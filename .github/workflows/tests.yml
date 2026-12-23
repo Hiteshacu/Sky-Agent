@@ -1,0 +1,31 @@
+# Runs the tests on a Windows computer of GitHub, because Sky Agent works only on Windows.
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt -r server/requirements.txt
+      - name: Tests of the app
+        run: python -m unittest discover -t . -s tests
+      - name: Tests of the server
+        if: always()
+        run: python -m unittest discover -t . -s server/tests
+      - name: Sentences it must understand
+        if: always()
+        run: |
+          foreach ($f in "setA","setB","setC") { python practice/phrases/commands.py "$f.txt" }
+          foreach ($f in "kinds1","kinds2") { python practice/phrases/kinds.py "$f.txt" }

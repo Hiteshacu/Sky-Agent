@@ -1,0 +1,53 @@
+talk|Did you send the message already?
+talk|Why did you close my tab?
+talk|I hate it when people delete my messages
+talk|My brother opened a new shop
+talk|Do you ever sleep?
+talk|How was your day?
+talk|You opened the wrong thing
+talk|I just finished my homework
+talk|What happens if I delete a system file?
+talk|Is it safe to close Chrome while downloading?
+talk|What does the send button do?
+talk|He never replied to my message
+talk|I like the way you talk
+talk|What is machine learning?
+talk|Can fish close their eyes?
+talk|Tell me about the history of India
+talk|Hello Sky, are you awake?
+talk|I am learning to play the guitar
+talk|What would you do if you were me?
+talk|Give me an idea for dinner
+talk|How far is the moon?
+talk|I don't want to talk about it
+talk|Nice work, I am happy with you
+talk|Who is the president of the United States?
+talk|Sing me a song
+do|Delete the last message
+do|Pull up my inbox
+do|Could you scroll to the end of the page
+do|Please go to flipkart
+do|Reopen the closed tab
+do|I'd like you to open the calculator
+do|Send it
+do|Make this window bigger
+do|Open the second link
+do|Refresh the page
+do|Can you find my resume
+do|Please close all the tabs
+do|Mute the laptop
+do|Next tab please
+do|Type good morning everyone
+do|Open a new window in Edge
+do|Search YouTube for guitar lessons
+do|Go to settings and open Bluetooth
+do|Bring me to the top of the page
+do|Zoom in a bit
+both|Good morning, open my email please
+both|Tell me what an API is and then open Chrome
+both|Open Word and tell me how old the universe is
+both|I am hungry, search for pizza near me
+both|What time is it, and open the calendar
+remember|Remember my shoe size is nine
+remember|Keep in mind that I don't eat meat
+remember|Please note that my office is in Whitefield

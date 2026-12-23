@@ -1,0 +1,30 @@
+minimize (the )?"?(browser|google chrome|chrome)|I am just minimizing the browser
+close "?(google chrome|chrome)|can quickly close Chrome
+close "?notepad|you can remove the notepad now
+close "?notepad|get out of notepad
+close "?(visual studio code|code)|I am done with VS Code
+switch to|okay now I'll go to notepad
+switch to|pull up VS Code for me
+minimize|move the notepad out of my way
+click "?drafts|we can open the drafts
+click "?help|the help link
+click "?starred|I'd like to go inside starred
+type "?thank you all|will just type thank you all
+type "?maple leaf" in the "?subject|I'll write maple leaf in the subject
+search|I'm gonna search for flight prices
+scroll|we should scroll down
+maximize|I'll maximize the notepad window
+open "?calculator|well I'll start the calculator
+TALK|I'll just think for a second
+TALK|we can go to the beach on Sunday
+TALK|I should open a savings account
+TALK|you can take a rest
+TALK|I'll bring the kids
+TALK|I'm starting a new job
+TALK|we must send him a card
+TALK|I am closing my shop for good
+TALK|can now women vote there
+NOTCLOSE|kill the process
+NOTCLOSE|remove the attachment
+NOTCLOSE|get rid of the comma
+NOTCLOSE|I don't need the money

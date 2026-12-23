@@ -1,0 +1,43 @@
+minimize (the )?"?(browser|google chrome|chrome)|I'll just minimize the browser
+close "?(visual studio code|vs code|code)|Can just remove the VS code
+close "?(visual studio code|vs code|code)|Can you just remove the VS code
+close "?(visual studio code|vs code|code)|get rid of VS Code
+close "?notepad|I will just close the notepad
+open "?calculator|I'll just open the calculator
+open "?calculator|we'll open the calculator now
+scroll down|I'm going to scroll down
+scroll down|can scroll down a little
+minimize|you just minimize this window
+maximize "?(google chrome|chrome)|could just maximize Chrome
+switch to|I'll switch to Notepad
+click "?compose|I'll click compose
+click "?compose|just hit the compose one
+type "?good morning|I will type good morning
+type "?good morning|can just type good morning
+search|I'll search for cricket score
+close "?(google chrome|chrome)|remove Chrome from the screen
+minimize (the )?"?(browser|chrome)|put the browser away
+minimize|hide Chrome
+switch to|bring the notepad to the front
+switch to|show me the notepad window
+type "?maple.* in the "?(to|subject|search mail)|put maple in the subject
+click "?send|the send button please
+click "?settings|go into settings here
+click "?inbox|take me to the inbox
+switch to|I want to see Notepad
+TALK|I'll just take a break
+TALK|I will just go home early today
+TALK|I'll just have lunch
+TALK|can just one person learn all this
+TALK|we will see how it goes
+TALK|I'll be back in five minutes
+TALK|I will close the deal tomorrow
+TALK|I'll send him the money tomorrow
+TALK|I'm going to open a shop next year
+TALK|I'll call my mother later
+TALK|I removed the stain from my shirt
+TALK|I'll just wait here
+NOTCLOSE|remove the last line
+NOTCLOSE|remove this file
+NOTCLOSE|remove the word hello
+NOTCLOSE|delete VS code folder

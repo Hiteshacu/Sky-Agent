@@ -1,0 +1,59 @@
+"""Makes the icon, the version details and the installer script from product.json."""
+
+import json
+import sys
+import uuid
+from pathlib import Path
+
+here = Path(__file__).parent
+sys.path.insert(0, str(here.parent))
+from skyagent import look, product  # noqa: E402
+
+look.symbol(512).save(here / "icon.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+
+numbers = ", ".join([*product.VERSION.split("."), "0"])
+rows = {"FileDescription": product.NAME, "ProductName": product.NAME, "FileVersion": product.VERSION, "ProductVersion": product.VERSION}
+strings = ", ".join(f"StringStruct({k!r}, {v!r})" for k, v in rows.items())
+(here / "version.txt").write_text(
+    f"VSVersionInfo(ffi=FixedFileInfo(filevers=({numbers}), prodvers=({numbers})), kids=[StringFileInfo([StringTable('040904B0', "
+    f"[{strings}])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])])", encoding="utf-8")
+folder = "".join(c for c in product.NAME if c.isalnum() or c in " -_").strip()  # as in product.data_dir
+exe = "".join(c for c in product.NAME if c.isalnum()) or "App"
+app_id = uuid.uuid5(uuid.NAMESPACE_DNS, exe.lower() + ".windows.app")  # stays the same, so updates replace the old version
+(here / "installer.iss").write_text(f"""; Made by prepare.py; changes here are overwritten.
+[Setup]
+AppId={{{{{app_id}}}
+AppName={product.NAME}
+AppVersion={product.VERSION}
+DefaultDirName={{autopf}}\\{product.NAME}
+PrivilegesRequired=lowest
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+OutputDir=..\\dist
+OutputBaseFilename={exe}-Setup-{product.VERSION}
+SetupIconFile=icon.ico
+UninstallDisplayIcon={{app}}\\{exe}.exe
+Compression=lzma2/max
+SolidCompression=yes
+MinVersion=10.0.17763
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=yes
+WizardStyle=modern
+[Tasks]
+Name: desktop; Description: "Put an icon on the desktop"
+Name: startup; Description: "Start when I sign in to Windows"; Flags: unchecked
+[Files]
+Source: "..\\dist\\app\\*"; DestDir: "{{app}}"; Flags: recursesubdirs ignoreversion
+[Icons]
+Name: "{{autoprograms}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"
+Name: "{{autodesktop}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"; Tasks: desktop
+Name: "{{userstartup}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"; Tasks: startup
+[UninstallDelete]
+; the downloaded AI and speech recognition; settings, notes and reports stay
+Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\ai"
+Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\speech"
+[Run]
+Filename: "{{app}}\\{exe}.exe"; Description: "Start {product.NAME}"; Flags: nowait postinstall skipifsilent
+""", encoding="utf-8")
+print(exe)

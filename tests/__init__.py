@@ -1,0 +1,47 @@
+"""The tests never touch what the user told Sky, and never start the AI by themselves."""
+
+import tempfile
+from pathlib import Path
+
+from skyagent import memory
+
+_FOLDER = tempfile.TemporaryDirectory(prefix="sky-tests-", ignore_cleanup_errors=True)
+_begin = memory.Memory.__init__
+_count = 0
+
+
+def _elsewhere(self, path, keep_talk=lambda: True):  # type: ignore[no-untyped-def]
+    global _count
+    if Path(path).resolve().parent == (Path(__file__).resolve().parent.parent / "data"):
+        _count += 1
+        path = Path(_FOLDER.name) / f"memory{_count}.json"
+    _begin(self, path, keep_talk)
+
+
+memory.Memory.__init__ = _elsewhere  # type: ignore[method-assign]
+
+
+# A test never asks a real AI for the next step, and never reaches one online. Tests of longer tasks bring their own.
+from skyagent import taskbrain  # noqa: E402
+
+taskbrain.on_this_pc = lambda fresh=False: []  # type: ignore[assignment]
+taskbrain.TaskBrain._laptop = taskbrain.TaskBrain._online = lambda *_, **__: (_ for _ in ()).throw(AssertionError("a test asked a real AI"))  # type: ignore[method-assign,assignment,return-value]
+
+# The same programs on every computer, not the ones that happen to be installed on this one.
+from skyagent import apps  # noqa: E402
+
+_PROGRAMS = (
+    "Adobe Acrobat", "Calculator", "Calendar", "Camera", "Clock", "Command Prompt", "Control Panel", "Excel", "File Explorer", "Firefox", "Google Chrome",
+    "Microsoft Edge", "Microsoft Store", "Notepad", "Outlook", "Paint", "Photos", "PowerPoint", "Resource Monitor", "Settings", "Snipping Tool", "Sticky Notes",
+    "Task Manager", "Telegram", "Terminal", "Visual Studio Code", "Voice Recorder", "Weather", "WhatsApp", "Word",
+)  # fmt: skip
+_load = apps.AppIndex._load
+
+
+def _programs(self):  # type: ignore[no-untyped-def]
+    if Path(self.cache_file).resolve().parent == (Path(__file__).resolve().parent.parent / "data"):
+        return [apps.App(name, f"test.{name}") for name in _PROGRAMS]
+    return _load(self)
+
+
+apps.AppIndex._load = _programs  # type: ignore[method-assign]

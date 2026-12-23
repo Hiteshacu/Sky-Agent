@@ -1,0 +1,38 @@
+minimize (the )?"?(browser|google chrome|chrome)|let me just minimize the browser quickly
+minimize "?(notepad)|I'll minimise the notepad
+close "?(google chrome|chrome)|Can just close the Chrome
+close "?notepad|please take away the notepad
+close "?(visual studio code|vs code|code)|I don't need VS Code any more
+close "?(visual studio code|vs code|code)|we can remove Visual Studio Code now
+open "?excel|I'll be opening Excel
+open "?excel|you will open Excel
+open "?whatsapp|will just open WhatsApp
+scroll up|I'll scroll up
+refresh|I'll just refresh the page
+click "?log in|I will just click on log in
+click "?log in|I'm gonna press log in
+type "?see you soon|I'll just type see you soon
+type "?see you soon|just write see you soon
+switch to|I'm going to switch to VS Code
+switch to|bring up the notepad window
+minimize|send Chrome down to the taskbar
+close "?(google chrome|chrome)|kill Chrome
+search|we'll search for train tickets
+type "?hello.* in the "?search mail|I'll put hello in the search mail box
+click "?sent items|open up the sent items
+click "?compose|compose button please
+TALK|I'll just rest for a while
+TALK|I'm going to sleep now
+TALK|I will open my own restaurant one day
+TALK|can just anybody join the army
+TALK|we'll talk about it later
+TALK|I'll write a book some day
+TALK|I am going to play cricket in the evening
+TALK|I will search for a new job next month
+TALK|I'll think about it
+TALK|he will close the shop at nine
+TALK|I got rid of my old car
+NOTCLOSE|get rid of this word
+NOTCLOSE|remove that picture
+NOTCLOSE|remove my account
+NOTCLOSE|remove the second paragraph

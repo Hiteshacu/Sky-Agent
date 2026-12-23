@@ -1,0 +1,101 @@
+"""Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
+in the page tells what is on it, and Sky's clicks and keys go only to that page."""
+import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
+S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
+from PIL import Image, ImageDraw
+from skyagent import apps, aware, agent as am, config, inputs, screen, sight, taskbrain, winapi, ocr
+from skyagent.winapi import Rect
+from skyagent.inputs import Control
+def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
+inputs._send=refuse; inputs.release_modifiers=lambda: None; winapi.focus_window=lambda *a,**k: True
+taskbrain.TaskBrain._online=refuse; ocr.lines=lambda *a,**k: []
+W=900001; PAGE=None
+JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
+const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};
+function snap(){const els=[],texts=[];const R=r=>[r.left,r.top,r.right,r.bottom].map(Math.round);
+document.querySelectorAll('input,textarea,select,button,a,[role],[contenteditable]').forEach(e=>{const r=e.getBoundingClientRect();if(!vis(r)||!top(e,r))return;const t=e.type,tag=e.tagName;let kind=e.getAttribute('role')||'',name=(e.getAttribute('aria-label')||(e.labels&&e.labels[0]&&e.labels[0].innerText)||e.placeholder||'').trim(),value=null,sel=null,edit=false;
+if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.selectedOptions[0]?.text}else if(t=='checkbox'||t=='radio'){kind=t;sel=e.checked}else if(tag=='INPUT'||tag=='TEXTAREA'||e.isContentEditable){kind='edit';edit=!e.readOnly;value=e.value??e.innerText}else if(tag=='A'){kind='link';name=name||e.innerText}else {kind=kind||'button';name=name||e.innerText}
+els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
+const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
+return{title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
+function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document.querySelectorAll('.pop').forEach(p=>{if(!p.contains(e))p.remove()});const b=e.closest('button,input,select,a,textarea,label')||e;if(b.disabled)return;if(b.tagName=='SELECT'){const r=b.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.style.cssText=`position:fixed;left:${r.left}px;top:${Math.min(r.bottom,innerHeight-26*b.options.length)}px;background:#fff;border:1px solid #333;z-index:99`;[...b.options].forEach((o,i)=>{const d=document.createElement('div');d.setAttribute('role','option');d.textContent=o.text;d.style.cssText='height:24px;min-width:140px';d.onclick=ev=>{ev.stopPropagation();b.selectedIndex=i;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));p.remove()};p.append(d)});document.body.append(p);return}
+if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
+function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
+function key(k){const e=document.activeElement||document.body;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
+(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go')location.href=c.t;await new Promise(r=>setTimeout(r,c.do=='snap'?0:60));out={id:c.id,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
+class Page:
+    def __init__(self, html):
+        self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=0; me=self
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(s,*a): pass
+            def do_GET(s):
+                s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
+            def do_POST(s):
+                d=json.loads(s.rfile.read(int(s.headers["Content-Length"])) or b"null"); r=b""
+                if s.path=="/state": me.state.update(d)
+                else:
+                    if d:
+                        with me.cv: me.got[d["id"]]=d["snap"]; me.cv.notify_all()
+                    try: r=json.dumps(me.q.get(timeout=5)).encode()
+                    except queue.Empty: r=b"null"
+                try: s.send_response(200); s.send_header("Content-Length",str(len(r))); s.end_headers(); s.wfile.write(r)
+                except OSError: pass
+        self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); threading.Thread(target=self.srv.serve_forever,daemon=True).start()
+    def open(self,q):
+        self.dir=tempfile.mkdtemp(prefix="sky-edge-")
+        self.p=subprocess.Popen([apps.browser_exe("edge"),"--headless=new",f"--user-data-dir={self.dir}","--no-first-run","--window-size=1500,1000","--mute-audio",f"http://127.0.0.1:{self.srv.server_port}/x?p={q}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    def ask(self,do,**k):
+        self.n+=1; i=self.n; self.q.put({"id":i,"do":do,**k}); end=time.time()+20
+        with self.cv:
+            while i not in self.got:
+                if not self.cv.wait(max(.01,end-time.time())) and time.time()>end: raise RuntimeError("the hidden page does not answer")
+            return self.got.pop(i)
+    def close(self):
+        self.p.terminate()
+        subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True); self.srv.shutdown()
+TOP=90
+def observe():
+    d=PAGE.ask("snap"); w,h=d["w"],d["h"]; R=lambda r: Rect(r[0],r[1]+TOP,r[2],r[3]+TOP); els=[]
+    def add(kind,name,rect,**k): els.append(screen.Element(len(els)+1,kind,name,rect,**k))
+    add("button","Back",Rect(5,10,40,40)); add("button","Refresh",Rect(45,10,80,40)); add("edit","Address and search bar",Rect(120,8,900,42),value=d["url"],editable=True); add("document",d["title"],Rect(0,TOP,w,h+TOP))
+    for e in d["els"]:
+        if e["off"]: continue
+        add(e["kind"],e["name"],R(e["rect"]),value=e["value"],selected=e["sel"],editable=e["edit"],focused=e["focus"],password=e["password"])
+    texts=[(R(t[0]),t[1]) for t in d["texts"]]; sight.label_boxes(els,texts)
+    im=Image.new("RGB",(w,h+TOP),"white"); dr=ImageDraw.Draw(im)
+    for t in d["texts"]:
+        c=t[2]
+        if c.startswith("rgb("): dr.rectangle([t[3][0],t[3][1]+TOP,t[3][2],t[3][3]+TOP],fill=tuple(int(x) for x in c[4:-1].split(",")))
+    o=screen.Observation(winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
+    o._screenshot=im; return o
+inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
+inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
+def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
+inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
+screen.selected_text_length=lambda *a: 0; screen.observe=lambda h,*a,**k: observe()
+winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
+A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None
+def scroll(s,a,ctx,c):
+    d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
+A._do_scroll=scroll
+def job(html,q,text,answers=(),yes=False,limit=110,show=True):
+    """Run one task on one page; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
+    global PAGE
+    PAGE=Page(html); PAGE.open(q); ANS=list(answers); asked=[]; conf=[]; opened=[]
+    class Host:
+        def __getattr__(s,n): return lambda *a,**k: None
+        def status(s,x,st="working"): print("     .",x[:200].replace("\n"," "),flush=True) if show and not x.endswith("thinking…") else None
+        def confirm(s,d,l,c): conf.append(d); print("   CONFIRM ->",yes,":",d[:200],flush=True) if show else None; return yes
+        def ask(s,x): a=ANS.pop(0) if ANS else None; asked.append((x,a)); print("   ASKED:",x.replace(chr(10)," / ")[:200],"->",a,flush=True) if show else None; return a
+        def own_window(s,h): return False
+        def target_window(s): return W
+    def no(w): opened.append(w); print("   (would open",w,")",flush=True) if show else None; return apps.OpenResult("Opened.",W)
+    apps.open_app=lambda i,n,w=False: no(n); apps.open_place=lambda p,*k: no(p.name); apps.open_url=lambda u,b=None,**k: no(u); A._open_browser=lambda s,k,n,c: no(k).message if hasattr(no(k),"message") else "opened"
+    try:
+        for _ in range(40):
+            try: observe(); break
+            except RuntimeError: time.sleep(.2)
+        a=A(config.Settings.load(),Host()); a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit,c.stop); t.daemon=True; t.start()
+        s=time.time(); r=a.run(a.heard([text]).text,c,mode="drive",spoken=True); dt=time.time()-s; t.cancel(); time.sleep(.2)
+        return PAGE.state.get("log",[]),r,dt,asked,conf,opened
+    finally: PAGE.close()

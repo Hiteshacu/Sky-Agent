@@ -1,0 +1,84 @@
+"""Other free AI services besides Groq, so that a used-up Groq quota does not stop the work.
+
+All of them speak the same chat protocol. A model is written "provider:model"; a name
+without a provider is Groq's. A key is only ever sent to the service it belongs to.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import product
+
+
+@dataclass(frozen=True, slots=True)
+class Provider:
+    title: str
+    base: str
+    key_names: tuple[str, ...]  # environment variables that usually hold the key
+    key_page: str
+    models: tuple[str, ...]  # best first; one that is gone or used up is skipped
+    seeing: tuple[str, ...]  # models that accept pictures
+    terms: str  # what the free tier does with your data
+
+
+PROVIDERS: dict[str, Provider] = {
+    # The product's own server. It holds the AI keys and picks the model; see server/.
+    "sky": Provider(product.NAME, f"{product.SERVER}/v1", (), "", (), (), ""),
+    "gemini": Provider(
+        "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
+        ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "https://aistudio.google.com/apikey",
+        ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash"),
+        ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash"),
+        "Google may use what is sent on the free tier to improve its products.",
+    ),
+    "nvidia": Provider(
+        "NVIDIA (Qwen, Nemotron, MiniMax)", "https://integrate.api.nvidia.com/v1",
+        ("NVIDIA_API_KEY",), "https://build.nvidia.com/settings/api-keys",
+        # Measured on 2026-12-22: the first three mostly answer in 1 to 7 seconds. MiniMax, GLM and Kimi did
+        # not answer within 50 seconds (a queue), so only MiniMax is kept, as the last resort.
+        ("qwen/qwen4-35b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+         "nvidia/nemotron-3.5-lightning-30b-a3b", "minimaxai/minimax-m3.1-flash"),
+        ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
+        "For trying things out, not for business use; NVIDIA may keep what is sent.",
+    ),
+    "zai": Provider(
+        "Z.ai (GLM)", "https://api.z.ai/api/paas/v4",
+        ("ZAI_API_KEY", "Z_AI_API_KEY"), "https://z.ai/manage-apikey/apikey-list",
+        ("glm-4.7-flash", "glm-4.5-flash"), ("glm-4.6v-flash",),  # only the models that cost nothing
+        "Only its free Flash models are used.",
+    ),
+    "openrouter": Provider(
+        "OpenRouter", "https://openrouter.ai/api/v1",
+        ("OPENROUTER_API_KEY",), "https://openrouter.ai/keys",
+        ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/free"),
+        ("google/gemma-4-31b-it:free", "openrouter/free"),
+        "Free models are run by other companies, which may keep what is sent.",
+    ),
+    "deepgram": Provider(
+        "Deepgram (voice)", "https://api.deepgram.com/v1",
+        ("DEEPGRAM_API_KEY",), "https://console.deepgram.com", (), (),
+        "Hears you when Groq's voice quota is used up. $200 of free credit, no card.",
+    ),
+    "local": Provider(
+        "Ollama on this PC", "http://127.0.0.1:11434/v1", (), "https://ollama.com", (), (),
+        "Stays on this PC.",
+    ),
+}  # fmt: skip
+
+
+def split(model: str) -> tuple[str, str]:
+    """'gemini:gemini-3.8-flash' -> ('gemini', 'gemini-3.8-flash'); Groq's names have no provider."""
+    provider, colon, name = model.partition(":")
+    return (provider, name) if colon and provider in PROVIDERS else ("groq", model)
+
+
+def models(keys: dict[str, str], local_model: str = "", seeing: bool = False) -> list[str]:
+    """The models of every service there is a key for, the most generous free tier first."""
+    found = []
+    for key, provider in PROVIDERS.items():
+        if key == "local":
+            found += [f"local:{local_model.strip()}"] if local_model.strip() else []
+        elif keys.get(key):
+            found += [f"{key}:{m}" for m in (provider.seeing if seeing else provider.models)]
+    return found

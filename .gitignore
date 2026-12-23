@@ -1,0 +1,24 @@
+# Personal: settings, contacts, memory, logs, recordings. Never put these on GitHub.
+data/
+review/*.md
+review/*.html
+*.mp4
+*.wav
+.env
+*.key
+*.pem
+*.sqlite*
+*.db
+
+# Only for the version with accounts; holds the address of your server.
+skyagent/product.json
+
+# Made by the computer; "Start Sky Agent.bat" and build_tools\build.ps1 make them again.
+.venv/
+.venv-build/
+dist/
+build/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/

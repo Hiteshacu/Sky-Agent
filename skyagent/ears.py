@@ -1,0 +1,299 @@
+"""Speech recognition on this PC: small, free, offline and quick, but weaker on names than Whisper.
+
+Two small recognisers of different makes listen to the same words: they seldom make the same mistake, and
+sense.py takes the reading that fits what is on the screen. They are Moonshine v2 (MIT licence) and, on PCs with
+enough memory, NVIDIA's Parakeet 110M (CC-BY-4.0), run by sherpa-onnx (Apache-2.0). Who switches on "Better
+hearing" gets the much larger Parakeet Ultra (CC-BY-4.0) in place of the 110M.
+"""
+
+from __future__ import annotations
+
+import base64
+import ctypes
+import os
+import re
+import shutil
+import tarfile
+import threading
+import time
+from array import array
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .config import DATA_DIR
+from .fetch import Stopped, fetch
+
+_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+# name: (archive, bytes, SHA-256, memory the PC should have)
+MODELS = {
+    "small": ("sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27", 29_858_559, "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d", 0),
+    "large": ("sherpa-onnx-moonshine-base-en-quantized-2026-02-27", 111_266_225, "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891", 11),
+}
+SECOND = "second"
+MODELS[SECOND] = ("sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8", 108_035_095, "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b", 7)
+BETTER = "better"  # only when it is switched on: three times the memory of the 110M
+MODELS[BETTER] = ("sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", 487_134_290, "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09", 11)
+_FILES = ("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
+_SECOND_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+MAX_SECONDS = 20  # longer speech is dictation: for the better recognition only
+
+
+def memory_gb() -> float:
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong), *((n, ctypes.c_ulonglong) for n in ("total", "free", "a", "b", "c", "d", "e"))]
+
+    status = Status()
+    status.size = ctypes.sizeof(status)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return float(status.total) / 2**30
+
+
+def best_model() -> str:
+    """The larger one makes a third fewer mistakes but needs 370 MB of memory instead of 165."""
+    memory = memory_gb()
+    return next(name for name in ("large", "small") if memory >= MODELS[name][3])
+
+
+def wanted() -> list[str]:
+    """What this PC should have."""
+    return [best_model(), *([SECOND] if memory_gb() >= MODELS[SECOND][3] else [])]
+
+
+def missing() -> list[str]:
+    return [m for m in wanted() if not installed(m)]
+
+
+def better_possible() -> bool:
+    return memory_gb() >= MODELS[BETTER][3]
+
+
+def remove(model: str) -> None:
+    """Also what was loaded of it so far."""
+    shutil.rmtree(folder(model), ignore_errors=True)
+    folder(model).with_name(f"{folder(model).name}.tar.bz2.part").unlink(missing_ok=True)
+
+
+def _files(model: str) -> tuple[str, ...]:
+    return _SECOND_FILES if model in (SECOND, BETTER) else _FILES
+
+
+def folder(model: str) -> Path:
+    return DATA_DIR / "speech" / MODELS[model][0]
+
+
+def installed(model: str) -> bool:
+    return all((folder(model) / f).is_file() for f in _files(model))
+
+
+def usable() -> str:
+    """The model that can be used now, or ""."""
+    wanted = best_model()
+    return next((m for m in dict.fromkeys((wanted, "small")) if installed(m)), "")
+
+
+def download(model: str, progress: Callable[[int], object] = lambda _: None, stopped: Callable[[], bool] = lambda: False) -> None:
+    """Get a model from the sherpa-onnx project and check that it is exactly the expected file."""
+    archive, size, digest, _ = MODELS[model]
+    base = DATA_DIR / "speech"
+    base.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(base).free < size * 5 // 2 + 300_000_000:  # the archive and what is in it
+        raise OSError(f"there is not enough room on the disk ({(size * 5 // 2 + 300_000_000) // 1_000_000} MB are needed)")
+    packed = base / f"{archive}.tar.bz2"
+    unpacked = base / f"{archive}.new"
+    try:
+        fetch(_BASE + packed.name, size, digest, packed, lambda done: progress(done * 100 // size), stopped)
+        shutil.rmtree(unpacked, ignore_errors=True)
+        unpacked.mkdir()
+        needed = {f"{archive}/{name}": name for name in (*_files(model), *{SECOND: (), BETTER: ("README.md",)}.get(model, ("LICENSE",)))}  # with the licence
+        with tarfile.open(packed, "r|bz2") as tar:  # once from start to end: going back would unpack it all again
+            for member in tar:
+                name = needed.pop(member.name.removeprefix("./"), "") if member.isfile() else ""
+                if name and (source := tar.extractfile(member)):
+                    with (unpacked / name).open("wb") as file:
+                        while chunk := source.read(1 << 20):
+                            if stopped():
+                                raise Stopped
+                            file.write(chunk)
+                if not needed:
+                    break
+        if needed:
+            raise ValueError("the file is not complete")
+        remove(model)
+        unpacked.rename(folder(model))
+    except Stopped:
+        if packed.exists():
+            packed.replace(packed.with_name(packed.name + ".part"))  # complete, but not unpacked: not to be loaded again next time
+        raise
+    finally:
+        packed.unlink(missing_ok=True)
+        shutil.rmtree(unpacked, ignore_errors=True)
+
+
+class SpeechDetector:
+    """Tells a voice from a fan, typing, music or a door: Silero VAD (MIT licence), 0.2 MB, comes with the program."""
+
+    WINDOW = 512
+    FACTOR = 3 / 32768  # laptop microphones are often very quiet
+
+    def __init__(self, threshold: float = 0.6) -> None:
+        import sherpa_onnx
+
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = str(Path(__file__).with_name("silero_vad.int8.onnx"))
+        config.silero_vad.threshold = threshold
+        config.silero_vad.min_silence_duration = 0.05
+        config.silero_vad.min_speech_duration = 0.05
+        config.sample_rate = 16_000
+        self._model = sherpa_onnx.VadModel.create(config)
+        self._left = array("h")
+
+    def __call__(self, block: array[int]) -> bool:
+        """Is somebody speaking in this block?"""
+        self._left.extend(block)
+        found = False
+        while len(self._left) >= self.WINDOW:
+            window, self._left = self._left[: self.WINDOW], self._left[self.WINDOW :]
+            found = self._model.is_speech([min(1.0, max(-1.0, s * self.FACTOR)) for s in window]) or found
+        return found
+
+
+def speech_detector() -> SpeechDetector | None:
+    """None if it does not work on this PC: then only loudness counts."""
+    try:
+        return SpeechDetector()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def common_words() -> frozenset[str]:
+    """Ordinary English words: those the recogniser has as one piece. Names like "WhatsApp" are not among them."""
+    words = set()
+    try:
+        for line in (folder(usable() or "small") / "tokens.txt").read_text(encoding="utf-8").splitlines():
+            piece = base64.b64decode(line.split()[0]).decode("utf-8", "ignore")
+            if piece.startswith("\u2581") and piece[1:].isalpha():
+                words.add(piece[1:].lower())
+    except (OSError, ValueError, IndexError):
+        pass
+    return frozenset(words)
+
+
+def _unquoted(text: str) -> str:
+    """Nobody says quotation marks: recognisers put them around words they are not sure of."""
+    return re.sub(r"[\"“”]", "", text).strip()
+
+
+class Ears:
+    """The recogniser, loaded in the background so that the app starts at once."""
+
+    def __init__(self) -> None:
+        self._recogniser: Any = None
+        self._other: Any = None
+        self._lock = threading.Lock()
+        self._other_lock = threading.Lock()
+        self._loading = threading.Lock()
+        self.better = False  # the setting "Better hearing"
+        self.model = self.second = ""
+        self.seconds = 0.0  # how long the first recogniser took for the last words
+        self.problem = ""
+
+    @property
+    def ready(self) -> bool:
+        return self._recogniser is not None
+
+    def load(self) -> bool:
+        """Load what this PC should use now. Also after a change: what is there goes on listening until the new one is ready."""
+        with self._loading:
+            self._load_other()
+            model = usable()
+            if not model or model == self.model:
+                return self.ready
+            with self._lock:
+                try:
+                    import sherpa_onnx
+
+                    where = folder(model)
+                    self._recogniser = sherpa_onnx.OfflineRecognizer.from_moonshine_v2(
+                        encoder=str(where / _FILES[0]), decoder=str(where / _FILES[1]), tokens=str(where / _FILES[2]), num_threads=2)
+                    self.model = model
+                    self._hear(array("h", bytes(16_000)))  # the first run is slow: have it behind us
+                except Exception as error:  # noqa: BLE001 - too old a processor, damaged file: go on without it
+                    self._recogniser, self.problem = None, str(error)[:200]
+            return self.ready
+
+    def _load_other(self) -> None:
+        """The second recogniser: the better one if it is switched on and works, else the usual one."""
+        choices = [m for m, use in ((BETTER, self.better and better_possible()), (SECOND, SECOND in wanted())) if use and installed(m)]
+        for model in choices:
+            if model == self.second:
+                return
+            try:
+                import sherpa_onnx
+
+                encoder, decoder, joiner, tokens = (str(folder(model) / f) for f in _SECOND_FILES)
+                threads = 4 if model == BETTER and (os.cpu_count() or 2) >= 8 else 2
+                new = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=encoder, decoder=decoder, joiner=joiner, tokens=tokens, num_threads=threads, model_type="nemo_transducer")
+                self._read(new, array("h", bytes(32_000)))
+            except Exception:  # noqa: BLE001 - the next one, or the first alone, is enough to go on
+                continue
+            with self._other_lock:
+                self._other, self.second = new, model
+            return
+        with self._other_lock:
+            self._other, self.second = None, ""
+
+    def readings(self, samples: array[int]) -> list[str]:
+        """What each of the recognisers understood, the better one first."""
+        if not samples or len(samples) > MAX_SECONDS * 16_000 or self._other is None:
+            return [t for t in (_unquoted(self.hear_all(samples)),) if t]
+        started, second = time.monotonic(), [""]
+
+        def also() -> None:
+            with self._other_lock:
+                if self._other is not None:  # it may just have been switched off
+                    second[0] = self._read(self._other, samples)
+
+        helper = threading.Thread(target=also, daemon=True)
+        helper.start()
+        first = self.hear(samples)
+        self.seconds = time.monotonic() - started
+        helper.join(3)
+        return list(dict.fromkeys(_unquoted(t) for t in (first, second[0]) if t))
+
+    def hear(self, samples: array[int]) -> str:
+        """The words in 16 kHz samples; "" if nothing was understood or it is not loaded."""
+        if not self.ready or not samples or len(samples) > MAX_SECONDS * 16_000:
+            return ""
+        with self._lock:
+            return self._hear(samples)
+
+    def hear_all(self, samples: array[int]) -> str:
+        """Also longer speech: it is cut where it is quietest."""
+        words = []
+        while len(samples) > MAX_SECONDS * 16_000:
+            blocks = range((MAX_SECONDS - 8) * 16_000, MAX_SECONDS * 16_000 - 1600, 1600)
+            cut = min(blocks, key=lambda i: sum(map(abs, samples[i : i + 1600 : 8]))) + 800
+            words.append(self.hear(samples[:cut]))
+            samples = samples[cut:]
+        return " ".join(w for w in (*words, self.hear(samples)) if w)
+
+    def _hear(self, samples: array[int]) -> str:
+        return self._read(self._recogniser, samples)
+
+    @staticmethod
+    def _read(recogniser: Any, samples: array[int]) -> str:
+        loudest = max(1, max(samples), -min(samples))
+        factor = min(0.7 / loudest, 20 / 32768)  # quiet microphones are common on laptops
+        stream = recogniser.create_stream()
+        stream.accept_waveform(16_000, array("f", (s * factor for s in samples)))
+        recogniser.decode_stream(stream)
+        text = str(stream.result.text).strip()
+        words = text.lower().split()
+        # In noise it repeats itself: "Stop stop stop stop".
+        if len(words) >= 4 and len(set(words)) <= len(words) // 3:
+            return ""
+        half = len(words) // 2
+        if words and len(words) % 2 == 0 and [w.strip(".,") for w in words[:half]] == [w.strip(".,") for w in words[half:]]:
+            text = " ".join(text.split()[:half])  # "Go back. Go back." after one "go back"
+        return text

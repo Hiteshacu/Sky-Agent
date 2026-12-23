@@ -1,0 +1,61 @@
+talk|Hey, is anyone there?
+talk|Do you understand Hindi?
+talk|I feel so lonely these days
+talk|What do you think about electric cars?
+talk|Can you explain how a computer works?
+talk|You are really smart
+talk|I got a new job today
+talk|What is the difference between a virus and a bacteria?
+talk|Are you smarter than ChatGPT?
+talk|Good afternoon Sky, how is it going?
+talk|I don't understand what you said
+talk|Can you speak a little slower?
+talk|Why are you not answering me?
+talk|What is my favourite food?
+talk|Tell me something interesting
+talk|Do you like me?
+talk|It was a long day at the office
+talk|How many legs does a spider have?
+talk|Which one is better, tea or coffee?
+talk|I think you are wrong
+talk|That was not what I asked for
+talk|Say something nice to me
+talk|My favourite food is dosa
+talk|Can you keep a secret?
+talk|Who wrote Romeo and Juliet?
+talk|I am going to sleep now
+do|Kindly launch the calculator
+do|Can you get Gmail open for me
+do|I would love to watch some comedy videos
+do|Show me the pictures folder
+do|Make the sound louder
+do|Move down a little bit
+do|Go back to the previous page please
+do|I need to write something in Notepad
+do|Hey Sky, could you bring up YouTube in the browser
+do|Please shut this tab
+do|I want to check my email
+do|Can we look at the settings
+do|Look for a good laptop under 50000
+do|Switch over to Chrome
+do|Take a screenshot of this
+do|Open Instagram on the web
+do|Hit the login button
+do|Turn the volume down please
+do|I'm finished with this tab, close it
+do|Put on some music on YouTube
+do|Let's visit Wikipedia
+do|Could you please open up File Explorer
+do|Open my college website
+do|Start WhatsApp and message Leaf saying hello
+both|Hi Sky, open Notepad please
+both|Open YouTube and tell me who created it
+both|What is Python and open Visual Studio Code
+both|I am bored, open YouTube
+both|Open the calculator and tell me a fun fact
+both|How are you? Please open Chrome
+both|Thank you, now close this tab
+both|Tell me a riddle and then open Notepad
+remember|Remember that I park on level three
+remember|Please remember my locker number is 45
+remember|Don't forget that my flight is on 5 January

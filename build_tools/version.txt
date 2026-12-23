@@ -1,0 +1,1 @@
+VSVersionInfo(ffi=FixedFileInfo(filevers=(0, 14, 0, 0), prodvers=(0, 14, 0, 0)), kids=[StringFileInfo([StringTable('040904B0', [StringStruct('FileDescription', 'Sky Agent'), StringStruct('ProductName', 'Sky Agent'), StringStruct('FileVersion', '0.14.0'), StringStruct('ProductVersion', '0.14.0')])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])])

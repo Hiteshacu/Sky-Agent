@@ -1,0 +1,37 @@
+{
+  "_": "Which AI does what, best first. Prices are US dollars per million tokens (hear: per hour of sound). Check them against each provider's price page before you launch.",
+  "services": {
+    "groq": {"base": "https://api.groq.com/openai/v1", "key": "GROQ_API_KEY"},
+    "gemini": {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "key": "GEMINI_API_KEY"}
+  },
+  "routes": {
+    "act": [
+      {"service": "groq", "model": "openai/gpt-oss-120b", "in": 0.33, "out": 0.71, "effort": "low"},
+      {"service": "gemini", "model": "gemini-3.5-flash-lite", "in": 0.30, "out": 2.50, "effort": "low"},
+      {"service": "groq", "model": "openai/gpt-oss-20b", "in": 0.17, "out": 0.36, "effort": "low"}
+    ],
+    "think": [
+      {"service": "groq", "model": "openai/gpt-oss-120b", "in": 0.33, "out": 0.71, "effort": "low"},
+      {"service": "gemini", "model": "gemini-3.5-flash-lite", "in": 0.30, "out": 2.50, "effort": "low"}
+    ],
+    "see": [
+      {"service": "groq", "model": "qwen/qwen3.8-27b", "in": 0.60, "out": 3.00, "effort": "none"},
+      {"service": "gemini", "model": "gemini-3.5-flash-lite", "in": 0.30, "out": 2.50, "effort": "low"}
+    ],
+    "search": [
+      {"service": "groq", "model": "openai/gpt-oss-20b", "in": 0.17, "out": 0.36, "effort": "low"},
+      {"service": "groq", "model": "openai/gpt-oss-120b", "in": 0.33, "out": 0.71, "effort": "low"}
+    ],
+    "hear": [
+      {"service": "groq", "model": "whisper-large-v3-turbo", "hour": 0.04},
+      {"service": "groq", "model": "whisper-large-v3", "hour": 0.111}
+    ]
+  },
+  "plans": {
+    "trial": {"dollars_per_day": 0.05, "requests_per_minute": 20, "devices": 1, "days": 7},
+    "basic": {"dollars_per_day": 0.10, "requests_per_minute": 30, "devices": 1, "days": 31, "title": "Basic", "price_inr": 399, "razorpay_plan": "", "about": "1 laptop"},
+    "pro": {"dollars_per_day": 0.25, "requests_per_minute": 60, "devices": 3, "days": 31, "title": "Pro", "price_inr": 999, "razorpay_plan": "", "about": "3 laptops"}
+  },
+  "trials_per_day": 50,
+  "all_customers_dollars_per_day": 5.0
+}
