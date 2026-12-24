@@ -403,8 +403,9 @@ class LongerTasks(unittest.TestCase):
     # --------------------------------------------------------------- the rules
 
     def test_words_the_user_did_not_say_are_asked_about(self) -> None:
-        result = self.run_task("fill in this form with my town Mysore and age 25", step("type", 3, "Cedar Tree"))
+        result = self.run_task("fill in this form with my town Mysore and age 25", step("type", 3, "Cedar Tree"), step("type", 3, "Cedar Tree"))
         self.assertEqual((self.values, result.success), ({}, False))
+        self.assertIn("nobody said “Cedar Tree”", self.ai.steps[1])  # the first time it is only told not to guess
         self.assertIn("You did not say these words", self.host.confirms[0][0])
 
     def test_a_made_up_number_is_never_typed(self) -> None:

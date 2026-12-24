@@ -4,7 +4,7 @@ SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
-from skyagent import apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, winapi, ocr
+from skyagent import graph, apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
@@ -89,6 +89,7 @@ def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
 screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe()
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
+am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not remembered
 A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
@@ -105,7 +106,7 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
         return r
     taskbrain.TaskBrain.decide=decide
 def job(html,q,text,answers=(),yes=False,limit=110,show=True):
-    """Run one task on one page; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
+    """Run one task on one page, or several sentences one after the other; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
     global PAGE
     PAGE=Page(html); PAGE.open(q); ANS=list(answers); asked=[]; conf=[]; opened=[]
     class Host:
@@ -124,6 +125,11 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
         a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
         if ONLINE: go_online(a.settings)
         a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
-        s=time.time(); r=a.run(a.heard([text]).text,c,mode="drive",spoken=True); dt=time.time()-s; t.cancel(); time.sleep(.2)
+        s=time.time()
+        for said in [text] if isinstance(text,str) else text:
+            if not isinstance(text,str): print("   SAID:",said,flush=True)
+            r=a.run(a.heard([said]).text,c,mode="drive",spoken=True)
+            if not isinstance(text,str): print("   ->",r.success,r.summary[:300].replace("\n"," / "),f"({time.time()-s:.0f}s)",flush=True)
+        dt=time.time()-s; t.cancel(); time.sleep(.2)
         return PAGE.state.get("log",[]),r,dt,asked,conf,opened
     finally: PAGE.close()

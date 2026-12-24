@@ -186,7 +186,7 @@ class SettingsDialog:
         note("The log only says when something was done, what kind of action it was and whether it worked. It holds no words, names or addresses, and stays on this laptop for 30 days.")
         add("Finding faults", "detailed_log", "check", text="also keep what I said and what was done, for 7 days")
         if not product.ONLINE_AI:
-            add("Conversation", "remember_talk", "check", text="remember what we talked about for 30 days")
+            add("Conversation", "remember_talk", "check", text="remember what we talked about and did for 30 days")
             note("What you tell me to remember, and our conversation, are kept in one file on this laptop. Passwords, codes and card numbers are never kept.")
         ttk.Button(page, text="Clear the history now", command=self._clear_history).grid(row=page.grid_size()[1], column=1, sticky="w")
 
@@ -217,6 +217,7 @@ class SettingsDialog:
         if self.app.agent:
             self.app.agent.memory.clear()
             self.app.agent.mind.clear_talk()
+            self.app.agent.graph.clear()
         self._tell(self.result, f"Deleted {count} log file{'s' if count != 1 else ''}.")
 
     def _copy_key(self) -> None:
@@ -347,11 +348,14 @@ class SettingsDialog:
         new.save()
         self.app.quota_told = False
         old, self.app.agent = self.app.agent, None
+        if old:
+            old.graph.close()  # Windows cannot delete a file that is open
         self.app._start_agent()
         if old and self.app.agent:  # keep the conversation
             self.app.agent.memory, self.app.agent.results = old.memory, old.results
             self.app.agent.last_task = old.last_task
             self.app.agent.mind = old.mind
+            self.app.agent.graph.now = old.graph.now
             if self.known is not None:
                 old.mind.correct(self.known.get("1.0", "end"))
             self.app.agent.brain = old.brain

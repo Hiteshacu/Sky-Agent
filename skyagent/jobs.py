@@ -24,7 +24,7 @@ _PLACE = re.compile(r"^(?:in|on|from) (?:this|the|that) (?:\w+ ){0,2}?\w+(?:,\s*
 _NAMED = re.compile(r"\b(?:called|named|titled|with the (?:name|title|number|date|time|text|price))\b", re.IGNORECASE)
 _CLOCK = re.compile(r"\b(?:\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b|\d{1,2}:\d\d\b|(?:at|from) (?:noon|midnight|\d{1,2}\b))", re.IGNORECASE)
 _VALUE = re.compile(r"\b(?:age|size|quantity|colou?r|number|price|time|date|language|name|town|city|status|amount)\b.{0,20}?\b(?:to|is|of|above|below|over|under|\d+)\b|\b(?:in|of) size \w+", re.IGNORECASE)
-_THEN = re.compile(r"(?:,|\band\b|\bthen\b)\s*(?:(?:and|then|also|please|after that)\s+)*(?P<verb>[a-z]+)(?P<it>\s+(?:it|them|that one|those)\b)?", re.IGNORECASE)
+_THEN = re.compile(r"(?:,|[.;!?]+(?=\s)|\n|\band\b|\bthen\b)\s*(?:(?:and|then|also|please|after that)\s+)*(?P<verb>[a-z]+)(?P<it>\s+(?:it|them|that one|those)\b)?", re.IGNORECASE)
 _ALSO = re.compile(r"(?:mark|tick|untick|label|assign|sort|filter|answer|join|attach|apply|reserve|compare|expand|collapse)\b", re.IGNORECASE)  # acts too, but not worth a rule of their own in talk.py
 _ASKED = re.compile(r"\b(?:you to|can you|could you|please|you (?:should|must|have to|need to))\b", re.IGNORECASE)
 
@@ -33,10 +33,26 @@ def _acts(text: str) -> bool:
     return bool(talk.ACTION.match(text) or _ALSO.match(text))
 
 
+# "..., but do not book it": nothing to be done, but something that holds all the time. "Don't forget to save it" is an instruction.
+_RULE = re.compile(r"(?:^|[,;.!?]\s*|\s(?=(?:and|but|so|also|please)\b))(?:(?:and|but|so|also|please)\s+)*(?P<rule>(?:do not|don'?t|never|make sure (?:that )?(?:you |to )?(?:do not|don'?t|not|never))\b(?!\s+(?:forget|hesitate|worry|mind|stop|only|just)\b)(?:[^.;!?\n]|[.!?](?=\S))*)", re.IGNORECASE)
+_NOR = re.compile(r"(?:buy|pay|order|send|submit|delete|remove|sign|log ?in|confirm|post|book|reserve|purchase)\b", re.IGNORECASE)
+
+
 def parts(text: str) -> list[str]:
     """The instructions in one sentence, in the words of the user: "change the language, switch off the newsletter and save it" has three."""
+    return [part for piece in _pieces(text) if (part := _RULE.sub("", piece).strip(" ,.;"))]
+
+
+def rules(text: str) -> list[str]:
+    """What the user forbade: "do not book it"."""
+    return [m["rule"].strip(" ,.;") for piece in _pieces(text) for m in _RULE.finditer(piece)]
+
+
+def _pieces(text: str) -> list[str]:
     found, begin = [], 0
     for m in _THEN.finditer(text):
+        if re.match(r"\s*(?:and|,)", m[0]) and _NOR.match(m["verb"]) and (r := _RULE.search(text[begin:m.start()])) and r.end() == m.start() - begin:
+            continue  # "do not add anything and pay": both are forbidden
         if _acts(text[m.start("verb"):]) or m["verb"].lower() in ("tell", "read", "say", "list", "suggest", "recommend", "summarise", "summarize", "show"):
             found.append(text[begin:m.start()])
             begin = m.start("verb")

@@ -134,6 +134,10 @@ _REAL_EXAM = re.compile(
     r"\bproctor\w*|\bcandidate (?:id|name|number)\b|\bhall ticket\b|\broll (?:no|number)\b|\bfull[- ]?screen mode is (?:required|mandatory)|\bwebcam (?:is )?(?:required|on|access)|\btab switch\w*"
     r"|\b(?:hackerrank|codility|hirevue|testgorilla|mettl|amcat|examity|proctorio|hackerearth|imocha|shl)\b|\b(?:hiring|recruitment|pre-employment|coding) (?:test|assessment|challenge)\b"
     r"|\b(?:graded|final|mid-?term|semester|board|entrance) (?:quiz|exam\w*|test|assessment)\b", re.IGNORECASE)  # fmt: skip
+# Does the task want the same thing done for several rows of a list? "Add the best one to my basket" does not.
+_SEVERAL = re.compile(r"\b(?:all|each|every|both|any|some|several|them|these|those|two|three|four|five|six|seven|eight|nine|ten|\d+ (?!(?:am|pm|stars?|rupees|january|february|march|april|may|june|july|august|september|october|november|december)\b)\w+s)\b", re.IGNORECASE)
+_POINTS = re.compile(r"\b(?:it|that|this|them|these|those|there|same|again|before|earlier|also|the (?:first|second|third|last|other|cheapest|best|fastest) (?:one|bus|result|option))\b", re.IGNORECASE)
+_NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 _QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|mcqs?|questions?|problems?|exercises?|puzzles?|solve|(?:sql|the) quer(?:y|ies)|coding)\b", re.IGNORECASE)
 _ONE_ANSWER = re.compile(r"(?:check|submit|confirm|save|send)(?: (?:my|your|the|this))? (?:answer|code|query|solution)|run(?: (?:my|your|the))?(?: (?:code|query|tests?))?|check", re.IGNORECASE)
 _ANSWERS = re.compile(r"\b(?:answer\w*|solv\w+|tick\w*|mark|choose|select|attend|attempt|complete|finish|do|take)\b", re.IGNORECASE)
@@ -445,6 +449,8 @@ def _commits(e: screen.Element) -> bool:
 class Tasker(_Base):
     """Part of the agent."""
 
+    _where: str  # the site or program the task is in
+
     def _task_brain(self) -> taskbrain.TaskBrain | None:
         if self.mode != modes.DRIVE:
             return None
@@ -455,6 +461,16 @@ class Tasker(_Base):
         return mind
 
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
+        """The work, and then what the check found, one line for each instruction, if there were several."""
+        self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
+        result = self._work_on(task, control, steps)
+        if result is None or not result.success or len(self._proofs) < 3 and all(ok for ok, _ in self._proofs.values()):
+            return result
+        result.summary += "\n\nI checked every instruction:\n" + "\n".join(f"{'✓' if ok else '✗'} {part}" + (f" – not proven: {why}" if not ok and why else "") for part, (ok, why) in self._proofs.items())
+        result.success = all(ok for ok, _ in self._proofs.values())
+        return result
+
+    def _work_on(self, task: str, control: Control, steps: list[str]) -> Any:
         from .agent import RunResult, TurnContext  # the agent is made of this class
 
         mind = self._task_brain()
@@ -465,7 +481,15 @@ class Tasker(_Base):
         if self._heard_as[0] == task and self._heard_as[1]:
             goal += "\n(This was spoken, and speech recognition writes wrong words that sound alike. Another one wrote: " + " / ".join(self._heard_as[1])[:300] + ". Take the words that make sense with the SCREEN.)"
             said += "\n" + "\n".join(self._heard_as[1])
-        wanted = jobs.parts(task)
+        wanted = jobs.parts(task) or [task]
+        self._forbidden = jobs.rules(task)
+        earlier = self.graph.for_ai() if self._follows or _POINTS.search(task) else ""
+        if self._follows:  # the towns and the day that were said before count as said by the user
+            said += f"\n{self._follows.goal}"
+        figures = set(_NUMBER.findall(f"{said} {earlier} {date.today().year}"))  # every number that was read or said
+        corrected = False  # was an answer with a number that stood nowhere sent back once?
+        taken: dict[str, str] = {}  # a button that several rows have: the row where it was pressed
+        unsaid: set[str] = set()  # words nobody gave, that were refused once
         answered = ""  # what the user said to questions: "Shall I submit it?" - "Yes"
         self._allowed_answers: set[tuple[str, str, str]] = set()  # the "Submit answer" buttons the user allowed for this quiz
         self._not_a_routine()  # what was done depends on the screen: it is not a routine
@@ -508,7 +532,9 @@ class Tasker(_Base):
             for message in control.take_messages():
                 goal += f"\nNEW INSTRUCTION from the user, it comes first: {message}"
                 said += "\n" + message
-                wanted.append(f"NEW: {message}")
+                wanted += [f"NEW: {p}" for p in jobs.parts(message)]
+                self._forbidden += jobs.rules(message)
+                figures |= set(_NUMBER.findall(message))
                 history.append(f"the user said: {message[:160]}")
                 tried.clear()
                 led_to.clear()
@@ -544,7 +570,9 @@ class Tasker(_Base):
                         continue
             acted = False
             before = observation
+            self._where = _site(observation) or self._where
             last_view, now = now, view(observation, self._words(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
+            figures |= set(_NUMBER.findall(f"{now.text()} {observation.page_text}"))
             if (rows := _gone_list(last_view, now)) and rows not in notes and not (last_view and advice.get("|".join(last_view.alike))):
                 notes.append(rows)
             onward = rounds.follow(tour, now, history[-1].partition("new on the screen: ")[2] if history else "") if tour else None
@@ -577,7 +605,7 @@ class Tasker(_Base):
                 again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
             messages = [
                 {"role": "system", "content": _instructions()},
-                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}\n\nThe next step:"},
+                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}\n\nThe next step:"},
             ]
             useless = {a for a in _WITHOUT_NUMBER if led_to.get(k := f"{a}||||{here}") == NOTHING and (a != "wait" or tried[k] > 2)}
             if control.has_messages:
@@ -609,6 +637,10 @@ class Tasker(_Base):
             note = " ".join(p for p in re.split(r"(?<=[.!?])\s+", note) if not _PLANS.search(p) and not (hard and _STATE.search(p)))
             if len(note) > 3 and note not in notes:
                 notes = [n for n in notes if n[:40] != note[:40]] + [note[:200]]  # the newest of several that say the same
+            if action == "finished" and not corrected and (odd := _from_nowhere(text, figures)):
+                corrected = True
+                history.append(f"NOT finished yet: {', '.join(odd[:4])} in the answer stood on no screen. Look at the SCREEN and the NOTES again, and tell only what is written there.")
+                continue
             if action == "finished":
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control, text) if checked < 2 else ("", "")
                 if missing:
@@ -646,6 +678,22 @@ class Tasker(_Base):
                     refused += 1
                     history.append(f"NOT done: nobody gave “{text[:40]}”, so it must not go into “{element.name or element.near}”. Leave that box empty and go on; ask_user only if the page insists on it.")
                     continue
+            row = now.rows.get(number, "") if action == "click" else ""
+            if row and element is not None and taken.get(what, row) != row and not _wanted_too(goal, taken[what], row):
+                missing, result = self._check(mind, goal, wanted, history, notes, now, control)
+                if not missing:
+                    return RunResult(result or _told_steps(steps) or "Done.", True, steps)
+                still = missing
+                history.append(f"NOT done: “{element.name}” was pressed already beside {taken[what][:60]}, and the TASK does not ask for a second one. Still missing: {missing}.")
+                refused += 1
+                if refused >= 4:
+                    return RunResult(f"I got stuck on this page and stopped. So far: {_short(history)}.", False, steps)
+                continue
+            if action == "type" and element is not None and element.editable and text.lower() not in unsaid and not from_user(text, said) and not safety.is_search_field(element) and not own_words(element, goal) \
+                    and not from_user(text, f"{notes} {history} {now.text()}"):  # fmt: skip
+                unsaid.add(text.lower())  # refused once; if the AI is sure, the user is asked in the next step
+                history.append(f"NOT done: nobody said “{text[:40]}” for “{element.name or element.near}”. Never guess it: ask_user what to put there, or leave it if the TASK does not need it.")
+                continue
             spot = f"{what}|{element.kind}|{element.rect.left // 20}|{element.rect.top // 20}" if action == "click" and element is not None else ""
             if spot and spot == last_click and not _GOES_ON.search(element.name or element.near):  # type: ignore[union-attr]
                 last_click = ""  # asked once; if something is missing, the second click may be right
@@ -708,6 +756,8 @@ class Tasker(_Base):
                     tour = new
                     tour.going = not hard and rounds.wants_each(goal)
             pages += action == "click" and element is not None and bool(_MORE.fullmatch(element.name.strip()))
+            if row and element is not None and element.kind in ("button", "link", "splitbutton") and not rounds.opens(element.name):
+                taken[what] = row
             if action == "click" and now.beside.get(number):
                 done += f" (beside {now.beside[number]})"
             if done.startswith("the user answered"):
@@ -819,16 +869,26 @@ class Tasker(_Base):
     def _check(self, mind: taskbrain.TaskBrain, goal: str, wanted: list[str], history: list[str], notes: list[str], now: View, control: Control, said: str = "") -> tuple[str, str]:
         """A second look before saying "done": (the part of the task that is missing, or "", and the result in words)."""
         self.host.status("Checking the result…")
-        shown = f"TASK: {goal}{_listed(wanted, 1)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
-        form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said))
+        shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
+        form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
         answer = mind.decide([{"role": "system", "content": _CHECK}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
+        for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
+            proof = str(answer.get(f"proof_{i}") or "").strip()
+            if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(proof, shown)):
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "no", f"“{odd}” is not on the screen and not in the steps"
+            self._proofs[part] = (str(answer.get(f"done_{i}")).lower() == "yes", str(answer.get(f"proof_{i}") or "").strip()[:110])
+        for i, rule in enumerate(self._forbidden, 1):
+            if str(answer.get(f"kept_{i}") or "yes").lower() != "no":
+                self._proofs[rule] = (True, "")
+            else:
+                self._proofs[rule] = (False, "please look at it yourself")
         return _unproven(answer, wanted), str(answer.get("result") or "").strip()
 
-    def _needs_task_ai(self, words: str) -> Any:
+    def _needs_task_ai(self, words: str, sure: bool = False) -> Any:
         """A job, but nobody here who can do it: say so, instead of guessing one click out of a long sentence."""
         from .agent import RunResult
 
-        if self.mode != modes.DRIVE or not jobs.is_job(words) or self._task_brain() is not None:
+        if self.mode != modes.DRIVE or not (sure or jobs.is_job(words)) or self._task_brain() is not None:
             return None
         how = {"off": "but longer tasks are switched off", "online": f"and the online AI for that is not ready. {taskbrain.about(self.settings)}"}.get(self.settings.task_ai, "and that needs Ollama with a model such as qwen3.5:9b on this laptop, or an API key")
         return RunResult(f"That takes several steps, {how.rstrip(".")}. Click ⋯ and then “Choose the AI”.", False, [])
@@ -941,12 +1001,39 @@ def _listed(wanted: list[str], least: int = 2) -> str:
     return "\nPARTS:\n" + "\n".join(f"{i}. {w}" for i, w in enumerate(wanted, 1)) if len(wanted) >= least else ""
 
 
-def _check_form(wanted: list[str], tells: bool = False, answered: bool = False) -> dict[str, Any]:
+def _never(rules: list[str]) -> str:
+    """What the user forbade; it holds for every step."""
+    return "\nNEVER (the user said so):\n" + "\n".join(f"- {r}" for r in rules) if rules else ""
+
+
+def _from_nowhere(text: str, figures: set[str]) -> list[str]:
+    """Numbers in an answer that stood on no screen and that nobody said. Single digits may be counted: "all 4 buses"."""
+    bare = {f.replace(",", "") for f in figures} | {p for f in figures for p in re.split(r"[.,:]", f)}
+    return [n for n in dict.fromkeys(_NUMBER.findall(text)) if len(re.sub(r"\D", "", n)) > 1 and n.replace(",", "") not in bare and not all(p in bare for p in re.split(r"[.,:]", n))]
+
+
+def _not_there(proof: str, shown: str) -> str:
+    """The first number or quotation of a proof that does not stand in what the AI was shown; "" if all do."""
+    if odd := _from_nowhere(proof, set(_NUMBER.findall(shown))):
+        return odd[0]
+    there = names.plain(shown)
+    return next((q for q in re.findall(r"[“\"]([^”\"]{3,60})[”\"]", proof) if not set(_WORD.findall(names.plain(q))) <= set(_WORD.findall(there))), "")
+
+
+def _wanted_too(goal: str, before: str, row: str) -> bool:
+    """Does the task want the same button pressed in a second row? If it speaks of several, or names something that only this row has."""
+    own = {w for w in _WORD.findall(names.plain(row)) if not w.isdigit()} - set(_WORD.findall(names.plain(before)))
+    return bool(_SEVERAL.search(goal)) or bool(own & set(_WORD.findall(names.plain(goal))))
+
+
+def _check_form(wanted: list[str], tells: bool = False, answered: bool = False, forbidden: list[str] | None = None) -> dict[str, Any]:
     """The form for the second look: every part by its name, a proof and yes or no. ``answered``: the words for the user are there already."""
     fields: dict[str, Any] = {}
     for i, part in enumerate(wanted, 1):
         fields[f"proof_{i}"] = {"type": "string", "maxLength": 130, "description": f"for “{part[:120]}”: in a few words the step, the note or the words on the SCREEN that show it is done, or what is missing"}
         fields[f"done_{i}"] = {"type": "string", "enum": ["yes", "no"]}
+    for i, rule in enumerate(forbidden or [], 1):
+        fields[f"kept_{i}"] = {"type": "string", "enum": ["yes", "no"], "description": f"was “{rule[:120]}” kept in all STEPS?"}
     if not answered:
         fields["result"] = {"type": "string", "maxLength": 1500, "description": "for the user, from the NOTES and the SCREEN: one short line for each thing of the list or suggestion, and why"} if tells else \
                            {"type": "string", "maxLength": 260, "description": "one or two sentences for the user: what is done now, with the facts on the SCREEN"}  # fmt: skip

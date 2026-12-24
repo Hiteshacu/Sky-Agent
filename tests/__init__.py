@@ -3,7 +3,7 @@
 import tempfile
 from pathlib import Path
 
-from skyagent import memory
+from skyagent import graph, memory
 
 _FOLDER = tempfile.TemporaryDirectory(prefix="sky-tests-", ignore_cleanup_errors=True)
 _begin = memory.Memory.__init__
@@ -19,6 +19,8 @@ def _elsewhere(self, path, keep_talk=lambda: True):  # type: ignore[no-untyped-d
 
 
 memory.Memory.__init__ = _elsewhere  # type: ignore[method-assign]
+_graph = graph.Graph.__init__
+graph.Graph.__init__ = lambda self, path, keep=lambda: True: _graph(self, None if path and Path(path).resolve().parent == (Path(__file__).resolve().parent.parent / "data") else path, keep)  # type: ignore[method-assign]
 
 
 # A test never asks a real AI for the next step, and never reaches one online. Tests of longer tasks bring their own.

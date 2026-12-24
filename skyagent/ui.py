@@ -23,6 +23,7 @@ from . import (
     brain,
     drawing,
     ears,
+    followups,
     guard,
     inputs,
     instant,
@@ -199,6 +200,7 @@ class App:
             menu.add_radiobutton(label=f"{name}: {modes.EXPLAIN[mode]}", variable=self.mode_choice, value=mode, command=functools.partial(self.set_mode, mode))
         menu.add_separator()
         menu.add_command(label="Conversation", command=self.open_conversation)
+        menu.add_command(label="What I remember", command=self.show_memory)
         menu.add_command(label="Choose the AI", command=self.choose_ai)
         menu.add_command(label="Settings", command=self.open_settings)
         menu.add_command(label="Show only the symbol", command=lambda: self.panel.fold(True))
@@ -557,6 +559,14 @@ class App:
                 self.ui_queue.put(functools.partial(self.write, "Next: " + words, "muted"))
                 self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
                 continue
+            if followups.looks_like_one(words) and not product.ONLINE_AI:  # a detail for what is being done, or the next step after it
+                if running and not running.stopped and jobs.is_job(self.running):
+                    self.ui_queue.put(functools.partial(self.write, f"Added: {words}", "muted"))
+                    running.tell(words)
+                else:
+                    self.ui_queue.put(functools.partial(self.write, "Next: " + words, "muted"))
+                    self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
+                continue
             try:
                 plan = agent.understand(words, spoken=spoken, running=self.running or "a task that is just starting")
             except Exception as error:  # noqa: BLE001 - network, key, ...
@@ -680,7 +690,7 @@ class App:
         self.ready()
         self._warn_about_quota()
         if self.settings.speak_replies and result.summary:
-            self.speaker.say(result.summary.replace(offline.UNSURE, ""))
+            self.speaker.say(result.summary.replace(offline.UNSURE, "").partition("\n\nI checked every instruction:")[0])
         if not self.panel.at_top and not self.panel.moved and not self.open_jobs:
             self.panel.go_home()
 
@@ -1348,6 +1358,10 @@ class App:
         """The user said stop, but another program may hold the task in a call that never returns."""
         if self.busy and self.control is control and self.guarded:
             guard.start_again("a task did not stop")
+
+    def show_memory(self) -> None:
+        if self.agent:
+            self.write(self.agent.show_memory(), "muted")
 
     def show_up(self) -> None:
         """The user started the program again although it runs: here it is."""

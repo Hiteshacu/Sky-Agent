@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -30,10 +31,12 @@ from . import (
     browse,
     drawing,
     ears,
+    followups,
     inputs,
     instant,
     jobs,
     letters,
+    memory,
     modes,
     names,
     offline,
@@ -62,6 +65,7 @@ from .config import DATA_DIR, Settings, logs_dir, reports_dir, write_log
 from .fields import same_box, words_in
 from .groq import AuthError, Groq, GroqError, LimitReached, tool_arguments
 from .inputs import Control, Interrupted, Stopped
+from .graph import Graph, Thread
 from .memory import Memory
 from .planner import Plan, Step
 from .safety import Declined, Instead, Level, Risk, Unverified
@@ -245,6 +249,11 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self.app_index = apps.AppIndex(logs_dir().parent / "app_index.json")
         self.memory: list[str] = []  # the conversation: what was asked, what happened
         self.mind = Memory(DATA_DIR / "memory.json", lambda: self.settings.remember_talk)  # what the user told, and the conversation
+        self.graph = Graph(DATA_DIR / "memory.db", lambda: self.settings.remember_talk)  # what was done, where and with which details
+        self._follows: Thread | None = None  # the task that the present instruction goes on with
+        self._where = ""  # the site or program of the present task
+        self._waiting = False  # it ended with a question that the next sentence answers
+        self._settled_details = ""  # what the user answered on the way: "from Barkur to Bangalore on 28 December"
         self.results: dict[str, str] = {}  # text produced by Groq: R1, R2, ...
         self._expected = 0  # the window keystrokes and clicks are meant for
         self._changes: list[str] = []  # corrections the user gave during this task
@@ -340,6 +349,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._spoken = spoken
         self._recorded = []
         self._done = []
+        self._follows, self._where, self._waiting, self._settled_details = None, "", False, ""
+        first_words, whole = task, ""
         control.on_resume = self._after_takeover
         ignored = False
         code = ""
@@ -351,6 +362,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             managed = self._manage(task) if plan is None and not (explicit and explicit.action in _WORKFLOWS | {"read_question"}) else None
             if managed is not None:
                 return RunResult(managed, True, steps)
+            if plan is None and explicit is None and not product.ONLINE_AI and self.mode in (modes.DRIVE, modes.DRY_RUN):
+                if isinstance(went_on := self._belongs(task), RunResult):
+                    return went_on
+                task = self._request = whole = went_on
             self.host.clear_drawings()
             self._expected = 0
             making = plan is None and not explicit and self._is_making(task)
@@ -373,8 +388,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 result = self._run_routine(routine, control, steps)
             elif making and routine is None and (worked := self._make(task, control, steps)) is not None:
                 result = worked
-            elif plan is None and jobs.is_job(task) and (worked := self._run_job(task, control, steps)) is not None:
+            elif plan is None and (jobs.is_job(task) or self._next_step(task)) and (worked := self._run_job(task, control, steps)) is not None:
                 result = worked
+            elif plan is None and self._next_step(task):
+                result = self._needs_task_ai(task, sure=True)
             else:
                 commands = instant.parse(task) if plan is None else None
                 simple = self._try_instant(commands, task, control, steps) if commands is not None else None
@@ -421,10 +438,82 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 last = self._last_command
                 repeatable = last is not None and last[1] >= started and (last[0].action == "scroll" or last[0].args.get("keys") in _REPEATABLE_KEYS)
                 self._last_wish = ("again" if repeatable else self._request, time.monotonic())
+            if not words_only:
+                self._note_task(first_words, whole or self._request, result, code)
             self.mind.said(task if words_only else self._request, result.summary.replace(offline.UNSURE, ""), "talk" if words_only else "do")
             unknown = plan is not None and any(s.kind == "unknown" for s in plan.steps)
             self._log(task, result, time.monotonic() - started, code or ("done" if result.success else "not_understood" if unknown else "failed"))
         return result
+
+    def _belongs(self, task: str) -> str | RunResult:
+        """Does this go on with the task before? "From Barkur to Bangalore" is put into it; "sort by price" is its next step."""
+        if (what := followups.resumes(task)) is not None and instant.parse(task) is None and (old := self.graph.resume(what)):
+            if self.graph.once_only(old.goal):
+                return RunResult(f"That was: “{old.goal[:160]}”. I do not do that a second time by myself. Please say what comes next.", True, [])
+            self.host.status(f"Going on with: {old.goal[:120]}")
+            self._follows = old
+            return old.goal
+        before = self.graph.thread()
+        if before is None:
+            return task
+        if (whole := self.graph.whole(task)) and (instant.parse(task) is None or before.waiting):
+            self._follows = before
+            commands = instant.parse(whole)
+            if self.graph.once_only(before.goal) and not (before.waiting or commands and all(c.action in _SEARCHES for c in commands)):
+                return f"change what was just done: {task}"  # an order or an entry in the calendar is changed, not made twice
+            self.host.status(f"I take it as: {whole[:160]}")
+            return whole
+        if self._next_step(task):
+            self._follows = before
+        return task
+
+    def _next_step(self, task: str) -> bool:
+        """"Sort by price", "the cheapest one": something to do with what the task before brought to the screen."""
+        return self.graph.thread() is not None and followups.next_step(task) and (instant.parse(task) is None or bool(re.search(followups._BEST, task, re.IGNORECASE)))
+
+    def goes_on(self, text: str) -> bool:
+        """Is this nothing by itself, but clear together with the task before?"""
+        return not product.ONLINE_AI and self.graph.thread() is not None and (bool(self.graph.whole(text)) or self._next_step(text))
+
+    def _note_task(self, said: str, whole: str, result: RunResult, code: str) -> None:
+        """Into the graph: what was asked, where, and what came of it. Scrolling and clicking belong to the task before."""
+        if self.mode not in (modes.DRIVE, modes.BACKGROUND):
+            return
+        commands = instant.parse(whole)
+        small = commands is not None and all(c.action not in _BEGINS_TASK for c in commands) and not jobs.is_job(whole)
+        if small or not result.success and not self._where:
+            return
+        goes_on = self._follows is not None
+        if goes_on and followups.next_step(said):
+            whole = followups.with_step(self._follows.goal, said)  # type: ignore[union-attr]
+        elif self._settled_details:
+            whole = followups.merged(self._settled_details, whole) or whole
+        place = self._where or next((str(c.args.get("name") or "") for c in commands or [] if c.action in ("open_app", "visit_site", "switch_window")), "")
+        with contextlib.suppress(sqlite3.Error):
+            self.graph.did(said, whole, result.summary.replace(offline.UNSURE, "") or code, result.success, place, goes_on, self._waiting)
+
+    def _past(self, task: str) -> str | None:
+        """Questions about what was done, and forgetting it."""
+        bare = " ".join(task.replace("’", "'").split()).strip(" .!?")
+        try:
+            if self.graph.asked_to_show(bare):
+                return self.show_memory()
+            if memory._FORGET_ALL.fullmatch(bare):
+                count = self.graph.clear()
+                reply = self.mind.command(task) or ""
+                return reply + (f" Also the {count} things we did." if count else "")
+            if (m := memory._FORGET.fullmatch(bare)) and (reply := self.mind.command(task)) and reply.startswith(("I remember nothing", "There is nothing")):
+                return "I have forgotten that task." if (count := self.graph.forget(m["what"])) == 1 else f"I have forgotten {count} tasks about that." if count else reply
+            return self.graph.recall(task)
+        except sqlite3.Error:
+            return None
+
+    def show_memory(self) -> str:
+        page = DATA_DIR / "memory.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(self.graph.picture(), encoding="utf-8")
+        self.open_report(page)
+        return "This is what I remember of our tasks. It is only on this laptop."
 
     def _meant_before(self, task: str) -> str:
         """"Try again" and "look it up" are about what was said before."""
@@ -480,7 +569,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _manage(self, task: str) -> str | None:
         """App notes and the list of routines: no screen and no model needed."""
         try:
-            reply = self.notes.command(task) or self.routines.command(task) or self._wish(task) or (self._remember_about_me(task) if product.ONLINE_AI else self.mind.command(task) or self._what_i_see(task) or offline.about_sky(task) or None)
+            reply = self.notes.command(task) or self.routines.command(task) or self._wish(task) or (self._remember_about_me(task) if product.ONLINE_AI else self._past(task) or self.mind.command(task) or self._what_i_see(task) or offline.about_sky(task) or None)
             name = self.routines.to_save(task)
             if reply is None and name:
                 if self.last_task is None:
@@ -2325,6 +2414,8 @@ _NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
 _MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
 _HANDED_ON = {"answer_choices", "play", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
+_SEARCHES = {"bus_search", "visit_site", "web_search", "open_app", "play"}  # may be done again without harm
+_BEGINS_TASK = _SEARCHES | {"open_profile", "open_url", "calendar_event", "compose", "email", "message", "form", "answer_choices", "switch_window"}
 _WORKFLOWS = {"answer_choices", "calendar_event", "compose", "draft_second", "restore_browser", "form", "bus_search", "visit_site", "play"}
 _LOOKS_FIRST |= {"read_question", "answer_choices", "compose", "draft_second", "form"}
 _NEEDS_TARGET |= {"answer_choices", "compose", "draft_second", "form"}

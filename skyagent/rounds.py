@@ -86,6 +86,11 @@ def begins(now: View, number: int, whole_list: bool) -> Round | None:
     return Round(e.name, list(rows.values()), rows[number])
 
 
+def opens(name: str) -> bool:
+    """Is this a button that only shows something, such as "View seats"?"""
+    return bool(_OPENS.search(name))
+
+
 def same_button(now: View, name: str) -> dict[int, str]:
     """The buttons with this name, each with what stands in its row."""
     return {n: now.rows[n] for n, e in now.numbered.items() if e.name == name and len(now.rows.get(n, "")) > 4}

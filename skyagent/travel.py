@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode, urlsplit
 
-from . import apps, dates
+from . import apps, dates, modes
 from .fields import is_address
 from .safety import Instead, Unverified
 
@@ -159,6 +159,7 @@ class Travel(_Base):
             place = {"bangalore": "bengaluru", "mysore": "mysuru", "mangalore": "mangaluru"}.get(place, place)
             url += "explore/movies-" + place.replace(" ", "-")
         domain = "bookmyshow.com" if service == "BookMyShow" else "redbus.in"
+        self._where = service
         self._opened = self._open_page(url, None, control).hwnd or 0
         def loaded(o: Observation) -> bool:
             body = _body(o, domain)
@@ -178,17 +179,32 @@ class Travel(_Base):
         text = _only_trip(str(args["text"]))
         origin, destination = route(text)
         today = date.today()
+        in_front = not re.search(_RED, text, re.I) and self.mode == modes.DRIVE and about_trip(seen := self._observe(), text) and not _body(seen, "redbus.in")
+        if in_front and (origin or destination):
+            raise LookupError("a page for buses is in front already")  # it is used, instead of opening another one
+        if not origin and not destination:  # "open redBus and search a bus": what was asked for is done, the rest is still to be said
+            days = dates.travel_dates(text, today)
+            if in_front:
+                self._where, opened = seen.window.title.split(" - ")[0], "a page for buses is open"
+            else:
+                opened = self._do_visit_site({"name": "redBus"}, context, control)
+            self._waiting = True
+            return f"{opened}. From where to where{'' if days else ', and on which day'}? Just say it, and I go on there"
         days = dates.travel_dates(text, today)
         if not origin:
-            origin = city(ask("Which city are you leaving from?"))
+            answer = ask("Which city are you leaving from?")
+            start, finish = route(answer)  # "from Barkur to Bangalore tomorrow" answers more than was asked
+            origin, destination, days = start or city(answer), destination or finish, days or dates.travel_dates(answer, today)
         if not destination:
-            destination = city(ask("Which city are you travelling to?"))
+            answer = ask("Which city are you travelling to?")
+            destination, days = route(answer)[1] or city(answer), days or dates.travel_dates(answer, today)
         if origin == destination:
             raise ValueError("Choose two different cities.")
         if not days:
             days = dates.travel_dates(ask("Which travel dates? For example, tomorrow or 25 December and 26 December."), today)
         if not days:
             raise ValueError("I couldn't identify the travel date. Try YYYY-MM-DD.")
+        self._settled_details = f"from {origin.title()} to {destination.title()} on {days[0].day} {dates.MONTHS[days[0].month - 1]}" if len(days) == 1 else ""
         summary = []
         missing = []
         for day in days:
@@ -196,6 +212,7 @@ class Travel(_Base):
             if control.has_messages:
                 raise Unverified("The request changed. I stopped opening route searches.")
             self.host.status(f"Checking {origin.title()} to {destination.title()} · {day:%d %b}")
+            self._where = "redBus"
             self._opened = self._open_page(bus_url(origin, destination, day), None, control).hwnd or 0
             def ready(o: Observation, target: date = day) -> str:
                 if self._opened and self._opened != o.window.hwnd:
