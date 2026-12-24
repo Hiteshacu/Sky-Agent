@@ -148,7 +148,7 @@ class StartDialog:
         self.entry.insert(0, getattr(s, f"{name}_api_key"))
         self.which.configure(values=list(service.models))
         self.which.set(s.task_model if s.task_model in service.models else service.models[0])
-        self.sent.configure(text=f"{service.terms}\nWhile a longer task runs, and when you talk with me, your words and the text on your screen go to {taskbrain.place(name)}. "
+        self.sent.configure(text=f"{service.terms}\nDuring longer tasks and when you talk with me, your words, the text on your screen and what I remember about you go to {taskbrain.place(name)}. "
                                  "Your voice does not. The key is locked to your Windows account and goes only there.")
         self.result.configure(text="")
         self.anyway.pack_forget()

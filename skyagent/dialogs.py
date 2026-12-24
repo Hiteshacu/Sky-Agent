@@ -403,7 +403,7 @@ class WelcomeDialog:
                 "profiles, desktop shortcuts and open apps go along, so that they are heard right (you can switch that off). "
                 "Do not use it with secret documents. " if product.ONLINE_AI else
                 f"Its AI runs on this laptop. It is downloaded once, now ({brain.MEGABYTES + sum(ears.MODELS[m][1] for m in ears.wanted()) // 1_000_000} MB with the speech recognition). Your voice, your "
-                "instructions and what is on your screen stay here; only your key and a code for this laptop go to our server, to check your plan. "
+                "instructions and what is on your screen stay here; only your key and a code for this laptop go to our server, to check your plan. If you choose an online AI with a key of your own, your words and the text on your screen go to that company. "
             )
             + "It asks you before it sends, pays or deletes anything, but it can make mistakes: press Esc twice to stop it. You must be 18 or older."
         )).pack(anchor="w", pady=(app.px(8), app.px(10)))  # fmt: skip

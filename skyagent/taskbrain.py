@@ -230,9 +230,11 @@ class TaskBrain:
                     while time.monotonic() < ends and not stop():
                         time.sleep(0.1)
                     continue
+                elif not status and "URLError" in str(reply):
+                    raise GroqError(f"I cannot reach {self._at}. Is this laptop online?")
                 else:
                     gone += status == 404
-                    why = "too many requests a minute" if status == 429 else f"error {status}" if status else "no connection to it" if "URLError" in str(reply) else str(reply)
+                    why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
                 break
             if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
                 waiting = [m for m in self.offered(stop) if m not in tried and m[:4] == others[0][:4]][:2]

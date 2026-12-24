@@ -27,6 +27,11 @@ print("second start:",again.returncode,inner().keys())
 if inner().keys()!=early.keys(): faults.append("a second start made a second copy, or ended the first one")
 from skyagent import screen,winapi
 screen.grab(winapi.virtual_screen() if hasattr(winapi,"virtual_screen") else winapi.Rect(0,0,winapi.user32.GetSystemMetrics(0),winapi.user32.GetSystemMetrics(1))).save(OUT/"first-start.png")
+if "--show" in sys.argv:  # small, in the log: it can be read where pictures of the workflow cannot be loaded
+    import base64,io
+    from PIL import Image
+    small=Image.open(OUT/"first-start.png").convert("RGB"); small.thumbnail((1100,1100)); b=io.BytesIO(); small.save(b,"JPEG",quality=45); words=base64.b64encode(b.getvalue()).decode()
+    print("picture:"); print("\n".join(words[i:i+4000] for i in range(0,len(words),4000))); print("end of picture")
 for pid in list(inner())[:1]:  # end it the way Windows does after a crash
     handle=kernel.OpenProcess(1,False,pid); kernel.TerminateProcess(wintypes.HANDLE(handle),0xC0000005)
     new=wait(lambda f: f and pid not in f,40); print("after a crash:",new)

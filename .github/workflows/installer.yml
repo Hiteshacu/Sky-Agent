@@ -48,7 +48,7 @@ jobs:
       - name: Start, second start, crash, going on
         run: |
           python -m pip install -q -r requirements.txt
-          python practice/keep_going.py going 180 $env:SKY_BUILT
+          python practice/keep_going.py going 180 $env:SKY_BUILT --show
       - uses: actions/upload-artifact@v4
         if: always()
         with:
