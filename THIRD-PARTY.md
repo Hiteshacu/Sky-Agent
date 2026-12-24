@@ -4,6 +4,8 @@
 |---|---|---|
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) b13598, © the ggml authors | runs the offline AI | MIT |
 | [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), © Alibaba Cloud; file made by [Unsloth](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | the offline AI | Apache-2.0 |
+| [Ollama](https://github.com/ollama/ollama) 0.40.25, © Ollama; only if you press "Run on open source model", with its own installer | runs the larger AI for longer tasks | MIT |
+| [Qwen3.5](https://huggingface.co/Qwen) 9B or 4B, © Alibaba Cloud; downloaded by Ollama | the larger AI for longer tasks | Apache-2.0 |
 | [LLVM OpenMP runtime](https://openmp.llvm.org) | used by llama.cpp | Apache-2.0 with LLVM exceptions |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) | run the speech recognition | Apache-2.0, MIT |
 | [Moonshine](https://github.com/moonshine-ai/moonshine), © Useful Sensors | the English speech recognition | MIT |
