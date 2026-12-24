@@ -84,4 +84,4 @@ jobs:
         env:
           SKY_MODEL: qwen3.5:9b
           SKY_SLOW: "25"
-        run: python -u practice/run_tasks.py mail tunes shop bus seats
+        run: python -u practice/run_tasks.py shop follow strict bus
