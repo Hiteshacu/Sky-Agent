@@ -186,6 +186,8 @@ def _rest(size: Three, wall: float, gap: float) -> Manifold:
     from manifold3d import CrossSection, Manifold
 
     wide, deep, high = size
+    if deep > 1.6 * high:
+        raise ValueError(f"it would lie flat: {solid._mm(deep)} mm deep and only {solid._mm(high)} mm high. size is [width, depth, HEIGHT] as it stands")
     wall = min(wall, deep / 8, high / 8)
     front, begin = -deep / 2, -deep / 2 + wall + gap * 1.06
     end = min(begin + 0.325 * high, deep / 2 - wall * 1.06)
@@ -379,6 +381,10 @@ def give_room(built: Built, name: str, thing: Manifold, parts: list[Manifold], h
     if body.is_empty() or (thing ^ body).volume() <= max(0.05, 2e-4 * thing.volume()):
         return thing, parts, None
     b, t = body.bounding_box(), thing.bounding_box()
+    floor = min(2.0, b[5] - b[2] - (t[5] - t[2]))
+    if not hollow and floor >= solid.THINNEST and all(t[i] >= b[i] + solid.THINNEST and t[i + 3] <= b[i + 3] - solid.THINNEST for i in range(2)) and abs(t[2] - b[2]) < solid.THINNEST:
+        thing, parts = thing.translate((0, 0, b[2] + floor - t[2])), [p.translate((0, 0, b[2] + floor - t[2])) for p in parts]  # it was put at the height of the ground, where the floor has to be
+        t = thing.bounding_box()
     if hollow:
         move = [(b[i] + b[i + 3] - t[i] - t[i + 3]) / 2 for i in range(2)]
         for up in (x * 0.25 for x in range(4 * int(min(400.0, b[5] - b[2])) + 1)):

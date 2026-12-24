@@ -111,6 +111,10 @@ class Sheets(unittest.TestCase):
 
 
 class Asked(unittest.TestCase):
+    def test_a_circle_by_the_ends_of_its_middle_line(self):
+        points = sketch.strokes_of([{"name": "sun", "shape": "circle", "points": [[37, 50], [83, 50]]}])[0].points
+        self.assertAlmostEqual(max(p[1] for p in points) - min(p[1] for p in points), 46, 0)
+
     def test_only_what_was_asked_for_is_added(self):
         old = sketch.strokes_of([{"name": "wall", "shape": "box", "points": [[20, 60], [80, 100]]}])
         ball = lambda name, x, y, r: {"name": name, "shape": "circle", "points": [[x - r, y - r], [x + r, y + r]]}  # noqa: E731

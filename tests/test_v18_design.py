@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from skyagent import browse, design, solid
+from skyagent import browse, design, places, solid
 from skyagent.solid import Part, Plan, Value
 
 
@@ -218,6 +218,37 @@ class Sides(unittest.TestCase):
         built = solid.build(Plan("Hook", {}, [Part("base", size=("40", "60", "15"), round="5"), Part("arm", shape="arm", on="front", size=("80", "12", "15"), at=("0", "0", "8"), wall="3"), Part("screw_holes", "cut", shape="cylinder", size=("5", "5", "15"), at=("0", "30", "7"), copies="2", step=("-80", "0", "0"))]))
         self.assertEqual((built.faults, built.bodies["body"].genus()), ([], 2))
         self.assertLess(solid.extent(built.bodies["body"])[0], 41)
+
+    def test_a_skin_no_printer_makes_is_cut_through(self):
+        block, cut = Part("block", size=("40", "40", "20")), Part("button cutout", "cut", size=("4", "10", "8"), at=("-17.5", "0", "6"))
+        built = solid.build(Plan("Block", {}, [block, cut]))
+        self.assertEqual(built.faults, [])
+        self.assertAlmostEqual(built.bodies["body"].volume(), 32000 - 4.5 * 80, 0)
+
+    def test_the_thing_itself_is_no_piece_of_its_case(self):
+        thing = Part("phone", "holds", size=("30", "30", "8"))
+        built = solid.build(Plan("Case", {}, [Part("case", size=("36", "36", "14")), Part("phone body", size=("30", "30", "8"), at=("0", "0", "1")), thing]))
+        self.assertEqual((built.faults, len(built.steps)), ([], 2))
+
+    def test_openings_go_where_the_page_says(self):
+        def page(name, size, what):
+            return solid.Value(name, size, what, "page 1")
+
+        values = {v.name: v for v in (page("cam_h", "30", "height of the camera"), page("cam_top", "5", "distance from the top edge to the camera"))}
+        parts = [Part("case", size=("84", "154", "12")), Part("thing", "holds", size=("80", "150", "8"), at=("0", "0", "2")),
+                 Part("camera opening", "cut", size=("60", "31", "5"), at=("0", "0", "0")), Part("socket cutout", "cut", size=("10", "8", "4"), at=("0", "76", "4")), Part("button cutout", "cut", size=("8", "20", "4"), at=("40", "0", "4"))]
+        plan = Plan("Case", values, parts)
+        self.assertEqual(places.put_right(plan, ["The socket is 9 mm wide, in the middle of the lower edge."]), ["button cutout"])
+        self.assertAlmostEqual(float(plan.parts[2].at[1]) + 31 / 2, 75 - 5 + 0.5, 1)
+        self.assertAlmostEqual(float(plan.parts[3].at[1]), -76, 1)
+        before = list(plan.parts)
+        places.put_right(plan, ["The socket is in the middle of the lower edge."])
+        self.assertEqual(plan.parts, before)  # what is right stays
+
+    def test_a_stand_is_not_a_tray(self):
+        plan = Plan("Stand", {}, [Part("base", size=("80", "160", "17")), Part("room", "cut", size=("75.6", "160.6", "12.6"), at=("0", "0", "2.5"))], ["back to lean on"])
+        self.assertIn('shape "rest"', " ".join(design.missing(solid.build(plan), [], "", "")))
+        self.assertIn("lie flat", solid.build(Plan("Stand", {}, [Part("stand", shape="rest", size=("80", "160", "20"), wall="4")])).faults[0])
 
     def test_openings_that_another_cut_took_already(self):
         shell = [Part("shell", size=("78", "156", "15")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]

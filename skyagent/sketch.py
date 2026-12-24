@@ -155,6 +155,9 @@ def strokes_of(rows: Any) -> list[Stroke]:
         if shape in ("circle", "box"):
             (x1, y1), (x2, y2) = points[0], points[1]
             closed = True
+            if shape == "circle" and min(abs(x2 - x1), abs(y2 - y1)) < 0.12 * max(abs(x2 - x1), abs(y2 - y1)):  # the two ends of its middle line, not two corners
+                half, x, y = max(abs(x2 - x1), abs(y2 - y1)) / 2, (x1 + x2) / 2, (y1 + y2) / 2
+                x1, y1, x2, y2 = x - half, y - half, x + half, y + half
             if shape == "box":
                 points = [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
             else:

@@ -360,7 +360,9 @@ def build(plan: Plan) -> Built:
             built.held[part.body if part.body != "body" else part.name] = built.held.get(part.body if part.body != "body" else part.name, Manifold()) + whole
             built.convex.setdefault(part.body if part.body != "body" else part.name, []).extend(s.hull() for s in solids)
         elif part.does == "cut":
-            _cut(built, part, whole)
+            _cut(built, part, _through(built, part, whole))
+        elif built.bodies and any(p.does == "holds" and _the_same(p, whole, known) for p in plan.parts):
+            continue  # the thing itself was drawn as a piece of what holds it
         else:
             old = built.bodies.get(part.body)
             new = whole if old is None else old + whole
@@ -399,6 +401,32 @@ def _facing(part: Part, known: Mapping[str, float]) -> Part:
     return part
 
 
+def _the_same(held: Part, whole: Manifold, known: Mapping[str, float]) -> bool:
+    try:
+        thing = _all(shaped(held, known))
+    except ValueError:
+        return False
+    one, two = extent(whole), extent(thing)
+    return all(abs(a - b) < 0.02 * b for a, b in zip(one, two, strict=True)) and bool((whole ^ thing).volume() > 0.5 * thing.volume())
+
+
+def _through(built: Built, part: Part, whole: Manifold) -> Manifold:
+    """An opening that would leave a skin thinner than any printer makes, goes through."""
+    from manifold3d import Manifold
+
+    body = _all(built.bodies[b] for b in ([part.body] if part.body in built.bodies else built.bodies))
+    if body.is_empty() or whole.is_empty() or part.shape == "text" or not _OPENING.search(part.name.replace("_", " ")):
+        return whole
+    b, w = body.bounding_box(), whole.bounding_box()
+    moved = [whole]
+    for i in range(3):
+        for side in (0, 3):
+            skin = (w[i] - b[i]) if side == 0 else (b[i + 3] - w[i + 3])
+            if 1e-6 < skin < THINNEST:
+                moved.append(whole.translate(tuple((skin + 1) * (1 if side else -1) if k == i else 0.0 for k in range(3))))
+    return Manifold.batch_hull(moved) if len(moved) > 1 and len(whole.decompose()) == 1 and whole.volume() > 0.95 * whole.hull().volume() else whole
+
+
 def _cut(built: Built, part: Part, whole: Manifold) -> None:
     from manifold3d import Manifold
 
@@ -416,14 +444,14 @@ def _cut(built: Built, part: Part, whole: Manifold) -> None:
             took += gone
         if new.is_empty():
             built.faults.append(f"“{part.name}” takes all of {body} away")
-    if took < 1e-3 and _OPENING.search(part.name.replace("_", " ")) and (home := next((b for b in into if (whole ^ _all([s.solid for s in built.steps if s.changed > 0 and s.body == b])).volume() > 0.05 * whole.volume()), "")):
-        built.steps.append(Step(part, whole, home, -1e-6))  # another cut took this already; if that was the room, _open_up leads it out
+    if took < 1e-3 and (home := next((b for b in into if (whole ^ _all([s.solid for s in built.steps if s.changed > 0 and s.body == b])).volume() > 0.05 * whole.volume()), "")):
+        built.steps.append(Step(part, whole, home, -1e-6))  # another cut took this already, which is no mistake; an opening is led out by _open_up
     elif took < 1e-3:
         there = "; ".join(f"{b} is at {_where(built.bodies[b])}" for b in into) or "nothing is there yet: parts are worked through one after the other"
         built.faults.append(f"“{part.name}” cuts nothing: it is at {_where(whole)}, but {there}")
 
 
-_OPENING = re.compile(r"\b(?:openings?|cut-?outs?|cameras?|lens(?:es)?|sockets?|ports?|buttons?|windows?|slots?|vents?|jacks?|speakers?|holes?|cables?)\b", re.IGNORECASE)
+_OPENING = re.compile(r"\b(?:openings?|cut-?outs?|cameras?|lens(?:es)?|sockets?|ports?|buttons?|windows?|slots?|vents?|jacks?|speakers?|holes?|cables?|volume|power|usb|switch(?:es)?|charg\w+)\b", re.IGNORECASE)
 
 
 def _open_up(built: Built) -> None:
@@ -595,6 +623,8 @@ def _room(built: Built) -> None:
         if thing.is_empty() or not built.bodies:
             continue
         everything = _all(built.bodies.values())
+        if everything.is_empty():
+            continue
         shared = thing ^ everything
         if shared.volume() > max(0.05, 2e-4 * thing.volume()):
             who = next((s.part.name for s in reversed(built.steps) if s.part.does == "add" and (s.solid ^ shared).volume() > 0.5 * shared.volume()), "")

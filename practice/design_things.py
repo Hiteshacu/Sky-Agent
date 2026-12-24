@@ -55,19 +55,38 @@ class Thing:
 
 def area(p): x, y = np.asarray(p)[:, 0], np.asarray(p)[:, 1]; return float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum() / 2)
 def near(a, b, by=0.05): return all(abs(x - y) <= by for x, y in zip(sorted(a), sorted(b)))
+def placed(t):
+    """How far the camera opening is from the nearer end, and is the wall open in the middle of the other end, where the socket is?"""
+    m = t.all if t.size[1] > t.size[0] else t.all.rotate((0, 0, 90)); b = m.bounding_box(); holes = [np.asarray(p) for p in m.project().to_polygons() if area(p) < 0]
+    if not holes: return {"camera from the end": -1, "socket open": False}
+    big = max(holes, key=lambda p: abs(area(p))); top, bottom = b[4] - big[:, 1].max(), big[:, 1].min() - b[1]; x = (b[0] + b[3]) / 2
+    end = b[1] if top < bottom else b[4]; plug = [(Manifold.cube((8, 12, 2.4), True).translate((x, end, z)) ^ m).volume() < 0.5 for z in np.arange(b[2] + 2.5, b[5] - 2.5, 0.3)]
+    return {"camera from the end": round(float(min(top, bottom)), 1), "socket open": any(plug)}
 def case(t, r):
     h, w, d = 149.7, 71.9, 8.7; long, wide, deep = sorted(t.size, reverse=True)
     phone = Manifold.batch_hull([Manifold.cylinder(d - 0.2, 13.5, -1, 64, True).translate((x * (w / 2 - 13.5), y * (h / 2 - 13.5), 0)) for x in (1, -1) for y in (1, -1)]); lies = t.size[1] == long
     phone = phone if lies else phone.rotate((0, 0, 90)); b = t.all.bounding_box(); fits = False
     for z in np.arange(b[2], b[5], 0.2):  # is there a place in it where the phone goes?
         fits = fits or (phone.translate(((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, z + d / 2)) ^ t.all).volume() < 0.5 and z + d <= b[5] + 1
-    camera = t.through("z"); return {"size": [round(x, 1) for x in t.size], "fits": bool(fits), "camera": [round(c) for c in camera[:3]], "ok": bool(fits and h + 1 < long < h + 12 and w + 1 < wide < w + 12 and d < deep < d + 9 and camera and 1800 < camera[0] < 4500 and t.pieces == 1)}
+    camera = t.through("z"); right = placed(t)
+    return {**right, "size": [round(x, 1) for x in t.size], "fits": bool(fits), "camera": [round(c) for c in camera[:3]], "ok": bool(fits and h + 1 < long < h + 12 and w + 1 < wide < w + 12 and d < deep < d + 9 and camera and 1800 < camera[0] < 4500 and t.pieces == 1 and 2 < right["camera from the end"] < 11 and right["socket open"])}
 def holder(t, r): rooms = [a for a in t.rooms(60) if a > 100]; return {"size": [round(x, 2) for x in t.size], "rooms": [round(a) for a in rooms], "ok": near(t.size, (80, 80, 100)) and len(rooms) == 4 and min(rooms) > 0.5 * max(rooms) and t.pieces == 1 and t.stands()}
 def hook(t, r):
     holes = [[a for a in t.through(x) if 15 < a < 26] for x in "xyz"]; return {"size": [round(x, 1) for x in t.size], "holes": [[round(a, 1) for a in h] for h in holes], "ok": any(abs(x - 40) < 0.05 for x in t.size) and any(len(h) == 2 for h in holes) and t.pieces == 1}
 def mug(t, r):
     room = [a for a in t.rooms(45) if a > 1000]; return {"size": [round(x, 1) for x in t.size], "inside": [round(a) for a in room], "genus": max(m.genus() for _, m in t.parts), "parts": len(t.parts), "ok": abs(t.size[2] - 90) < 1.6 and len(room) == 1 and any(abs(x - 80) < 6 for x in t.size[:2]) and any(m.genus() >= 1 for _, m in t.parts)}
-def stand(t, r): return {"size": [round(x, 1) for x in t.size], "stands": t.stands(), "ok": t.stands() and t.pieces == 1 and 40 < max(t.size) < 260 and 8000 < t.all.volume() < 0.6 * t.all.hull().volume()}  # a closed block holds nothing
+def leans(t):
+    """Is there a place where a phone (75 x 12 x 150 mm) stands on something and leans back against something, 5 to 35 degrees?"""
+    phone = Manifold.cube((74.6, 11.8, 150)).translate((-37.3, -11.8, 0)); b = t.all.bounding_box(); mid = t.all.translate(tuple(-(b[i] + b[i + 3]) / 2 for i in range(2)) + (-b[2],))
+    for turned in (mid.rotate((0, 0, a)) for a in (0, 90, 180, 270)):
+        for angle in range(6, 36, 3):
+            tilted = phone.rotate((-angle, 0, 0))
+            for y in np.arange(-60, 61, 3.0):
+                for z in np.arange(1, 41, 2.0):
+                    at = tilted.translate((0, float(y), float(z)))
+                    if (at ^ turned).volume() < 1 and (at.translate((0, 0, -3)) ^ turned).volume() > 5 and (h := (at.translate((0, 4, 0)) ^ turned)).volume() > 50 and h.bounding_box()[5] - z > 40: return angle
+    return 0
+def stand(t, r): a = leans(t); return {"size": [round(x, 1) for x in t.size], "stands": t.stands(), "the phone leans by": a, "ok": t.stands() and t.pieces == 1 and 40 < max(t.size) < 260 and a > 0}
 def thick(t, r): rooms = t.rooms(60); return {"size": [round(x, 2) for x in t.size], "rooms": [round(a) for a in rooms], "ok": near(t.size, (80, 80, 100)) and len(rooms) == 4 and abs(solid.thinnest(t.all)[0] - 3) < 0.05}
 def red(t, r): return {"colours": t.colours(), "ok": bool(t.colours()) and t.colours()[0].lower() == "#dc2626" and thick(t, r)["ok"]}
 T = {

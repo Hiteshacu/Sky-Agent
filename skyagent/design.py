@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import bench, blocks, browse, errors, modes, names, solid, taskbrain, winapi, workshop
+from . import bench, blocks, browse, errors, modes, names, places, solid, taskbrain, winapi, workshop
 from .groq import GroqError
 from .inputs import Control
 from .solid import Built, Part, Plan, Value
@@ -445,6 +445,8 @@ def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> l
             faults.append(f"the known value {v.name} ({v.what}) is not used anywhere")
     if _NEEDS_A_SHAPE.search(built.plan.name) and built.bodies and (whole := solid._all(built.bodies.values())).volume() > 0.96 * whole.hull().volume():
         faults.append(f"it is only a block ({solid._where(whole)}). What makes it a {built.plan.name.lower()} is missing: the parts that do its work, that stick out, or the room inside")
+    if built.bodies and any(re.search(r"\blean", w, re.IGNORECASE) for w in built.plan.wishes) and not any(p.shape == "rest" for p in built.plan.parts) and (size := solid.extent(solid._all(built.bodies.values())))[2] < 0.7 * max(size[:2]):
+        faults.append(f"nothing can lean on it: it lies flat, {solid._mm(size[2])} mm high. Take away what is there and add one part with shape \"rest\": size [width, depth, height] as it stands, height at least half of what leans on it, depth about 0.8 times its height, wall 4, top = thickness of what leans on it")
     if holds and built.bodies and not built.held:
         faults.append(f"no part shows where “{holds}” is. Add it as a part that does “holds”, with its real sizes")
     return faults
@@ -529,6 +531,7 @@ class Design:
     folder: Path
     goal: str
     pages: list[browse.Page] = field(default_factory=list)
+    guessed: list[str] = field(default_factory=list)  # openings whose place nobody said
     window: int = 0  # where it is shown
     time: float = field(default_factory=time.monotonic)
 
@@ -681,6 +684,7 @@ class Designing(_Base):
     def _look_over(self, plan: Plan, design: Design, was: Built | None = None, task: str = "") -> Built:
         if design.holds and plan.parts and not any(p.does == "holds" for p in plan.parts) and (thing := held(design.holds, plan.values.values())):
             plan.parts.append(thing)
+        design.guessed = places.put_right(plan, [line for page in design.pages for line in re.split(r"(?<=[.!?])\s+|\n", page.notes) if not errors._ORDERS.search(line)]) if design.holds else []
         built = solid.build(plan)
         built.faults += [f for f in missing(built, design.said, design.holds, design.goal) if f not in built.faults]
         built.faults += _still_as_large(was, built, task) if was else []
@@ -784,6 +788,8 @@ class Designing(_Base):
             lines.append(f"I found no page with the sizes of {design.holds}, so ALL its sizes are my guess. Measure it, and tell me the sizes.")
         if chosen:
             lines.append("My choice, please check before you print: " + ", ".join(f"{v.what} {v.size} mm" for v in chosen[:10]) + ".")
+        if design.guessed:
+            lines.append(f"Where these are is only a guess, compare it with the real thing first: {', '.join(design.guessed[:8])}.")
         if not built.faults:
             lines.append("Measured on the finished solid: everything holds together, no wall is too thin" + "".join(f", {n}" for n in built.notes) + ".")
         lines.append(f"{shown} For the 3D printer: {_file(plan.name)}.3mf\nin {folder}")
@@ -792,7 +798,8 @@ class Designing(_Base):
 
     def _show_in_blender(self, program: str, folder: Path) -> bool:
         """A window of its own; one with the user's work in it is not touched. Its graphics can fail at the start, so it is started again."""
-        for more in ((), ("--gpu-backend", "opengl"), ()):
+        for wait, more in ((0, ()), (1, ("--gpu-backend", "opengl")), (4, ()), (8, ("--gpu-backend", "opengl"))):
+            time.sleep(wait)
             if self._blender_window(program, folder, more):
                 return True
             if time.monotonic() - self._gone > 5:
