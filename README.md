@@ -376,7 +376,7 @@ skyagent/
   dialogs.py   settings, account and the first start
   account.py   free trial, plans and payment (customer version)
 practice/      practice pages and sentences for tests that never touch your mouse
-data/          (not on GitHub) settings.json, notes.json, routines.json, reports/, ai/, speech/, logs/ (see "What it keeps")
+data/          (not on GitHub) settings.json, room.npz (how your loudspeaker sounds at your microphone; no sound), notes.json, routines.json, reports/, ai/, speech/, logs/ (see "What it keeps")
 ```
 
 **Selling it:** see [LAUNCH.md](LAUNCH.md). `server/` is the product's server, `build_tools/` makes the installer, `skyagent/product.py` holds the name, the version and the switch for the online AI. The licences of all parts are in [THIRD-PARTY.md](THIRD-PARTY.md).
