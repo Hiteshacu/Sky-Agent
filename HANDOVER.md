@@ -238,6 +238,28 @@ Tests: 668 (app and server together). On Linux all but three pass; those three n
 
 Read this with care: the ten longer tasks came right in one and the same run, but they are the pages the program was mended with, and one run each. New pages and real sites will do worse.
 
+**The longer tasks again after the work on memory and checking**, same model and computer, one run each (failures included):
+
+| Task | Before | Here | GitHub's Windows |
+|---|---|---|---|
+| Bus Udupi to Bangalore, list and best seats | 1190 s | failed once (246 s), then right twice: 239 s, 190 s | right, 486 s (older code) |
+| Bus Bangalore to Mysore, cheapest | 235 s | right, 186 s | right, 243 s |
+| Shop, best rated bottle | 153 s | right, 108 s | failed with older code (359 s), then right, 100 s |
+| "Open red bus", then cities, cheapest, other day, one sentence after the other | – | right with fixed answers | right, 557 s |
+| A long instruction with "do not add …" | – | right with fixed answers | right, 186 s; Sky itself said "not proven" for the "do not" |
+| Recipes | 214 s | right, 181 s | – |
+| Form | 242 s | right, 270 s | – |
+| Cinema | 236 s | right, 210 s | – |
+| Settings page | 240 s | right, 254 s | – |
+| Calendar | 292 s | right, 302 s | – |
+| Inbox | 318 s | right, 416 s | – |
+| Quiz with SQL and Python | 475 s | right, 419 s | – |
+| Email / funny song | 16 s / 3 s | right, 23 s / 3 s | right, 32 s / 4 s |
+| Python program | – | right, 301 s | – |
+| Low pass filter for 1 kHz | – | right (1001 Hz), 205 s | – |
+| 3D plate with four holes | – | failed: pins instead of holes, 6 mm thick, and Sky said "ready". Mended (Sky measures the finished part, one more page of advice), then right, 348 s | – |
+| 4 bit counter in Verilog | failed after 43 minutes | failed after 25 steps: the circuit was right (hidden check), but Sky did not finish its own proof. Mended, being run again | – |
+
 ### Speed
 
 The owner wants the task done as soon as the sentence is said. Two parts take time.
