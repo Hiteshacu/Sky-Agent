@@ -14,7 +14,7 @@ def step(action,label="",text="",row="",**more):
         return {"seen":"","left":"","action":action,"number":int(found[0]),"text":text,**more}
     return answer
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
-ok={"missing":"","complete":True,"result":"Everything is chosen."}
+ok={**{f"done_{i}":"yes" for i in range(1,9)},"result":"Everything is chosen."}
 FIXED={
 "tunes":[],  # no AI is asked here
 "bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],

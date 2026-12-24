@@ -19,7 +19,8 @@ from skyagent.screen import Element, Observation
 from skyagent.winapi import Rect
 from tests import REAL_ONLINE
 
-WHOLE = {"missing": "", "complete": True, "result": "The 6 pm show with two seats is chosen."}
+YES = {f"done_{i}": "yes" for i in range(1, 9)}  # every part of the task has a proof
+WHOLE = {**YES, "result": "The 6 pm show with two seats is chosen."}
 
 
 def step(action: str, number: int = 0, text: str = "", **more: Any) -> dict[str, Any]:
@@ -180,9 +181,9 @@ class LongerTasks(unittest.TestCase):
         self.assertIn("Answers handed in: question 2, 3 of 5", self.ai.steps[-1])
 
     def test_a_second_look_before_finished(self) -> None:
-        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="All done."), WHOLE)
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {**YES, "proof_2": "two seats", "done_2": "no"}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
-        self.assertIn("this is missing: two seats", self.ai.steps[2])
+        self.assertIn("this is missing: select the 6 pm show for two seats (two seats)", self.ai.steps[2])
 
     def test_a_step_that_changes_nothing_is_not_repeated(self) -> None:
         self.on_click = lambda _: None
@@ -228,7 +229,7 @@ class LongerTasks(unittest.TestCase):
         """The facts of the first page are in the notes: at the third visit a second look gives the answer."""
         self.rows[:] = [("button", "List"), ("button", "Seats")]
         self.on_click = lambda name: self.news.__setitem__(slice(None), [f"part {name}"])
-        known = {"proof": ["note"], "missing": "", "complete": True, "result": "Sea Breeze 899, Coast King 520."}
+        known = {**YES, "result": "Sea Breeze 899, Coast King 520."}
         result = self.run_task("compare the prices of the buses on this page and list them", step("click", 1, note="Sea Breeze 899"), step("click", 2, note="Coast King 520"), step("click", 1), step("click", 2), step("click", 1), known)
         self.assertEqual((result.summary, len(self.ai.checks)), ("Sea Breeze 899, Coast King 520.", 1))
         self.assertNotIn("on this very screen before", self.ai.steps[2])
@@ -247,7 +248,7 @@ class LongerTasks(unittest.TestCase):
             self.assertIn("- Copper bottle has 4.7 stars", shown)
 
     def test_done_without_proof_is_not_done(self) -> None:
-        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof": ["step 1", "NO PROOF"], "missing": "", "complete": True}, step("click", 2), step("finished", text="All done."), WHOLE)
+        result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof_1": "step 1", "done_1": "yes", "proof_2": ""}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
         self.assertIn("ANSWER to check: Both done.", self.ai.checks[0])
         for shown in (self.ai.steps[0], self.ai.checks[0]):
@@ -305,7 +306,7 @@ class LongerTasks(unittest.TestCase):
         self.assertIn("I stopped before “Proceed to pay”", result.summary)
 
     def test_but_not_before_everything_is_done(self) -> None:
-        result = self.run_task(self.CINEMA, step("click", 1), step("click", 4), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="Ready."), WHOLE)
+        result = self.run_task(self.CINEMA, step("click", 1), step("click", 4), {**YES, "proof_2": "two seats", "done_2": "no"}, step("click", 2), step("finished", text="Ready."), WHOLE)
         self.assertEqual((self.clicked, self.host.confirms, result.summary), (["6:00 PM", "2 seats"], [], "Ready."))
 
     def test_what_was_asked_for_still_waits_for_an_allow(self) -> None:
@@ -503,7 +504,7 @@ class TheTaskAI(unittest.TestCase):
             def __exit__(self, *_: object) -> None: ...
 
             def read(self) -> bytes:
-                return json.dumps({"choices": [{"message": {"content": '<think>{"no": 1}</think>{"missing": "", "complete": true}'}}]}).encode()
+                return json.dumps({"choices": [{"message": {"content": '<think>{"no": 1}</think>{"done_1": "yes", "result": "All is there."}'}}]}).encode()
 
         def opened(request: Any, timeout: float) -> Reply:
             sent.append(request)
@@ -511,8 +512,9 @@ class TheTaskAI(unittest.TestCase):
 
         mind = taskbrain.TaskBrain(taskbrain.ONLINE, True, "nv-key")
         with mock.patch.object(taskbrain.TaskBrain, "_online", REAL_ONLINE), mock.patch.object(taskbrain.groq, "_OPENER", mock.Mock(open=opened)):
-            answer = mind.decide([{"role": "system", "content": "Check."}, {"role": "user", "content": "TASK"}], tasker._CHECK_FORM, lambda: False)
-        self.assertEqual(answer, {"missing": "", "complete": True})
+            answer = mind.decide([{"role": "system", "content": "Check."}, {"role": "user", "content": "TASK"}], {**(form := tasker._check_form(["do it"])), "required": ["done_1", "result"]}, lambda: False)
+        self.assertEqual(answer, {"done_1": "yes", "result": "All is there."})
+        self.assertIn("proof_1", form["properties"])
         self.assertEqual([r.host for r in sent], ["integrate.api.nvidia.com"])
         self.assertTrue(sent[0].full_url.startswith("https://"))
         self.assertEqual(sent[0].get_header("Authorization"), "Bearer nv-key")
