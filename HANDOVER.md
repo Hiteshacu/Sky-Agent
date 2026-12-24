@@ -205,9 +205,22 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 **Office work, real Qwen3.5 9B, 24 December** (`practice/office.py`: made-up files in a temporary folder, each result judged by a check the AI does not see; no graphics card):
 
-@@OFFICE@@
+| Task | First try | Now | Time |
+|---|---|---|---|
+| Sort Downloads, undo it, move screenshots, rename photos, zip, doubles, find by content, total by region, chart, total row, doubles in a table, compare two files (12 tasks, no AI needed) | 11 of 12 (zip failed) | 12 of 12 | under 1 s each |
+| Four receipts (2 PDF, Word, text) → spreadsheet with date, shop, total | failed: took a bill and an invoice for receipts | right, total 57.45 | 70 s |
+| Rename invoices to date and company | right | – | 37 s |
+| Which month was the weakest for one product | failed: named a day | right, by the program | under 1 s |
+| Five slides about electric cars | right | right | 130 s |
+| Word document from notes: who does what, what is to be paid | right | – | 58 s |
+| Web page → Excel, names and prices of the first five | failed: the AI was shown only the buttons, not the words beside them | right | 93 s |
+| Web page: copy a table of 12 rows, scrolling | right | right | 10 s, no AI needed |
+| "Show me where to click to stop the monthly letter" | right | – | 38 s |
+| "Teach me step by step how to change the language to Hindi and save it" (a made-up pupil clicks what is marked) | right, 4 steps | – | 113 s |
 
-Tests: @@TESTS@@ On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+One run each. The files and pages are mine, so real papers will do worse. The same fault with the missing words was in the workshop ("make a table of these buses") and is mended there too. The slides were only counted and looked at for text, nobody judged how they look.
+
+Tests: 667 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 

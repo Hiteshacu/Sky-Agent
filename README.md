@@ -366,7 +366,7 @@ The graph follows the design of [Graphiti](https://github.com/getzep/graphiti) (
 | Your mouse and keyboard always win; it goes on afterwards | Yes |
 | Stop by button or Esc twice | Yes, and by voice |
 | Asks before it sends a message or deletes files for good | Yes, and it always waits for your answer |
-| Points, circles and writes notes on the screen | Yes: it circles what you name and teaches one step after the other (new, tried with made-up answers only) |
+| Points, circles and writes notes on the screen | Yes: it circles what you name and teaches one step after the other (new, tried on one practice page) |
 | Colour of the drawings and speed of the mouse, on request | Yes |
 | Standing instructions ("use Outlook for email") | Partly: browser, profile, email program, asking, speaking, notes for single apps |
 | Bar at the top, can be moved and made small | Yes |

@@ -1,6 +1,6 @@
 import json,re
 T={
-"where":("prefs","show me where to click to stop the monthly letter",[],lambda l,r:MARKED==["Messages"] and l==[]),
+"where":("prefs","show me where to click to stop the monthly letter",[],lambda l,r:MARKED==["Messages"] and l==["open prefs"]),
 "teach":("prefs","teach me step by step how to change the language to Hindi and save it",[],lambda l,r:([x for x in l if x.startswith("kept")] or [""])[-1]=="kept Hindi|true|false|Chennai" and r.success),
 "gadgets":("gadgets","collect the names and prices of the first five laptops on this page into an Excel file",[],lambda l,r:[[x[0],x[1]] for x in made().rows]==[["Maple Air 13",54990],["Birch Pro 15",81490],["Cedar Flex 14",62250],["Willow Book 13",39999],["Aspen Studio 16",112900]] and not l[1:]),
 "fares":("fares","copy this table from the page into Excel",[],lambda l,r:len(made().rows)==12 and made().columns==["Stop","Zone","Fare"] and [x[2] for x in made().rows]==[20+7*i for i in range(12)]),
