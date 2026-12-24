@@ -74,7 +74,7 @@ subprocess.Popen([str(browser),f"--user-data-dir={folder/'edge'}","--no-first-ru
 ends=time.monotonic()+40
 while not edge() and time.monotonic()<ends: time.sleep(1)
 time.sleep(4); edge(); picture("page")
-say("copy from it is important to the end",clip=None); print("      clipboard:",repr((inputs.clipboard_text() or "")[:400]))
+say("copy from it is important to the end",clip="\n".join(TEXT[1:]))
 edge(); say("copy the last answer",clip="\n".join(TEXT))
 edge(); say("copy the last paragraph",clip=TEXT[2])
 edge(); say("copy starting from it is important to in korea and paste it in a new notepad","It is important for plants, animals and people. Farmers wait for it every year.\nThe history of rain gauges is long. The first one was made in Korea",process="notepad.exe")

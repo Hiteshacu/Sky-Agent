@@ -96,6 +96,9 @@ def on_this_pc() -> dict[str, str]:
     return {name: place for name in TOOLS if (place := find(name))}
 
 
+_SAYS_NO = re.compile(r"^\s*(?:FAIL(?:ED|URES?)?\b(?!\s*[:=]?\s*(?:0|none|no)\s*$)|not ok\b)", re.MULTILINE)
+
+
 @dataclass
 class Result:
     """What came of one action. The number is how the AI names it as a proof."""
@@ -285,6 +288,8 @@ class Bench:
         for n in made:
             if n.lower().endswith(".stl") and (size := measured(self.folder / n)):
                 text += f"\n{n} measured: {size}"
+        if not why and process.returncode == 0 and _SAYS_NO.search(text):  # a simulator ends well, whatever the test found
+            why = "exit code 0, but its own check says FAIL"
         return self.note(f"ran {shown}", not why and process.returncode == 0, f"{text}\n{why or f'exit code {process.returncode}'}", True, time.monotonic() - began)
 
     def _with_lines(self, text: str) -> str:

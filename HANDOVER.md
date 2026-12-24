@@ -143,6 +143,31 @@ Rules that hold in it:
 
 New libraries: openpyxl, python-docx, python-pptx, pypdfium2, XlsxWriter, lxml. Their licences allow selling, see [THIRD-PARTY.md](THIRD-PARTY.md).
 
+### New on 24 December, after that: text by voice
+
+The owner pointed at **DeskDive** (free, like Skydive) and asked for: write in Word, Google or Notepad; "go back" and "remove" for what Sky wrote; "copy starting from this sentence to the end" and paste it somewhere else. DeskDive's code was read (`lymvista/DeskDive`, MIT or Apache 2.0; only ideas used, comparison in [SKYDIVE.md](SKYDIVE.md#deskdive)). It types, presses keys and pastes, and has no command of its own for this, so it was built from the idea of Voice Access.
+
+| File | What it does |
+|---|---|
+| `skyagent/spans.py` | which part is meant ("the last two sentences", "from X to the end", "the paragraph about X") and where it stands in a text. Only text, no window |
+| `skyagent/editing.py` | `understood()` reads the sentence, also several steps with "and"; the class `Editing` does it |
+| `skyagent/screen.py` | `passage()`: the whole text of a box or page with ways to select a part. `EditControl` for the plain box of Windows (older Notepad), which tells its text without line breaks otherwise |
+| `practice/real_text.py` | all of it in the **real** Notepad and Edge. Takes mouse and keyboard: only for GitHub's Windows |
+
+How a change is made: read the whole text, find the part, select it, **read back what is selected**, act, read the text again **line by line**. If it is not as it should be, Sky says so. If the part is there several times, it asks which one.
+
+"Go back" is a key that is pressed while the user still speaks. After Sky has written something it waits (`ui.App._early`, `agent.about_text`).
+
+Measured:
+
+| What | Before | Now |
+|---|---|---|
+| 60 sentences about text, the rules were made with them | about 14 went a right way | 59 ("copy the heading" is not understood) |
+| 50 other sentences, written before they were tried | – | 47 at the first try, then all 50 |
+| 23 steps in the real Notepad and Edge on GitHub's Windows | – | 15 at the first try (line breaks were lost, a note at the bottom was taken for the last paragraph), then 23, most in under a second |
+
+**Not tried:** Word, Google Docs, the real ChatGPT page, the new Notepad of Windows 11, a real voice.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -220,7 +245,9 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 One run each. The files and pages are mine, so real papers will do worse. The same fault with the missing words was in the workshop ("make a table of these buses") and is mended there too. The slides were only counted and looked at for text, nobody judged how they look.
 
-Tests: 668 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+**The same with the real model on GitHub's Windows** (4 slow cores): the 12 tasks without an AI right; rename right (27 s), weakest month right (under 1 s), slides right (55 s), Word document right (30 s), page to Excel right (42 s), table of 12 rows right (7 s), teach right (119 s). **Two marked as failed:** "show me where to click" pointed at "Offers" instead of "Messages" (the model's mistake; it was right on Linux), and the receipts (49 s): that Windows is set to American dates, so 03/12/2026 was read as 12 March, as intended, and Sky said so. The check was wrong there and is mended.
+
+Tests: 712 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: text 111/111, 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -243,10 +270,10 @@ Read this with care: the ten longer tasks came right in one and the same run, bu
 | Task | Before | Here | GitHub's Windows |
 |---|---|---|---|
 | Bus Udupi to Bangalore, list and best seats | 1190 s | failed once (246 s), then right twice: 239 s, 190 s | right, 486 s (older code) |
-| Bus Bangalore to Mysore, cheapest | 235 s | right, 186 s | right, 243 s |
-| Shop, best rated bottle | 153 s | right, 108 s | failed with older code (359 s), then right, 100 s |
-| "Open red bus", then cities, cheapest, other day, one sentence after the other | – | right with fixed answers | right, 557 s |
-| A long instruction with "do not add …" | – | right with fixed answers | right, 186 s; Sky itself said "not proven" for the "do not" |
+| Bus Bangalore to Mysore, cheapest | 235 s | right, 186 s | right, 243 s and 264 s |
+| Shop, best rated bottle | 153 s | right, 108 s | failed with older code (359 s), then right, 100 s and 156 s |
+| "Open red bus", then cities, cheapest, other day, one sentence after the other | – | right with fixed answers | right, 557 s and 641 s |
+| A long instruction with "do not add …" | – | right with fixed answers | right, 186 s and 261 s; Sky itself said "not proven" for the "do not" |
 | Recipes | 214 s | right, 181 s | – |
 | Form | 242 s | right, 270 s | – |
 | Cinema | 236 s | right, 210 s | – |
@@ -258,7 +285,7 @@ Read this with care: the ten longer tasks came right in one and the same run, bu
 | Python program | – | right, 301 s | – |
 | Low pass filter for 1 kHz | – | right (1001 Hz), 205 s | – |
 | 3D plate with four holes | – | failed: pins instead of holes, 6 mm thick, and Sky said "ready". Mended (Sky measures the finished part, one more page of advice), then right, 348 s | – |
-| 4 bit counter in Verilog | failed after 43 minutes | failed after 25 steps: the circuit was right (hidden check), but Sky did not finish its own proof. Mended, being run again | – |
+| 4 bit counter in Verilog | failed after 43 minutes | failed again: the circuit is right each time (hidden check), but the AI does not get its own test right (917 s and 1356 s). Mended twice, one more run is going on | – |
 
 ### Speed
 
@@ -328,6 +355,7 @@ Need a Windows laptop, plugged in:
 10. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
 11. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
 12. Download the installer from GitHub (Actions → Installer), install it and go through both buttons of the first window: the whole way of Ollama and the model (9 GB) was **not** run on Windows, only its parts were tested. Then a real key: which of the four is quick and right enough? `SKY_ONLINE=1` runs all practice tasks with it.
+15. **Text by voice on the real laptop:** in Word, Google Docs and on the ChatGPT page say "write I will come tomorrow in Word", "remove it", "put it back", "copy the last answer and paste it in Notepad", "copy starting from … to the end". Where it fails, look at what `screen.passage()` gives for that window.
 13. **Office work on the real laptop:** put copies of some papers into a folder and say "sort the files in the folder … by type", "undo the last sorting", "put the receipts in the folder … into a spreadsheet with date, shop and total". Then: does Excel open the result, does "put Chrome on the left side" work, does the reminder ring, is a file in OneDrive that is only online left alone (it should be)? Scanned papers go through the text recognition of Windows, which was not tried on Linux.
 14. Sign the installer before customers get it: unsigned, Windows warns (SmartScreen) or refuses (Smart App Control). Azure Artifact Signing is about $10 a month but takes single persons only in the USA and Canada; elsewhere a company or an OV certificate is needed. Even signed files must first earn their reputation.
 

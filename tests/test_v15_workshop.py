@@ -140,6 +140,11 @@ class TheBench(unittest.TestCase):
         self.assertIsNone(self.bench.fresh(2))
         self.assertIsNone(self.bench.fresh(99))
 
+    def test_a_test_that_says_fail_is_no_proof(self) -> None:
+        """A simulator ends with 0, whatever the test inside found."""
+        for said, good in (("FAIL 3: got 1", False), ("PASS", True), ("FAILED: 0", True), ("ok 1\nnot ok 2", False), ("the word FAIL inside", True)):
+            self.assertEqual(good, not bench._SAYS_NO.search(said), said)
+
     def test_a_built_test_is_no_test(self) -> None:
         self.bench.note("ran iverilog -g2012 -o sim.vvp design.v test.v", True, "", True)
         self.assertIn("vvp -n sim.vvp", workshop.unproven(self.bench, ["it counts"], [1]))

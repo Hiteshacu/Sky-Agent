@@ -286,10 +286,10 @@ class EditingTests(unittest.TestCase):
 
     def test_the_ai_says_it_in_other_words(self) -> None:
         d = self.desk()
-        with mock.patch.object(self.a, "_thinks", return_value=True), mock.patch.object(editing.offline, "_ask", return_value="I look forward to seeing you."):
+        with mock.patch.object(self.a, "_thinks", return_value=True), mock.patch.object(self.a, "_task_brain", return_value=None), mock.patch.object(editing.offline, "_ask", return_value="I look forward to seeing you."):
             self.say("rewrite the last sentence more politely")
         self.assertTrue(d.front.text.endswith("I look forward to seeing you."), d.front.text)
-        with mock.patch.object(self.a, "_thinks", return_value=True), mock.patch.object(editing.offline, "_ask", return_value="I come at ten."):
+        with mock.patch.object(self.a, "_thinks", return_value=True), mock.patch.object(self.a, "_task_brain", return_value=None), mock.patch.object(editing.offline, "_ask", return_value="I come at ten."):
             self.assertFalse(self.say("rewrite the second sentence more politely").success, "a number was lost")
 
     # ----------------------------------------------------- copying and pasting
@@ -300,6 +300,11 @@ class EditingTests(unittest.TestCase):
         self.assertTrue(result.success, result)
         self.assertEqual("notepad.exe", d.front.window.process)
         self.assertEqual(TEXT[TEXT.index("Rain is") :], d.front.text)
+
+    def test_to_the_end_is_not_the_buttons_below(self) -> None:
+        d = self.desk(Document(1, "chrome.exe", "Rain - ChatGPT - Google Chrome", CHAT, page=True))
+        self.say("copy from it is important to the end")
+        self.assertTrue(d.clip.startswith("It is important") and d.clip.endswith("cause floods."), d.clip)
 
     def test_from_this_sentence(self) -> None:
         d = self.desk(Document(1, "chrome.exe", "Rain - Google Chrome", TEXT, page=True))

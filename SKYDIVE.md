@@ -63,6 +63,7 @@ The biggest difference: Skydive sorts files and fills spreadsheets by clicking i
 | **3D parts** | 27 | 🟡 | 🟡 | from a description with sizes (OpenSCAD); not by eye in Blender |
 | **Accessibility:** using the PC without hands | 12 | ✅ | ✅ | voice only, numbers on the controls, works without internet |
 | **Dictation** | 21 (voice) | ✅ | ✅ | English |
+| **Text by voice:** take back, remove a sentence, copy from … to …, paste elsewhere, replace | – | ❌ | ✅ | reads the whole text, selects the part, checks it; tried in the real Notepad and Edge on GitHub's Windows. Word and Google Docs not tried |
 | Live captions and translation of others | | ❌ | ❌ | Sky hears only you |
 | **Business:** leads and prices into a table | 20 + 11 | ❌ | 🟡 | research → table |
 | **Finance:** bills, statements, comparing | 40 | ❌ | ✅ | tables; Sky does not trade and does not pay |
@@ -75,6 +76,21 @@ The biggest difference: Skydive sorts files and fills spreadsheets by clicking i
 | **Food, care, home** | 13 + 5 | 🟡 | 🟡 | search, basket, reminders |
 
 The numbers are the cases of that kind in the collection; they say what people like to show, not what they do every day.
+
+## DeskDive
+
+[DeskDive](https://github.com/lymvista/DeskDive) is free and open (MIT or Apache 2.0, Rust, about 6,000 stars, looked at in version 0.4.2). Its code was read on 24 December 2026. Only ideas were used, nothing was copied.
+
+| | DeskDive | Sky |
+|---|---|---|
+| Is for | people who use a terminal; you bring a model, on the PC or online | anybody; one installer, two buttons |
+| Works by | pictures and controls of the screen, up to three steps at a time, a picture before and after | names and text of the controls, one step at a time; many sentences at once without an AI |
+| Text | types, presses keys, pastes; the AI has to plan each step | own commands for a part of a text, checked word by word |
+| “Remove what you wrote”, “copy from … to the end” | no command of its own | yes |
+| Stop | touch the mouse or the keyboard; Escape twice | the same: mouse, keyboard, “stop” |
+| Better there | Mac and Linux too, other programs can use it (MCP), small (10 to 14 MB) | – |
+
+The better model for text by voice was Voice Access of Windows (“select from … to …”, “scratch that”). It needs the exact words and does not know an answer, a paragraph “about” something, or another program to paste into.
 
 ## Which way does a sentence go?
 

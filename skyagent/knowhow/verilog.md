@@ -21,6 +21,7 @@ tools: iverilog, vvp, yosys
       if (bad == 0) $display("PASS"); $finish;
     end
   endmodule
+- "want" changes only when the circuit has to change, right after the clock edge and before the comparison, as above. The number of the loop is not the right value. If all values are wrong by one step, "want" is wrong, not the edge: do not try other edges.
 - Work out the right values in the test in another way than the circuit does. Test the limits too: overflow, reset in the middle, enable off.
 - Then: iverilog -g2012 -Wall -o sim.vvp design.v test.v    and    vvp -n sim.vvp
 - If yosys is there, a file synth.ys with these lines, then: yosys -s synth.ys

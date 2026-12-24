@@ -90,6 +90,21 @@ The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same 
 | “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
 | “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
 
+**Working with text** (new). Write, take back, copy, paste and change by voice, in Notepad, Word, a box on a web page or a page you only read:
+
+| Say | What happens |
+| --- | --- |
+| “Write I will come tomorrow in Notepad” (or Word, Google Docs) | Goes there and types it. A document of yours that is open stays alone; a new one is opened. |
+| “Remove it”, “go back”, “scratch that”, “take back what you wrote” | Takes back what Sky wrote last. Say it again for the words before. In a browser, “go back” is first asked: the words, or the page? |
+| “Remove the last sentence”, “delete the second paragraph”, “delete the sentence that starts with I will”, “delete everything after good morning” | Finds the part, removes it, looks whether the rest is as it should be. |
+| “Put it back”, “undo that” | Brings back what was removed or changed. |
+| “Copy that”, “copy the last answer”, “copy the paragraph about history”, “copy starting from Rain is water to the end”, “copy from this sentence to the end” | “That” is what is selected, else what was written last. “This sentence” is the one at the cursor, or under the mouse on a page. “To the end” stops before the buttons at the bottom. |
+| “… and paste it in Notepad”, “paste it in Word at the end” | Goes there and pastes it. |
+| “Replace tomorrow with on Monday”, “… everywhere”, “move the last line to the top”, “write thank you at the end”, “make the first sentence bold” | Changes only that. |
+| “Rewrite the last sentence more politely”, “fix the spelling”, “translate the first paragraph to Hindi” | The AI finds the words. If it loses a number, your words stay. |
+
+If the words are there several times, Sky asks which one. Before it removes more than 300 letters that it did not write, it asks. Nothing is sent.
+
 **Office work without clicking** (new). Sky reads and writes the files itself, so it is quick and can be taken back:
 
 | Say | What happens |
@@ -281,6 +296,8 @@ skyagent/
   reading.py   the text of PDF, Word, Excel, PowerPoint, pictures
   papers.py    writes Word files and slides
   desk.py      office work: puts the four above together with the task AI
+  editing.py   text by voice: remove, copy from … to …, paste, change, put back
+  spans.py     finds the part of a text that is meant
   later.py     reminders, timers, waiting for something
   teacher.py   marks places on the screen, teaches step by step
   bench.py     the folder of a piece of work, the programs that may run, their results

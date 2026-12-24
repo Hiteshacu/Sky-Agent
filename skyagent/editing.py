@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -652,7 +653,10 @@ class Editing(_Base):
                 problem = no
         page = self._page_text()
         try:
-            return page, self._find_part(p, page)
+            a, b = self._find_part(p, page)
+            if p.what == "from" and p.end == Part("end"):  # the end of what is written there, not of the buttons below it
+                b = _end_of_words(page.text, a, {e.name for e in now.elements if e.kind != "document"})
+            return page, (a, b)
         except LookupError as no:
             raise (problem if problem is not None and p.what not in ("words", "says", "from") else no) from None
 
@@ -761,9 +765,7 @@ class Editing(_Base):
         there = self._own_box(control)
         span = self._find_part(edit.part, there)
         old = there.text[slice(*span)]
-        if not self._thinks():
-            raise LookupError("for new words I need the AI. See Settings")
-        new = offline.reworded(self.brain, old, edit.text, lambda: control.stopped)
+        new = offline.reworded(self._writes(control), old, edit.text)
         if not new or same_words(new, old):
             return f"“{spans.shown(old)}” is fine as it is"
         self._ensure_target()
@@ -772,6 +774,21 @@ class Editing(_Base):
         self._changed(there, after, control, "change it")
         self._mine = [replace(t, text=t.text.replace(old, new)) if old in t.text else t for t in self._mine]
         return f"it says now: “{spans.shown(new, 90)}”. Say “put it back” for the old words"
+
+    def _writes(self, control: Control) -> Callable[[str, str, int], str]:
+        """Who finds new words: the task AI, which writes better, else the small one."""
+        mind = self._reader(1, "text") if self._task_brain() else None
+        self._ensure_target()
+        if mind is None and not self._thinks():
+            raise LookupError("for new words I need the AI. See Settings")
+
+        def ask(system: str, job: str, most: int) -> str:
+            if mind is None:
+                return offline._ask(self.brain, system, job, most, lambda: control.stopped)
+            form = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
+            return str(mind.decide([{"role": "system", "content": system}, {"role": "user", "content": job}], form, lambda: control.stopped, most + 60)["text"])
+
+        return ask
 
     def _text_move(self, edit: Edit, control: Control) -> str:
         assert edit.part is not None
@@ -788,9 +805,9 @@ class Editing(_Base):
         there = self._own_box(control)
         text = edit.text
         if edit.every:  # "add a sentence about rain": it has to be thought of first
-            if not self._thinks():
-                raise LookupError("to think of a text I need the AI. See Settings")
-            text = offline.write(self.brain, text, self.settings.about_me, lambda: control.stopped)
+            text = self._writes(control)("You write a short text into the user's document. Reply with only that text, as long as they ask for: no remarks, no title, no Markdown.", f"THE DOCUMENT SO FAR:\n{there.text[-1500:]}\n\nWRITE: {text}", 400).strip()
+            if not text:
+                raise LookupError("the AI wrote nothing")
             self._ensure_target()
         after = self._insert(there, text, edit, control, line=edit.new)
         self._taken = _Taken(there.window, there.box, there.text, after, list(self._mine[:-1]))
@@ -971,12 +988,18 @@ def last_answer(text: str, controls: set[str]) -> str:
     answers = [(m, turns[i + 1].start() if i + 1 < len(turns) else len(text)) for i, m in enumerate(turns) if m["who"].lower() != "you"]
     if not answers:
         return ""
-    m, end = answers[-1]
-    lines = text[m.end() : end].strip("\n").split("\n")
+    begin = answers[-1][0].end()
+    return text[begin : _end_of_words(text, begin, controls)].strip()
+
+
+def _end_of_words(text: str, start: int, controls: set[str]) -> int:
+    """Where the text that begins here ends: before the next one who speaks, and before the buttons and notes at the bottom."""
+    after = _SPEAKS.search(text, start)
+    lines = text[start : after.start() if after else len(text)].split("\n")
     known = {names.plain(c) for c in controls if c}
-    while lines and (not lines[-1].strip() or names.plain(lines[-1]) in known or len(lines[-1]) < 120 and _FOOT.search(lines[-1])):
+    while len(lines) > 1 and (not lines[-1].strip() or names.plain(lines[-1]) in known or len(lines[-1]) < 120 and _FOOT.search(lines[-1])):
         lines.pop()
-    return "\n".join(lines).strip()
+    return start + len("\n".join(lines).rstrip())
 
 
 def _pinned(p: Part, several: Several, chosen: Span) -> Part:
