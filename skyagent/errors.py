@@ -654,9 +654,11 @@ class Errors(_Base):
     def _whole_terminal(self, control: Control) -> str:
         """All that stands in the terminal of an editor. Its own view for people who cannot see the screen is plain text: that is opened,
         copied and closed again. Keys go there only when this view is really open: Ctrl+C in the terminal itself would stop a program."""
-        if not self._editor_command("Terminal: Focus Accessible Terminal View", control):
-            return ""
         window, text = winapi.root_window(winapi.foreground_window()), ""
+        if not self._editor_command("Terminal: Focus Accessible Terminal View", control):
+            if not screen.box_with_cursor(window).lower().startswith("terminal"):
+                return ""
+            inputs.press("alt+f2", control)  # the key for it, which these editors have in the terminal only
         for _ in range(15):
             if _PLAIN_VIEW.search(screen.around_cursor(window)):
                 with inputs.kept_clipboard():

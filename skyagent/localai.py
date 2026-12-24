@@ -142,5 +142,10 @@ def set_up(model: str, progress: Progress, stopped: Callable[[], bool]) -> None:
     if not wake(60, stopped):
         raise OSError("Ollama does not start")
     _pull(model, progress, stopped)
-    if model not in taskbrain.on_this_pc(fresh=True):
-        raise OSError("the model was loaded, but Ollama does not list it")
+    for _ in range(30):  # after some gigabytes Ollama can be too busy to answer at once
+        if model in taskbrain.on_this_pc(fresh=True):
+            return
+        if stopped():
+            raise Stopped
+        time.sleep(1)
+    raise OSError("the model was loaded, but Ollama does not list it")

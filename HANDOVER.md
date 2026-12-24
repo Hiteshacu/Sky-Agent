@@ -286,7 +286,7 @@ The choice in Settings: auto, ask, off. Only one file is asked for, without anyt
 
 **To switch updates on, the owner has to** (steps in [LAUNCH.md](LAUNCH.md#updates)): make the key once, save the secret on GitHub, bring this branch to `main` (GitHub shows a workflow with a button only from there), and press Release. **Copies given out before the key was in the code cannot update themselves**: make the key before the first customer.
 
-### New on 24 December, the newest: coding questions, with only the wrong lines corrected
+### New on 24 December, night: coding questions, with only the wrong lines corrected
 
 The owner's words: in a quiz, answer the choice questions and go on; at a coding question write the code, run it, and if there is an error, send **the whole error and the whole code to the model the user has selected**; that finds the solution, and **only that line** is changed, with its spaces in front, "not rewriting everything from starting"; run again until it is solved, then the next question. The owner said clearly: no switching between the laptop and the online AI by itself.
 
@@ -310,9 +310,42 @@ coder.py:  write (or keep what is there) -> press Run -> read what is new on the
 
 Words: "read all the questions, answer them and go next, and if there is a coding question write the code and run it …" (`coder.wanted` = "quiz"), or "run the code and fix the error" with the code on the screen ("here"). "Correct only that line" is no longer taken for "answer only some questions".
 
-Research behind it: naming lines by their numbers avoids the most common fault of search-and-replace answers, a text that stands in two places; small models change more than needed, and after a few rounds hardly anything is won. **Not done:** code questions without any Run button are written as before and mended only if handing in shows a fault; VS Code as a program was not tried; no real site was tried.
+Research behind it: naming lines by their numbers avoids the most common fault of search-and-replace answers, a text that stands in two places; small models change more than needed, and after a few rounds hardly anything is won. **Not done:** code questions without any Run button are written as before and mended only if handing in shows a fault; no real site was tried.
 
-**Measured on 24 December:** on real Windows, in real Edge, with fixed answers instead of an AI, 12 of 12 right: three tasks (write, then two corrections; one wrong name in a program with a very long line; a missing colon and a line too many) in a plain box, Ace, CodeMirror and Monaco, 7 to 13 s each, 28 s for the long line in the plain box. The program in the editor was compared letter for letter, and the clipboard was the same afterwards. The practice pages `runner` and `broken` pass with fixed answers, also through the ways to Claude and ChatGPT (`check_pages.py`). With the real Qwen: the first run is under way (workflow Installer, jobs `coding`; they start when a commit message holds `[coding]`).
+**Measured on 24 December:** on real Windows, in real Edge, with fixed answers instead of an AI, 12 of 12 right: three tasks (write, then two corrections; one wrong name in a program with a very long line; a missing colon and a line too many) in a plain box, Ace, CodeMirror and Monaco, 7 to 13 s each, 28 s for the long line in the plain box. The program in the editor was compared letter for letter, and the clipboard was the same afterwards. The practice pages `runner` and `broken` pass with fixed answers, also through the ways to Claude and ChatGPT (`check_pages.py`). With the real Qwen: see the next part (workflow Installer, jobs `coding`; they start when a commit message holds `[coding]`).
+
+### New on 24 December, the newest: the user's own program with an error in it, and looking an error up on the web
+
+The owner's words: (1) "Write a program over reversing an integer. I have written. There is little error": check all of it, send the error, and "if it is completely new code or little changes, it need to do". (2) A project in VS Code, made by an AI, has "package error or something": Sky goes to Google, reads, notes how it is solved, and writes that into the notebook or the AI chat, so that the AI there can solve it.
+
+**1. Own program.** What stands in the box is kept and run first (`coder.begun`; a page's own "write your code here" is no program). Small corrections always win. `again` in the answer of the AI means "this was written for something else"; then, once for each question, all is written anew, and Sky says so. If three corrections did not help and there is a real error message, it is looked up once (below), and the same AI gets what the pages say. The error is searched, never the question.
+
+Found with the real Qwen and mended: it moves lines four spaces too far in (`coder._ways` now puts a mended line back where it was); after the last question it went on looking and wanted "Finish quiz" (`coder.all_through` ends the task, and in a quiz that button is never offered a second time).
+
+**2. Looking an error up** (`errors.py`):
+
+```
+"search this error in Google and send the solution to the AI chat"
+the error: own words -> selected text -> last command in the terminal of the editor -> window or page -> Problems
+-> query without folders, names, addresses, keys -> up to 4 pages in a browser window of its own -> only the useful lines, commands kept
+-> the chosen AI: {found, cause, steps: [{do, command, page}], check} -> each command looked up in the pages again
+-> Notepad | the AI chat (of the editor, or Claude, ChatGPT ...) | just told
+```
+
+| Rule | Why |
+|---|---|
+| Sky never runs a command it found, it only writes it down | pages with harmful commands are aimed at people who search for errors |
+| A command that no page has is left out; a package that only one page names is marked | AIs make up names of packages, and others then register them |
+| A page that gives orders to an AI is not used at all | practice/web.py has one; its package must never get through |
+| Only the cleaned message goes to the search engine (`errors.query`, tests `WhatLeaves`) | error messages hold folders, user names and keys |
+| "send", "tell", "ask" send after one Allow; "paste", "write", "put" only write | as everywhere in Sky |
+| Into a command list Enter is pressed only if the very command stands first | VS Code also lists others that sound alike |
+
+VS Code tells Windows nothing of its terminal. `Terminal: Copy Last Command and Output` gives it, if the shell tells where a command begins (PowerShell does). Its chat box is called "The editor is not accessible at this time", like the box of the code: it is known by the names of the parts around it (`screen.around_cursor`). The setting "Errors in code" (Settings, Tasks) switches the search during coding questions off.
+
+**Measured on 24 December.** Real VS Code, real browser and real Notepad on Windows (`practice/real_vscode.py`, job `vscode`), with pages of our own and fixed answers of the AI: 3 of 3 (Notepad 27 s, written into the chat without sending 22 s, sent 24 s). Nobody is signed in there, so VS Code asked for an account, and Sky said that the AI has not got it yet: **no AI in VS Code has answered so far.** One try on the real internet: Google showed no results to GitHub's computer, Bing did, four real pages in 41 s, with the right package. The runs with the real Qwen: see below.
+
+**Not done:** Cursor, Windsurf and others built on VS Code have the same command list but were not tried; JetBrains and Visual Studio have only the general ways (select the error first). Copying all of the terminal, for shells that tell nothing (cmd), did not work on GitHub's computer.
 
 ### Safety of the loop
 
@@ -480,6 +513,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**An error in VS Code, on a laptop, signed in to its chat:** let a program fail in the terminal and say "search this error in Google and send the solution to the AI chat". See whether the AI answers. Then the same in Cursor or Windsurf if they are there: if the chat is not found, the title of their command belongs into `errors._CHAT_COMMANDS`.
 
 **Coding questions, on a laptop:** open a practice site with a Run button and say "answer all the questions, and at a coding question write the code, run it and fix the errors". If the box or the button is not found, see which name the page gives them, and add general words to `coder.code_box` or `coder.run_button`.
 
