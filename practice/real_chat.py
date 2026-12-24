@@ -122,7 +122,7 @@ browser = next((p for p in (pathlib.Path(os.environ[v]) / r"Microsoft\Edge\Appli
 electron = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
 if electron and electron.exists():
     where.append(("Electron, rich box", "Claude", "box=rich&speakers=1"))
-for title, name, how in where:
+for title, name, how in where * 2:  # twice: what goes right once may still be luck
     print(f"\n== {title}: {name}")
     state.clear()
     address = f"{URL}?name={name}&{how}"

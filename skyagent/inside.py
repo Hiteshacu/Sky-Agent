@@ -202,8 +202,14 @@ def history(observation: screen.Observation) -> list[screen.Element]:
     heads = [r for r, t in observation.texts if _HISTORY.match(t.strip())] + [e.rect for e in observation.elements if e.name and _HISTORY.match(e.name.strip()) and not e.editable]
     page = skills._page(observation)
     heads = [r for r in heads if r.left < page.left + (page.right - page.left) * 0.45]
-    if not heads:
-        return []
+    if not heads:  # some programs do not tell their headings: then the longest of several groups of links that stand close together
+        links = sorted({e.rect.top: e for e in at_the_side(observation, True) if e.kind != "button"}.values(), key=lambda e: e.rect.top)
+        steps = [b.rect.top - a.rect.top for a, b in zip(links, links[1:], strict=False)]
+        groups: list[list[screen.Element]] = [links[:1]]
+        for step, e in zip(steps, links[1:], strict=True):
+            groups.append([e]) if step > 1.6 * sorted(steps)[len(steps) // 2] else groups[-1].append(e)
+        longest = max(groups, key=len)
+        return longest if len(groups) > 1 and len(longest) > 1 and longest is not groups[0] else []
     top = min(r.top for r in heads)
     column = min((r for r in heads if r.top == top), key=lambda r: r.left)
     found = [e for e in observation.elements if e.kind in ("link", "listitem", "treeitem", "button", "dataitem") and e.name and e.rect.top > column.top
@@ -212,11 +218,11 @@ def history(observation: screen.Observation) -> list[screen.Element]:
     return sorted({e.rect.top: e for e in reversed(links)}.values(), key=lambda e: e.rect.top)
 
 
-def at_the_side(observation: screen.Observation) -> list[screen.Element]:
+def at_the_side(observation: screen.Observation, everything: bool = False) -> list[screen.Element]:
     """All that can be opened at the left side, for a list of chats that has no heading."""
     page = skills._page(observation)
     return [e for e in observation.elements if e.kind in ("link", "listitem", "treeitem", "dataitem", "button") and e.name and not e.editable
-            and e.rect.right < page.left + (page.right - page.left) * 0.45 and not _NOT_A_CHAT.match(" ".join(e.name.split()))]  # fmt: skip
+            and e.rect.right < page.left + (page.right - page.left) * 0.45 and (everything or not _NOT_A_CHAT.match(" ".join(e.name.split())))]  # fmt: skip
 
 
 def about(words: str, chats: list[screen.Element]) -> list[screen.Element]:
@@ -319,6 +325,7 @@ class Inside(_Base):
             steps.append(self._press_button(w.text, control))
             return RunResult(f"I {steps[-1]}.", True, steps)
         if w.do == "read":
+            self._wait_for_answer("", control, 0.4)  # it may still be coming
             text = self._answer_here(control)
             self._save_result(text)
             return RunResult(text, True, steps)
@@ -479,7 +486,7 @@ class Inside(_Base):
         self._asked = text
         return f"asked {place}: “{text[:80]}”"
 
-    def _wait_for_answer(self, before: str, control: Control) -> None:
+    def _wait_for_answer(self, before: str, control: Control, still: float = 0.0) -> None:
         """An answer is finished when nothing offers to stop it any more and the page stands still."""
         last, since = "", time.monotonic()
 
@@ -489,9 +496,9 @@ class Inside(_Base):
             busy = any(e.kind == "button" and e.name and _BUSY.match(e.name.strip()) for e in o.elements)
             if text != last or busy or text == before:
                 last, since = text, time.monotonic()
-            return time.monotonic() - since > _STILL
+            return time.monotonic() - since > (still or _STILL)
 
-        control.sleep(0.8)
+        control.sleep(still or 0.8)
         if not self._until(finished, control, _ANSWERS)[1]:
             raise LookupError("the answer is not finished after three minutes. Say “read the answer” when it is there")
 
@@ -505,7 +512,7 @@ class Inside(_Base):
         for page in pages:
             if text := last_answer(page, controls) or answer_below(page, getattr(self, "_asked", ""), controls):
                 return str(text)
-        return str(self._last_answer(control))
+        return str(self._last_answer(control, False))
 
 
 def _count(words: str, observation: screen.Observation, box: screen.Element | None) -> int:

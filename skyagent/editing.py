@@ -674,7 +674,7 @@ class Editing(_Base):
         control.sleep(0.4)
         self._expected = self._opened or winapi.root_window(winapi.foreground_window())
 
-    def _last_answer(self, control: Control) -> str:
+    def _last_answer(self, control: Control, kept: bool = True) -> str:
         """The last answer in a chat with an AI or a person: by the site's own copy button, else by the lines that say who speaks."""
         now = self._observe()
         whole = [e for e in now.elements if e.kind == "button" and re.fullmatch(r"copy (?:response|answer|message|reply|text|output)", e.name.strip(), re.IGNORECASE)]
@@ -692,7 +692,7 @@ class Editing(_Base):
                 return answer
         except LookupError:
             pass
-        if self.results and not (in_browser(now) and _CHATS.search(now.window.title)):
+        if kept and self.results and not (in_browser(now) and _CHATS.search(now.window.title)):
             return self.results[f"R{len(self.results)}"]
         raise LookupError("I cannot tell where the last answer begins here. Say “copy from … to the end” with its first words")
 

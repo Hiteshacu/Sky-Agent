@@ -6,7 +6,7 @@ from typing import Any
 from unittest import mock
 
 from skyagent import agent as agents
-from skyagent import inputs, inside, screen, winapi
+from skyagent import inputs, inside, screen, sense, winapi
 from skyagent.config import Settings
 from skyagent.editing import answer_below
 from skyagent.inputs import Control
@@ -181,7 +181,13 @@ class InsideTests(unittest.TestCase):
         c = self.chat()
         with mock.patch.object(inside, "_HISTORY", re.compile("(?!)")):
             self.say("open the chat about the lake")
-        self.assertEqual(["Trip to the lake"], c.clicked)
+            self.say("open my last chat")
+        self.assertEqual(["Trip to the lake", "Why rain falls"], c.clicked)
+
+    def test_other_names_for_the_same_thing(self) -> None:
+        self.assertGreater(sense.fit("preferences", sense.Thing("Settings", "control")), sense.SURE)
+        self.assertGreater(sense.fit("Settings", sense.Thing("Settings", "control")), sense.fit("preferences", sense.Thing("Settings", "control")))
+        self.assertLess(sense.fit("delete", sense.Thing("Remove", "control")), sense.SURE)
 
     # ------------------------------------------------------------ the buttons
 
