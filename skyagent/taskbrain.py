@@ -260,7 +260,7 @@ class TaskBrain:
         rows = [r for r in found or [] if isinstance(r, dict) and r.get("id") and not _NOT_FOR_WORDS.search(str(r["id"]))]
         rows.sort(key=lambda r: str(r.get("created_at") or r.get("created") or ""), reverse=True)
         names = list(dict.fromkeys(str(r["id"]) for r in rows))
-        return names, "" if names else "key" if status in (401, 403) else "line" if not status else "list"
+        return names, "" if names else "key" if status in (401, 403) or status == 400 and re.search(r"api.?key", str(reply), re.IGNORECASE) else "line" if not status else "list"
 
     def _body(self, model: str, messages: Sequence[Mapping[str, Any]], refused: int, deep: bool, most: int) -> dict[str, Any]:
         """The question as this service wants it. ``refused``: how much of what is special was not taken."""

@@ -223,8 +223,9 @@ class Models(WithService):
         self.assertEqual(self.exact("").look(), (["gpt-9-maple", "gpt-8"], ""))
         Service.models = []
         self.assertEqual(self.exact("").look(), ([], "list"))
-        with mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_: (401, "", 0.0)):
-            self.assertEqual(self.exact("").look(), ([], "key"))
+        for answer in ((401, "", 0.0), (400, '{"error": "Incorrect API key provided"}', 0.0)):
+            with mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_, told=answer: told):
+                self.assertEqual(self.exact("").look(), ([], "key"))
         with mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_: (0, "URLError", 0.0)):
             self.assertEqual(self.exact("").look(), ([], "line"))
 
