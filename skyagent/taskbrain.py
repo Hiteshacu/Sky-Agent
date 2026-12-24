@@ -57,6 +57,30 @@ def on_this_pc(fresh: bool = False) -> list[str]:
     return names
 
 
+def on_the_card(model: str) -> float | None:
+    """How much of the loaded model lies in the memory of the graphics card, 0 to 1. If it is not all of it, every answer takes several times as long."""
+    line = http.client.HTTPConnection(HOST, PORT, timeout=0.6)
+    try:
+        line.request("GET", "/api/ps")
+        for m in json.loads(line.getresponse().read()).get("models") or []:
+            if m.get("name") == model and int(m.get("size") or 0) > 0:
+                return min(1.0, int(m.get("size_vram") or 0) / int(m["size"]))
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    finally:
+        line.close()
+    return None
+
+
+def _speed(mind: TaskBrain) -> str:
+    part = None if mind.online else on_the_card(mind.model)
+    if part is None or part > 0.85:  # the word tables, up to a tenth, may stay outside even if everything else fits
+        return ""
+    if part < 0.02:
+        return ". It runs on the processor, not on a graphics card, so each step takes long"
+    return f". Only {part:.0%} of it fits on the graphics card, which makes it slow: close games, browsers with many tabs and other AI programs, or choose a smaller model"
+
+
 def shape(form: Mapping[str, Any]) -> str:
     """The wanted answer in words: Ollama holds the AI to the form, but does not show it what the parts mean."""
     parts = form["properties"].items()
@@ -292,7 +316,7 @@ def check(settings: Settings) -> list[str]:
                     {"type": "object", "properties": {"answer": {"type": "string", "enum": ["yes", "no"]}}, "required": ["answer"]}, lambda: False, 20)  # fmt: skip
     except GroqError as error:
         return [f"✗ Longer tasks: {error}"]
-    return [f"✓ Longer tasks: {mind.title} works ({time.monotonic() - began:.1f} s)"]
+    return [f"✓ Longer tasks: {mind.title} works ({time.monotonic() - began:.1f} s){_speed(mind)}"]
 
 
 def about(settings: Settings) -> str:

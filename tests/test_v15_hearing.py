@@ -155,6 +155,13 @@ class Quickly(unittest.TestCase):
 
 
 class AModelThatFalls(unittest.TestCase):
+    def test_a_model_that_does_not_fit_on_the_graphics_card_is_told(self) -> None:
+        mind = taskbrain.TaskBrain("qwen3.5:9b", False)
+        for part, words in ((1.0, ""), (0.91, ""), (None, ""), (0.62, "Only 62%"), (0.0, "on the processor")):
+            with mock.patch.object(taskbrain, "on_the_card", return_value=part):
+                self.assertIn(words, taskbrain._speed(mind))
+                self.assertEqual(bool(taskbrain._speed(mind)), bool(words))
+
     def test_one_more_try(self) -> None:
         mind = taskbrain.TaskBrain("qwen3.5:9b", False)
         with mock.patch.object(mind, "_laptop", side_effect=[taskbrain.Fell("EOF"), '{"answer": "yes"}']):
