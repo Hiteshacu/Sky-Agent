@@ -141,6 +141,10 @@ _PERSONAL = re.compile(
     r"\b(?:(?:first|last|full|middle|sur|user|your|father\S*|mother\S*) ?name|name|phone|mobile|contact|e-?mail|address|street|city|town|state|country|zip|pin ?code|postal|age|birth\w*|dob|gender|passport|aadhaar|pan|licen[cs]e|id|to|cc|bcc|recipients?)\b", re.IGNORECASE)  # fmt: skip
 _KIND_WORD = re.compile(r"^(?:check ?box|radio(?: button)?|button|link|combo ?box|edit|text ?box|box|field|tab|option|list)\b|\b(?:check ?box|radio(?: button)?|button|link|combo ?box|text ?box|box|field|tab|option)$")
 NOTHING = " -> nothing changed"
+# A small AI writes its plans into the notes ("I need to click [6] to find it"), and then follows a wrong one again and again. Only facts are kept.
+_PLANS = re.compile(
+    r"\[\d+\]|\b(?:(?:needs?|has|have|must|should) (?:to )?(?:click|select|open|scroll|type|submit|proceed|find|view|look|switch|be (?:selected|checked|opened|filled|changed|updated|clicked|switched))"
+    r"|next step|not (?:yet )?visible|missing from the (?:current )?(?:view|screen|page)|(?:is|are) (?:currently |still )?(?:empty|visible|identified)|it (?:might|may|could|is likely|must) (?:be )?(?:located |found )?(?:with)?in (?:a|the))\b", re.IGNORECASE)  # fmt: skip
 _STATE = re.compile(r"\b(?:(?:already|is|are|was|has|have|been) (?:selected|chosen|answered|submitted|saved)|ready (?:to|for))\b", re.IGNORECASE)  # stands on the screen or in the steps; as a note it is soon wrong
 _WITHOUT_NUMBER = ("scroll_down", "scroll_up", "go_back", "wait")
 _WORD = re.compile(r"[^\W_]{3,}")
@@ -473,6 +477,7 @@ class Tasker(_Base):
         empty_handed: set[int] = set()  # screens where an answer was to be handed in before one was chosen
         plan: list[dict[str, Any]] = []  # steps the AI named ahead
         visits: dict[int, int] = {}  # how often each screen came up again after another one
+        still = ""  # what the last second look found missing
         known_at: dict[int, list[str]] = {}  # the notes when it was there last
         last_here = 0
         opened: set[str] = set()  # names of what was clicked
@@ -540,9 +545,12 @@ class Tasker(_Base):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing and result and not _cut_off(result):
                     return RunResult(_with_advice(result, advice), True, steps)
-                history.append(f"I came back to this same screen again. Still missing: {missing or 'the answer in words'}")
+                still = missing or "the answer in words"
+                history.append(f"I came back to this same screen again. Still missing: {still}")
             elif visits[here] > 1:
                 again = "\n\nYou have been on this very screen before. If NOTES and SCREEN hold what the TASK asks for, say finished now, with the whole answer. If not, do something you have not done yet."
+            if still or again:
+                again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
             messages = [
                 {"role": "system", "content": _instructions()},
                 {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}\n\nSTEPS SO FAR:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}\n\nThe next step:"},
@@ -569,12 +577,13 @@ class Tasker(_Base):
             number = int(choice.get("number") or 0)
             element = now.numbered.get(number)
             note = str(choice.get("note") or "").strip()
-            if len(note) > 3 and note not in notes and not (hard and _STATE.search(note)):
+            note = " ".join(p for p in re.split(r"(?<=[.!?])\s+", note) if not _PLANS.search(p) and not (hard and _STATE.search(p)))
+            if len(note) > 3 and note not in notes:
                 notes = [n for n in notes if n[:40] != note[:40]] + [note[:200]]  # the newest of several that say the same
             if action == "finished":
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control, text) if checked < 2 else ("", "")
                 if missing:
-                    checked += 1
+                    checked, still = checked + 1, missing
                     history.append(f"I thought it was finished, but this is missing: {missing}")
                     continue
                 return RunResult(_with_advice((result if _cut_off(text) else text) or text or "Done.", advice), True, steps)
@@ -591,6 +600,7 @@ class Tasker(_Base):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
                     return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.", True, steps)
+                still = missing
                 history.append(f"NOT done: the user did not ask for “{label}”. Still missing: {missing}. Do that, without “{label}”.")
                 continue
             if action == "click" and element is not None and _ONE_ANSWER.fullmatch((element.name or element.near).strip()) and here not in empty_handed and (free := _none_chosen(observation)):
@@ -609,6 +619,7 @@ class Tasker(_Base):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
                     return RunResult(result or _told_steps(steps) or "Done.", True, steps)
+                still = missing
                 history.append(f"“{what}” was clicked just before. Still missing: {missing}. Click it again only if that is needed for it.")
                 continue
             if offered and action in ("click", "type") and element is not None and not element.focused and names.plain(typed) not in what:

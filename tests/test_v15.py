@@ -248,6 +248,20 @@ class LongerTasks(unittest.TestCase):
         for shown in (self.ai.steps[2], self.ai.checks[0]):
             self.assertIn("- Copper bottle has 4.7 stars", shown)
 
+    def test_a_plan_is_not_a_fact(self) -> None:
+        """The real Qwen noted "I need to click [6] to find it", read that again at every step, and went round in circles."""
+        facts = ("The book must be returned by 4 January.", "The shop is open until 5 pm.", "Hill Queen costs 310.", "You need to bring your card.", "Copper bottle has 4.7 stars.")
+        plans = ("I need to click the 'Language' button to find it.", "The next step is to open the list.", "Save is visible at [9].", "The setting is not visible on this page.", "It might be in a different section.", "The Phone box is still empty.")
+        self.run_task(self.CINEMA, step("click", 1, note=" ".join(x for pair in zip(facts, plans, strict=False) for x in pair)), step("click", 2, note=plans[-1]), step("finished", text="Done."), WHOLE)
+        self.assertIn("- " + " ".join(facts) + "\n", self.ai.steps[2])
+        self.assertNotIn(plans[-1], self.ai.steps[2])
+
+    def test_what_is_missing_and_not_opened_stands_right_before_the_question(self) -> None:
+        self.rows[:] = [("button", "Profile"), ("button", "Language"), ("button", "Messages")]
+        self.on_click = lambda name: self.news.__setitem__(slice(None), [f"part {name}"])
+        self.run_task(self.CINEMA, step("click", 1), step("click", 2), step("finished", text="Done."), {"done_1": "yes", "done_2": "no"}, step("click", 3), step("finished", text="Done."), WHOLE)
+        self.assertTrue(self.ai.steps[3].endswith("Still missing: select the 6 pm show for two seats.\n(not opened yet, if something is still to be found: “Messages”)\n\nThe next step:"), self.ai.steps[3][-300:])
+
     def test_done_without_proof_is_not_done(self) -> None:
         result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Both done."), {"proof_1": "step 1", "done_1": "yes", "proof_2": ""}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
