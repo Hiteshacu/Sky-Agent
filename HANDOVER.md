@@ -64,6 +64,27 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 
 Decisions of the owner for this part: go on with the 0.15.0 code of the other tool; offer the task AI **both on the laptop and online, chosen in Settings**, online only when switched on. On 23 December the owner chose **Nemotron 3.5 Super VL** for the online way and named three examples of what must work: an email with subject and text that is sent, a quiz with single choice, SQL and code, and a bus from Udupi to Bangalore with a list and the best seats. They are only examples: the agent should do any task. Later the same day: **put NVIDIA aside for now and make the open model on the laptop (Qwen) good**; "open YouTube and play some funny comedy song" must really play one, as Skydive does; look at Skydive, Instinct AI and open projects on GitHub.
 
+### New on 24 December, evening: rows by themselves, a workshop, own API services
+
+The owner asked for four things: the bus task faster, all other tasks faster, listening that does not cut people off, and the abilities of **NVIDIA's NOCA** without its virtual environment, with API keys the user enters.
+
+| File | What it does |
+|---|---|
+| `skyagent/rounds.py` | After the AI opened one row of a list ("View seats"), Sky opens the others itself, goes back in between, and asks **once** which choice is best, each option with its own drawback. A day is clicked in an open calendar without the AI, over months too |
+| `skyagent/workshop.py` | Making things: "design a 4 bit counter in Verilog", "write a program that …", "make a table of these buses". Plan (what must be true) → write files → run a program → read the result → again, until every point has a proof |
+| `skyagent/bench.py` | The hands for it: one folder for each piece of work (`Documents\Sky Agent\…`), the list of programs that may be started, the numbered results |
+| `skyagent/knowhow/*.md` | One page of advice for each sort of work (chip in Verilog, board in KiCad, 3D part in OpenSCAD, analog circuit in ngspice, program, table). The user can add own pages in `data/knowhow`; those come first |
+| `skyagent/taskbrain.py` | Online tasks with NVIDIA, Gemini, OpenRouter, Z.ai or **own** (any address that works like OpenAI's), each with its own key: Settings → Tasks |
+
+**What was learned from NOCA** ([code](https://github.com/NVIDIA/NOCA), read at commit 0807956, Apache-2.0, so ideas and code may be used in a product that is sold; no code was copied). It has a planner, executors for desktop, browser and terminal, and an assessor; the code, not the AI, decides when something is finished. Taken over: a plan of points that can be checked; numbered results; "finished" only with a result that is newer than the last change; a second look by somebody who did not do the work; one short line for each older step; know-how pages; an Allow for exactly one command with exactly this code. **Not taken over, as the owner wished: the sandbox.** NOCA itself says that its limits rest on it. NOCA is not fast either: its circuit board example took about 2.6 hours and 290 questions to a large paid model.
+
+**Safety of the workshop.** Without a sandbox the Allow is the barrier, so:
+
+- Files are written only in the folder of the work, never of a kind that Windows starts by itself (.bat, .ps1, .exe …).
+- Only programs of the list `bench.TOOLS` are started, without a shell, without pipes, without the keys in the environment, and at most 2 minutes each. Nothing is ever installed; if a program is missing, Sky names it and its page.
+- Every start shows the command, the folder and the files with code. The Allow counts for this command with this code; one changed letter, and Sky asks again. Settings → Tasks → Making things → **one yes** asks once for each piece of work.
+- Code that deletes, uses the internet, starts other programs, reads passwords or leaves its folder is named in the question and always asked about, also with "one yes". This is found by its words (`_REACHES`), so clever code could hide it. It is a warning, not a wall.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -157,7 +178,9 @@ The owner wants the task done as soon as the sentence is said. Two parts take ti
 - What was said is looked at after 0.3, 0.45 and 0.6 s of quiet (`voice.CHECK_AT`). A click on something with its whole name on the screen counts at once (`aware.whole_name`); "open Spotify" still waits 0.6 s, because "and play jazz" may follow. A sentence that may go on (search, type, play) waits 0.8 s.
 - The same recording is not recognised a second time (`ears._only_quiet_since`). This saves most with "Better hearing".
 - Less quiet behind the last word made 3 of 206 sentences worse ("my sore" for Mysore). Now 0.6 s of quiet is added before recognising: as many sentences are right word for word as before (109 of 206, first reading only; that was measured before the last small condition was added).
-- Who stops for 0.6 s in the middle of a sentence is still cut in 4 of 11 sentences, as before. "open Spotify" … "and play jazz" now plays on the site that is in front (`media._in_front`).
+- "open Spotify" … "and play jazz" now plays on the site that is in front (`media._in_front`).
+- **People who stop to think** (24 December, evening): after sentences that often go on (book, find, compare, design, a longer task) Sky now waits 1.4 s, after free words (type, search, play) 1.1 s. With a pause of 0.6 s in the middle, 5 instead of 13 of 56 sentences are cut; four of the five are "open YouTube" … "and play …", where opening first does no harm. The price: those sentences start 0.4 to 0.6 s later. Short commands are as quick as before.
+- [Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn) (BSD-2, 8 MB), which should tell from the voice whether somebody has finished, was tried and **not taken**: it was right at 95 to 98 % of real ends, but also called 81 to 91 % of the pauses in the middle "finished". These were made-up voices; with real people it may do better.
 
 **2. The steps of a longer task.** Nearly all of the time is the AI writing its answer.
 
@@ -191,8 +214,9 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 Can be done from the phone (code, checked by the workflow):
 
 1. When the owner wants the online way again: **run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
+2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
 2. Pictures: Nemotron 3.5 Super VL can also look at pictures. Sky sends it only text so far. A picture of the window would help with seat maps and questions that are drawn; it needs a switch in Settings, because more leaves the laptop.
-3. Speed, still open: the bus with seats asks the AI about 25 times, mostly for "back to the list" and "the next bus"; a smaller recogniser of the end of a sentence ([Smart Turn v3](https://www.daily.co/blog/announcing-smart-turn-v3-with-cpu-inference-in-just-12ms/), 8 MB, not tried) could shorten the 0.8 s and help those who pause; faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.
+3. Speed, still open: faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.
 4. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
 5. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
 6. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.

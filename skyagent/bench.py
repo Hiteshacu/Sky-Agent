@@ -41,8 +41,8 @@ class Tool:
 
 
 TOOLS: dict[str, Tool] = {
-    "python": Tool(("python", "python3"), "runs a Python script: python name.py", (r"%LOCALAPPDATA%\Programs\Python\Python3*\python.exe", r"%ProgramFiles%\Python3*\python.exe"), True, "https://www.python.org"),
-    "node": Tool(("node",), "runs JavaScript: node name.js", (r"%ProgramFiles%\nodejs\node.exe",), True, "https://nodejs.org"),
+    "python": Tool(("python", "python3"), "runs a script file, never -c or -m: python name.py", (r"%LOCALAPPDATA%\Programs\Python\Python3*\python.exe", r"%ProgramFiles%\Python3*\python.exe"), True, "https://www.python.org"),
+    "node": Tool(("node",), "runs a script file, never -e: node name.js", (r"%ProgramFiles%\nodejs\node.exe",), True, "https://nodejs.org"),
     "iverilog": Tool(("iverilog",), "translates Verilog for a simulation: iverilog -g2012 -Wall -o sim.vvp design.v test.v", (r"C:\iverilog\bin\iverilog.exe", r"%ProgramFiles%\iverilog\bin\iverilog.exe", r"C:\oss-cad-suite\bin\iverilog.exe"), False, "https://steveicarus.github.io/iverilog/"),
     "vvp": Tool(("vvp",), "runs the simulation: vvp -n sim.vvp", (r"C:\iverilog\bin\vvp.exe", r"%ProgramFiles%\iverilog\bin\vvp.exe", r"C:\oss-cad-suite\bin\vvp.exe"), True, "https://steveicarus.github.io/iverilog/"),
     "yosys": Tool(("yosys",), "turns Verilog into gates and counts them, with a script file: yosys -s synth.ys", (r"C:\oss-cad-suite\bin\yosys.exe",), True, "https://github.com/YosysHQ/oss-cad-suite-build"),
@@ -60,9 +60,9 @@ TOOLS: dict[str, Tool] = {
 _REACHES = (
     (re.compile(r"(?<![\w.])remove\s*\(|\b(?:rmtree|os\.remove|os\.unlink|os\.rmdir|unlink|rmdir|removedirs|send2trash|fs\.rm\w*)\s*\("), "deletes files"),
     (re.compile(r"\b(?:urllib|requests|httpx|aiohttp|socket|ftplib|smtplib|paramiko|https?\.(?:get|request)|fetch\s*\(|require\(['\"](?:https?|net|dgram)['\"]\))"), "uses the internet"),
-    (re.compile(r"\b(?:subprocess|os\.system|os\.popen|os\.exec\w*|os\.spawn\w*|child_process|ShellExecute|startfile|\$system)\b|(?<![\w.])(?:popen|system)\s*\(|^\s*(?:shell|exec) ", re.MULTILINE), "starts other programs"),
+    (re.compile(r"\b(?:subprocess|os\.system|os\.popen|os\.exec\w*|os\.spawn\w*|child_process|ShellExecute|startfile|\$system)\b|(?<![\w.])(?:popen|system)\s*\(|(?:^|;)\s*(?:shell|exec|system|!)\s*[\w-]", re.MULTILINE), "starts other programs"),
     (re.compile(r"\b(?:winreg|ctypes|win32api|win32com|pyautogui|pynput|keyboard)\b"), "reaches into Windows"),
-    (re.compile(r"(?<![\w.])(?:eval|exec|compile|__import__)\s*\(|\bbase64\b|\bmarshal\b"), "holds hidden or made-up code"),
+    (re.compile(r"(?<![\w.])(?:eval|exec|compile|__import__)\s*\(|\bbase64\b|\bmarshal\b|\bimportlib\b|\bgetattr\s*\(\s*(?:os|sys|shutil|builtins)\b"), "holds hidden or made-up code"),
     (re.compile(r"\bos\.environ\b|\bgetenv\b|process\.env\b|\.ssh\b|\bcredential|Login Data"), "reads settings or passwords"),
     (re.compile(r"(?<![\w.])(?:[A-Za-z]:[\\/]|\\\\\w|/(?:home|etc|usr|mnt|root)/)|Path\.home\(\)|expanduser|\.\.[\\/]"), "goes outside its folder"),
 )
@@ -179,9 +179,9 @@ class Bench:
         name = re.sub(r"\.(?:exe|com)$", "", words[0].lower())
         name = "python" if name in ("py", "python3") else name
         if name not in TOOLS:
-            own = self.folder / words[0]
-            if own.is_file() and own.suffix.lower() in (".exe", "") and any(r.ran and r.ok and r.what.startswith("ran gcc") for r in self.results):
-                return [str(own.resolve()), *(self._word(w) for w in words[1:])]
+            own = (self.folder / words[0]).resolve()
+            if own.is_relative_to(self.folder.resolve()) and own.is_file() and own.suffix.lower() in (".exe", "") and any(r.ran and r.ok and r.what.startswith("ran gcc") for r in self.results):
+                return [str(own), *(self._word(w) for w in words[1:])]
             raise LookupError(f"“{words[0]}” is none of the programs I start. These are here: {', '.join(self.tools) or 'none'}")
         if name not in self.tools:
             raise LookupError(f"{name} is not on this PC. It is free: {TOOLS[name].get}. These are here: {', '.join(self.tools) or 'none'}")
@@ -206,15 +206,13 @@ class Bench:
         if name not in TOOLS or not TOOLS[name].code:
             return []
         named = [p for w in words[1:] if (p := self.folder / w).is_file()]
-        if name == "vvp":  # it was made from these
-            named += sorted(self.folder.glob("*.v")) + sorted(self.folder.glob("*.sv"))
-        elif name in ("python", "node") and named:  # a script can use the others beside it
-            named += [p for p in sorted(self.folder.rglob("*")) if p.suffix in (".py", ".js", ".mjs", ".cjs") and p not in named]
-        return named
+        # a script can use the others beside it, and a simulation was made from all of these
+        beside = {"python": (".py", ".pyw"), "node": (".js", ".mjs", ".cjs"), "vvp": (".v", ".sv", ".vh"), "yosys": (".ys", ".tcl"), "ngspice": (".cir", ".sp", ".net", ".lib", ".spiceinit")}.get(name, ())
+        return named + [p for p in sorted(self.folder.rglob("*")) if p.is_file() and p.suffix.lower() in beside and p not in named]
 
     def reaches(self, words: list[str]) -> list[str]:
         """What the code would do beyond its folder, as far as its words tell it. Not finding anything proves nothing."""
-        code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in self.scripts(words) if p.suffix.lower() not in (".vvp", ".exe", ""))
+        code = "\n".join([*words[1:], ""]) + "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in self.scripts(words) if p.suffix.lower() not in (".vvp", ".exe", ""))
         return [told for pattern, told in _REACHES if pattern.search(code)]
 
     def seal(self, words: list[str]) -> str:

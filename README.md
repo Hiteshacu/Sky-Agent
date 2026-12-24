@@ -61,8 +61,10 @@ Every sentence is sorted first, by rules:
 "Look for a bottle here and add the best rated one to my basket" needs several steps that depend on what the page shows. Sky looks at the screen, lets an AI choose one step, does it, checks what changed, and goes on. ⋯ → Settings → **Tasks** says who chooses the steps:
 
 - **laptop** (normal): a bigger AI on this laptop through [Ollama](https://ollama.com), tried with `qwen3.5:9b` (6.6 GB, a graphics card with 8 GB, plugged in). Without it, longer tasks are not done and everything else works as before.
-- **online**: only if you switch it on, with an NVIDIA key. Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
+- **online**: only if you switch it on, with a key of your own: NVIDIA, Google Gemini, OpenRouter, Z.ai, or **own** for any service with an address that works like OpenAI's. With NVIDIA: Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
 - **off**.
+
+**Making things** (new): “Design a 4 bit counter in Verilog”, “Write a Python program that counts words”, “Design a low pass filter for 1 kHz”, “Make a csv table of these buses”. Sky says what must be true in the end, writes the files into `Documents\Sky Agent`, and tries them with the free programs you have (Python, Icarus Verilog, Yosys, ngspice, OpenSCAD, KiCad). It asks before each start and calls nothing finished without a test that passed. If a program is missing, it names it and installs nothing. There is no closed-off area: what you allow runs like any other program on your PC, so read the question. A simulated chip is a design, not a chip ready for a factory.
 
 To use Nemotron: get a key at [build.nvidia.com](https://build.nvidia.com/settings/api-keys), open ⋯ → Settings → **Tasks**, choose **online**, paste the key, press **Test the AI**, then **Save**.
 
@@ -238,6 +240,10 @@ skyagent/
   agent.py     runs the plan and the desktop loop; tools, approvals, target-window guard
   jobs.py      is it one clear command, or a job of several steps?
   tasker.py    longer tasks: look, decide, act, check
+  rounds.py    one row of a list after the other, days in a calendar
+  workshop.py  making things with files and programs
+  bench.py     the folder of a piece of work, the programs that may run, their results
+  knowhow/     advice for each sort of work, one page each
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
   choices.py, question_intent.py   practice questions with several answers
   travel.py, events.py, dates.py   bus and film sites, calendar entries, dates in words

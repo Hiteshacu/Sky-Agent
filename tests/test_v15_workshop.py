@@ -86,6 +86,30 @@ class TheBench(unittest.TestCase):
                 self.bench.write("a.py", plain)
                 self.assertEqual(self.bench.reaches(self.bench.command("python a.py")), [])
 
+    def test_commands_inside_a_command(self) -> None:
+        self.bench.tools["yosys"] = "/bin/yosys"
+        for line in ('yosys -p "exec -- del x"', 'yosys -p "read_verilog a.v; !del x"', 'yosys -p "stat; shell"'):
+            with self.subTest(line):
+                self.assertEqual(self.bench.reaches(self.bench.command(line)), [] if line.endswith('shell"') else ["starts other programs"])
+        self.bench.write("other.ys", "exec -- del x")
+        self.bench.write("synth.ys", "script other.ys")
+        self.assertEqual(self.bench.reaches(self.bench.command("yosys -s synth.ys")), ["starts other programs"])
+
+    def test_a_whole_folder_is_read_before_it_is_started(self) -> None:
+        self.bench.write("src/__main__.py", "import subprocess")
+        self.assertEqual(self.bench.reaches(self.bench.command("python src")), ["starts other programs"])
+
+    def test_own_programs_only_from_this_folder_and_only_after_the_compiler(self) -> None:
+        (self.bench.folder.parent / "x.exe").write_bytes(b"MZ")
+        (self.bench.folder / "y.exe").write_bytes(b"MZ")
+        for line in ("../x.exe", "y.exe"):
+            with self.subTest(line), self.assertRaises(LookupError):
+                self.bench.command(line)
+        self.bench.note("ran gcc -o y.exe y.c", True, "", ran=True)
+        self.assertEqual(self.bench.command("y.exe 3")[1:], ["3"])
+        with self.assertRaises(LookupError):
+            self.bench.command("../x.exe")
+
     def test_code_beside_the_script_counts_too(self) -> None:
         self.bench.write("helper.py", "import shutil\nshutil.rmtree('x')")
         self.bench.write("a.py", "import helper")
@@ -210,6 +234,11 @@ class Making(unittest.TestCase):
         self.make(self.TASK, POINTS, do("write_file", "add.py", "def add(a, b:\n    return a", "python add.py"), *self.WRITE[1:], do("finished", text="Done.", proofs=[4]), {"point_1": "yes"})
         self.assertEqual(self.ran, ["python test_add.py"])
         self.assertIn("the file has a fault: line 1", self.ai.steps[1])
+
+    def test_code_in_the_command_goes_into_a_file(self) -> None:
+        self.make(self.TASK, POINTS, do("write_file", "add.py", CODE, "python -c \"from add import add; assert add(2, 3) == 5; print('PASS')\""), do("finished", text="Done.", proofs=[3]), {"point_1": "yes"})
+        self.assertEqual(self.ran, ["python try_2.py"])
+        self.assertIn("--- try_2.py\nfrom add import add; assert add(2, 3) == 5; print('PASS')", self.ai.steps[1])
 
     def test_going_on_with_it(self) -> None:
         self.make(self.TASK, *self.WRITE, *self.DONE)
