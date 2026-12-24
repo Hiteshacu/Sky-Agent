@@ -128,6 +128,7 @@ for what in (agent._last_run_in_editor, agent._whole_terminal):
     print(f"  -- {what.__name__}: {len(text)} letters {json.dumps(text[-400:])}, cursor in {screen.box_with_cursor(editor.hwnd)[:60]!r}", flush=True)
 opened = agent._editor_command("Chat: Open Chat", control)
 time.sleep(3)
+print("     around:", screen.around_cursor(editor.hwnd)[:300])
 print("  -- chat opened:", opened, "| cursor in", repr(screen.box_with_cursor(editor.hwnd)), "| around:", screen.around_cursor(editor.hwnd)[:900], "| boxes:", [(e.name[:90], e.focused) for e in screen.hidden_inputs(editor.hwnd)], flush=True)
 look("with the chat")
 CASES = {
@@ -136,7 +137,7 @@ CASES = {
     "paste": "search the error in VS Code and paste the solution in the AI chat",
     "live": "search this error in Google and tell me how to solve it",
 }
-for name in sys.argv[3:] or CASES:
+for name in sys.argv[3:] or ("notes", "paste", "live", "chat"):  # the chat last: without an account the editor asks to sign in then
     live = name == "live"
     browse.ENGINES = engines if live else (("Google", f"http://127.0.0.1:{server.server_port}/search?q="),)
     count += not live
@@ -176,7 +177,7 @@ for name in sys.argv[3:] or CASES:
     elif name == "chat":  # nobody is signed in here, so the editor may keep the words: then Sky has to say so, and must not send twice
         winapi.focus_window(editor.hwnd)
         look("the chat afterwards")
-        right = found and clean and kept and len(asked) == 1 and (result.success or "still in its box" in result.summary)
+        right = found and clean and kept and len(asked) == 1 and (result.success or "asks you to sign in" in result.summary)
     else:
         right = result.success and clean and kept and (live or found and len(asked) == 1)
     good += right and not live

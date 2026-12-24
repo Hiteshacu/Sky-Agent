@@ -549,6 +549,8 @@ EDITORS = frozenset(("code.exe", "code - insiders.exe", "vscodium.exe", "codium.
 _CHAT_COMMANDS = ("Chat: Open Chat", "Chat: Focus Chat Input")
 _CHAT_BOX = re.compile(r"\bchat input\b|\b(?:ask|message|prompt|chat|reply|type)\b(?!.*\b(?:search|filter|command to run|terminal)\b)", re.IGNORECASE)
 
+_PLAIN_VIEW = re.compile(r"accessible-(?:buffer|view)", re.IGNORECASE)
+_SIGN_IN = re.compile(r"^(?:continue|sign in|log ?in) (?:with|to|using)\b|^sign in$|^log ?in$", re.IGNORECASE)
 _CHAT_AROUND = re.compile(r"(?<![a-z])(?:chat|interactive-(?:session|input)|composer)(?![a-z])", re.IGNORECASE)  # how editors call the part of the window
 
 
@@ -650,20 +652,19 @@ class Errors(_Base):
         return ""
 
     def _whole_terminal(self, control: Control) -> str:
-        """All that stands in the terminal of an editor: selected, copied, and the selection taken away again."""
-        if not self._editor_command("Terminal: Select All", control):
+        """All that stands in the terminal of an editor. Its own view for people who cannot see the screen is plain text: that is opened,
+        copied and closed again. Keys go there only when this view is really open: Ctrl+C in the terminal itself would stop a program."""
+        if not self._editor_command("Terminal: Focus Accessible Terminal View", control):
             return ""
         window, text = winapi.root_window(winapi.foreground_window()), ""
-        for _ in range(12):
-            chosen = screen.selected_in_box(window) if screen.box_with_cursor(window).lower().startswith("terminal") else 0
-            if chosen:
+        for _ in range(15):
+            if _PLAIN_VIEW.search(screen.around_cursor(window)):
+                with inputs.kept_clipboard():
+                    inputs.press("ctrl+a", control)
+                    text = (inputs.copied(control) or "").replace("\r\n", "\n").replace("\xa0", " ")
+                inputs.press("esc", control)
                 break
             control.sleep(0.1)
-        # Ctrl+C without a selection would stop the program that runs there, and in another box it would copy something else
-        if chosen:
-            with inputs.kept_clipboard():
-                text = (inputs.copied(control) or "").replace("\r\n", "\n")
-        self._editor_command("Terminal: Clear Selection", control)
         return text
 
     def _error_text(self, now: screen.Observation) -> str:
@@ -793,6 +794,7 @@ class Errors(_Base):
 
         window = winapi.root_window(winapi.foreground_window())
         name = screen.box_with_cursor(window)
+        asks = {e.name for e in self._observe().elements if e.kind == "button" and _SIGN_IN.search(e.name)}
         with inputs.kept_clipboard():
             if draft := there():
                 raise Declined(f"There is already something written in the AI chat: “{draft[:60]}”. I did not write over it.", final=True)
@@ -811,7 +813,9 @@ class Errors(_Base):
                 raise RuntimeError("the box of the AI chat changed while I waited, so I did not send anything")
             inputs.press("ctrl+end", control)
             inputs.press("enter", control)
-            control.sleep(1.2)
+            control.sleep(1.5)
+            if [e.name for e in self._observe().elements if e.kind == "button" and _SIGN_IN.search(e.name) and e.name not in asks]:
+                raise Unverified("I gave it to the AI chat, but the editor now asks you to sign in, so the AI has not got it yet. Please sign in there")
             if screen.box_with_cursor(window) == name and there():
                 raise Unverified("I pressed Enter in the AI chat, but the words are still in its box. Please look; I do not send them twice")
         return "sent it to the AI chat"

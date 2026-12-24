@@ -693,6 +693,9 @@ class Tasker(_Base):
             if action == "impossible":
                 return RunResult(text or "I could not find a way to do this here.", False, steps)
             what = names.plain(element.name or element.near) if element else ""
+            if action == "click" and element is not None and what in held and _QUESTIONS.search(goal) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
+                # the AI wants it again: a whole quiz is handed in only at the user's own word, and not by a question in between
+                return RunResult(f"{_told_steps(steps) or 'It is ready.'} I stopped before “{(element.name or element.near)[:60]}”, because you did not ask for that.", not self._unsolved, steps)
             if action == "click" and element is not None and what not in held and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 held.add(what)
                 label = (element.name or element.near)[:60]

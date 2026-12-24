@@ -197,6 +197,11 @@ class OwnCode(unittest.TestCase):
         new = "        for x in items[::-1]:\n            result.append(x)"
         self.assertEqual(coder.mended(code, [{"first": 3, "last": 4, "new": new}]), [*code[:2], "    for x in items[::-1]:", "        result.append(x)", code[4]])
 
+    def test_a_mended_line_stays_where_it_was(self) -> None:
+        code = ["for x in range(3):", "    y = x", "print('Found', yy)"]
+        self.assertEqual(coder.mended(code, [{"first": 3, "last": 3, "new": "    print('Found', y)"}]), [*code[:2], "print('Found', y)"])
+        self.assertEqual(coder.mended(["for x in range(3):", "    y = x", "print(y)"], [{"first": 3, "last": 3, "new": "    print(y)"}]), ["for x in range(3):", "    y = x", "    print(y)"])  # only to move it is asked for
+
     def test_a_line_may_be_moved_out_of_a_loop(self) -> None:
         code = ["for x in range(3):", "    y = x", "    print(y)"]
         self.assertEqual(coder.mended(code, [{"first": 3, "last": 3, "new": "print(y)"}]), [*code[:2], "print(y)"])

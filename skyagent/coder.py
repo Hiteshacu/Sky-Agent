@@ -289,8 +289,9 @@ def _ways(new: str, old: Sequence[str], tabs: bool) -> list[list[str]]:
     if not new.strip():
         return [[]]
     texts = [new] + ([new.replace("\\n", "\n").replace("\\t", "    ")] if "\\n" in new and "\n" not in new.strip("\n") else [])
-    result = []
+    result: list[list[str]] = []
     for text in texts:
+        start = len(result)
         rows = [r.rstrip() for r in text.strip("\n").split("\n")]
         first = next((line for line in old if line.strip()), "")
         if tabs:
@@ -302,6 +303,9 @@ def _ways(new: str, old: Sequence[str], tabs: bool) -> list[list[str]]:
         result.append(rows)
         if (shift := len(_front(first)) - len(_front(rows[0]))) and _front(rows[0]):  # all of it is a step too far in or out
             result.append([r[-shift:] if shift < 0 and not r[:-shift].strip() else _front(first)[:shift] + r if shift > 0 and r else r for r in rows])
+            word, before = re.match(r"\w+", rows[0].strip()), first.strip()
+            if word and re.match(rf"{word[0]}\b", before) and rows[0].strip() != before:  # the same line with something mended in it: it stays where it was
+                result.insert(start, result.pop())
     return result
 
 
