@@ -97,7 +97,7 @@ class Teacher(_Base):
         if mind is None:
             raise ValueError(f"To teach I need the task AI. {taskbrain.about(self.settings)} See Settings, Tasks.")
         past: list[str] = []
-        note = ""
+        note, clicked = "", ("", "")
         self.teaching = True
         try:
             for count in range(1, STEPS + 1):
@@ -112,6 +112,10 @@ class Teacher(_Base):
                 except GroqError:
                     control.checkpoint()
                     raise
+                element = shown.numbered.get(int(a.get("number") or 0))
+                if element is not None and (element.name, element.kind) == clicked and not note and not a["done"]:  # small AIs name the same button again
+                    told += f"\n\nThe user has just clicked “{element.name}”, and the SCREEN above is what came of it. Do not name “{element.name}” again: which control is the one after that?"
+                    a = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": told}], _FORM, lambda: control.stopped, 200)
                 words = " ".join(str(a["say"]).split())
                 if a["done"] and (past or not a.get("number")):
                     self.host.clear_drawings()
@@ -121,6 +125,7 @@ class Teacher(_Base):
                 self.host.say(f"{count}. {words}")
                 self.host.status("Your turn. Say “next” when you are ready, or “stop”.")
                 before = screen.change_signature(now)
+                clicked = (element.name, element.kind) if element is not None and element.name else ("", "")
                 note = self._until_done(before, now.window.hwnd, control)
                 past.append(f"{count}. {words} ({'done' if note != '?' else 'nothing changed on the screen'})")
                 if note == "?":

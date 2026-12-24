@@ -65,7 +65,7 @@ class OnlineAI(test_v15.MadeUpAI):
 class InTheLoop(unittest.TestCase):
     """The same made-up page as for the laptop, worked on by an online AI."""
 
-    TASK = "compare the prices, choose the cheapest one and save the draft"
+    TASK = "compare the prices, choose the cheapest one and fill in the form"
 
     patches, ready = base.AgentLoopTests.setUp, test_v15.LongerTasks.setUp
     page, click, write, run_task = test_v15.LongerTasks.page, test_v15.LongerTasks.click, test_v15.LongerTasks.write, test_v15.LongerTasks.run_task
@@ -85,6 +85,13 @@ class InTheLoop(unittest.TestCase):
         self.assertIn("a later stage needs “the price in each shop”", self.ai.steps[2])
         self.assertIn("2. NOW: the cheapest is chosen", self.ai.steps[3])
         self.assertIn("stage", self.ai.forms[0]["properties"])
+
+    def test_saved_is_only_said_if_something_saved_it(self) -> None:
+        task = "find the 6 pm show, select two seats and save it as a draft"
+        lies = [step("click", 1), step("click", 2)] + [step("finished", text="Saved as a draft."), test_v15.WHOLE] * 2 + [step("finished", text="Saved as a draft.")]
+        result = self.run_task(task, *lies)
+        self.assertFalse(result.success, result)
+        self.assertTrue(result.summary.startswith("Not done yet: save it as a draft."), result.summary)
 
     def test_a_short_task_has_none(self) -> None:
         self.run_task("find the 6 pm show and select two seats", step("click", 1), step("click", 2), step("finished", text="Two seats at 6 pm."), test_v15.WHOLE)

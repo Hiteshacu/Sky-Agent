@@ -717,7 +717,11 @@ class Designing(_Base):
         if design.holds and plan.parts and not any(p.does == "holds" for p in plan.parts) and (thing := held(design.holds, plan.values.values())):
             plan.parts.append(thing)
         used = {n for p in plan.parts for text in (*p.size, *p.at) for n in _NAMES.findall(text)}  # before sizes and places are put right
+        known = solid.numbers(plan.values)[0]
         for i, p in enumerate(plan.parts):
+            if p.does == "holds" and p.shape == "box" and (box := places._box(p, known)):  # its round corners are seen from its flat side
+                thin = min(range(3), key=lambda k: box[k + 3] - box[k])
+                p = plan.parts[i] = replace(p, faces=("right", "back", "up")[thin]) if p.faces not in (("left", "right"), ("front", "back"), ("up", "down"))[thin] else p
             if p.does == "holds" and p.shape == "box" and p.round in ("0", "0.0", ""):
                 plan.parts[i] = replace(p, round=corners(v for v in plan.values.values() if v.source == "user" or v.source.startswith("page")))
         if design.holds:

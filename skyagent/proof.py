@@ -1,0 +1,64 @@
+"""What the program can tell by itself about a finished task, without asking the AI: was anything pressed at all that saves, sends or deletes?
+
+Small AIs fill in a form, leave the page, and say that it is saved. A part of the task that begins with such a word needs a step or
+words on the screen that go with it. That is not yet a proof, but without it there is none.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+_BEGIN = r"^\W*(?:(?:new|and|then|also|please|now|finally|after that)\W+)*"
+_FAMILIES = tuple((re.compile(rf"{_BEGIN}(?:{verb})\b", re.IGNORECASE), re.compile(rf"\b(?:{shown})\b", re.IGNORECASE)) for verb, shown in (
+    ("save|store", r"sav(?:e|es|ed|ing)|stor(?:e|ed)|keep|kept|appl(?:y|ied)|ok|done|updated?|confirm(?:ed)?|create|add(?:ed)?|download(?:ed)?|export(?:ed)?|bookmark|later|favou?rites?|like|star|pin|list|ctrl\+s"),
+    ("send|mail|post|share", r"sen[dt]|post(?:ed)?|publish(?:ed)?|repl(?:y|ied)|submit(?:ted)?|shared?|forward(?:ed)?|deliver(?:ed)?|enter|ctrl\+enter"),
+    ("submit|hand in|turn in", r"submit(?:ted)?|hand(?:ed)? in|turn(?:ed)? in|send|sent|finish(?:ed)?|done|check|complete[d]?|enter"),
+    ("delete|remove|erase", r"delet(?:e|ed|es)|remov(?:e|ed|es)|eras(?:e|ed)|trash|bin|clear(?:ed)?|discard(?:ed)?|unpin|empty|emptied|minus|decrease|backspace|x|0"),
+))  # fmt: skip
+_CLICKED = re.compile(r"\bclicked(?: on)? [“\"](.*?)[”\"]", re.IGNORECASE)
+_PRESSED = re.compile(r"\bpressed ([\w+ ]{1,30})", re.IGNORECASE)
+_SAID = ("saved", "sent", "submitted", "handed in", "deleted", "removed", "published", "posted", "shared")
+_TYPED = re.compile(r"\b(?:typed|types|wrote) (?:“[^”]*”|\"[^\"]*\")", re.IGNORECASE)
+_NOT_SO = re.compile(r"\b(?:not|never|no|un)[ -]?(?:yet )?(?:sav|sen|submit|delet|remov)\w*", re.IGNORECASE)
+_NOT_A_STEP = ("NOT ", "I thought", "I came back", "the user said")
+_PER = re.compile(r"(?P<money>(?:₹|\$|€|£|rs\.? ?|inr |usd |eur )?)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<after> ?(?:₹|€|rupees|dollars|euros?|rs))? ?(?:per|/|for|a) ?(?P<much>\d+(?:\.\d+)?) ?(?P<unit>kg|g|grams?|ml|cl|l|lit(?:er|re)s?)\b(?! ?\(=)", re.IGNORECASE)
+_WHOLE = {"g": ("kg", 1000.0), "gram": ("kg", 1000.0), "grams": ("kg", 1000.0), "kg": ("kg", 1.0), "ml": ("l", 1000.0), "cl": ("l", 100.0), "l": ("l", 1.0)}
+
+
+def never_done(part: str, steps: Sequence[str], shown: str) -> str:
+    """What is missing for "save it as a draft" if nothing was pressed that could save it and nothing says that it is saved; else ""."""
+    family = next((f for f in _FAMILIES if f[0].match(part)), None)
+    if family is None:
+        return ""
+    done = [s for s in steps if not s.startswith(_NOT_A_STEP)]
+    if any(ord(c) > 0x24F and c.isalpha() for s in done for label in _CLICKED.findall(s) for c in label):
+        return ""  # a page in letters that these words do not cover
+    if any(family[1].search(label) for s in done for label in (*_CLICKED.findall(s), *_PRESSED.findall(s))) or any("and pressed enter" in s.lower() for s in done) and family[1].search("enter"):
+        return ""
+    told = " ".join(_NOT_SO.sub(" ", _TYPED.sub(" ", s)) for s in (*done, shown))
+    if any(re.search(rf"\b{w}\b", told, re.IGNORECASE) for w in _SAID if family[1].fullmatch(w)):
+        return ""
+    return "no step did that, and nothing on the screen says so"
+
+
+def left_unsaved(typed: Sequence[str], label: str, before: str, now: str) -> bool:
+    """Were these words typed into a form, and has the form gone with them, by a button that saves or sends nothing?"""
+    if not typed or any(shown.search(label) for _, shown in _FAMILIES) or re.search(r"\b(?:next|continue|search|find|go|log ?in|sign ?in)\b", label, re.IGNORECASE):
+        return False
+    was, there = before.lower(), now.lower()
+    return any(t.lower() in was for t in typed) and not any(t.lower() in there for t in typed if len(t) > 1) and not re.search(r"\b(?:saved|sent|submitted)\b", _NOT_SO.sub(" ", there))
+
+
+def per_unit(text: str) -> str:
+    """"₹55 per 500 g" with "(= ₹110 per kg)" behind it: prices for different amounts are compared by calculating, not by an AI."""
+
+    def whole(m: re.Match[str]) -> str:
+        unit = m["unit"].lower()
+        name, of = _WHOLE.get(unit, ("l", 1.0))
+        much = float(m["much"]) / of
+        if not much or much == 1:
+            return m[0]
+        return f"{m[0]} (= {m['money']}{round(float(m['number'].replace(',', '')) / much, 2):g}{m['after'] or ''} per {name})"
+
+    return _PER.sub(whole, text)

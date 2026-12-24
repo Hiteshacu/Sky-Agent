@@ -134,13 +134,16 @@ def room_inside(plan: Plan) -> bool:
 def _into_the_side(plan: Plan, i: int, thing: tuple[float, ...], body: tuple[float, ...], known: Mapping[str, float]) -> None:
     """Buttons are at the sides of a flat thing. An opening for them that only goes through the back behind it moves into the nearer side."""
     p, box = plan.parts[i], _box(plan.parts[i], known)
-    if box is None or box[0] < thing[0] - 0.5 or box[3] > thing[3] + 0.5 or p.turn != ("0", "0", "0"):
+    one = _box(replace(p, copies="1"), known)
+    if box is None or one is None or one[0] < thing[0] - 0.5 or one[3] > thing[3] + 0.5 or p.turn != ("0", "0", "0"):
         return
-    left = box[0] + box[3] < thing[0] + thing[3]
+    middle, quarter = (thing[0] + thing[3]) / 2, (thing[3] - thing[0]) / 4
+    both = one[0] < middle - quarter and box[3] > middle + quarter  # the copies are for the other side
+    left = one[0] + one[3] < thing[0] + thing[3]
     outer, inner = (body[0] - 1, thing[0] + 1) if left else (body[3] + 1, thing[3] - 1)
     tall = 0.6 * (thing[5] - thing[2])
     size = (f"{abs(outer - inner):.2f}", f"{max(box[4] - box[1], 10):.2f}", f"{tall:.2f}")
-    plan.parts[i] = replace(p, shape="box", size=size, at=(f"{(outer + inner) / 2:.2f}", f"{(box[1] + box[4]) / 2:.2f}", f"{(thing[2] + thing[5] - tall) / 2:.2f}"), faces="up", copies="1", step=("0", "0", "0"), around=False, on="", round="0")
+    plan.parts[i] = replace(p, shape="box", size=size, at=(f"{(outer + inner) / 2:.2f}", f"{(box[1] + box[4]) / 2:.2f}", f"{(thing[2] + thing[5] - tall) / 2:.2f}"), faces="up", copies="2" if both else "1", step=(f"{2 * middle - outer - inner:.2f}" if both else "0", "0", "0"), around=False, on="", round="0")
 
 
 def corners_together(plan: Plan) -> None:

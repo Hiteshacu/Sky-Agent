@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, coder, dates, eyes, followups, inputs, jobs, knowhow, localai, modes, names, planning, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, eyes, followups, inputs, jobs, knowhow, localai, modes, names, planning, proof, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -491,6 +491,7 @@ class Tasker(_Base):
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
+        self._untrue = ""  # what the AI says is done, and no step did it
         self._coded: list[coder.Coded] = []  # the coding questions that were worked on
         self._no_button: set[str] = set()  # questions with a box for code and nothing to run it with
         self._unsolved: list[str] = []  # and those whose code is still wrong
@@ -506,6 +507,9 @@ class Tasker(_Base):
         if result is not None and self._unsolved:
             result.success = False
             result.summary = result.summary.rstrip() + "\n\nNot solved: " + "; ".join(self._unsolved)
+        if result is not None and result.success and self._untrue:
+            result.success = False
+            result.summary = f"Not done yet: {self._untrue}. No step did that. What I have: {result.summary}"
         self._keep_way(result is not None and result.success, bool(self._proofs) and all(ok for ok, _ in self._proofs.values()))
         if result is None or not result.success or len(self._proofs) < 3 and all(ok for ok, _ in self._proofs.values()):
             return result
@@ -549,7 +553,8 @@ class Tasker(_Base):
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
         led_to: dict[str, str] = {}  # and what came of it
         pages = 0  # how often a list was opened further
-        key = typed = ""
+        key = typed = action = what = ""
+        filled: list[str] = []  # what was typed into boxes and nothing has saved or sent yet
         offered: list[screen.Element] = []  # what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
         now: View | None = None
@@ -619,6 +624,10 @@ class Tasker(_Base):
                 offered = _suggested(typed, before, observation)
                 if offered or typed and names.plain(typed) in names.plain(came) and "new on the screen" in came:
                     came += ". These are suggestions: click the one that fits"
+                if action == "click" and came != NOTHING and proof.left_unsaved(filled, what, _values(before), _values(observation)):
+                    came += ". What you typed there is gone with that page, and nothing says that it was saved"
+                if action == "click" and came != NOTHING:
+                    filled = [t for t in filled if t.lower() in _values(observation).lower()]
                 history[-1] += came
                 last_click = "" if came == NOTHING else last_click
                 led_to[key] = came
@@ -647,7 +656,7 @@ class Tasker(_Base):
             before = observation
             self._where = _site(observation) or self._where
             last_view, now = now, view(observation, self._words(observation) + self._still_seen(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
-            figures |= set(_NUMBER.findall(f"{now.text()} {observation.page_text}"))
+            figures |= set(_NUMBER.findall(proof.per_unit(f"{now.text()} {observation.page_text}")))
             if (rows := _gone_list(last_view, now)) and rows not in notes and not (last_view and advice.get("|".join(last_view.alike))):
                 notes.append(rows)
             onward = rounds.follow(tour, now, history[-1].partition("new on the screen: ")[2] if history else "") if tour else None
@@ -787,6 +796,7 @@ class Tasker(_Base):
             element = now.numbered.get(number)
             note = str(choice.get("note") or "").strip()
             note = " ".join(p for p in re.split(r"(?<=[.!?])\s+", note) if not _PLANS.search(p) and not (hard and _STATE.search(p)))
+            note = proof.per_unit(note)
             if len(note) > 3 and note not in notes:
                 notes = [n for n in notes if n[:40] != note[:40]] + [note[: 600 if mind.online else 200]]  # the newest of several that say the same
             if action == "finished" and not corrected and (odd := _from_nowhere(text, figures)):
@@ -936,6 +946,7 @@ class Tasker(_Base):
                 handing = _question_number(observation)  # it counts once the page has reacted
             last_click, acted = spot, True
             typed = text if action == "type" and not choice.get("enter") else ""
+            filled += [typed] if typed and element is not None and not safety.is_search_field(element) else []
             history.append(done + hint)
             steps.append(done[:400])
             self.host.status(done[:160])
@@ -1021,7 +1032,7 @@ class Tasker(_Base):
                     answer = rounds.answer_of(tour, mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\n{text}"}], form, lambda: control.stopped or control.has_messages, 900), of_row)
             except GroqError:
                 control.checkpoint()
-        notes += [line[:300] for line in answer.splitlines()] if answer else [f"{row}: {'; '.join(tour.found[row])}"[:420] for row in tour.rows]
+        notes += [line[:300] for line in answer.splitlines()] if answer else [proof.per_unit(f"{row}: {'; '.join(tour.found[row])}")[:420] for row in tour.rows]
         open_parts = [w for w in wanted if not _TOLD_PART.match(w)] if answer else wanted  # telling and suggesting is done with the answer itself
         if answer and not open_parts:
             return "", answer
@@ -1064,11 +1075,16 @@ class Tasker(_Base):
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": _CHECK + (_MORE_CHECK if mind.online else "")}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
-        self._proofs = {}
+        self._proofs, answer = {}, dict(answer)
         for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
-            proof = str(answer.get(f"proof_{i}") or "").strip()
-            if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(proof, shown)):
+            words = str(answer.get(f"proof_{i}") or "").strip()
+            if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(words, shown)):
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", f"“{odd}” is not on the screen and not in the steps"
+            if str(answer.get(f"done_{i}")).lower() == "yes" and (missed := proof.never_done(part, history, now.text())):
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "no", missed
+                self._untrue = part
+            elif self._untrue == part:
+                self._untrue = ""
             self._proofs[part] = (str(answer.get(f"done_{i}")).lower() == "yes", str(answer.get(f"proof_{i}") or "").strip()[:110])
         for i, rule in enumerate(self._forbidden, 1):
             if str(answer.get(f"kept_{i}") or "yes").lower() != "no":
@@ -1445,6 +1461,11 @@ def _switched(before: screen.Observation, now: screen.Observation) -> str:
     old, new = states(before), states(now)
     told = [f"“{name[:60]}” is {state} now" for (kind, name), state in new.items() if state and old.get((kind, name), state) != state]
     return "; ".join(told[:3]) + "; " if told else ""
+
+
+def _values(observation: screen.Observation) -> str:
+    """What stands in the boxes."""
+    return "\n".join(str(e.value) for e in observation.elements if e.editable and e.value)
 
 
 def _changed(before: screen.Observation, now: screen.Observation) -> str:
