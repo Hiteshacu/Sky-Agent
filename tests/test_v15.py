@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -382,6 +383,30 @@ class LongerTasks(unittest.TestCase):
         result = self.run_task("fill in this form with my town Mysore and age 25", step("type", 3, "Cedar Tree"))
         self.assertEqual((self.values, result.success), ({}, False))
         self.assertIn("You did not say these words", self.host.confirms[0][0])
+
+    def test_a_made_up_number_is_never_typed(self) -> None:
+        """The real Qwen filled an empty box "Phone" with 1234567890. The user is not even asked about that."""
+        self.rows[1] = ("edit", "Phone")
+        self.run_task("fill in this form with my name Maple Leaf", step("type", 3, "Maple Leaf", then=[{"action": "type", "name": "Phone box", "text": "1234567890"}]), step("finished", text="Done."), WHOLE)
+        self.assertEqual((self.values, self.host.confirms), ({"Full name": "Maple Leaf"}, []))
+        self.assertIn("nobody gave “1234567890”", self.ai.steps[1])
+        box = Element(1, "edit", "Phone", Rect(0, 0, 90, 20), editable=True)
+        self.assertFalse(tasker._made_up("98765 43210", box, "my number is 9876543210", ""))
+        self.assertFalse(tasker._made_up("98765 43210", box, "call the shop", "Shop: 9876543210"))
+
+    def test_a_date_is_written_as_the_page_writes_it(self) -> None:
+        for text, there, wanted in (("24 December", "22 December 2099", "24 December "), ("December 24", "Dec 22, 2099", "Dec 24, "), ("24 December", "", "24 December"), ("Team review", "22 December 2099", "Team review"),
+                                    ("24 December 2027", "22 December 2099", "24 December 2027")):  # fmt: skip
+            got = tasker._dated_like(text, there)
+            self.assertTrue(got.startswith(wanted), got)
+            self.assertEqual(bool(re.search(r"\d{4}$", got)), wanted.endswith((" ", "2027")), got)
+
+    def test_a_step_named_with_its_kind(self) -> None:
+        for name in ("button 2 seats", "2 seats button", "2 seats"):
+            with self.subTest(name):
+                self.clicked.clear()
+                self.run_task(self.CINEMA, step("click", 1, then=[{"action": "click", "name": name, "text": ""}]), step("finished", text="Done."), WHOLE)
+                self.assertEqual(self.clicked, ["6:00 PM", "2 seats"])
 
     def test_an_answer_of_the_user_counts_as_their_words(self) -> None:
         self.run_task("fill in this form for me and tick what fits", step("ask_user", text="What is your name?"), step("type", 3, "Maple Leaf"), step("finished", text="Done."), WHOLE)

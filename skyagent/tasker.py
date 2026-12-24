@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, inputs, jobs, modes, names, safety, screen, skills, taskbrain, travel
+from . import apps, aware, dates, inputs, jobs, modes, names, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -139,6 +139,7 @@ _GOES_THROUGH = re.compile(r"\b(?:next|each|every|all|questions|quiz|mcqs|rest|u
 _WRITES = re.compile(r"\b(?:answer|solve|complete .{0,30}(?:quiz|questions?|exercises?)|write|compose|draft|reply|respond|summar\w+|translate|comment)\b|\bquer(?:y|ies)\b", re.IGNORECASE)
 _PERSONAL = re.compile(
     r"\b(?:(?:first|last|full|middle|sur|user|your|father\S*|mother\S*) ?name|name|phone|mobile|contact|e-?mail|address|street|city|town|state|country|zip|pin ?code|postal|age|birth\w*|dob|gender|passport|aadhaar|pan|licen[cs]e|id|to|cc|bcc|recipients?)\b", re.IGNORECASE)  # fmt: skip
+_KIND_WORD = re.compile(r"^(?:check ?box|radio(?: button)?|button|link|combo ?box|edit|text ?box|box|field|tab|option|list)\b|\b(?:check ?box|radio(?: button)?|button|link|combo ?box|text ?box|box|field|tab|option)$")
 NOTHING = " -> nothing changed"
 _STATE = re.compile(r"\b(?:(?:already|is|are|was|has|have|been) (?:selected|chosen|answered|submitted|saved)|ready (?:to|for))\b", re.IGNORECASE)  # stands on the screen or in the steps; as a note it is soon wrong
 _WITHOUT_NUMBER = ("scroll_down", "scroll_up", "go_back", "wait")
@@ -596,6 +597,12 @@ class Tasker(_Base):
                 empty_handed.add(here)
                 history.append(f"NOT done: no answer is chosen yet, every option is still off: {' | '.join(free)[:300]}. Click the right one first, then “{element.name or element.near}”.")
                 continue
+            if action == "type" and element is not None:
+                text = _dated_like(text, element.value or "")
+                if refused < 3 and _made_up(text, element, said, f"{notes} {history} {now.text()}"):
+                    refused += 1
+                    history.append(f"NOT done: nobody gave “{text[:40]}”, so it must not go into “{element.name or element.near}”. Leave that box empty and go on; ask_user only if the page insists on it.")
+                    continue
             spot = f"{what}|{element.kind}|{element.rect.left // 20}|{element.rect.top // 20}" if action == "click" and element is not None else ""
             if spot and spot == last_click and not _GOES_ON.search(element.name or element.near):  # type: ignore[union-attr]
                 last_click = ""  # asked once; if something is missing, the second click may be right
@@ -916,6 +923,26 @@ def _instructions() -> str:
     return PROMPT + f"\nToday is {datetime.now():%A, %d %B %Y}."
 
 
+def _dated_like(text: str, there: str) -> str:
+    """"24 December" for a box that holds "22 December 2026": written the way the page writes it, with the year."""
+    if re.search(r"\b\d{4}\b", text) or not _DATE_TEXT.fullmatch(text.strip()):
+        return text
+    for style in ("%d %B %Y", "%d %b %Y", "%B %d, %Y", "%b %d, %Y", "%A, %d %B %Y", "%a, %d %b %Y"):
+        try:
+            datetime.strptime(there.strip(), style)
+            day = dates.parse_day(text, datetime.now().date())
+        except ValueError:
+            continue
+        return re.sub(r"\b0(\d)\b", r"\1", f"{day:{style}}") if not re.search(r"\b0\d\b", there) else f"{day:{style}}"
+    return text
+
+
+def _made_up(text: str, box: screen.Element, said: str, seen: str) -> bool:
+    """A phone number, a code or an address for a box about a person that neither the user nor any page ever gave."""
+    bare = re.sub(r"[\s().+-]", "", text)
+    return bool(_PERSONAL.search(f"{box.name} {box.near}") and re.search(r"\d{5}|@", bare)) and not from_user(text, said) and bare.lower() not in re.sub(r"[\s().+-]", "", f"{said} {seen}").lower()
+
+
 def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool) -> dict[str, Any] | None:
     """The next step the AI named ahead, if the screen is as it expected: the control is there, once, and the step before did
     something. Otherwise the AI looks again. A button that commits to something always gets a fresh look."""
@@ -924,7 +951,8 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
     step = plan.pop(0)
     action, name, text = str(step.get("action")), names.plain(str(step.get("name") or "")), str(step.get("text") or "").strip()
     types = action == "type"
-    found = [n for n, e in now.numbered.items() if name and name in (names.plain(e.name), names.plain(e.near)) and e.editable == types and (types or e.kind not in _PLAIN)]
+    called = {name, _KIND_WORD.sub("", name).strip()} - {""}  # "checkbox Science", "Search button"
+    found = [n for n, e in now.numbered.items() if called & {names.plain(e.name), names.plain(e.near)} and e.editable == types and (types or e.kind not in _PLAIN)]
     if action not in ("click", "type") or len(found) != 1 or types and not text:
         return None
     element = now.numbered[found[0]]
