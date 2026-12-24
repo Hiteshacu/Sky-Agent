@@ -27,6 +27,13 @@ for models in ([],["qwen3.5:9b","qwen3.5:4b"]):
             if x.winfo_reqwidth()>x.winfo_width()+2 or x.winfo_reqheight()>x.winfo_height()+2 or right>w.winfo_rootx()+w.winfo_width()+1 or low>high+1:
                 faults.append(f"{title}: cut off: {str(x.cget('text'))[:60]!r}")
         screen.grab(winapi.Rect(w.winfo_rootx()-8,w.winfo_rooty()-34,w.winfo_rootx()+w.winfo_width()+8,high+8)).save(OUT/f"{title}{'-with-Ollama' if models else ''}.png")
+    page=w.nametowidget(tabs.tabs()[[tabs.tab(i,"text") for i in range(tabs.index("end"))].index("Tasks")]); tabs.select(page)
+    for service in taskbrain.SERVICES:  # only the key box of the chosen service is there, and the page still fits
+        d.vars["task_service"].set(service); w.update(); shown=[x for x in under(page) if x.winfo_class()=="TEntry" and x.winfo_viewable() and x.cget("show")]
+        if len(shown)!=1 or d._values().task_service!=service: faults.append(f"{service}: {len(shown)} key boxes")
+        if w.winfo_rooty()+w.winfo_height()>w.winfo_screenheight(): faults.append(f"Tasks with {service}: does not fit on the screen ({w.winfo_width()}x{w.winfo_height()})")
+        if service=="own" and models: screen.grab(winapi.Rect(w.winfo_rootx()-8,w.winfo_rooty()-34,w.winfo_rootx()+w.winfo_width()+8,w.winfo_rooty()+w.winfo_height()+8)).save(OUT/"Tasks-own-service.png")
+    d.vars["task_service"].set("nvidia"); w.update()
     for choice in taskbrain.CHOICES:
         d.vars["task_ai"].set(choice); got=d._values()
         if got.task_ai!=choice: faults.append(f"{choice} is not taken over")

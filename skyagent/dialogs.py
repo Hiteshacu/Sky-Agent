@@ -12,7 +12,7 @@ from dataclasses import fields, replace
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from . import account, apps, brain, ears, inputs, modes, names, product, providers, taskbrain
+from . import account, apps, bench, brain, ears, inputs, modes, names, product, providers, taskbrain
 from .config import DATA_DIR, Settings, clear_history, keys_on_this_pc
 from .drawing import COLORS
 from .groq import check_services
@@ -127,23 +127,42 @@ class SettingsDialog:
             note("No fitting AI was found on this laptop. After installing Ollama, type in a terminal: ollama pull qwen3.5:9b (6.6 GB).")
         note("online: works on every laptop and needs an API key, but the text on your screen is sent to the service you choose while a task runs.")
         add("Service for online", "task_service", "choice", values=list(taskbrain.SERVICES))
-        note("own: any service with an address like https://api.example.com/v1 that works like OpenAI's. For the others the model may stay empty; I then use the first one of the list.")
+        note("own: any other service that works like OpenAI's, with an address like https://api.example.com/v1. Otherwise the model may stay empty.")
         add("Model", "task_model", "models")
+        keys_here = {} if product.ONLINE_AI else {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
         if not product.ONLINE_AI:
-            for name in taskbrain.SERVICES[:-1]:
+            self.pc_keys = {n: tk.BooleanVar(value=n in s.keys_from_this_pc) for n in keys_here}
+        parts: dict[str, list[tk.Widget]] = {}  # what belongs to each service; only the chosen one is shown
+        for name in taskbrain.SERVICES:
+            there = set(page.winfo_children())
+            if name == "own":
+                add("Address", "own_api_address", "text")
+                add("Key", "own_api_key", "secret")
+                note("It stays on this laptop and goes only to that address. A paid service costs money with every step.")
+            elif not product.ONLINE_AI:
                 service = providers.PROVIDERS[name]
                 add(f"{service.title.partition(' (')[0]} key", f"{name}_api_key", "secret")
-                note(f"{service.terms} Key: {service.key_page.removeprefix('https://')}", service.key_page)
-            here_already = {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
-            self.pc_keys = {n: tk.BooleanVar(value=n in s.keys_from_this_pc) for n in here_already}
-            for n, tick in self.pc_keys.items():
-                ttk.Checkbutton(page, variable=tick, text=f"or use the {providers.PROVIDERS[n].title.partition(' (')[0]} key that is already on this PC").grid(row=page.grid_size()[1], column=1, sticky="w")
-        add("Own service: address", "own_api_address", "text")
-        add("Own service: key", "own_api_key", "secret")
-        note("Keys stay on this laptop, and each goes only to its own service. A paid service costs money with every step.")
+                note(f"{service.terms} The key stays on this laptop and goes only there. Get one: {service.key_page.removeprefix('https://')}", service.key_page)
+                if name in keys_here:
+                    ttk.Checkbutton(page, variable=self.pc_keys[name], text="or use the key that is already on this PC").grid(row=page.grid_size()[1], column=1, sticky="w")
+            parts[name] = [w for w in page.winfo_children() if w not in there]
+
+        def only_chosen(*_: object) -> None:
+            for name, widgets in parts.items():
+                for w in widgets:
+                    w.grid() if name == self.vars["task_service"].get() else w.grid_remove()
+
+        self.vars["task_service"].trace_add("write", only_chosen)
+        only_chosen()
         note("off: longer tasks are not done.")
+
+        page = new_page("Making")
+        note("“Design a 4 bit counter in Verilog”, “write a program that counts words”: Sky writes files into Documents\\Sky Agent and tries them with the programs on this PC. It uses the AI chosen under Tasks.")
         add("Making things", "workshop", "choice", values=["each start", "one yes", "off"])
-        note("Programs, chip and circuit designs, 3D parts, tables: I write files into Documents\\Sky Agent and try them with the programs you have. each start: I ask before I run anything. one yes: I ask once for each piece of work, and again if code does more than work in its folder. There is no closed-off area: what you allow runs like any other program on your PC.")
+        note("each start: I ask before I run anything. one yes: I ask once for each piece of work, and again if code seems to do more than work in its folder.")
+        note("There is no closed-off area: what you allow runs like any other program on your PC.")
+        tools = bench.on_this_pc()
+        note("Found here: " + (", ".join(tools) or "none") + ". I install nothing. More free ones: " + ", ".join(t for t in bench.TOOLS if t not in tools) + ".")
 
         page = new_page("Voice")
         add("Microphone", "hands_free", "check", text="keep listening until I switch it off")

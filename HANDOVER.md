@@ -82,7 +82,7 @@ The owner asked for four things: the bus task faster, all other tasks faster, li
 
 - Files are written only in the folder of the work, never of a kind that Windows starts by itself (.bat, .ps1, .exe …).
 - Only programs of the list `bench.TOOLS` are started, without a shell, without pipes, without the keys in the environment, and at most 2 minutes each. Nothing is ever installed; if a program is missing, Sky names it and its page.
-- Every start shows the command, the folder and the files with code. The Allow counts for this command with this code; one changed letter, and Sky asks again. Settings → Tasks → Making things → **one yes** asks once for each piece of work.
+- Every start shows the command, the folder and the files with code. The Allow counts for this command with this code; one changed letter, and Sky asks again. Settings → Making → **one yes** asks once for each piece of work.
 - Code that deletes, uses the internet, starts other programs, reads passwords or leaves its folder is named in the question and always asked about, also with "one yes". This is found by its words (`_REACHES`), so clever code could hide it. It is a warning, not a wall.
 
 ### Safety of the loop
