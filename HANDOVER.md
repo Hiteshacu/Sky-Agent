@@ -102,6 +102,22 @@ The owner asked for a version for users: it runs without crashing, an .exe that 
 
 **Decided here, to be changed if the owner wants:** Claude Opus 5.6 is the first Claude (it keeps what is sent for 30 days at Anthropic); the others can be chosen in the same window. Names and prices of the models are from 24 December 2026; the official pages of OpenAI and xAI could not be opened from the cloud session, so their names come from their Python packages and search results.
 
+### New on 24 December, later: memory as a graph, following up, checking every instruction
+
+The owner asked: after "open red bus and search bus", a later "from Barkur to Bangalore" must go on with that task; Sky must not go on or type by itself; long instructions must be followed completely and then checked, as NOCA does; take the best open project for shared memory as the model.
+
+| File | What it does |
+|---|---|
+| `skyagent/graph.py` | Tasks, places and details as nodes, links with "valid from" and "valid until", each from one sentence. SQLite, `data/memory.db`. `now` is the task being worked on; `whole()` puts a new sentence into it, `for_ai()` tells the task AI what was done before, `resume()` finds an older task, `recall()` answers questions, `picture()` draws it. Design after Graphiti, nothing copied |
+| `skyagent/followups.py` | Which sentences are only a detail (route, day, time, price, number, size, colour) or a next step ("the cheapest one"), and how they are put into the task. No rules for single sites |
+| `skyagent/agent.py` | `_belongs()` before everything else in `run()`, `_note_task()` after it, `_past()` for questions |
+| `skyagent/aware.py`, `ui.py` | A follow-up is not "corrected" into something else, and is added to a longer task that is still running |
+| `skyagent/travel.py` | Without a route: open the site, say what is missing, stop. A question accepts "from Barkur to Bangalore tomorrow" as its answer |
+| `skyagent/jobs.py` | Sentences and lines are parts too; `rules()` are the prohibitions |
+| `skyagent/tasker.py` | Shows prohibitions and earlier steps; the same button in a second row only if the task speaks of several (`_wanted_too`); invented words are refused once, then asked about; numbers in the answer must have stood on a screen (`_from_nowhere`); proofs are compared with what was there (`_not_there`); the list with ✓ and ✗ |
+
+Limits: details of a sort the list in `followups.SORTS` does not know ("with a window seat please") are new sentences for the old ways, not follow-ups. A detail replaces another one of the same sort; two days in one task ("on Friday and Sunday") are not kept apart. If the AI presses the button of the wrong row first, it is told so but does not always find the way to undo it.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.

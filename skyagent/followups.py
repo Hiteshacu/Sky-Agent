@@ -7,12 +7,14 @@ sorts of details people give afterwards. What does not clearly belong to the tas
 
 from __future__ import annotations
 
+import contextlib
 import re
+from datetime import date
 
 from . import dates, jobs, talk
 
 _AMOUNT = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3})"
-_NAME = r"[^\W\d_][\w'’.-]*(?: (?!(?:to|from|on|at|for|under|below|above|over|after|before|in|by|with|and|then|today|tomorrow|next|this|only|instead|please)\b)[^\W\d_][\w'’.-]*){0,3}"
+_NAME = r"(?!(?:where|what|which|who|when|how|why|here|there|now|then|me|you|it|that|this|scratch|beginning|start)\b)[^\W\d_][\w'’.-]+(?: (?!(?:to|from|on|at|for|under|below|above|over|after|before|in|by|with|and|then|today|tomorrow|next|this|only|instead|please)\b)[^\W\d_][\w'’.-]*){0,3}"
 _DAY = r"(?:(?:on|for|this|the) )*" + dates.DAY.pattern.replace(r"\b(?:", "(?:", 1)
 _CLOCK = r"(?:\d{1,2}(?:[:.]\d\d)? ?(?:[ap]\.?m\b\.?|o'?clock)|\d{1,2}:\d\d|noon|midnight)"
 # The sorts of details. One of each belongs to a task; a new one replaces the old one.
@@ -20,15 +22,16 @@ SORTS: dict[str, re.Pattern[str]] = {k: re.compile(v, re.IGNORECASE) for k, v in
     "from": rf"(?:starting |leaving |departing )?from (?!\d|{_CLOCK})(?:the )?(?P<v>{_NAME})",
     "to": rf"(?:going |travel(?:l?ing)? |up )?to (?!\d|(?:be|do|go|get|see|make|find|book|open)\b)(?:the )?(?P<v>{_NAME})",
     "day": rf"(?P<v>{_DAY})",
-    "time": rf"(?P<v>(?:at|after|before|around|by|from|until|till) {_CLOCK}|in the (?:morning|afternoon|evening|night)|at night|(?:early|late) (?:morning|evening|night))",
+    "time": rf"(?P<v>(?:at|after|before|around|by|from|until|till) {_CLOCK}|in the (?:morning|afternoon|evening|night)|at night|(?:early |late )?(?:morning|afternoon|evening|night))",
     "price": r"(?P<v>(?:under|below|less than|cheaper than|up to|within|over|above|more than|between|around) (?:₹|rs\.? ?|inr |\$|€|£)?\d[\d,.]*k?(?: ?(?:and|to|-) ?(?:₹|rs\.? ?|\$|€|£)?\d[\d,.]*k?)?(?: ?(?:rupees|rs|inr|dollars|euros?|pounds|bucks))?(?! ?(?:people|persons|seats?|tickets?|o'?clock|[ap]m)\b))",
     "count": rf"(?:for )?(?P<v>{_AMOUNT} (?:people|persons?|passengers?|adults?|children|kids|guests?|seats?|tickets?|rooms?|nights?|pieces|of (?:them|those)))",
     "size": r"(?:in )?(?P<v>size (?:\d{1,3}(?:\.\d)?|x{0,3}[sml]|small|medium|large|extra large)|(?:small|medium|large) size)",
     "colour": r"(?:in |the )?(?P<v>(?:(?:dark|light) )?(?:red|blue|green|black|white|yellow|grey|gray|pink|brown|orange|purple|silver|golden?) ?(?:colou?r|ones?)?)",
-    "only": rf"(?P<v>(?:only|just|with(?:out)?) (?!(?:it|that|this|you|me|him|her|them|one)\b){_NAME})",
+    "kind": r"(?P<v>(?:(?:only|just) )?(?:non[- ]?)?(?:ac|a/c|air[- ]conditioned|veg(?:etarian)?|vegan)(?: (?:semi )?(?:sleeper|seater|room|bus|food))?|(?:(?:only|just) )?(?:semi[- ])?(?:sleeper|seater)|(?:first|second|business|economy) class|one[- ]way|round trip|return trip|direct|non[- ]?stop)",
+    "only": rf"(?P<v>(?:only|with(?:out)?) (?!(?:it|that|this|you|me|him|her|them|one|(?:a |any )?(?:doubt|problems?|pleasure|issues?|questions?|reason))\b){_NAME})",
 }.items()}  # fmt: skip
 _LEAD = re.compile(
-    r"(?:(?:please|okay|ok|and|now|so|then|also|well|actually|no|sorry|yes|sky|uh|um|i mean(?:t)?|i said|let'?s say|say|maybe|rather)[\s,]+"
+    r"(?:(?:please|okay|ok|and|now|so|then|also|well|actually|no|sorry|yes|sky|uh|um|i mean(?:t)?|i said|let'?s say|say|maybe|rather|leaving|starting|departing|travelling)[\s,]+"
     r"|(?:make|change|set|switch|move) (?:it|that|this|the (?:date|day|time|route|price|place|town|city))(?: to| for| into)?\s+"
     r"|(?:it (?:should|must|has to) be|it(?:'s| is)|(?:what|how) about|try(?: it)?(?: with)?|look(?: it up)? for|do it for)\s+"
     r"|(?:i (?:want|need|have|would like|'d like)|i'd like)(?: (?:it|to (?:go|travel|leave|start|fly|book it|be there)|that))?\s+(?=(?:from|to|on|at|for|under|below|after|before|in|only|with|today|tomorrow|next)\b))", re.IGNORECASE)  # fmt: skip
@@ -47,7 +50,7 @@ _OPEN_TO_MORE = re.compile(r"\b(?:search|find|look|book|reserve|show|check|compa
 _BEST = r"(?:cheapest|lowest|costliest|highest|best(?: rated)?|top(?: rated)?|fastest|quickest|shortest|longest|earliest|latest|nearest|closest|newest|oldest|biggest|smallest)"
 _ON = re.compile(
     rf"(?:sort|filter|arrange|group|narrow|limit|order) (?:it |them |these |those |this |the (?:list|results?|page) )*(?:by|for|to|with|from)\b.{{2,80}}"
-    rf"|(?:(?:select|choose|pick|take|open|show(?: me)?|suggest(?: me)?|tell me|give me|find(?: me)?|go (?:with|for)|i(?:'ll| will)? (?:want|take|prefer))\s+)?(?:the |a )?(?:\w+ )?{_BEST}(?: (?:one|ones|of (?:them|these|those)|option|\w+))?(?: (?:and|then|,).{{2,120}})?"
+    rf"|(?:(?:select|choose|pick|take|open|show(?: me)?|suggest(?: me)?|tell me|give me|find(?: me)?|go (?:with|for)|i(?:'ll| will)? (?:want|take|prefer))\s+)?(?:the |a )?(?:\w+ )?{_BEST}(?: (?:one|ones|of (?:them|these|those)|option|(?!(?:wishes|regards|friends?|practices?|luck|guess|part|thing)\b)\w+))?(?: (?:and|then|,).{{2,120}})?"
     rf"|(?:and |so )?which(?: (?:one|ones|of (?:them|these|those)|\w+))? (?:is|are|has|have|costs?|takes?|leaves?|comes?|goes?|would)(?: \w+){{0,4}}? (?:{_BEST}|better|cheaper|faster|free|available|good|earlier|later|less|more|first|last)(?: (?:one|ones|here|of (?:them|these|those|all)|option|to \w+|time|price|money|seats?|reviews?|rating))*(?: (?:and|then|,).{{2,120}})?"
     r"|(?:only|just) (?:show |list )?(?:me )?(?:the )?[\w' -]{2,40} (?:ones?|only)"
     r"|(?:show|tell|list|give|check|see|compare|suggest|recommend)(?: me)?(?: (?:the|all|all the|their|its|some|good|best|available|free|more))* (?:seats?|prices?|details?|reviews?|ratings?|timings?|times|options?|results?|offers?|photos?|sizes?|colou?rs?|availability|them|these|those|both)(?: .{0,60})?", re.IGNORECASE)  # fmt: skip
@@ -61,7 +64,17 @@ def bare(text: str) -> str:
     text = " ".join(text.replace("’", "'").split()).strip(" .,!?")
     while (shorter := _TAIL.sub("", _LEAD.sub("", text, count=1) if _LEAD.match(text) else text)) != text and shorter:
         text = shorter
-    return text
+    return re.sub(r"\b(?:(?:on|for) )?the (\d{1,2})(?:st|nd|rd|th)(?= (?:at|after|before|from|to|and|for|in)\b|$)", _next_one, text, flags=re.IGNORECASE)
+
+
+def _next_one(m: re.Match[str]) -> str:
+    """"On the 28th": the next 28th there is, "on 28 December"."""
+    today, day = date.today(), int(m[1])
+    for later in range(13):
+        with contextlib.suppress(ValueError):
+            if (there := date(today.year + (today.month - 1 + later) // 12, (today.month - 1 + later) % 12 + 1, day)) >= today:
+                return f"on {day} {dates.MONTHS[there.month - 1]}"
+    return m[0]
 
 
 def details(text: str, travels: bool = True) -> dict[str, str]:
@@ -85,7 +98,7 @@ def given(task: str) -> dict[str, str]:
     """The details that stand in the words of a task: {"from": "Barkur", "to": "Bangalore", "day": "28 December"}."""
     found: dict[str, str] = {}
     for sort, pattern in SORTS.items():
-        if sort in ("colour", "only") or sort in ("from", "to") and not _TRAVELS.search(task):
+        if sort in ("colour", "only", "kind") or sort in ("from", "to") and not _TRAVELS.search(task):
             continue
         if m := next((m for m in pattern.finditer(task) if m.start() == 0 or not task[m.start() - 1].isalnum()), None):
             found[sort] = re.sub(r"^(?:on|for) ", "", m["v"], flags=re.IGNORECASE)

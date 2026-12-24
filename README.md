@@ -61,6 +61,8 @@ Every sentence is sorted first, by rules:
 
 - **Follow-ups work:** "another one", "explain more", "and why?", "try again". "**Look it up**" searches the web for your last question.
 - **It remembers** what you tell it about yourself, also after a restart: "What is my name?", "When is my exam?", "What did you do?", "What do you know about me?". It uses it too: after "my manager is Maple Leaf", you can say "message my manager saying I am late".
+- **One task over several sentences** (new): "Open redBus and search a bus" opens the site, does nothing else and asks for the route. Later "from Barkur to Bangalore", "tomorrow", "make it Friday", "under 900 rupees", "Mangalore instead of Bangalore" go into the same task; "sort by price" or "the cheapest one" is done with what is on the screen. It works while the task is not older than half an hour. "Continue with the bus search" goes back to it, "What were we doing?" and "Which sites did I visit today?" tell. What was sent, ordered or deleted is not done a second time.
+- **"Show my memory graph"** (or ⋯ → What I remember) opens a picture of it: your tasks, where they were done, and their details; what you changed later is dashed. It is a file on your laptop, `data/memory.db`, kept for 30 days. Of emails and messages only the first words are kept. Switch it off under ⋯ → Settings → About me.
 - **Your own words for an instruction:** "When I say start work, open Excel". Then "start work" does it.
 - **Forgetting:** "forget my exam", "forget that", "forget everything", or edit the list under ⋯ → Settings → About me. Passwords, PINs, codes and card numbers are never kept.
 - **Unusual wording** ("fire up Excel", "I need my mail"): if no rule knows it, the AI may suggest a simpler wording. The rules check that suggestion, and unless your own words clearly say the same, it asks first. It remembers your yes.
@@ -87,6 +89,8 @@ The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same 
 | “Open YouTube and play some funny comedy song”, “Open Spotify and play jazz”, “Play another one” | Searches there, leaves out advertisements, starts one and says “playing” only when it sees that. Needs no AI. |
 | “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
 | “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
+
+**Every instruction counts** (new): a long instruction is taken apart into its single instructions, also over several sentences. "Do not …" and "never …" become rules that hold for every step. At the end each one needs a proof in what was done or seen; a proof with a number or words that stood nowhere does not count. With three or more instructions you see the list with ✓ and ✗. Details nobody gave are asked for, not guessed.
 
 It asks before paying, submitting, sending and before typing words you did not say. It does not do real exams or hiring tests. This part is new and has had few tests: see [HANDOVER.md](HANDOVER.md).
 
@@ -264,6 +268,8 @@ skyagent/
   brain.py     downloads and runs the offline AI
   talk.py      talk or instruction; what the AI is asked, and what of its answer is shown
   memory.py    what you told it, the conversation, your own words for instructions
+  graph.py     what was done as a graph: tasks, places, details with their time
+  followups.py what is said after a task and belongs to it
   reword.py    an unusual wording in simpler words, checked by rules
   fetch.py     downloads that go on after a break and are checked
   instant.py   instant commands (no AI)
@@ -309,6 +315,18 @@ data/          (not on GitHub) settings.json, notes.json, routines.json, reports
 ## Compared with Skydive and Freefall
 
 **Freefall** (github.com/walidboulanouar/freefall, MIT licence) was built for the Mac. Version 0.3.0 (December 2026) also has a Windows preview with an installer (MSI, not signed). It was read, not run. From its code came the ideas of a first window without a wall of text, a test of the key before it is used, saying what is sent to whom, and bringing back lost keyboard hooks. Its four modes, screen drawing, per-app notes, routines, instant commands and typing-safety rules were studied and rebuilt here for Windows. No code was copied or run from it. The wake word and "click NAME" follow Opensky (github.com/Abhishek764/opensky, MIT licence).
+
+**NOCA** ([NVIDIA](https://github.com/NVIDIA/NOCA), Apache-2.0) and memory projects, read in December 2026; ideas only, no code copied:
+
+| | NOCA | Freefall | Sky Agent |
+|---|---|---|---|
+| Takes a long instruction apart | Yes, into requirements | No list of them | Yes, and "do not …" apart from the rest |
+| Checks at the end | A second AI without tools must name evidence; the program checks that the evidence exists | Tells the AI to look again | The AI must name a proof for each instruction; the program checks its numbers and quotations |
+| If something is not proven | Tries at most twice more, then says so | – | Looks twice more, then marks it ✗ |
+| Memory between sentences | Facts of the present work | The last 6 requests, for 30 minutes | A graph: task, place, details, each with its time and the sentence it came from |
+| Closed-off computer for its work | Yes | No | No (not wanted) |
+
+The graph follows the design of [Graphiti](https://github.com/getzep/graphiti) (Apache-2.0): a new fact closes the old one instead of erasing it. Graphiti itself needs a database server and several answers of an AI for each sentence. Sky does it with SQLite and rules, at once and without internet. Mem0, Cognee and Letta were compared too.
 
 **Jarvis projects studied in December 2026** (ideas only, no code copied or run): local command routing before any AI, from oweber3/Jarvis (a fork of isair/jarvis; non-commercial licence, so its code could not be used in a product) and ankitjha67/JARVIS; recognising speech at the first pause, from KoljaB/RealtimeSTT (Apache-2.0). For version 0.12: the order commands, memory, AI from [JoyNcoder/Jarvis](https://github.com/JoyNcoder/Jarvis--An-Offline-Voice-Assistant), remembering facts but not moods or secrets from [KaiAnGi/JARVIS](https://github.com/KaiAnGi/JARVIS) and [parziwal007/jarvis-assistant](https://github.com/parziwal007/jarvis-assistant), a speech detector in front of the recogniser from [AndreyLebedenko/jarvis-local](https://github.com/AndreyLebedenko/jarvis-local) (all MIT). The recogniser is sherpa-onnx (Apache-2.0) with the English Moonshine models (MIT) and NVIDIA's Parakeet 110M (CC-BY-4.0).
 

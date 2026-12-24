@@ -35,6 +35,7 @@ def _acts(text: str) -> bool:
 
 # "..., but do not book it": nothing to be done, but something that holds all the time. "Don't forget to save it" is an instruction.
 _RULE = re.compile(r"(?:^|[,;.!?]\s*|\s(?=(?:and|but|so|also|please)\b))(?:(?:and|but|so|also|please)\s+)*(?P<rule>(?:do not|don'?t|never|make sure (?:that )?(?:you |to )?(?:do not|don'?t|not|never))\b(?!\s+(?:forget|hesitate|worry|mind|stop|only|just)\b)(?:[^.;!?\n]|[.!?](?=\S))*)", re.IGNORECASE)
+_WITHOUT = re.compile(r"\bwithout (?:\w+ing)\b(?:[^.;,!?\n]|[.!?](?=\S))*?(?=$|[.;,!?\n]|\band\b|\bthen\b)", re.IGNORECASE)
 _NOR = re.compile(r"(?:buy|pay|order|send|submit|delete|remove|sign|log ?in|confirm|post|book|reserve|purchase)\b", re.IGNORECASE)
 
 
@@ -45,10 +46,13 @@ def parts(text: str) -> list[str]:
 
 def rules(text: str) -> list[str]:
     """What the user forbade: "do not book it"."""
-    return [m["rule"].strip(" ,.;") for piece in _pieces(text) for m in _RULE.finditer(piece)]
+    return [m["rule"].strip(" ,.;") for piece in _pieces(text) for m in _RULE.finditer(piece)] + [m[0].strip(" ,.;") for m in _WITHOUT.finditer(text)]
 
 
 def _pieces(text: str) -> list[str]:
+    if re.match(r"\s*1[.)]\s", text):  # a list: "1. open the shop 2. search for a bottle"
+        text = re.sub(r"(?:^|(?<=\s))\d{1,2}[.)]\s+", "\n", text)
+    text = re.sub(r"(?m)^\s*[-*•]\s+", "", text)
     found, begin = [], 0
     for m in _THEN.finditer(text):
         if re.match(r"\s*(?:and|,)", m[0]) and _NOR.match(m["verb"]) and (r := _RULE.search(text[begin:m.start()])) and r.end() == m.start() - begin:

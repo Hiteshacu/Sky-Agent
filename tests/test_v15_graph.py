@@ -44,7 +44,8 @@ class WhatBelongsTogether(unittest.TestCase):
 
     def test_other_sentences_stay_what_they_are(self) -> None:
         for said in ("I went from home to school", "open YouTube", "play a funny song", "good morning", "listen to music", "nice to meet you", "type tomorrow", "go to Gmail", "he comes tomorrow",
-                     "what is the capital of France", "which is the largest planet", "tell me a joke", "who is the best player in the world", "show me the way to Mysore"):  # fmt: skip
+                     "what is the capital of France", "which is the largest planet", "tell me a joke", "who is the best player in the world", "show me the way to Mysore", "just kidding", "without a doubt", "from where are you", "best wishes", "stop",
+                     "message Maple that I will be late tomorrow", "in the morning I drink tea"):  # fmt: skip
             with self.subTest(said):
                 self.assertEqual((followups.looks_like_one(said), followups.merged(said, BUS)), (False, ""))
         for said, task in (("to Bangalore", "find a recipe"), ("tomorrow", "look for shoes"), ("tomorrow", "open Notepad"), ("from Barkur to Bangalore", "scroll down")):
@@ -53,6 +54,12 @@ class WhatBelongsTogether(unittest.TestCase):
     def test_the_next_step_with_what_is_on_the_screen(self) -> None:
         for said in ("sort by price", "the cheapest one", "which one is the cheapest", "show me the seats", "open the cheapest one and tell me the seats", "only AC ones"):
             self.assertTrue(followups.next_step(said), said)
+
+    def test_other_ways_to_say_it(self) -> None:
+        for said, added in (("sorry, Mangalore to Bangalore", "from Mangalore to Bangalore"), ("I meant Friday", "on Friday"), ("tomorrow night", "tomorrow night"), ("non AC sleeper", "non AC sleeper"),
+                            ("change the date to 28 December", "on 28 December"), ("leaving after 8 pm", "after 8 pm")):  # fmt: skip
+            self.assertEqual(followups.merged(said, BUS), f"{BUS} {added}")
+        self.assertRegex(followups.merged("from Barkur to Bangalore on the 28th", BUS), r"Bangalore on 28 [A-Z][a-z]+$")
 
     def test_going_on(self) -> None:
         for said, what in (("continue", ""), ("go back to the bus search", "bus search"), ("continue with the bus", "bus"), ("resume where we left off", ""), ("go back", None), ("go back to the previous page", None), ("open YouTube", None)):
@@ -214,6 +221,8 @@ class EveryInstruction(unittest.TestCase):
         self.assertEqual(jobs.rules("tell me the cheapest one, but do not buy it. Never sign in"), ["do not buy it", "Never sign in"])
         self.assertEqual((jobs.rules("open the form, do not sign in and submit it"), jobs.parts("open the form, do not sign in and submit it")), (["do not sign in and submit it"], ["open the form"]))
         self.assertEqual(jobs.parts("do not pay and tell me the price"), ["tell me the price"])
+        self.assertEqual(jobs.parts("1. Open the shop 2. Search for a bottle 3. Tell me the price"), ["Open the shop", "Search for a bottle", "Tell me the price"])
+        self.assertEqual(jobs.rules("search for a bottle without buying anything and tell me the price"), ["without buying anything"])
         self.assertEqual(jobs.rules("open the page and don't forget to save it"), [])
 
     def test_a_number_that_stood_nowhere_is_no_proof(self) -> None:
