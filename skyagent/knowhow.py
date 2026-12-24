@@ -17,6 +17,7 @@ reused, filled in anew or rejected by what the screen shows now (2610.31712); "i
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sqlite3
@@ -142,6 +143,39 @@ class Step:
 
 
 @dataclass
+class Move:
+    """One control that a step names. ``name`` is "" if the step can only be understood by the AI."""
+
+    step: int
+    name: str
+    does: str = "click"  # or "on", "off" for a switch
+    under: tuple[str, ...] = ()  # opened first if ``name`` cannot be seen: the list it stands in
+    tried: bool = False
+
+
+_PRESSES = r"(?:click|select|choose|open|press|tap|pick|expand|go to|tick|check|untick|uncheck|switch|turn)"
+_TARGET = re.compile(rf"\b(?P<v>{_PRESSES})\b(?:\s+(?!and\b|then\b|or\b|under\b|in\b|from\b)[\w-]+){{0,4}}\s*“(?P<n>[^”]{{1,60}})”(?:\s+(?P<o>on|off)\b)?", re.IGNORECASE)
+_BY_HAND = re.compile(r"\b(?:type|enter|write|drag|hold|scroll|double[- ]click|right[- ]click|either|or|if|unless|keyboard|ctrl|alt|shift)\b", re.IGNORECASE)
+
+
+def moves(steps: Sequence[Step]) -> list[Move]:
+    """What the steps say to press, one after the other: "Under “Cut” choose “C3”" is C3, and first Cut if C3 cannot be seen."""
+    found = []
+    for nr, s in enumerate(steps, 1):
+        hits = list(_TARGET.finditer(s.do))
+        if not s.checked or not hits or _BY_HAND.search(re.sub(r"“[^”]*”", "“”", s.do)):
+            found.append(Move(nr, ""))
+            continue
+        targets = {m["n"] for m in hits}
+        others = tuple(n for n in re.findall(r"“([^”]{1,60})”", s.do) if n not in targets)
+        for m in hits:
+            verb = m["v"].lower()
+            does = "on" if verb in ("tick", "check") or (m["o"] or "").lower() == "on" else "off" if verb in ("untick", "uncheck") or (m["o"] or "").lower() == "off" else "click"
+            found.append(Move(nr, m["n"], does, others))
+    return found
+
+
+@dataclass
 class Guide:
     """The way for one task: what is known of it, how far it is, and what was really pressed."""
 
@@ -161,6 +195,7 @@ class Guide:
     looked: bool = False  # were pages looked for?
     helped: bool = False  # did the AI have to choose a step in a remembered way?
     missed: int = 0
+    todo: list[Move] | None = None  # what new steps say to press; None: not worked out yet
     trace: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     marks: dict[int, int] = field(default_factory=dict)  # screen -> how much was pressed when it was there
 
@@ -184,6 +219,13 @@ class Guide:
         missing = self.not_there(shown) if shown else ""
         check = f"\nCHECK: after step {self.trace[-1][0]} one should see “{missing}”, but it is not on the SCREEN. If you think that step is done, find out first whether it worked." if missing else ""
         return f"{facts}\n\nTHE WAY, {origin}. It is information and can be wrong here: the SCREEN and the TASK count.\n" + "\n".join(lines) + "\nWrite into “at” the number of the step you do now." + check
+
+    def meant(self) -> str:
+        """For the last look: what the program calls the things of the task. "C1" is no proof for "A3" unless somebody says that they are the same."""
+        if not self.steps:
+            return ""
+        done = {nr for nr, _ in self.trace}
+        return "\n\nWHAT THE NAMES MEAN HERE (information; a step marked “done” was really clicked):\n" + "\n".join([*(f"- {f}" for f in self.facts[:3]), *(f"- {s.do}{' (done)' if i in done else ''}" for i, s in enumerate(self.steps, 1))])
 
     def moved(self, at: Any) -> None:
         if self.steps and isinstance(at, int) and at > 0:
@@ -221,6 +263,43 @@ class Guide:
             return {"seen": "", **choice}
         self.replays = False
         return {"seen": "", "action": "finished", "text": ""}  # the second look decides whether it is; if not, the AI goes on
+
+    def follow(self, numbered: dict[int, screen.Element], history: Sequence[str], commits: Callable[[screen.Element], bool]) -> dict[str, Any] | None:
+        """The next control the steps name, if it is on the screen once. A small AI loses its way between two clicks; the steps do not."""
+        if self.replays or not self.steps or self.way or self.missed >= 3 or history and (history[-1].startswith("NOT") or " failed: " in history[-1]):
+            return None
+        if self.todo is None:
+            self.todo = moves(self.steps)
+            if not any(m.name for m in self.todo):
+                self.missed = 3
+                return None
+        while self.todo:
+            move = self.todo[0]
+            if not move.name:
+                if self.at <= move.step or not self.trace:
+                    return None
+                self.todo.pop(0)  # the AI has done that step and is behind it
+                continue
+            press = {"a": "click", "n": move.name}
+            found = self._there(press, numbered)
+            if found is None:
+                under = next((n for name in move.under if (n := self._there({"a": "click", "n": name}, numbered)) is not None), None)
+                if under is None or move.tried:
+                    self.missed += 1
+                    return None
+                move.tried = True
+                self.at = move.step
+                return {"seen": "", "action": "click", "number": under, "text": ""}
+            self.todo.pop(0)
+            self.at = move.step
+            if commits(numbered[found]):
+                return None
+            if move.does != "click" and numbered[found].selected == (move.does == "on"):
+                self.trace.append((move.step, {"a": "click", "n": numbered[found].name, "k": numbered[found].kind, "s": move.does == "on"}))
+                continue
+            return {"seen": "", "action": "click", "number": found, "text": ""}
+        self.missed = 3
+        return {"seen": "", "action": "finished", "text": ""}
 
     def _filled(self, step: tuple[int, dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         return step[0], {k: filled(v, self.values) if k in ("n", "t") else v for k, v in step[1].items()}
@@ -271,6 +350,8 @@ class Guide:
         if self.left and (coming := self.left[0][1])["a"] == action and press.get("k") == coming.get("k") and press.get("n", "") == filled(coming.get("n", ""), self.values):
             self.left.pop(0)  # the AI did what would have come next
         self.trace.append((self.at, press))
+        if self.todo and element is not None and (ahead := next((i for i, m in enumerate(self.todo) if m.name and names.plain(m.name) in (names.plain(element.name), names.plain(element.near))), None)) is not None:
+            del self.todo[: ahead + 1]  # the AI did that one by itself
 
     def nothing_came(self) -> None:
         """The last press changed nothing. A button that saves may do that; any other was not needed."""
@@ -317,6 +398,20 @@ _SHOWN = {"the", "and", "opens", "open", "window", "appears", "shows", "shown", 
 def _in_words(press: dict[str, Any]) -> str:
     name = press.get("n") or "what fits"
     return {"open": f"open {name}", "press": f"press {press.get('t')}", "type": f"type {press.get('t') or 'the words'} into “{name}”"}.get(press["a"], f"click “{name}”" + ("" if press.get("s") is None else f", so that it is {'on' if press['s'] else 'off'}"))
+
+
+_SETS = re.compile(r"^\W*(?:(?:please|now|can you|could you|then)\s+)*(?:change|set|turn|switch|rotate|insert|add|remove|convert|export|crop|resize|merge|split|freeze|unfreeze|hide|show|enable|disable|activate|apply|align|sort|filter|group|ungroup|lock|unlock|protect|record|adjust|increase|decrease|flip|mirror|join|combine|number|zoom|make)\b", re.IGNORECASE)
+_PLAIN = {"change", "set", "turn", "switch", "make", "into", "with", "from", "this", "that", "the", "and", "for", "then", "show", "hide", "add", "remove", "please", "file", "document", "window", "program", "app", "page", "here", "there", "all", "new"}
+
+
+def strange(goal: str, called: str, shown: str) -> bool:
+    """Something is to be set or done in a program, and not one word of it stands on the screen."""
+    if not _SETS.search(goal):
+        return False
+    own = {*names.plain(called).split(), *names.plain(" ".join(values_in(goal, []))).split()}
+    words = [w for w in names.plain(_bare(goal)).split() if len(w) > 3 and w not in _PLAIN and w not in own]
+    there = names.plain(re.sub(r"^TASK.*", "", shown))
+    return bool(words) and not any(w[: max(4, len(w) - 2)] in there for w in words)
 
 
 # ----------------------------------------------------------------- how others do it
@@ -401,13 +496,30 @@ HOW_FORM: dict[str, Any] = {
 }
 
 
+_CHOSEN = re.compile(r"(\b(?:choose|select|pick|click(?: on)?|open|tick) )((?:[A-Z][\w.-]*|\w*\d\w*)(?: [A-Z][\w.-]*){0,3})(?=[\s,.;(]|$)")
+
+
+def _quoted(do: str, called: Sequence[str], there: str) -> str:
+    """“ ” around every name of a control, however a small AI wrote it: "Under Cut, choose C1" is “Cut” and “C1”."""
+    do = re.sub(r"\"([^\"]{1,60})\"|‘([^’]{1,60})’", lambda m: f"“{m[1] or m[2]}”", do)
+
+    def outside(change: Callable[[str], str]) -> str:
+        return "".join(part if part.startswith("“") else change(part) for part in re.split(r"(“[^”]*”)", do))
+
+    for name in called:
+        do = outside(functools.partial(re.sub, rf"(?<![\w-]){re.escape(name)}(?![\w-])", f"“{name}”"))
+    return outside(lambda part: _CHOSEN.sub(lambda m: f"{m[1]}“{m[2].rstrip('.')}”{'.' if m[2].endswith('.') else ''}" if f" {names.plain(m[2])} " in there else m[0], part))
+
+
 def steps_from(answer: dict[str, Any], known: str, goal: str) -> list[Step]:
     """The steps of the AI, without what Sky does not do; a name that stands neither on a page nor on the screen is marked."""
     steps, there = [], f" {names.plain(known)} "
+    called = sorted({n.strip() for n in re.findall(r"“([^”\n]{2,60})”", known) if re.match(r"[A-Z\d]", n.strip())}, key=len, reverse=True)
     for raw in answer.get("steps") or []:
         do = " ".join(str(raw.get("do") if isinstance(raw, dict) else raw or "").split())[:200]
         if len(do) < 4 or _NEVER.search(do) and not _NEVER.search(goal) or _INSTALLS.search(do) and not _INSTALLS.search(goal):
             continue
+        do = _quoted(do, called, there)
         named = [n for n in re.findall(r"“([^”]{2,60})”|\"([^\"]{2,60})\"", do) for n in n if n]
         steps.append(Step(do, " ".join(str(raw.get("see") or "").split())[:90] if isinstance(raw, dict) else "", all(f" {names.plain(n)} " in there or _has(n, goal) for n in named)))
     return steps[:MOST]
@@ -490,7 +602,14 @@ class Knowing(_Base):
         if self._look_first or mind.online and not ours:
             self._ask_the_way(guide, mind, goal, shown, history, control, look=self._look_first)
             return guide.looked
-        return False
+        return not ours and self._strange(guide, mind, goal, shown, history, control)
+
+    def _strange(self, guide: Guide, mind: TaskBrain, goal: str, shown: str, history: list[str], control: Control) -> bool:
+        """Nothing on the screen has to do with the task: a small AI would click around, so it is looked up before the first click."""
+        if guide.looked or guide.way or mind.online or not strange(guide.goal, guide.called, shown):
+            return False
+        self.host.status("Nothing here is called like that. I look up how others do this…")
+        return self._ask_the_way(guide, mind, goal, shown, history, control, look=True) or guide.looked
 
     def _remembered(self, guide: Guide) -> None:
         guide.facts = self.graph.facts(guide.place, guide.goal)
@@ -521,10 +640,10 @@ class Knowing(_Base):
 
     def _ask_the_way(self, guide: Guide, mind: TaskBrain, goal: str, shown: str, history: list[str], control: Control, look: bool, trouble: str = "") -> bool:
         """Ask the AI the user chose; what it is not sure of is read on the web. True: there are steps now, or new ones."""
-        def ask(pages: Sequence[browse.Page]) -> dict[str, Any]:
+        def ask(pages: Sequence[browse.Page], more: str = "") -> dict[str, Any]:
             read = "".join(f"\n\n[{i}] {p.title} ({browse._host(p.url)})\n{p.notes}" for i, p in enumerate(pages, 1))
             words = f"TASK: {goal}" + (f"\nPROGRAM: {guide.called}" if guide.called else "") + ("\n\nDONE SO FAR:\n" + "\n".join(f"- {h[:200]}" for h in history[-8:]) if history else "") + (f"\n\nTROUBLE: {trouble}" if trouble else "")
-            words += f"\n\nSCREEN:\n{shown[:6000 if mind.online else 2600]}" + (f"\n\nPAGES:{read}" if pages else "")
+            words += f"\n\nSCREEN:\n{shown[:6000 if mind.online else 2600]}" + (f"\n\nPAGES:{read}" if pages else "") + more
             with control.thinking():
                 return mind.decide([{"role": "system", "content": HOW}, {"role": "user", "content": words}], HOW_FORM, lambda: control.stopped or control.has_messages, 900, deep=mind.online)
 
@@ -542,6 +661,8 @@ class Knowing(_Base):
                 if pages:
                     self.host.status(f"{mind.title} makes steps from {len(pages)} page{'s' if len(pages) != 1 else ''}…")
                     answer = ask(pages)
+                    if not answer.get("steps"):  # a small AI gives up when the program has other words for it than the user
+                        answer = ask(pages, "\n\nYou gave no steps. Read the PAGES once more: programs often have a word of their own for what the TASK names. Write the steps that the PAGES tell for it.")
                     if str(answer.get("sure")).lower() != "yes" and not answer.get("steps"):
                         return False
                     guide.source = ", ".join(dict.fromkeys(browse._host(p.url) for p in pages))[:120]
@@ -558,7 +679,7 @@ class Knowing(_Base):
         steps = steps_from(answer, known, goal)
         if not steps:
             return False
-        guide.steps, guide.at, guide.way, guide.replays, guide.left = steps, 1, 0, False, []
+        guide.steps, guide.at, guide.way, guide.replays, guide.left, guide.todo, guide.missed = steps, 1, 0, False, [], None, 0
         guide.facts = list(dict.fromkeys([*(f for f in (" ".join(str(x).split())[:140] for x in answer.get("facts") or []) if len(f) > 8 and not _NEVER.search(f) and not errors._ORDERS.search(f)), *guide.facts]))[:3]
         self.host.status("The way" + (f" (from {guide.source})" if guide.source else "") + ": " + " → ".join(s.do.rstrip(".") for s in steps)[:300])
         return True

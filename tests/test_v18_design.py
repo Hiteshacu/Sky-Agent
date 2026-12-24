@@ -190,6 +190,28 @@ class Solids(unittest.TestCase):
         self.assertEqual(solid.picture(built).size, (1040, 1040))
 
 
+class Sides(unittest.TestCase):
+    """Small AIs know what a thing needs and are bad at places in space."""
+
+    MUG = [Part("mug", shape="hollow cylinder", size=("80", "90", "90"), wall="2.5"), Part("handle", shape="handle", on="right", size=("30", "45", "25"), at=("50", "0", "40"))]
+
+    def test_words_stay_on_a_round_mug(self):
+        for x in ("-30", "0", "35"):
+            built = solid.build(Plan("Mug", {}, [*self.MUG, Part("name", shape="text", on="front", words="Maple", size=("100", "20", "15"), at=(x, "0", "35"))]))
+            self.assertEqual(built.faults, [], x)
+            self.assertLess(solid.extent(built.bodies["body"])[1], 86)
+
+    def test_an_arm_and_holes_on_a_plate_that_lies(self):
+        built = solid.build(Plan("Hook", {}, [Part("plate", size=("40", "60", "2.5")), Part("arm", shape="arm", on="front", size=("18", "40", "25"), at=("0", "0", "6"), wall="3"), Part("screw_holes", "cut", shape="cylinder", on="back", size=("5", "5", "2.5"), at=("-10", "0", "4"), copies="2", step=("40", "0", "0"))]))
+        self.assertEqual(built.faults, [])
+        self.assertEqual(built.bodies["body"].genus(), 2)
+
+    def test_an_opening_in_the_room_goes_through_the_nearest_wall(self):
+        parts = [Part("shell", size=("78", "156", "15")), Part("camera_room", "cut", size=("60", "34", "5"), at=("0", "50", "3")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]
+        built = solid.build(Plan("Cover", {}, parts))
+        self.assertEqual((built.faults, built.bodies["body"].genus()), ([], 1))
+
+
 class Changes(unittest.TestCase):
     PLAN = Plan("Box", {"w": Value("w", "40", "width", "page 1"), "wall": Value("wall", "2", "thickness of the walls")}, [Part("block", size=("w", "w", "20"), colour="#1d4ed8"), Part("room", "cut", size=("w-2*wall", "w-2*wall", "20"), at=("0", "0", "wall")), Part("name", body="letters", shape="text", size=("20", "6", "1"), at=("0", "0", "1.5"), words="Maple", colour="#ffffff")])
 

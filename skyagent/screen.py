@@ -189,7 +189,7 @@ class _Uia:
         try:  # Windows waits 20 seconds for a window that is just closing, several times over; with this class the time can be set
             client = comtypes.client.CreateObject("{e22ad333-b25f-460c-83d0-0581107395c9}", interface=core.IUIAutomation2)
             client.ConnectionTimeout, client.TransactionTimeout = 2000, SLOWEST
-        except (AttributeError, OSError, ValueError):
+        except (AttributeError, OSError, ValueError, comtypes.COMError):
             client = comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=core.IUIAutomation)
         self.client = client
         kinds = list(KINDS)

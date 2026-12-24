@@ -29,8 +29,7 @@ HOW={"sure":"yes","search":"","steps":[{"do":"Open the menu “Stock”.","see":
 def how(shown):
     assert "C3 is A5" in shown and "AI agents" not in shown and "PROGRAM: Maple Studio" in shown,shown
     return HOW
-def at(n,answer): return lambda shown:{**(answer(shown) if callable(answer) else answer),"at":n}
-STUDIO=[step("look_up",text="how is the paper size changed"),how,at(1,step("click","Stock")),at(2,step("click","Leaf…")),at(3,step("click","Cut")),at(3,step("click","C3")),at(4,step("click","Across the loom")),at(6,step("click","Keep")),step("finished",text="The paper is A5 and in landscape."),ok]
+STUDIO=[how,ok]  # nothing on the screen is called like that, so it is looked up at once; the steps name each control, so no AI is asked between them
 def other(shown):
     assert "THE WAY" in shown and "C1 is A3" in shown and "“C3”" not in shown[shown.index("THE WAY"):],shown  # what was chosen for A5 is not told as the way for A3
     return step("click","C1")(shown)

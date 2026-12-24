@@ -336,10 +336,16 @@ def build(plan: Plan) -> Built:
     hollow = any(p.shape in blocks.HOLLOW for p in plan.parts)
     for part in parts:
         try:
-            part = _facing(part, known)
+            part, main = _facing(part, known), None
+            if part.on and built.bodies:
+                main = max((s.solid for s in built.steps if s.changed > 0), key=lambda s: s.volume(), default=None)
+                if main is not None:
+                    part = _facing(blocks.on_a_plate(part, main, known), known)
+                if part.shape == "handle":
+                    part = blocks.upright(part, _all(built.bodies.values()), known)
             solids = blocks.shaped(part, known) if part.shape in ("handle", "arm") else shaped(part, known)
             if part.does != "holds" and (part.on in blocks.SIDES or part.shape in ("handle", "arm")) and built.bodies:
-                solids = blocks.put_on(part, solids, _all(built.bodies.values()), known)
+                solids = blocks.put_on(part, solids, _all(built.bodies.values()), known, main)
         except ValueError as error:
             built.faults.append(f"“{part.name}”: {error}")
             continue
@@ -362,6 +368,7 @@ def build(plan: Plan) -> Built:
             built.steps.append(Step(part, whole, part.body, changed))
             if changed < 1e-3 * whole.volume():
                 built.faults.append(f"“{part.name}” cannot be seen: it lies inside {part.body}. It is at {_where(whole)}, {part.body} is at {_where(old)}")
+    _open_up(built)
     _inlays(built)
     _check(built)
     built.faults = list(dict.fromkeys(built.faults))
@@ -409,6 +416,30 @@ def _cut(built: Built, part: Part, whole: Manifold) -> None:
     if took < 1e-3:
         there = "; ".join(f"{b} is at {_where(built.bodies[b])}" for b in into) or "nothing is there yet: parts are worked through one after the other"
         built.faults.append(f"“{part.name}” cuts nothing: it is at {_where(whole)}, but {there}")
+
+
+_OPENING = re.compile(r"\b(?:openings?|cut-?outs?|cameras?|lens(?:es)?|sockets?|ports?|buttons?|windows?|slots?|vents?|jacks?|speakers?|holes?|cables?)\b", re.IGNORECASE)
+
+
+def _open_up(built: Built) -> None:
+    """An opening for a camera or a cable that lies wholly in the room inside goes out through the nearest wall."""
+    from manifold3d import Manifold, OpType
+
+    from . import blocks
+
+    cuts = [s for s in built.steps if s.changed < 0]
+    for step in cuts:
+        name = step.part.name.replace("_", " ")
+        rooms = [s.solid for s in cuts if s is not step and s.body == step.body and s.solid.volume() > 2 * step.solid.volume() and not _OPENING.search(re.sub(r"\bfor\b.*", "", s.part.name.replace("_", " ")))]
+        if step.part.on or step.part.shape == "text" or not _OPENING.search(name) or not rooms:
+            continue
+        whole = Manifold.batch_boolean([s.solid for s in built.steps if s.changed > 0 and s.body == step.body], OpType.Add)
+        room = Manifold.batch_boolean(rooms, OpType.Add)
+        for one in step.solid.decompose():
+            if (more := blocks.opened_up(one, room, built.bodies[step.body], whole)) is not None:
+                old = built.bodies[step.body]
+                built.bodies[step.body] = old - more
+                built.steps.append(Step(replace(step.part, name=f"{name}, through the wall"), more, step.body, built.bodies[step.body].volume() - old.volume()))
 
 
 def _where(solid: Any) -> str:

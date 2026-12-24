@@ -138,6 +138,34 @@ class TheGuide(unittest.TestCase):
             guide.now_in(WindowInfo(3, "Notes - Leaf Pad", "", "powershell.exe", 71), "")
             self.assertEqual(guide.place, "leaf pad")
 
+    def test_steps_are_followed_by_the_names_in_them(self) -> None:
+        steps = [Step("Open the menu “Stock”."), Step("Under “Cut” choose “C3”, which is A5."), Step("Tick “Across the loom”."), Step("Type a name into “Title”."), Step("Choose “Fine” or “Coarse”.")]
+        self.assertEqual([(m.step, m.name, m.does, m.under) for m in knowhow.moves(steps)], [(1, "Stock", "click", ()), (2, "C3", "click", ("Cut",)), (3, "Across the loom", "on", ()), (4, "", "click", ()), (5, "", "click", ())])
+        guide, history = Guide(GOAL, steps), ["looked"]
+        no = lambda e: False  # noqa: E731
+        stock, cut, c3 = control("menuitem", "Stock"), control("combobox", "Cut", editable=True), control("listitem", "C3")
+        self.assertEqual((guide.follow({4: stock}, history, no) or {}).get("number"), 4)
+        self.assertEqual((guide.follow({2: control("combobox", "Cut")}, history, no) or {}).get("number"), 2)  # the list has to be opened first
+        self.assertEqual((guide.follow({2: cut, 7: c3}, history, no) or {}).get("number"), 7)
+        self.assertIsNone(guide.follow({3: control("checkbox", "Across the loom", selected=True)}, history, no))  # it is on already; the next step is for the AI
+
+    def test_names_without_quotes(self) -> None:
+        page = "Open the menu “Stock” and choose “Leaf…”. Under “Cut” choose the leaf. C1 is A3, C3 is A5. Tick “Across the loom”. Click “Keep”."
+        said = ["Open the menu \"Stock\".", "Choose \"Leaf...\" from the menu.", "Under Cut, choose C1 (which corresponds to A3).", "Tick the option \"Across the loom\".", "Click \"Keep\"."]
+        steps = knowhow.steps_from({"steps": [{"do": s, "see": ""} for s in said]}, page, GOAL)
+        self.assertEqual([(m.name, m.does, m.under) for m in knowhow.moves(steps)], [("Stock", "click", ()), ("Leaf...", "click", ()), ("C1", "click", ("Cut",)), ("Across the loom", "on", ()), ("Keep", "click", ())])
+
+    def test_what_cannot_be_taken_back_is_left_to_the_usual_way(self) -> None:
+        guide = Guide(GOAL, [Step("Click “Send”.")])
+        self.assertIsNone(guide.follow({1: control("button", "Send")}, ["x"], lambda e: True))
+
+    def test_when_nothing_on_the_screen_fits(self) -> None:
+        shown = 'Window: "Untitled - Maple Studio"\n[5] menuitem "Canvas" [6] menuitem "Stock"'
+        self.assertTrue(knowhow.strange("change the paper size to A5 and turn it to landscape in Maple Studio", "Maple Studio", shown))
+        self.assertFalse(knowhow.strange("change the paper size to A5", "Maple Studio", shown + ' [7] button "Paper"'))
+        for said in ("write a poem about rain", "open the settings", "play a song"):
+            self.assertFalse(knowhow.strange(said, "Maple Studio", shown), said)
+
     def test_a_wrong_turn_is_forgotten(self) -> None:
         guide = Guide(GOAL)
         guide.look(1)

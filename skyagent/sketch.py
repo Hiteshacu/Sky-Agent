@@ -321,6 +321,30 @@ def _free(old: Drawing) -> str:
     return "\nStill empty: " + "; ".join(said) + ". What is not a part of the things that are there, such as the sun, a tree or a cloud, goes into an empty place." if said else ""
 
 
+def _bounds(s: Stroke) -> tuple[float, float, float, float]:
+    xs, ys = [p[0] for p in s.points], [p[1] for p in s.points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[Stroke]:
+    """"Add a sun" is a sun. What is drawn in the same place already goes, and so does a tree that nobody asked for and that touches nothing of the sun."""
+    there = [_bounds(s) for s in old]
+    fresh = [s for s in new if not any(all(abs(a - b) <= 3 for a, b in zip(_bounds(s), t, strict=True)) for t in there)]
+    wanted = {w.rstrip("s") for w in names.plain(what).split() if len(w) > 2}
+    own = [s for s in fresh if wanted & {w.rstrip("s") for w in names.plain(s.name.replace("_", " ")).split()}]
+    if not own:
+        return fresh
+    kept, grows = list(own), True
+    while grows:
+        grows = False
+        for s in fresh:
+            a = _bounds(s)
+            if s not in kept and any(a[0] <= b[2] + 1 and b[0] <= a[2] + 1 and a[1] <= b[3] + 1 and b[1] <= a[3] + 1 for b in map(_bounds, kept)):
+                kept.append(s)
+                grows = True
+    return [s for s in fresh if s in kept]
+
+
 def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float]) -> list[Stroke]:
     """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes."""
 
@@ -425,6 +449,8 @@ class Sketching(_Base):
                 better, still = as_said(strokes_of(again["parts"]), w.what)
                 if better and len(still) < len(wrong):
                     strokes, wrong = better, still
+        if old and strokes:
+            strokes = only_asked(strokes, old.strokes, w.what)
         if old:  # a small AI plans the whole picture once more: what is there stays as it is
             there_already = {s.name.lower() for s in old.strokes}
             own = {n.split()[0] for x in there_already if (n := names.plain(x))}  # "roof left" belongs to the roof that is there

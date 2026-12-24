@@ -110,6 +110,15 @@ class Sheets(unittest.TestCase):
         self.assertTrue(min(xs) >= 0 and max(xs) <= 900 and min(ys) >= 0 and max(ys) <= 400)
 
 
+class Asked(unittest.TestCase):
+    def test_only_what_was_asked_for_is_added(self):
+        old = sketch.strokes_of([{"name": "wall", "shape": "box", "points": [[20, 60], [80, 100]]}])
+        ball = lambda name, x, y, r: {"name": name, "shape": "circle", "points": [[x - r, y - r], [x + r, y + r]]}  # noqa: E731
+        new = sketch.strokes_of([{"name": "house_body", "shape": "box", "points": [[20, 60], [80, 100]]}, ball("tree_top", 6, 60, 10), ball("sun_outer", 50, 20, 10), ball("middle", 50, 20, 8)])
+        self.assertEqual([s.name for s in sketch.only_asked(new, old, "a sun")], ["sun_outer", "middle"])
+        self.assertEqual([s.name for s in sketch.only_asked(new, old, "something nice")], ["tree_top", "sun_outer", "middle"])
+
+
 class Drawings(unittest.TestCase):
     def test_a_house(self):
         board = Board()

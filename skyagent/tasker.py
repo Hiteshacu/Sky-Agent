@@ -539,7 +539,7 @@ class Tasker(_Base):
         known_at: dict[int, list[str]] = {}  # the notes when it was there last
         last_here = 0
         opened: set[str] = set()  # names of what was clicked
-        checked = refused = 0
+        checked = refused = circles = 0
         held: set[str] = set()  # buttons that nobody asked for
         tour: rounds.Round | None = None  # opening one row of a list after the other
         day: date | None = None  # to be picked in the calendar that opens
@@ -640,6 +640,16 @@ class Tasker(_Base):
                         continue
                 elif not guide.way and guide.place:
                     guide.now_in(observation.window, _site(observation))
+                    if count <= 4 and history and history[-1].startswith(("opened", "started")) and observation.window.process not in screen.BROWSER_PROCESSES:  # the program has only just come
+                        began = time.monotonic()
+                        looked = self._strange(guide, mind, goal, now.text(), history, control)
+                        ends += time.monotonic() - began
+                        if looked:
+                            continue
+                if circles >= (3 if observation.window.process in screen.BROWSER_PROCESSES else 2):
+                    circles = 0
+                    if another_way("The same controls are clicked again and again, and nothing of the task is done"):
+                        continue
             learned, known_at[here] = notes != known_at.get(here, notes), list(notes)
             again = ""
             if visits[here] > 2 and checked < 2 and notes and not learned:  # round and round without anything new: perhaps everything is known
@@ -665,7 +675,7 @@ class Tasker(_Base):
                 continue
             ahead = onward
             if ahead is None and guide and not offered:
-                ahead = guide.ahead(now.numbered, f"{observation.window.title} {observation.window.process} {guide.place}", history, _commits)
+                ahead = guide.ahead(now.numbered, f"{observation.window.title} {observation.window.process} {guide.place}", history, _commits) or guide.follow(now.numbered, history, _commits)
             if ahead is None and day is not None and not offered:
                 ahead = rounds.day_step(now, observation, day) if history and not history[-1].endswith(NOTHING) else None
                 plan = plan if ahead else []  # no calendar that I can read: the AI has to look
@@ -729,7 +739,7 @@ class Tasker(_Base):
             if action == "finished":
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control, text) if checked < 2 else ("", "")
                 if missing:
-                    checked, still = checked + 1, missing
+                    checked, still, circles = checked + 1, missing, circles + 1
                     history.append(f"I thought it was finished, but this is missing: {missing}")
                     continue
                 return RunResult(_with_advice((result if _cut_off(text) else text) or text or "Done.", advice), True, steps)
@@ -751,7 +761,7 @@ class Tasker(_Base):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
                     return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.", True, steps)
-                still = missing
+                still, circles = missing, circles + 1
                 history.append(f"NOT done: the user did not ask for “{label}”. Still missing: {missing}. Do that, without “{label}”.")
                 continue
             if action == "click" and element is not None and _ONE_ANSWER.fullmatch((element.name or element.near).strip()) and here not in empty_handed and (free := _none_chosen(observation)):
@@ -844,6 +854,7 @@ class Tasker(_Base):
             if action == "click" and element is not None and what and not now.beside.get(number) and not _GOES_ON.search(element.name or element.near):
                 if what in opened:
                     hint = f" again{_not_opened(now, opened)}"
+                    circles += 1
                 opened.add(what)
             if action == "click" and onward is None and (new := rounds.begins(now, number, now.whole)):
                 if tour and tour.button == new.button and new.here in tour.rows:
@@ -967,7 +978,7 @@ class Tasker(_Base):
     def _check(self, mind: taskbrain.TaskBrain, goal: str, wanted: list[str], history: list[str], notes: list[str], now: View, control: Control, said: str = "") -> tuple[str, str]:
         """A second look before saying "done": (the part of the task that is missing, or "", and the result in words)."""
         self.host.status("Checking the result…")
-        shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
+        shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}{self._guide.meant() if self._guide else ''}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": _CHECK}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
@@ -1052,7 +1063,8 @@ class Tasker(_Base):
                 self._focus_expected()
             if enter and not safety.is_search_field(element) and safety.for_enter(element, observation).level != Level.NONE and not re.search(r"\b(?:enter|submit|send|search|find|look)\b", _NOT_WANTED.sub(" ", said), re.IGNORECASE):
                 enter = False  # it could send the form off, and nobody asked for that
-            return str(self._execute("type_text", {"id": element.id, "text": text, "replace": bool(element.value), "enter": enter}, context, control))
+            done = str(self._execute("type_text", {"id": element.id, "text": text, "replace": bool(element.value), "enter": enter}, context, control))
+            return self._from_the_list(element, text, control) or done if element.kind == "combobox" and element.value and not enter else done
         if action == "press":
             keys = _KEYS.get(text.lower().strip())
             if keys is None:
@@ -1072,6 +1084,25 @@ class Tasker(_Base):
         if action == "ask_user":
             return f"the user answered “{text[:120]}” with: {self._question(text or 'What should I do here?')}"
         raise ValueError(f"unknown action {action}")
+
+    def _from_the_list(self, element: screen.Element, text: str, control: Control) -> str:
+        """Some lists take letters only to jump to the next entry that begins with them. Then the entry itself is clicked."""
+        from .agent import TurnContext
+
+        def entries(o: screen.Observation) -> list[screen.Element]:
+            return [e for e in o.elements if e.kind == "listitem" and names.plain(e.name) == names.plain(text)]
+
+        now = self._observe()
+        box = [e for e in now.elements if e.kind == "combobox" and e.name == element.name]
+        if len(box) != 1 or not box[0].value or names.plain(text) in names.plain(box[0].value):
+            return ""
+        if not entries(now):
+            self._click_element(box[0], TurnContext(now), control)
+            now = self._observe()
+        if len(found := entries(now)) != 1:
+            return ""
+        self._click_element(found[0], TurnContext(now), control)
+        return f"chose “{found[0].name}” in the list “{element.name or element.near}”"
 
     def _open_named(self, name: str, said: str, control: Control) -> str:
         """A program or site. An address only when the user named that site: a page must not lead anywhere by itself."""

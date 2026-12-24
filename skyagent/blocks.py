@@ -33,6 +33,8 @@ def ordered(parts: Sequence[Part], known: Mapping[str, float]) -> tuple[list[Par
     rooms: list[Part] = []
     faults: list[str] = []
     for p in parts:
+        if p.shape == "hollow cylinder" and p.faces in ("up", "down") and p.size[1] == p.size[2] != p.size[0]:
+            p = replace(p, size=(p.size[0], p.size[0], p.size[2]))  # [width, height, height]: a mug is round
         if p.shape in HOLLOW and p.does == "add":
             out.append(replace(p, shape=HOLLOW[p.shape], faces=p.faces))
             try:
@@ -84,6 +86,43 @@ def _texts(numbers: Sequence[float]) -> tuple[str, str, str]:
     return f"{numbers[0]:.6f}", f"{numbers[1]:.6f}", f"{numbers[2]:.6f}"
 
 
+def on_a_plate(part: Part, there: Manifold, known: Mapping[str, float]) -> Part:
+    """An arm that was put on the narrow edge of a plate belongs on its large face, and so does a hole that is wider than the edge. It keeps how far it sticks out and how high its tip is."""
+    size = solid.extent(there)
+    thin = min(range(3), key=lambda i: size[i])
+    axis, way = SIDES.get(part.on or "front", SIDES["front"])
+    if part.shape not in ("arm", "cylinder") or axis == thin or size[thin] > 0.35 * sorted(size)[1]:
+        return part
+    if part.shape == "cylinder":
+        try:
+            wide = min(solid.number(t, known) for t in part.size)
+        except ValueError:
+            return part
+        if part.does != "cut" or wide < 0.8 * size[thin]:
+            return part  # a hole that has its place in the edge
+    texts = list(part.size)
+    texts[axis], texts[thin] = texts[thin], texts[axis]
+    side = next(n for n, (a, w) in SIDES.items() if a == thin and w == (1 if thin == 2 else way))
+    middle = there.bounding_box()
+    at = [f"{(middle[i] + middle[i + 3]) / 2:.6f}" if i == axis else part.at[i] for i in range(3)]
+    return replace(part, on=side, size=(texts[0], texts[1], texts[2]), at=(at[0], at[1], at[2] if thin != 2 else "0"))
+
+
+def upright(part: Part, there: Manifold, known: Mapping[str, float]) -> Part:
+    """The handle of something that is higher than it is wide stands up, in whatever order its sizes were written."""
+    axis, _ = SIDES.get(part.on or "right", SIDES["right"])
+    other = 1 - axis
+    try:
+        size, body = [solid.number(t, known) for t in part.size], solid.extent(there)
+    except ValueError:
+        return part
+    if axis == 2 or size[2] >= size[other] or body[2] < 0.9 * body[other]:
+        return part
+    texts = list(part.size)
+    texts[2], texts[other] = texts[other], texts[2]
+    return replace(part, size=(texts[0], texts[1], texts[2]))
+
+
 def shaped(part: Part, known: Mapping[str, float]) -> list[Manifold]:
     """The solid of a handle or an arm, standing at the side it is on, with its inner end at 0."""
     from manifold3d import CrossSection, Manifold
@@ -93,8 +132,9 @@ def shaped(part: Part, known: Mapping[str, float]) -> list[Manifold]:
     if min(size) <= 0:
         raise ValueError("each of its sizes must be more than 0")
     if part.shape == "arm":
-        if axis == 2:
-            raise ValueError("an arm is on the front, the back, the left or the right")
+        if axis == 2:  # on a plate that lies: made as if it stood, then laid down; the tip looks to the back
+            stands = shaped(replace(part, on="front", size=(part.size[0], part.size[2], part.size[1])), known)
+            return [s.rotate((-90 if way > 0 else 90, 0, 0)) for s in stands]
         wall = min(solid.number(part.wall, known), size[2] / 2, size[axis] / 2)
         low = [size[0], size[1], wall]
         tip = list(size)
@@ -120,24 +160,40 @@ def shaped(part: Part, known: Mapping[str, float]) -> list[Manifold]:
     return [ring]
 
 
-def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[str, float]) -> list[Manifold]:
-    """Moved to its side of what is there. x, y and z along that side stay as they were said; a group of copies has its middle there."""
+def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[str, float], main: Manifold | None = None) -> list[Manifold]:
+    """Moved to its side of what is there; ``main`` is the largest piece of that, without its handle or arm. x, y and z along that side stay as they were said; a group of copies has its middle there."""
     from manifold3d import Manifold, OpType
 
     if part.does == "cut" and part.shape != "text" and len(solids) > 1:  # each hole goes through its own wall
         group = Manifold.batch_boolean(solids, OpType.Add).bounding_box()
         axis, at = SIDES[part.on][0], [solid.number(t, known) for t in part.at]
         off = [0.0 if i == axis else at[i] - (group[i] + group[i + 3]) / 2 if i < 2 else 0.0 for i in range(3)]
+        body = there.bounding_box()
         if axis != 2 and abs(at[2]) < 1e-6:
-            body = there.bounding_box()
             off[2] = (body[2] + body[5] - group[2] - group[5]) / 2
+        mids, closer = [0.0] * 3, [1.0] * 3
+        first = solids[0].bounding_box()
+        for i in range(3):
+            if i == axis:
+                continue
+            one, all_, face = first[i + 3] - first[i], group[i + 3] - group[i], body[i + 3] - body[i]
+            mids[i], room = (group[i] + group[i + 3]) / 2, face - 1.2 * one  # a rim stays around the holes
+            if group[i] + off[i] < body[i] + 0.4 * one or group[i + 3] + off[i] > body[i + 3] - 0.4 * one:  # they do not all lie on this side
+                if all_ > room and all_ > one + 0.1:
+                    closer[i] = max(0.1, (room - one) / (all_ - one))
+                off[i] = (body[i] + body[i + 3]) / 2 - mids[i]
         found = []
         for s in solids:
             b = s.bounding_box()
-            place = replace(part, at=_texts([(b[0] + b[3]) / 2 + off[0], (b[1] + b[4]) / 2 + off[1], b[2] + off[2] or 1e-5]))
-            found += put_on(place, [s], there, known)
+            mid = [mids[i] + ((b[i] + b[i + 3]) / 2 - mids[i]) * closer[i] + off[i] for i in range(3)]
+            place = replace(part, at=_texts([mid[0], mid[1], mid[2] - (b[5] - b[2]) / 2 or 1e-5]))
+            found += put_on(place, [s], there, known, main)
         return found
     axis, way = SIDES[part.on or ("right" if part.shape == "handle" else "front")]
+    main = there if main is None else main
+    side, shares = main.bounding_box(), _flat_part(main, axis)
+    if part.shape == "text":
+        solids = [_smaller(s, main, axis) for s in solids]
     whole = Manifold.batch_boolean(solids, OpType.Add) if len(solids) > 1 else solids[0]
     box, body = whole.bounding_box(), there.bounding_box()
     at = [solid.number(t, known) for t in part.at]
@@ -152,6 +208,10 @@ def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[s
             move[i] = middle - (box[2] + box[5]) / 2  # nothing was said about its height
         else:
             move[i] = at[2] - box[2]
+        if part.shape in ("text", "handle"):  # not beyond the edge of its side
+            half = shares[i] * (side[i + 3] - side[i]) / 2 - (box[i + 3] - box[i]) / 2
+            now, middle = (box[i] + box[i + 3]) / 2 + move[i], (side[i] + side[i + 3]) / 2
+            move[i] += middle + max(-max(half, 0.0), min(max(half, 0.0), now - middle)) - now
     spot = [box[i] + move[i % 3] for i in range(6)]
     face = _surface(there, spot, axis, way)
     if part.does == "cut" or part.shape == "text":
@@ -170,6 +230,32 @@ def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[s
         inner = box[axis] if way > 0 else box[axis + 3]
         move[axis] = face - way * (STICKS + min(_sag(there, spot, axis, way, face), 0.3 * (body[axis + 3] - body[axis]))) - inner
     return [s.translate(tuple(move)) for s in solids]
+
+
+def _flat_part(there: Manifold, axis: int) -> list[float]:
+    """Which share of a side words can stand on: something round goes back towards its edges."""
+    body, shares = there.bounding_box(), [0.0] * 3
+    others = [i for i in range(3) if i != axis]
+    deep = body[axis + 3] - body[axis]
+    for k, i in enumerate(others):
+        spot = [(body[n] + body[n + 3]) / 2 for n in others]
+        spot[k] = body[i] + 0.04 * (body[i + 3] - body[i])
+        hits = _probe(there, axis, spot, (0.1, 0.1))
+        shares[i] = 0.62 if not hits or min(body[axis + 3] - hits[-1][1], hits[0][0] - body[axis]) > 0.1 * deep else 0.92
+    return shares
+
+
+def _smaller(s: Manifold, there: Manifold, axis: int) -> Manifold:
+    """Words that are wider than the side they are on, or that go too far around something round, are made smaller. Raised words are no blocks."""
+    box, body, shares = s.bounding_box(), there.bounding_box(), _flat_part(there, axis)
+    size = [box[i + 3] - box[i] for i in range(3)]
+    by = min(1.0, *(shares[i] * (body[i + 3] - body[i]) / max(1e-6, size[i]) for i in range(3) if i != axis))
+    high = min(size[i] for i in range(3) if i != axis) * by
+    flat = max(1.2, 0.15 * high) / size[axis] if size[axis] > max(3.0, 0.4 * high) else 1.0
+    if by >= 1 and flat >= 1:
+        return s
+    mid = [(box[i] + box[i + 3]) / 2 for i in range(3)]
+    return s.translate(tuple(-m for m in mid)).scale(tuple(flat if i == axis else by for i in range(3))).translate(tuple(mid))
 
 
 def _stretched(s: Manifold, axis: int, deep: float) -> Manifold:
@@ -225,6 +311,23 @@ def _through(there: Manifold, spot: Sequence[float], axis: int, way: int, face: 
         return 0.0
     first = hits[-1] if way > 0 else hits[0]
     return abs(face - (first[0] if way > 0 else first[1]))
+
+
+def opened_up(solid_: Manifold, rooms: Manifold, body: Manifold, whole: Manifold) -> Manifold | None:
+    """An opening that ends inside the room and touches no wall is meant to go out through the wall next to it. What still has to be cut for that."""
+    from manifold3d import Manifold
+
+    if ((solid_ ^ whole) - rooms).volume() > 1e-3 * solid_.volume():
+        return None
+    box, outer = solid_.bounding_box(), whole.bounding_box()
+    ways = []
+    for axis in range(3):
+        for way in (-1, 1):
+            far = outer[axis + 3] - box[axis + 3] if way > 0 else box[axis] - outer[axis]
+            long = Manifold.batch_hull([solid_, solid_.translate(tuple(way * (far + OUT) if i == axis else 0.0 for i in range(3)))])
+            if far > 0 and (long ^ body).volume() > 1e-3:
+                ways.append((far, axis, way, long))
+    return min(ways, key=lambda w: w[:3])[3] if ways else None
 
 
 # ------------------------------------------------------------- what it holds
