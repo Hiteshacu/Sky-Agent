@@ -381,19 +381,19 @@ What was read for this, and what was taken from it, stands in [RESEARCH.md](RESE
 
 **Measured** (real Qwen `qwen3.5:9b` on GitHub's Windows computers, which have no graphics card, on made-up pages and in a made-up program; seconds from the order to the end):
 
-| Task | First | `1bd1791` | `a5142a9` | `a58a872`, the newest |
-|---|---|---|---|---|
-| Mug 90 mm high, 80 mm wide, handle, name | failed, 656 s | right, 157 s | 77 mm wide instead of 80, 258 s | right, 295 s |
-| Pen holder, then thicker walls, then red | right, 247 + 139 + 1 s | right, 221 + 126 + 1 s | right | right, 180 + 88 + 0 s |
-| Wall hook with two holes | failed, 525 s | failed, 197 s | right | right, 125 s |
-| Back cover of a phone, sizes looked up | failed, 525 s | failed, 1515 s | failed, 955 s | right, 514 s |
-| "Design the phone case": asks which phone first | failed, 947 s | failed, about 2100 s | failed, 631 s | ASK_NOW |
-| Stand for a phone | failed, about 1372 s | failed, 995 s | failed, flat | STAND_NOW |
-| Draw a house, then "add a sun" | 65 s, then 140 s with things nobody asked for | 90 and 163 s | right, 70 and 379 s, with ground lines nobody asked for | right, 67 and 254 s, with two roof lines nobody asked for |
-| Change the paper size in a program it does not know | failed, 527 s | right, 331 s | not run | right, 257 s, looked up by itself |
-| The same with another size, from memory | failed, 847 s | failed, 741 s | not run | right, 71 s |
+| Task | First | `1bd1791` | `a5142a9` | `a58a872` | `5dd0fb8` |
+|---|---|---|---|---|---|
+| Mug 90 mm high, 80 mm wide, handle, name | failed, 656 s | right, 157 s | 77 mm wide instead of 80, 258 s | right, 295 s | right, 203 s |
+| Pen holder, then thicker walls, then red | right, 247 + 139 + 1 s | right, 221 + 126 + 1 s | right | right, 180 + 88 + 0 s | right, 158 + 100 + 0 s |
+| Wall hook with two holes | failed, 525 s | failed, 197 s | right | right, 125 s | right, 193 s |
+| Back cover of a phone, sizes looked up | failed, 525 s | failed, 1515 s | failed, 955 s | right, 514 s | right, 475 s |
+| "Design the phone case": asks which phone first | failed, 947 s | failed, about 2100 s | failed, 631 s | failed, 1545 s: no room for the phone | right, 301 s |
+| Stand for a phone | failed, about 1372 s | failed, 995 s | failed, flat | failed, 926 s: an opening beside it | right, 318 s |
+| Draw a house, then "add a sun" | 65 s, then 140 s with things nobody asked for | 90 and 163 s | right, 70 and 379 s, with ground lines nobody asked for | right, 67 and 254 s, with two roof lines nobody asked for | not run |
+| Change the paper size in a program it does not know | failed, 527 s | right, 331 s | not run | right, 257 s, looked up by itself | not run |
+| The same with another size, from memory | failed, 847 s | failed, 741 s | not run | right, 71 s | not run |
 
-One run each, so a "right" is no promise. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, a round body as wide as the user said.
+One run each, so a "right" is no promise: small AIs plan differently each time, and `5dd0fb8` was right in all 8 without a correction, partly by a better plan. After it came `places.room_inside` (a cover is computed out of what it holds), tried so far only with the recorded answers of the failed run. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, with the cable opening in its front edge, a round body as wide as the user said.
 
 With fixed answers instead of an AI, on real Windows (`a58a872`): all 8 designs were right in the real Blender, 26 to 52 s each, but in 3 of them Blender's window ended itself (this computer has no graphics card). All tests, 23 of 23 practice pages, and 11 of 11 pages through each of the interfaces of Claude and ChatGPT.
 
