@@ -19,8 +19,12 @@ def _elsewhere(self, path, keep_talk=lambda: True):  # type: ignore[no-untyped-d
 
 
 memory.Memory.__init__ = _elsewhere  # type: ignore[method-assign]
-_graph = graph.Graph.__init__
-graph.Graph.__init__ = lambda self, path, keep=lambda: True: _graph(self, None if path and Path(path).resolve().parent == (Path(__file__).resolve().parent.parent / "data") else path, keep)  # type: ignore[method-assign]
+
+
+# What an agent did in a test is kept in no file: Windows cannot delete the folder of a test while the file in it is open.
+from skyagent import agent  # noqa: E402
+
+agent.Graph = lambda path, keep=lambda: True: graph.Graph(None, keep)  # type: ignore[assignment,misc]
 
 
 # A test never asks a real AI for the next step, and never reaches one online. Tests of longer tasks bring their own.
