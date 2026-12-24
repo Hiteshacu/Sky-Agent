@@ -420,6 +420,26 @@ def open_folder(name: str) -> OpenResult:
     return OpenResult(f"Opened {name}.", hwnd)
 
 
+def show_folder(index: AppIndex, folder: Path, program: str = "") -> int:
+    """A folder in the file explorer, or in a program that takes folders, such as VS Code. The window, or 0."""
+    if not folder.is_dir():
+        raise OSError(f"{folder} is no folder")
+    before = {w.hwnd for w in winapi.app_windows()}
+    front_before = winapi.root_window(winapi.foreground_window())
+    winapi.user32.AllowSetForegroundWindow(-1)
+    if program and _normalize(program) not in ("explorer", "file explorer", "windows explorer"):
+        app = index.find(_normalize(ALIASES.get(_normalize(program), program)))
+        if app is None:
+            raise FileNotFoundError(f"I find no program called {program}.")
+        os.startfile(f"shell:AppsFolder\\{app.target}", arguments=f'"{folder}"')
+    else:
+        os.startfile(folder)
+    hwnd = _wait_for_window(before, None, 15, front_before)
+    if hwnd:
+        winapi.focus_window(hwnd, timeout=1.5)
+    return hwnd or 0
+
+
 def open_file(path: Path) -> int:
     """Show a document in the program that Windows uses for it; the window, if one came up. Never for programs or scripts."""
     if path.suffix.lower() not in _SHOWN or not path.is_file():

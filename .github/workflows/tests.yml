@@ -153,6 +153,9 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP\code.zip" "$env:RUNNER_TEMP\vscode"
       - name: Look the error up
         run: python -u practice/real_vscode.py pictures "$env:RUNNER_TEMP\vscode"
+      - name: Open a new folder in it
+        if: always()
+        run: python -u practice/open_folder.py "$env:RUNNER_TEMP\vscode"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

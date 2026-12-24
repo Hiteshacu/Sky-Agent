@@ -105,6 +105,8 @@ _WAYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((do, re.compile(_START + 
     ("find", r"(?:find|search for|look for|locate|where is|where did i (?:put|save)|open) (?:me )?(?:the |my |a |that )?(?P<kind>pdf|file|document|word file|word document|excel file|spreadsheet|picture|photo|presentation|invoice|receipt|contract|letter|statement)(?: files?| document)? (?:about|on|for|with|of|from|called|named|regarding|that (?:says|mentions|is about)|mentioning|containing) (?P<about>.{2,80}?)(?: (?:on|in) (?:my |this |the )?(?:pc|computer|laptop|files|documents|downloads|desktop))?"),
     ("find", rf"(?:(?:find|search for|look for|locate|where is|where's|open|show me) (?:me )?my (?P<about2>(?:\w+ ){{0,3}}?{_OWN}(?: file| document| pdf)?)|(?:find|locate|where is|where's|look for|search for) (?:the |my |a |that )?(?P<about3>(?:[\w-]+ ){{1,4}}?)(?:file|document|pdf|spreadsheet|presentation)|(?:where did i|where have i|do you know where i) (?:save|store|keep|put|saved|stored|kept)(?:ed)? (?:the |my |a |that )?(?P<about4>[\w -]{{2,60}}?(?: file| document| pdf| picture| photo| presentation| spreadsheet)|(?:\w+ ){{0,3}}?{_OWN}))(?: (?:on|in) (?:my |this |the )?(?:pc|computer|laptop|files))?"),
 ))  # fmt: skip
+_THEN_OPEN = re.compile(r"[\s,]+(?:and |then )+open (?:it|that|(?:the|that|this)(?: new)? folder)(?: (?:in|with|using|inside) (?:the )?(?P<program>[\w +#.-]{2,40}?))?[\s.!?]*$", re.IGNORECASE)
+_AND_MORE = re.compile(r"(?:\b(?:and|then)|,)(?: (?:then|also|now))* (?:open|make|create|write|type|put|add|save|move|copy|start|run|send|search|go|download)\b", re.IGNORECASE)
 _MESS = re.compile(r"^(?:my |the )?(?P<p>desktop|downloads?|documents|pictures|photos|videos|music)(?: folder)? (?:is|looks|has become|got) .{0,40}?[,.;:]?\s*(?:and |so |can you |could you |please )*(?:tidy|clean|sort|organi[sz]e|arrange)(?: (?:it|that|this|everything))?(?: (?:up|out))?(?: (?:for me|please))?[ .!?]*$", re.IGNORECASE)
 _ON_SCREEN = re.compile(r"\b(?:on (?:this|the) (?:page|site|website|screen|tab)|here|in (?:this|the) (?:table|list|chat|inbox|app|cart|basket)|google drive|gmail|whatsapp|website|online|in the browser)\b", re.IGNORECASE)
 
@@ -118,10 +120,19 @@ def wish(text: str) -> Wish | None:
     bare = _PLAN.sub("", whole).strip(" ,.;")
     if _ON_SCREEN.search(bare):
         return None
+    opened = _THEN_OPEN.search(bare)  # "make a folder named my app in documents and open it in vs code"
+    if opened and re.match(_START + r"(?:make|create|add)\b", bare, re.IGNORECASE):
+        bare = bare[: opened.start()]
+    else:
+        opened = None
     for do, pattern in _WAYS:
         if not (m := pattern.match(bare)):
             continue
         g = {k: v for k, v in m.groupdict().items() if v}
+        if do == "folder" and _AND_MORE.search(g.get("to2", "")):
+            continue  # that is no name, but the next thing to do
+        if opened and do != "folder":
+            continue
         where = next((g[k] for k in ("where", "where2", "where3", "where4", "where5", "where6", "at2", "at4") if k in g), "")
         where = re.sub(r"^folder (?:called |named )?|[\"“”]", "", where, flags=re.IGNORECASE).strip()
         what = next((g[k] for k in ("what", "what2", "what3", "what4", "kind", "thing", "one", "one2") if k in g), "").strip()
@@ -141,6 +152,8 @@ def wish(text: str) -> Wish | None:
             continue
         if do == "latest" and not (where or re.search(r"\bfile\b|download|pdf|screenshot|document", bare, re.IGNORECASE)):
             continue
+        if opened:
+            return Wish(do, to=to.strip(), by="open", pattern=opened["program"] or "", text=text)
         return Wish(do, where, what, to.strip(), {"kind": "type", "extension": "type", "subject": "topic", "client": "customer"}.get(by, by), (g.get("pattern") or g.get("new") or g.get("about") or g.get("about2") or g.get("about3") or g.get("about4") or "").strip(" .\"“”"), any(not _NO_DELETE.match(p) for p in plan), whole)
     return None
 

@@ -310,10 +310,18 @@ class Desk(_Base):
             return RunResult(f"{_files(back)} back where they were." + (f" Not back: {'; '.join(problems[:5])}." if problems else ""), not problems, steps)
         if wish.do == "folder":
             aim = self._folder_for(wish.to)
-            if aim.exists():
-                return RunResult(f"There is a folder “{aim.name}” already, in {aim.parent}.", True, steps)
-            aim.mkdir(parents=True)
-            return RunResult(f"I made the folder “{aim.name}” in {aim.parent}.", True, steps)
+            said = f"There is a folder “{aim.name}” already, in {aim.parent}." if aim.exists() else f"I made the folder “{aim.name}” in {aim.parent}."
+            aim.mkdir(parents=True, exist_ok=True)
+            if wish.by != "open":
+                return RunResult(said, True, steps)
+            try:
+                with self._screen() as free:
+                    hwnd = apps.show_folder(self.app_index, aim, wish.pattern) if free else 0
+            except OSError as error:
+                return RunResult(f"{said} It is not open: {error}", False, steps)
+            self._opened = hwnd
+            what = f" in {wish.pattern}" if wish.pattern else ""
+            return RunResult(f"{said} It is open{what} now." if hwnd else f"{said} I told Windows to open it{what}, but no window came up yet.", bool(hwnd), steps)
         if wish.do == "unzip":
             archive = next((p for p in self._near(wish.where) for p in p.glob("*.zip") if names.likeness(wish.what, p.stem) > 0.8), None)
             if archive is None:

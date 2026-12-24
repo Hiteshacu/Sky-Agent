@@ -56,6 +56,19 @@ class Folder(unittest.TestCase):
         return self.a.run(sentence, Control())
 
 
+class FolderThenOpen(Folder):
+    def test_the_rest_is_no_name(self) -> None:
+        with mock.patch.object(apps, "show_folder", return_value=7) as shown:
+            result = self.say("make a folder named my app in documents and open it in vs code")
+            self.assertEqual((result.success, shown.call_args.args[1:]), (True, (self.root / "Documents" / "my app", "vs code")), result)
+            self.say("create a folder called trip then open it")
+            self.assertEqual(shown.call_args.args[2], "")
+        wish = files.wish("make a folder named salt and pepper in documents")
+        assert wish is not None
+        self.assertEqual(wish.to, "documents/salt and pepper")
+        self.assertIsNone(files.wish("make a folder named maple and make a python file in it called reverse"))
+
+
 class FilesTests(Folder):
     def test_sorting_shows_the_plan_first_and_can_be_taken_back(self) -> None:
         self.put("a.pdf", "b.PDF", "c.jpg", "d.xlsx", "Screenshot 1.png", "link.lnk", "half.zip.crdownload", "~$open.docx")

@@ -76,17 +76,37 @@ Read on 24 December 2026, these from the full texts. It is the base of `knowhow.
 
 ## NOCA by NVIDIA
 
-Read from its [description](https://github.com/NVIDIA/NOCA) and [paper](https://arxiv.org/abs/2612.29645). Free (Apache 2.0), version 0.0.1 of 16 December 2026, a tool for researchers: started from a terminal, works in a virtual machine. By its own numbers: 88.1 % of OSWorld 1.0, 44.4 % of OSWorld 2.1, 76.4 % of the WebArena tasks it ran, all with a paid model. No voice.
+Read: its [code](https://github.com/NVIDIA/NOCA) (planner, executor, repair of answers, ledger, instructions) and its [paper](https://arxiv.org/abs/2612.29645). Free (Apache 2.0), version 0.0.1 of 16 December 2026, a tool for researchers: started from a terminal, needs an API key, works in a virtual machine. No voice. Only ideas were taken, no code.
 
-| NOCA | Sky |
-|---|---|
-| "Done" counts only with a piece of evidence for every requirement | the same: a proof for each instruction |
-| A click is refused if the window changed since the AI saw it | the control is looked for again before the click |
-| A step whose outcome is unknown is never simply repeated | the same: "Unverified" |
-| Allow counts for exactly one action with exactly its values | the same |
-| Goes on after a crash from its saved record | the same, and asks first |
-| Plans steps ahead, and may work on several machines at once | one screen; only background work runs beside it |
-| Has examples for KiCad, Overleaf, SolveSpace, photo grading | not tried |
+**How good is it?** By its own paper, always with a strong paid model: OSWorld 1.0 88.1 %, OSWorld 2.1 44.4 % whole and 83.0 % in part, WebArena 76.4 %, MyPCBench 63.6 % (with GPT 60.3 %; OpenAI's own agent there 55.4 %), WeaveBench 42.1 %. Sky was never run on these, so there is no fair number to put beside them. Sky's own practice tasks are easier and made by us.
+
+**Where it still fails, by its paper:** the task was misread or the answer had the wrong form; the wrong value or thing was chosen; the steps ran out; it stopped although its own check found something missing; its last answers were too long. It also says that a proof is only checked for being there, not for being right.
+
+| | NOCA | Sky before | Sky now |
+|---|---|---|---|
+| What it works on | a virtual machine, by pictures | your own Windows, by the names of the controls | the same, and a picture where a window has no names |
+| Long tasks | a written plan; each part has a result and what proves it | one step after the other | a plan of up to 7 stages: result, "reached when", facts to hand on. A stage whose facts were not noted is not left |
+| A way that fails | plans anew | looked up how others do it | the same, else a new plan that has to be another one |
+| An answer in a wrong form | mended by code, for each model | asked once more, without a reason | mended by code; else the AI is told exactly what is wrong; the service itself is held to the form |
+| "Done" | a proof for each requirement | the same | the same |
+| Clicking in a picture | on the picture | not possible | things in it get numbers; a click only if the place still looks the same |
+| Lists | the AI opens every row | the AI, then the program | the program learns the way back from the first row and opens the others itself |
+| Small free model on the laptop | not meant for it | yes | yes, with the shorter instructions it was measured with |
+| Voice, asking before sending, writing at a cursor, objects, following up | no voice, asks | yes | yes |
+| Several machines at once | yes | no | no |
+| KiCad, Overleaf, SolveSpace, photos | examples | not tried | not tried |
+
+## What makes instructions for an AI good
+
+| Found | Where | What Sky does with it |
+|---|---|---|
+| Say what "done" looks like before the work, and check it on the screen before finishing | [VLAA-GUI](https://arxiv.org/html/2604.21375v2), [StructAgent](https://www.alphaxiv.org/abs/2607.11388) | "reached when" in each stage; a second look with a proof for each instruction |
+| After each step, look whether it brought what it should | [Anthropic's guide](https://claude.com/resources/articles/best-practices-for-computer-and-browser-use-with-claude) | every "seen" begins with what the last step really brought |
+| Fixed answer forms belong into the switch of the service, not only into words | [OpenAI's guide](https://developers.openai.com/api/docs/guides/latest-model/gpt-5.5) | `response_format` or `output_config.format`; a model that refuses it gets the form in words |
+| A form costs thinking; let it think first | [The Format Tax](https://arxiv.org/pdf/2604.03616) | "seen" comes first in the form, the action after it; hard questions may be thought about freely first |
+| Words before the picture, about 1280 dots wide, no grid drawn over it | [Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) | the same; places from 0 to 1000, so the size does not matter |
+| Goals still open, traps and what counts as success, handed on in long tasks | [Skill-guided continuation](https://arxiv.org/html/2606.18890) | the plan and up to 30 notes go with every step |
+| One good run proves little | [reliability of such agents](https://arxiv.org/pdf/2604.17849v1) | open: most tasks here ran once in each version |
 
 ## How Skydive did in the same kind of work
 
