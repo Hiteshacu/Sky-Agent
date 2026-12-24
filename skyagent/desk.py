@@ -321,7 +321,7 @@ class Desk(_Base):
                 return RunResult(f"{said} It is not open: {error}", False, steps)
             self._opened = hwnd
             what = f" in {wish.pattern}" if wish.pattern else ""
-            return RunResult(f"{said} It is open{what} now." if hwnd else f"{said} I told Windows to open it{what}, but no window came up yet.", bool(hwnd), steps)
+            return RunResult(f"{said} It is open{what} now." if hwnd else f"{said} I told Windows to open it{what}, but I see no window with its name yet.", bool(hwnd), steps)
         if wish.do == "unzip":
             archive = next((p for p in self._near(wish.where) for p in p.glob("*.zip") if names.likeness(wish.what, p.stem) > 0.8), None)
             if archive is None:

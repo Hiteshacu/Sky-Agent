@@ -14,12 +14,15 @@ for _ in range(20):
     time.sleep(3)
 print("in the Start menu:", index.find("visual studio code"))
 good = []
-for name, program in (("maple shelf", ""), ("maple app", "vs code")):
+for name, program in (("maple shelf", ""), ("maple app", "vs code"), ("maple link", "vs code")):
+    if name == "maple link":  # as after a normal installation: the list of apps knows only a name, the link in the Start menu has the program
+        index._apps = [apps.App(a.name, "Some.Name") if a.name == "Visual Studio Code" else a for a in index.apps()]
+        print("started with:", apps._program_file(index.find("visual studio code")))
     folder = pathlib.Path(tempfile.mkdtemp()) / name; folder.mkdir()
     hwnd, title = apps.show_folder(index, folder, program), ""
-    for _ in range(30):
+    for _ in range(3):
         title = next((w.title for w in winapi.app_windows() if name in w.title), "")
         if title: break
         time.sleep(1)
-    good.append(bool(title)); print("OK  " if title else "FAIL", f"open the folder “{name}” in {program or 'the file explorer'} |", title or [w.title for w in winapi.app_windows()], "| window", hwnd)
+    good.append(bool(title and hwnd)); print("OK  " if title and hwnd else "FAIL", f"open the folder “{name}” in {program or 'the file explorer'} |", title or [w.title for w in winapi.app_windows()], "| window", hwnd)
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

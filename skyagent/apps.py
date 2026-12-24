@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import json
 import os
@@ -423,23 +424,40 @@ def open_folder(name: str) -> OpenResult:
 
 
 def show_folder(index: AppIndex, folder: Path, program: str = "") -> int:
-    """A folder in the file explorer, or in a program that takes folders, such as VS Code. The window, or 0."""
+    """A folder in the file explorer, or in a program that takes folders, such as VS Code. The window that shows its name, or 0."""
     if not folder.is_dir():
         raise OSError(f"{folder} is no folder")
-    before = {w.hwnd for w in winapi.app_windows()}
-    front_before = winapi.root_window(winapi.foreground_window())
+    before = {(w.hwnd, w.title) for w in winapi.app_windows()}
     winapi.user32.AllowSetForegroundWindow(-1)
     if program and _normalize(program) not in ("explorer", "file explorer", "windows explorer"):
         app = index.find(_normalize(ALIASES.get(_normalize(program), program)))
         if app is None:
             raise FileNotFoundError(f"I find no program called {program}.")
-        os.startfile(f"shell:AppsFolder\\{app.target}", arguments=f'"{folder}"')
+        os.startfile(_program_file(app), arguments=f'"{folder}"')
     else:
         os.startfile(folder)
-    hwnd = _wait_for_window(before, None, 15, front_before)
-    if hwnd:
-        winapi.focus_window(hwnd, timeout=1.5)
-    return hwnd or 0
+    end = time.monotonic() + 25
+    while time.monotonic() < end:
+        time.sleep(0.3)
+        front = winapi.root_window(winapi.foreground_window())
+        for w in winapi.app_windows():  # new, changed, or it was open already and came to the front
+            if folder.name.lower() in w.title.lower() and ((w.hwnd, w.title) not in before or w.hwnd == front):
+                winapi.focus_window(w.hwnd, timeout=1.5)
+                return w.hwnd
+    return 0
+
+
+def _program_file(app: App) -> str:
+    """What can be started together with a file: the program itself or its link in the Start menu. The list of apps loses the file on the way."""
+    if app.target.lower().endswith(".exe") and Path(app.target).is_file():
+        return app.target
+    for root in ("APPDATA", "PROGRAMDATA"):
+        menu = Path(os.environ.get(root) or "none") / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        with contextlib.suppress(OSError):
+            for link in menu.rglob("*.lnk"):
+                if _normalize(link.stem) == _normalize(app.name):
+                    return str(link)
+    return f"shell:AppsFolder\\{app.target}"
 
 
 def open_file(path: Path) -> int:

@@ -80,6 +80,33 @@ class ProgramNames(unittest.TestCase):
         self.assertEqual(getattr(index.find("vs code"), "target", ""), "c")
 
 
+class FolderInAProgram(unittest.TestCase):
+    def test_the_program_gets_the_folder_and_only_its_name_in_a_window_proves_it(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            menu = Path(t) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Visual Studio Code"
+            menu.mkdir(parents=True)
+            link = menu / "Visual Studio Code.lnk"
+            link.write_bytes(b"")
+            folder = Path(t) / "my app"
+            folder.mkdir()
+            index = apps.AppIndex(Path(t) / "index.json")
+            index._apps = [apps.App("Visual Studio Code", "Some.Name")]
+            old, new = SimpleNamespace(hwnd=1, title="notes - Visual Studio Code"), SimpleNamespace(hwnd=2, title="my app - Visual Studio Code")
+            windows = [old]
+            started: list[Any] = []
+
+            def start(what: Any, arguments: str = "") -> None:
+                started.append((str(what), arguments))
+                windows.append(new)
+
+            with mock.patch.dict(os.environ, {"APPDATA": t}), mock.patch.object(apps.os, "startfile", start, create=True), mock.patch.multiple(apps.winapi, app_windows=lambda: list(windows), focus_window=mock.DEFAULT, foreground_window=lambda: 1, root_window=lambda h: h, user32=mock.DEFAULT):
+                self.assertEqual(apps.show_folder(index, folder, "vs code"), 2)
+                self.assertEqual(started, [(str(link), f'"{folder}"')])
+                new.title = "Welcome - Visual Studio Code"
+                with mock.patch.object(apps.time, "sleep"), mock.patch.object(apps.time, "monotonic", side_effect=[0.0, 1.0, 99.0]):
+                    self.assertEqual(apps.show_folder(index, folder, "vs code"), 0)  # a window came, but not with this folder
+
+
 class FilesTests(Folder):
     def test_sorting_shows_the_plan_first_and_can_be_taken_back(self) -> None:
         self.put("a.pdf", "b.PDF", "c.jpg", "d.xlsx", "Screenshot 1.png", "link.lnk", "half.zip.crdownload", "~$open.docx")
