@@ -163,12 +163,13 @@ def catch_all() -> None:
     sys.excepthook = anywhere
 
 
-def safely(where: str, work: Callable[[], object]) -> None:
+def safely[T](where: str, work: Callable[[], T]) -> T | None:
     """Run it; a fault in it is written down and goes no further."""
     try:
-        work()
+        return work()
     except Exception as error:  # noqa: BLE001 - that is the point
         fault(where, error)
+        return None
 
 
 def forever(where: str, work: Callable[[], object], over: Callable[[], bool]) -> None:

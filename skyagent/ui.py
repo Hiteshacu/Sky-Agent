@@ -28,6 +28,7 @@ from . import (
     inputs,
     instant,
     jobs,
+    later,
     localai,
     look,
     modes,
@@ -184,6 +185,7 @@ class App:
         guard.when_called(lambda: self.ui_queue.put(self.show_up))
         self.root.after(40, self._pump)
         self.root.after(250, self._track_foreground)
+        threading.Thread(target=self._remind, name="sky-later", daemon=True).start()
 
     # ------------------------------------------------------------------ layout
 
@@ -550,6 +552,9 @@ class App:
                 continue
             if not self.open_jobs:
                 self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
+                continue
+            if agent.teaching and running:  # "next", or a question about the step
+                running.tell(words)
                 continue
             done = agent.aside(words, mode)  # "minimize Claude" does not have to wait for a long task
             if done is not None:
@@ -1253,7 +1258,7 @@ class App:
     def _take_over(self, keys: bool) -> None:
         """The user works: step aside at once and without a word; ``_give_back`` goes on later."""
         control = self.control
-        if not control or not self._hands_on() or not self.settings.pause_when_user_moves_mouse or self.pending:
+        if not control or self.agent and self.agent.teaching or not self._hands_on() or not self.settings.pause_when_user_moves_mouse or self.pending:
             return
         self.user_at, self.user_keys = time.monotonic(), keys
         self.drift = 0
@@ -1340,6 +1345,42 @@ class App:
                 self.root.after(40, self._pump)
 
     # ------------------------------------------------------------ staying alive
+
+    def _remind(self) -> None:
+        """Every second: what is due, and every few seconds what is awaited."""
+        turn = 0
+        while not self.closing.wait(1):
+            agent, turn = self.agent, turn + 1
+            if agent is None:
+                continue
+            for item, missed in guard.safely("later", agent.later.due) or ():
+                if item.do == "say":
+                    self.ui_queue.put(functools.partial(self._ring, f"Reminder: {item.text}" + (f" (it was due {later.time_of(item.at)[:1].lower()}{later.time_of(item.at)[1:]}, but I was not running)" if missed else "")))
+                elif missed:
+                    self.ui_queue.put(functools.partial(self._ring, f"I was not running {later.time_of(item.at)[:1].lower()}{later.time_of(item.at)[1:]}, so I did not do this: {item.text}. Say it now if you still want it."))
+                else:
+                    self.ui_queue.put(functools.partial(self._ring, f"It is time: {item.text}"))
+                    self.add_job(Job(item.text, era=self.era))
+            for item in agent.later.watches() if turn % 4 == 0 else ():
+                told = guard.safely("later", functools.partial(agent.watcher.ready, item)) or ""
+                if not told and time.time() - item.made > later.WATCHES:
+                    told = f"I have waited a day and it has not happened: {item.text}. I stop looking."
+                    item.then = ""
+                if told:
+                    agent.later.over(item)
+                    self.ui_queue.put(functools.partial(self._ring, told))
+                    if item.then:
+                        if window := int(item.watch.get("window") or 0):
+                            winapi.focus_window(window, timeout=1.5)
+                        self.add_job(Job(item.then, era=self.era))
+
+    def _ring(self, text: str) -> None:
+        """Something the user waits for: seen, and heard."""
+        self.panel.fold(False)
+        self.write(text)
+        winapi.user32.MessageBeep(0x40)
+        if self.settings.speak_replies:
+            self.speaker.say(text)
 
     def _look_after(self) -> None:
         """Every few seconds: are the window and the keyboard shortcuts still there?"""

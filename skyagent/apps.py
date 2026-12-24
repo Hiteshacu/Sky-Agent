@@ -257,7 +257,7 @@ SETTINGS_PAGES = {
     "printers": "printers", "notification": "notifications", "notifications": "notifications", "storage": "storagesense",
     "apps": "appsfeatures", "default apps": "defaultapps", "date and time": "dateandtime", "language": "regionlanguage",
     "microphone": "privacy-microphone", "camera": "privacy-webcam", "personalization": "personalization", "wallpaper": "personalization-background",
-    "background": "personalization-background", "theme": "themes", "windows update": "windowsupdate", "update": "windowsupdate", "about": "about",
+    "background": "personalization-background", "theme": "themes", "windows update": "windowsupdate", "update": "windowsupdate", "about": "about", "startup apps": "startupapps", "startup": "startupapps",
 }  # fmt: skip
 
 
@@ -417,6 +417,23 @@ def open_folder(name: str) -> OpenResult:
     if hwnd:
         winapi.focus_window(hwnd, timeout=1.5)
     return OpenResult(f"Opened {name}.", hwnd)
+
+
+def open_file(path: Path) -> int:
+    """Show a document in the program that Windows uses for it; the window, if one came up. Never for programs or scripts."""
+    if path.suffix.lower() not in _SHOWN or not path.is_file():
+        raise OSError(f"{path.name} is not a document")
+    before = {w.hwnd for w in winapi.app_windows()}
+    front_before = winapi.root_window(winapi.foreground_window())
+    winapi.user32.AllowSetForegroundWindow(-1)
+    os.startfile(path)
+    hwnd = _wait_for_window(before, None, 12, front_before)
+    if hwnd:
+        winapi.focus_window(hwnd, timeout=1.5)
+    return hwnd or 0
+
+
+_SHOWN = {".xlsx", ".xls", ".csv", ".docx", ".doc", ".pptx", ".ppt", ".pdf", ".txt", ".md", ".rtf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".mp3", ".mp4", ".wav", ".m4a"}
 
 
 def open_place(place: names.Place, new_window: bool = False) -> OpenResult:

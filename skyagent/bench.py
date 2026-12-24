@@ -15,6 +15,7 @@ import glob
 import hashlib
 import os
 import re
+import struct
 import shlex
 import shutil
 import subprocess
@@ -112,6 +113,22 @@ class Result:
         if len(text) > most:  # the beginning says what it is, the end what came out
             text = f"{text[: most // 3]}\n… ({len(text) - most} letters left out) …\n{text[-2 * most // 3 :]}"
         return f"[{self.number}] {self.what} -> {'ok' if self.ok else 'FAILED'}" + (f"\n{text}" if text else "")
+
+
+def measured(part: Path) -> str:
+    """The real size of a 3D part, from its file: what the code meant is no proof. "60 x 40 x 5 mm, 11843 cubic mm"."""
+    raw = part.read_bytes()
+    count = int.from_bytes(raw[80:84], "little") if len(raw) >= 84 else 0
+    if count and len(raw) == 84 + 50 * count:
+        numbers = [v for i in range(count) for v in struct.unpack_from("<9f", raw, 84 + 50 * i + 12)]
+    else:
+        numbers = [float(v) for m in re.finditer(rb"vertex\s+(\S+)\s+(\S+)\s+(\S+)", raw) for v in m.groups()]
+    if not numbers or len(numbers) % 9:
+        return ""
+    corners = list(zip(numbers[::3], numbers[1::3], numbers[2::3], strict=True))
+    size = " x ".join(f"{max(c[i] for c in corners) - min(c[i] for c in corners):g}" for i in range(3))
+    volume = sum(a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]) for a, b, c in zip(corners[::3], corners[1::3], corners[2::3], strict=True)) / 6
+    return f"{size} mm (width x depth x height), {abs(volume):.0f} cubic mm of material"
 
 
 @dataclass
@@ -256,6 +273,9 @@ class Bench:
         text = self._with_lines(text.strip()) or "(it wrote nothing)"
         if made:
             text += f"\nnew or changed files: {', '.join(made[:12])}"
+        for n in made:
+            if n.lower().endswith(".stl") and (size := measured(self.folder / n)):
+                text += f"\n{n} measured: {size}"
         return self.note(f"ran {shown}", not why and process.returncode == 0, f"{text}\n{why or f'exit code {process.returncode}'}", True, time.monotonic() - began)
 
     def _with_lines(self, text: str) -> str:

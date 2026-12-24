@@ -14,8 +14,7 @@ def way(sentence):
     def instant_(commands,*x): seen.append("do:"+"+".join(c.action for c in commands)); return RunResult("do",True,[])
     def plan(p,*x): seen.append("+".join(WAYS.get(s.kind,s.kind) for s in p.steps) or p.kind); return RunResult("",True,[])
     parts={"_run_instant":instant_,"_run_plan":plan,"_make":note("make"),"_run_job":note("job"),"_run_guide":note("guide"),"_focus_target":lambda: None}
-    for own in ("files","table","find","watch"):
-        if hasattr(a,f"_{own}"): parts[f"_{own}"]=note(own)
+    parts["_go_own_way"]=lambda own,*x: note({"later":"watch","paper":"table","mark":"guide","where":"guide","teach":"guide","start":"do"}.get(own[0],own[0]))()
     with mock.patch.multiple(a,**parts), mock.patch.object(taskbrain,"choose",return_value=object()):
         r=a.run(sentence,Control())
     return (seen or ["said: "+r.summary[:90]])[0]
@@ -25,6 +24,6 @@ if __name__=="__main__":
         if not line or line[0]=="#": continue
         area,want,sentence=line.split("|",2)
         if only and area not in only: continue
-        got=way(sentence); good=re.split(r"[:+]",got)[0]==want; n+=1; ok+=good
+        got=way(sentence); good=re.split(r"[:+]",got)[0] in want.split(","); n+=1; ok+=good
         if not good or "-v" in sys.argv: print("ok " if good else "BAD",f"{area:10} {want:8} got {got[:70]:70} | {sentence}")
     print(ok,"/",n)

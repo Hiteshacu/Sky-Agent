@@ -149,16 +149,23 @@ def unproven(bench: Bench, points: list[str], proofs: list[Any]) -> str:
     numbers = [int(d[0]) if (d := re.search(r"\d+", str(n))) else 0 for n in proofs]
     shown = [bench.fresh(n) for n in numbers]
     if not shown or not any(shown) and not any(0 < n <= len(bench.results) for n in numbers):
-        newest = [r.number for r in bench.results if bench.fresh(r.number)]
-        return f"no proof. Name the numbers of results that are ok and newer than the last change{' (these are: ' + ', '.join(map(str, newest[-8:])) + ')' if newest else '; there are none yet: run a test'}"
+        return f"no proof. Name the numbers of results that are ok and newer than the last change{_usable(bench)}"
     if len(numbers) == 1:
         shown *= len(points)  # one test for everything
     for i, point in enumerate(points):
         if i >= len(shown) or shown[i] is None:
-            return f"“{point[:120]}” has no proof: result {numbers[i] if i < len(numbers) else '?'} failed, is older than the last change, or does not exist"
+            return f"“{point[:120]}” has no proof: result {numbers[i] if i < len(numbers) else '?'} failed, is older than the last change, or does not exist{_usable(bench)}"
     if _runs_here(bench) and not any(r and r.ran for r in shown):
         return "nothing was tried out. Run a test"
     return ""
+
+
+def _usable(bench: Bench) -> str:
+    """Which results count now, or which program has to be started again for one. A small AI does not find that out by itself."""
+    if newest := [str(r.number) for r in bench.results if bench.fresh(r.number)]:
+        return f" (these count: {', '.join(newest[-8:])})"
+    last = next((r.what.removeprefix("ran ") for r in reversed(bench.results) if r.ran and r.ok), "")
+    return f"; there are none yet, a file was changed since: run {last} again" if last else "; there are none yet: run a test"
 
 
 def _in_turn(line: str) -> list[str]:

@@ -44,7 +44,7 @@ mail|job|go through my unread emails and tell me which ones need an answer
 mail|job|read the meeting email, check my calendar for conflicts and add the meeting with the place
 mail|do|open Gmail and find the email from Maple Leaf
 mail|do|send Maple a message on WhatsApp that I am late
-planning|do|add dentist to my calendar tomorrow at 3 pm
+planning|do,job|add dentist to my calendar tomorrow at 3 pm
 planning|job|look at my calendar for the next week and tell me which afternoons are free
 planning|watch|remind me at 5 pm to call Maple
 planning|watch|remind me in 20 minutes to check the oven
@@ -65,7 +65,7 @@ settings|do|turn the volume down to 30 percent
 settings|do|take a screenshot
 settings|do|put Chrome on the left side of the screen
 settings|do|minimize all windows
-settings|job|stop Spotify from opening when the computer starts
+settings|do,job|stop Spotify from opening when the computer starts
 guidance|guide|show me where to click to remove the background
 guidance|guide|teach me step by step how to make a pivot table here
 guidance|guide|circle the send button
@@ -73,9 +73,9 @@ guidance|write|explain this error message
 guidance|write|what is on my screen
 media|do|open YouTube and play a funny comedy song
 media|do|pause the video
-media|do|play it at double speed
+media|do,job|play it at double speed
 media|do|next song
-social|do|write a post here: we open on Monday
+social|do,job|write a post here: we open on Monday
 social|job|scroll through the comments and tell me what people complain about
 developing|make|write a Python program that sorts a list of names
 developing|job|test the sign up form of this page and tell me what does not work

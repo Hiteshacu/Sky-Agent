@@ -31,10 +31,12 @@ from . import (
     browse,
     drawing,
     ears,
+    files,
     followups,
     inputs,
     instant,
     jobs,
+    later,
     letters,
     memory,
     modes,
@@ -52,6 +54,7 @@ from . import (
     skills,
     talk,
     taskbrain,
+    teacher,
     winapi,
     wishes,
 )
@@ -73,6 +76,8 @@ from .sense import SURE
 from .skills import Skills
 from .tasker import Tasker
 from .workshop import Workshop
+from .desk import Desk
+from .teacher import Teacher
 from .media import Media
 from .travel import Travel
 from .store import Notes, Routines
@@ -233,7 +238,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -255,6 +260,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._waiting = False  # it ended with a question that the next sentence answers
         self._changed_task = ""  # the task with what the user changed while it was being done
         self._settled_details = ""  # what the user answered on the way: "from Barkur to Bangalore on 28 December"
+        self.later = later.Later(DATA_DIR / "later.json")  # reminders, timers and what is awaited
+        self.watcher = later.Watcher(self._words_in, lambda watch, fresh: later.saw(self, watch, fresh), lambda: files.place("downloads"))
+        self._made: Path | None = None  # the last table, document or slides
+        self._answers: list[str] = []  # my last answers, for "save that as a Word file"
         self.results: dict[str, str] = {}  # text produced by Groq: R1, R2, ...
         self._expected = 0  # the window keystrokes and clicks are meant for
         self._changes: list[str] = []  # corrections the user gave during this task
@@ -309,6 +318,13 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         """Window and sound commands that can be done at once while a task is running; None if it is not one."""
         if (mode or self.settings.mode) != modes.DRIVE or self.mode != modes.DRIVE:
             return None  # the other modes do not touch the user's windows
+        if not product.ONLINE_AI:  # a timer begins now, and not when the task is done
+            try:
+                item = later.understood(words)
+            except ValueError as unclear:
+                return str(unclear)
+            if isinstance(item, str) or item is not None and item.do != "watch":
+                return str(self._for_later(item, Control(), []).summary).rstrip(".")
         commands = instant.parse(words)
         if not commands or any(c.action not in ("window", "volume", "tell") and c.args.get("keys") not in _SOUND_KEYS for c in commands):
             return None
@@ -363,26 +379,29 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             managed = self._manage(task) if plan is None and not (explicit and explicit.action in _WORKFLOWS | {"read_question"}) else None
             if managed is not None:
                 return RunResult(managed, True, steps)
-            if plan is None and explicit is None and not product.ONLINE_AI and self.mode in (modes.DRIVE, modes.DRY_RUN):
+            own = self.own_way(task) if plan is None and not explicit and self.mode == modes.DRIVE and not product.ONLINE_AI and self.routines.find(task) is None else None
+            if plan is None and explicit is None and own is None and not product.ONLINE_AI and self.mode in (modes.DRIVE, modes.DRY_RUN):
                 if isinstance(went_on := self._belongs(task), RunResult):
                     return went_on
                 task = self._request = whole = went_on
             self.host.clear_drawings()
             self._expected = 0
-            making = plan is None and not explicit and self._is_making(task)
+            making = own is None and plan is None and not explicit and self._is_making(task)
             if self.mode == modes.DRIVE:
                 self._focus_target()
             elif self.mode == modes.BACKGROUND:
                 self._expected = self.host.target_window()
-            if plan is None and not product.ONLINE_AI and not making and not sense.explicit(task):
+            if plan is None and not product.ONLINE_AI and not making and own is None and not sense.explicit(task):
                 task = self._request = self.mind.fill(self._meant_before(self.mind.learned(task) or task))
             routine = self.routines.find(task) if plan is None else None
-            if not product.ONLINE_AI and plan is None and routine is None and not making and self.mode != modes.GUIDE:
+            if not product.ONLINE_AI and plan is None and routine is None and not making and own is None and self.mode != modes.GUIDE:
                 if not spoken and task not in self._doubts:
                     task = self._typed_task(task)
                 task = self._request = self._settled(task, lambda: control.stopped)
             if explicit and explicit.action == "read_question" and plan is None:
                 result = self._run_instant([explicit], control, steps)
+            elif own is not None:
+                result = self._go_own_way(own, control, steps)
             elif self.mode == modes.GUIDE:
                 result = self._run_guide(task, control, steps)
             elif routine is not None:
@@ -434,6 +453,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 pass
         if not ignored:
             self.remember(task, result.summary)
+            self._answers = [*self._answers[-4:], result.summary] if result.success and result.summary else self._answers
             words_only = plan is not None and (plan.kind == "reply" or bool(plan.steps) and all(s.kind in _ONLY_WORDS for s in plan.steps))
             if not words_only:
                 last = self._last_command
@@ -445,6 +465,45 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             unknown = plan is not None and any(s.kind == "unknown" for s in plan.steps)
             self._log(task, result, time.monotonic() - started, code or ("done" if result.success else "not_understood" if unknown else "failed"))
         return result
+
+    def own_way(self, task: str) -> tuple[str, Any] | None:
+        """Work that needs no clicking through programs: files, tables, papers, things for later, and showing. None for everything else."""
+        try:
+            if item := later.understood(task):
+                return "later", item
+        except ValueError as unclear:
+            return "unclear", str(unclear)
+        if lesson := teacher.wish(task):
+            return lesson
+        if start := _AT_START.match(task):
+            return "start", (start["n"].strip(), bool(start["on"]))
+        return self._desk_work(task)
+
+    def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult:
+        kind, wish = own
+        self._not_a_routine()
+        if kind == "unclear":
+            return RunResult(wish, False, steps)
+        if kind == "later":
+            return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "teach":
+            return self._teach(wish, control, steps)  # type: ignore[no-any-return]
+        if kind in ("mark", "where"):
+            return self._show(kind, wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "start":  # Windows lists the programs that start with it, with a switch for each
+            name, on = wish
+            return self._run_instant([instant.Command("open_folder", {"name": "startup apps settings"}), instant.Command("turn", {"name": name, "on": on})], control, steps)
+        return self._at_the_desk(kind, wish, control, steps)  # type: ignore[no-any-return]
+
+    def _words_in(self, window: int) -> str:
+        """What a window shows, read from behind; "" if it is closed or minimized."""
+        if not winapi.user32.IsWindow(window) or winapi.user32.IsIconic(window):
+            return ""
+        try:
+            now = screen.observe(window, settle_browser=False)
+        except (OSError, RuntimeError, LookupError):
+            return ""
+        return "\n".join([now.window.title, *(e.name for e in now.elements if e.name), *(t for _, t in now.texts), now.page_text])
 
     def _belongs(self, task: str) -> str | RunResult:
         """Does this go on with the task before? "From Barkur to Bangalore" is put into it; "sort by price" is its next step."""
@@ -1659,7 +1718,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             self._expected = 0
         browser = next((k.title() for k, (exe, *_) in apps.BROWSERS.items() if exe == window.process), "")
         label = browser or window.title.split(" - ")[-1][:50] or window.process
-        return f"{how}d {label}"
+        return f"put {label} on the {how}" if how in ("left", "right") else f"{how}d {label}"
 
     def _do_volume(self, args: dict[str, Any], _: TurnContext | None, control: Control) -> str:
         percent = min(max(int(args.get("percent") or 0), 0), 100)
@@ -2422,6 +2481,9 @@ _WORKFLOWS = {"answer_choices", "calendar_event", "compose", "draft_second", "re
 _LOOKS_FIRST |= {"read_question", "answer_choices", "compose", "draft_second", "form"}
 _NEEDS_TARGET |= {"answer_choices", "compose", "draft_second", "form"}
 _MOVES_TARGET |= {"calendar_event", "compose", "restore_browser", "bus_search", "visit_site", "play"}
+_AT_START = re.compile(
+    r"^(?:(?:please|can you|could you|now|hey sky)[\s,]+)*(?:(?:stop|don'?t let|do not let|prevent|keep|disable|(?P<on>let|make|allow)) )(?P<n>[\w .&+-]{2,40}?)(?: from)? (?:to )?(?:start(?:ing)?|open(?:ing)?|launch(?:ing)?|run(?:ning)?)(?: up)?"
+    r"(?: automatically| by itself| on its own)? (?:when|with|at|every time|on)(?: the| my)? (?:computer|pc|laptop|windows|startup|start-up|start|boot)(?: (?:starts|boots|is turned on|turns on)(?: up)?)?[ .!]*$", re.IGNORECASE)  # fmt: skip
 _ACTS = _NEEDS_TARGET | _MOVES_TARGET | {"research", "volume", "global_key"}
 _SOUND_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack"])
 _GLOBAL_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack", "win+d", "win+l", "win+tab", "win+shift+s", "alt+tab"])

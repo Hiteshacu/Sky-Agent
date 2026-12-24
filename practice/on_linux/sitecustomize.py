@@ -6,6 +6,7 @@ good for the logic, no proof for anything that touches a real window. The workfl
 import ctypes
 import importlib.abc
 import importlib.machinery
+import mimetypes  # noqa: F401  before there is a "winreg", which it would ask
 import os
 import subprocess
 import sys

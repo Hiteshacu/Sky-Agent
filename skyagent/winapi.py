@@ -50,6 +50,7 @@ _declare(user32.WindowFromPoint, HWND, wintypes.POINT)
 _declare(user32.GetCursorPos, BOOL, ctypes.POINTER(wintypes.POINT))
 _declare(user32.GetSystemMetrics, INT, INT)
 _declare(user32.MonitorFromWindow, wintypes.HANDLE, HWND, DWORD)
+_declare(user32.SetWindowPos, BOOL, HWND, HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
 _declare(user32.MonitorFromPoint, wintypes.HANDLE, wintypes.POINT, DWORD)
 _declare(user32.GetMonitorInfoW, BOOL, wintypes.HANDLE, ctypes.POINTER(MonitorInfo))
 _declare(user32.SetThreadDpiAwarenessContext, ctypes.c_void_p, ctypes.c_void_p)
@@ -380,7 +381,15 @@ def is_blocked(hwnd: int) -> bool:
 
 
 def show_window(hwnd: int, how: str) -> None:
-    """minimize | maximize | restore"""
+    """minimize | maximize | restore | left | right (that half of its screen, above the taskbar)"""
+    if how in ("left", "right"):
+        info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+        user32.ShowWindow(hwnd, 9)
+        if user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
+            r = info.rcWork
+            half = (r.right - r.left) // 2
+            user32.SetWindowPos(hwnd, 0, r.left + (half if how == "right" else 0), r.top, half, r.bottom - r.top, 0x0004 | 0x0040)  # keeps its place in the pile
+        return
     user32.ShowWindow(hwnd, {"minimize": 6, "maximize": 3}.get(how, 9))
 
 

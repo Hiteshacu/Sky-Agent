@@ -39,7 +39,7 @@ def stand(folder):
 def filt(folder):
     net = [p for p in folder.rglob("*") if p.suffix in (".cir", ".sp", ".net")]; assert net, "no circuit"
     val = lambda x: float(re.match(r"[\d.]+", x)[0]) * {"k": 1e3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "m": 1e-3}.get((re.sub(r"[\d.]+", "", x) or " ")[0].lower(), 1)
-    t = net[0].read_text(); r = val(re.search(r"^R\w*\s+\S+\s+\S+\s+(\S+)", t, re.M | re.I)[1]); c = val(re.search(r"^C\w*\s+\S+\s+\S+\s+(\S+)", t, re.M | re.I)[1]); return f"f={1/(6.283185*r*c):.0f}"
+    t = net[0].read_text().partition("\n")[2]; r = val(re.search(r"^R\w*\s+\S+\s+\S+\s+(\S+)", t, re.M | re.I)[1]); c = val(re.search(r"^C\w*\s+\S+\s+\S+\s+(\S+)", t, re.M | re.I)[1]); return f"f={1/(6.283185*r*c):.0f}"
 T = {
     "counter": ("design a 4 bit counter chip in Verilog that counts up only when enable is on and goes back to zero on reset", counter, lambda r: r == "bad=0"),
     "program": ("write a Python program words.py with a function top_words(text) that counts how often each word occurs, ignoring capital letters and punctuation, and returns a list of (word, count) with the most frequent first", words, lambda r: r == "True"),

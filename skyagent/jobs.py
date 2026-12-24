@@ -86,9 +86,20 @@ _FIND_THEN_ACT = re.compile(
     r"^(?:(?:please|now|okay|ok|so|then|tell me|see|check|find(?: out)?)[\s,]+)*(?:which|what|who|where|whichever)\b.{8,160}?[\s,.;?!]+(?:(?:and|then|please|just) )*(?:open|click|select|choose|pick|book|play|tick|mark|take|press)(?: on)? (?:it|that|that one|this one|them)\W*$", re.IGNORECASE)
 
 
+# Work on the page in front that no single command does: read all of it, try it out, change how something plays, write a post in it.
+_ON_THE_PAGE = re.compile(
+    r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:want|need) you to)[\s,]+)*(?:"
+    r"(?:scroll|go|look|read|browse|skim) (?:through|down|over) .{3,60}?\b(?:and|then)\s+(?:tell me|list|sum|say|find|count|write down|show me)\b.*|"
+    r"(?:test|try(?: out)?|check|review|inspect|audit) (?:the |this |my )?.{2,50}?\b(?:form|page|site|website|app|program|game|buttons?|links?|menu|screen|flow|sign ?up|log ?in|checkout)\b.{0,60}?\b(?:and|then)\s+(?:tell me|list|say|report|write down|show me)\b.*|"
+    r"(?:play|run|watch|set|make|change)(?: (?:it|this|the (?:video|film|song|podcast|speed|playback speed)))?(?: play)?(?: to| at| with)?(?: a)? (?:double|half|normal|(?:\d(?:\.\d+)?|two|one and a half) ?(?:x|times))(?: the)?(?: speed)?|"
+    r"(?:write|create|make|draft) (?:a |an |the )?(?:new )?(?:post|comment|review|reply) (?:here|on this (?:page|site)|in this (?:group|channel))\b.*)[ .!]*$", re.IGNORECASE)  # fmt: skip
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
+    if _ON_THE_PAGE.match(text) and instant.parse(text) is None:
+        return True
     if _SOLVE.match(text) and instant.parse(text) is None:
         return True
     if media.elsewhere(text) or _READ_THEN_ANSWER.match(text) or _FIND_THEN_ACT.match(text):

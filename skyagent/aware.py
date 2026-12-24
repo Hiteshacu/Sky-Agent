@@ -323,6 +323,8 @@ class Aware(Writing, _Base):
                 matches = browsers.exact_profiles(m[1])
                 if matches:
                     return Reading(f"open the {m[1]} profile", 1.0)
+        if self.mode == modes.DRIVE and not product.ONLINE_AI and (own := next((t for t in texts if self.own_way(t)), "")):  # files, tables, reminders: names in it are not on the screen
+            return Reading(own, 0.95)
         if making := next((t for t in texts if self._is_making(t)), ""):  # its words are about the thing, not about the screen
             return Reading(self.mind.fill(making), 0.95)
         if said := sense.conversation(texts, self._common):

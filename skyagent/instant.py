@@ -259,6 +259,7 @@ _WINDOW = [
     for pattern, how in (
         (r"(?:minimi[sz]ed?|minimum|hide)(?: down)?(?: (?P<n>.+))?", "minimize"), (r"put (?P<n>.+?) down", "minimize"), (r"(?:maximi[sz]ed?|enlarge)(?: (?P<n>.+))?", "maximize"),
         (r"make (?P<n>.+?) (?:full ?screen|bigger|big|full)", "maximize"), (r"(?:restore|un ?minimi[sz]e|unmaximi[sz]e)(?: (?P<n>.+))?", "restore"),
+        *((rf"(?:put|move|snap|place|dock|show|open)(?: (?P<n>.+?))? (?:on|to|at|in|onto)(?: the)? {side}(?: (?:side|half|part))?(?: of (?:the |my )?(?:screen|monitor|display|desktop))?", side) for side in ("left", "right")),
     )
 ]  # fmt: skip
 _ALL_WINDOWS = re.compile(r"(?:all|everything|every window|all (?:of )?(?:the |my |these )?(?:windows|apps|tabs|screens?))(?: down)?")
@@ -287,6 +288,8 @@ def _windows(t: str) -> Command | None:
             if how == "minimize" and re.search(r"\b(?:volume|sound|brightness|risk|cost|font|text|size|number)\b", name):
                 return None
             if len(name.split()) > 6 or re.search(r"\b(?:and|then|if|when|so that)\b", name):
+                return None
+            if how in ("left", "right") and (re.search(r"\b(?:mouse|cursor|pointer|text|cell|slider|column|piece|file|image|picture|it here)\b", name) or low.startswith("open")):
                 return None
             name = "" if _THIS.fullmatch(name) else _SCREEN_WORD.sub("", t[m.start("n") : m.end("n")].strip())
             return Command("window", {"do": how, "name": name})
