@@ -630,7 +630,11 @@ class Tasker(_Base):
                     plan = []
                     self.host.status(f"Step {count}: thinking…")
                     ahead = self._quiz_step(mind, goal, observation, now, history, solved, control) if hard and not offered else None
-                choice = ahead or mind.decide(messages, _form_without(useless, hard), lambda: control.stopped or control.has_messages, 900, deep=hard)
+                if ahead is None:
+                    with control.thinking():
+                        choice = mind.decide(messages, _form_without(useless, hard), lambda: control.stopped or control.has_messages, 900, deep=hard)
+                else:
+                    choice = ahead
             except GroqError:
                 control.checkpoint()
                 if control.has_messages:  # the user said something meanwhile: that counts first
@@ -815,8 +819,9 @@ class Tasker(_Base):
         """One narrow question: which of these is the best? In the middle of a long task a small AI takes the first one."""
         self.host.status("Comparing what is free…")
         try:
-            answer = mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\nOPTIONS:\n" + "\n".join(f"{i}. {o}" for i, o in enumerate(options[1:], 1))}],
-                                 _CHOICE_FORM, lambda: control.stopped or control.has_messages, 420)  # fmt: skip
+            with control.thinking():
+                answer = mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\nOPTIONS:\n" + "\n".join(f"{i}. {o}" for i, o in enumerate(options[1:], 1))}],
+                                     _CHOICE_FORM, lambda: control.stopped or control.has_messages, 420)  # fmt: skip
         except GroqError:
             control.checkpoint()
             return ""
@@ -837,7 +842,8 @@ class Tasker(_Base):
             self.host.status("Comparing what is free…")
             text, form, of_row = rounds.question(tour)
             try:
-                answer = rounds.answer_of(tour, mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\n{text}"}], form, lambda: control.stopped or control.has_messages, 900), of_row)
+                with control.thinking():
+                    answer = rounds.answer_of(tour, mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\n{text}"}], form, lambda: control.stopped or control.has_messages, 900), of_row)
             except GroqError:
                 control.checkpoint()
         notes += [line[:300] for line in answer.splitlines()] if answer else [f"{row}: {'; '.join(tour.found[row])}"[:420] for row in tour.rows]
@@ -879,7 +885,8 @@ class Tasker(_Base):
         self.host.status("Checking the result…")
         shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
-        answer = mind.decide([{"role": "system", "content": _CHECK}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
+        with control.thinking():
+            answer = mind.decide([{"role": "system", "content": _CHECK}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
         self._proofs = {}
         for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
             proof = str(answer.get(f"proof_{i}") or "").strip()

@@ -287,6 +287,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self.also_heard: tuple[str, ...] = ()  # what the other recogniser understood of the last answer
         self._warming = threading.Lock()
         self._last_wish: tuple[str, float] | None = None  # the last instruction, for "try again"
+        self._beside = False  # I am the second pair of hands: see together.py
+        self._screen: Callable[[], Any] = lambda: contextlib.nullcontext(True)  # work beside asks for the screen with this
         self._start_browsers()
         self._start_editing()
         self._wake_up()
@@ -335,7 +337,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         control = Control()
         try:
             return "; ".join(
-                self._do_global_key(c.args, None, control) if c.action == "press" else getattr(self, f"_do_{c.action}")(c.args, None, control)
+                self._do_global_key(c.args, None, control) if c.action == "press" else getattr(self, f"_do_{c.action}")({**c.args, "aside": True}, None, control)
                 for c in commands
             )
         except (LookupError, OSError, RuntimeError):
@@ -454,10 +456,9 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             result, code = RunResult(str(error), False, steps), _reason(error)
         finally:
             self._in_run = False
-            try:
-                inputs.release_modifiers()
-            except OSError:
-                pass
+            if not self._beside:  # the task on the screen may be holding one
+                with contextlib.suppress(OSError):
+                    inputs.release_modifiers()
         if not ignored:
             self.remember(task, result.summary)
             self._answers = [*self._answers[-4:], result.summary] if result.success and result.summary else self._answers
@@ -1662,7 +1663,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             if place:
                 return self._open_place(place[0], new_window, control)
             if not self.app_index.find(name):
-                if self.mode == modes.DRIVE and (clicked := self._click_like(name, control)):
+                if self.mode == modes.DRIVE and not self._apart and (clicked := self._click_like(name, control)):
                     return clicked
                 if window := apps.find_window(name, self._windows(), 0.8):
                     winapi.focus_window(window.hwnd)

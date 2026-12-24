@@ -53,6 +53,10 @@ class Control:
         self.takeovers = 0  # how often the user took the mouse or keyboard
         self.on_resume: Callable[[], object] = lambda: None
         self._whole = 0
+        self._held = 0  # something short is done on the screen meanwhile; see together.py
+        self._was_held = False
+        self._resting = 0  # it waits, or thinks: nothing is touched on the screen
+        self.waited = 0.0  # seconds spent waiting for the user or for an errand
         # A task that goes on until the user says something else, such as slow scrolling.
         self.easy = threading.Event()
         self.enough = threading.Event()
@@ -104,17 +108,52 @@ class Control:
         self.by_user = False
         self.resume_event.set()
 
+    def hold(self) -> None:
+        """Another piece of work needs the screen for a moment: wait at the next safe place, never in the middle of a word."""
+        with self._lock:
+            self._held += 1
+            self._was_held = True
+            self.takeovers += 1  # the screen may be another one afterwards
+
+    def release(self) -> None:
+        with self._lock:
+            self._held = max(0, self._held - 1)
+
+    @property
+    def at_rest(self) -> bool:
+        return self._resting > 0
+
+    @contextlib.contextmanager
+    def thinking(self) -> Iterator[None]:
+        """In here nothing on the screen is touched: the AI is asked. An errand can be done meanwhile."""
+        self._resting += 1
+        try:
+            yield
+        finally:
+            self._resting -= 1
+        self.checkpoint()
+
     def checkpoint(self) -> None:
         """Raise if stopped; block while paused."""
-        waited = False
-        while not self.resume_event.is_set():
-            waited = True
-            self.resume_event.wait(0.1)
+        began = time.monotonic()
+        paused = waited = False
+        while not self.stop_event.is_set() and (not self.resume_event.is_set() or self._held and not self._whole):
+            if not waited:
+                waited, self._resting = True, self._resting + 1
+            if self.resume_event.is_set():
+                self.stop_event.wait(0.03)
+            else:
+                paused = True
+                self.resume_event.wait(0.1)
+        if waited:
+            self._resting -= 1
+            self.waited += time.monotonic() - began
         if self.stop_event.is_set():
             raise Stopped
-        if waited:
+        if waited or self._was_held and not self._held and not self._whole:
+            self._was_held = self._held > 0
             self.on_resume()
-            if self._whole:
+            if paused and self._whole:
                 raise Interrupted("You used the mouse or keyboard just then")
 
     def sleep(self, seconds: float) -> None:

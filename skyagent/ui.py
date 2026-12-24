@@ -37,6 +37,7 @@ from . import (
     product,
     providers,
     sense,
+    sound,
     taskbrain,
     voice,
     winapi,
@@ -53,6 +54,7 @@ from .inputs import Control
 from .panel import Panel
 from .planner import Plan
 from .safety import Level
+from .together import Side, Together
 from .voice import Listener, Speaker
 
 # A sentence does not end with one of these: the speaker is looking for the next word.
@@ -149,6 +151,8 @@ class App:
         self.jobs_lock = threading.Lock()
         self.running = ""  # what is being done now, for understanding corrections
         self.research: dict[int, threading.Event] = {}  # background jobs and their cancel flags
+        self.together = Together(lambda: self.agent, lambda: self.control, lambda side: _SideHost(self, side), lambda side, result: self.ui_queue.put(functools.partial(self._side_finished, side, result)), lambda words, spoken: self.add_job(Job(words, spoken=spoken)),
+                                 lambda control: self.pending is not None and self.pending.control is control)
         self.hold_until = 0.0  # no auto-send before this: the user is saying something
         self.waiting: list[_Request] = []  # prompts waiting behind the one on screen
         self.control: Control | None = None
@@ -430,7 +434,7 @@ class App:
         if plain in STOP_WORDS:
             self._stop_said(words)
             return
-        if plain in MIC_OFF_WORDS and self.listening:
+        if plain in MIC_OFF_WORDS and self.listening and not (plain == "mute" and sound.is_playing(0.15)):
             self.listening.stop()
             return
         if self.pending and self._reply_to_prompt(words, plain, spoken):
@@ -551,6 +555,8 @@ class App:
             if era != self.era:
                 continue
             if not self.open_jobs:
+                if self._beside(words, spoken, mode):
+                    continue
                 self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
                 continue
             if agent.teaching and running:  # "next", or a question about the step
@@ -559,6 +565,8 @@ class App:
             done = agent.aside(words, mode)  # "minimize Claude" does not have to wait for a long task
             if done is not None:
                 self.ui_queue.put(functools.partial(self.write, done[:1].upper() + done[1:] + ".", "muted"))
+                continue
+            if self._beside(words, spoken, mode):  # "play some music" in the middle of a long task
                 continue
             if instant.certain(words, agent.knows) and not agent.about_text(words):
                 self.ui_queue.put(functools.partial(self.write, "Next: " + words, "muted"))
@@ -584,6 +592,41 @@ class App:
                     self.ui_queue.put(functools.partial(self.write, str(error), "bad"))
                 continue
             self.ui_queue.put(functools.partial(self._routed, words, spoken, plan, mode, era))
+
+    def _beside(self, words: str, spoken: bool, mode: str | None) -> bool:
+        """What can be done beside the task on the screen, or belongs to such work, does not wait for its turn."""
+        agent = self.agent
+        if agent is None or agent.teaching:
+            return False
+        try:
+            if side := self.together.belongs(words):
+                self.ui_queue.put(functools.partial(self.write, f"I add that to: {side.words[:80]}" if side.making and words not in side.after else f"When it is ready: {words}", "muted"))
+                return True
+            started = self.together.take(words, spoken, mode)
+        except Exception as error:  # noqa: BLE001 - then it takes its turn like everything else
+            guard.fault("beside", error)
+            return False
+        if started and self.open_jobs:
+            self.ui_queue.put(functools.partial(self.write, ("In between: " if started.kind == "errand" else "At the same time: ") + words, "muted"))
+        self.ui_queue.put(lambda: None if self.busy or self.pending or not self.together.sides else self.set_state("working"))
+        return started is not None
+
+    def _side_finished(self, side: Side, result: RunResult) -> None:
+        if not self.busy and not self.pending and not self.together.sides:
+            self.set_state("idle")
+        if side.control.stopped:
+            return
+        if result.summary:
+            self.write(result.summary[:1].upper() + result.summary[1:], "" if result.success else "bad", said=result.replacement or side.words)
+            if self.settings.speak_replies:
+                self.speaker.say(result.summary.replace(offline.UNSURE, "").partition("\n\nI checked every instruction:")[0])
+        if not self.busy:
+            self.ready()
+
+    def on_screen(self) -> Control | None:
+        """The work that has the mouse and the keyboard now."""
+        errand = self.together.errand
+        return errand.control if errand is not None else self.control
 
     def _routed(self, words: str, spoken: bool, plan: Plan, mode: str | None, era: int) -> None:
         if era != self.era:
@@ -613,6 +656,7 @@ class App:
             result = RunResult("", True)
             control = Control()
             self.control = control
+            self.together.entering(control)
             if job.era != self.era:  # looked at only now: a stop either came before this or reaches ``control``
                 self.control = None
                 with self.jobs_lock:
@@ -734,6 +778,7 @@ class App:
                 self.open_jobs -= 1
         for cancel in list(self.research.values()):
             cancel.set()
+        self.together.stop()
         for request in self.waiting:
             request.done.set()
         self.waiting.clear()
@@ -1231,7 +1276,7 @@ class App:
 
     def _user_mouse(self, x: int, y: int) -> None:
         """The user's hand on the mouse. A nudge does not count, a real movement does."""
-        control = self.control
+        control = self.on_screen()
         if not control or not self._hands_on():
             return
         now = time.monotonic()
@@ -1257,7 +1302,7 @@ class App:
 
     def _take_over(self, keys: bool) -> None:
         """The user works: step aside at once and without a word; ``_give_back`` goes on later."""
-        control = self.control
+        control = self.on_screen()
         if not control or self.agent and self.agent.teaching or not self._hands_on() or not self.settings.pause_when_user_moves_mouse or self.pending:
             return
         self.user_at, self.user_keys = time.monotonic(), keys
@@ -1273,8 +1318,8 @@ class App:
 
     def _give_back(self) -> None:
         """Go on by itself as soon as the user has let go of the mouse and keyboard."""
-        control = self.control
-        if not control or not control.by_user:
+        control = next((c for c in (self.on_screen(), self.control) if c and c.by_user), None)
+        if not control:
             return
         quiet = self.settings.resume_seconds + (1.5 if self.user_keys else 0.0)
         if time.monotonic() - self.user_at < quiet or inputs.user_holds_something():
@@ -1441,6 +1486,14 @@ class _Host:
     def __init__(self, app: App) -> None:
         self.app = app
 
+    def control(self) -> Control | None:
+        return self.app.control
+
+    def running(self) -> str:
+        """For "what are you doing"."""
+        main, beside = self.app.running, self.app.together.told()
+        return "; and beside it ".join(p for p in (f"“{main[:70]}”" if main else "", beside) if p) or "nothing right now"
+
     def status(self, text: str, state: str = "working") -> None:
         def update() -> None:
             if self.app.state in ("confirm", "paused") or not self.app.busy:
@@ -1468,7 +1521,7 @@ class _Host:
 
     def confirm(self, description: str, level: Level, countdown: int) -> bool:
         request = _Request("confirm", description, level, countdown)
-        request.control = self.app.control
+        request.control = self.control()
         self._ask_there(self.app.show_confirm, request)
         return bool(request.answer)
 
@@ -1489,7 +1542,7 @@ class _Host:
 
     def ask(self, question: str) -> str | None:
         request = _Request("ask", question)
-        request.control = self.app.control
+        request.control = self.control()
         self._ask_there(self.app.show_question, request)
         return request.answer if isinstance(request.answer, str) else None
 
@@ -1511,3 +1564,33 @@ class _Host:
 
     def start_research(self, topic: str, depth: str) -> None:
         self.app.start_research(topic, depth)
+
+
+class _SideHost(_Host):
+    """For work beside the task on the screen: it never covers what that one says."""
+
+    def __init__(self, app: App, side: Side) -> None:
+        super().__init__(app)
+        self.side = side
+
+    def control(self) -> Control | None:
+        return self.side.control
+
+    def status(self, text: str, state: str = "working") -> None:
+        self.side.doing = text
+
+        def update() -> None:
+            if not self.app.busy and self.app.state not in ("confirm", "paused"):
+                self.app.panel.status(text)
+
+        self.app.ui_queue.put(update)
+
+    def answering(self, text: str) -> None:
+        pass
+
+    def clear_drawings(self) -> None:
+        pass
+
+    def target_window(self) -> int:
+        """Work that needs no screen looks at none."""
+        return 0 if self.side.kind == "desk" else self.side.window or self.app.last_target

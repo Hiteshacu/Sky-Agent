@@ -92,6 +92,118 @@ say("set the volume to 30 percent", lambda r: sound.volume() in (None, 30), soun
 say("mute", lambda r: sound.mute() in (None, True), sound.mute)
 say("unmute", lambda r: sound.mute() in (None, False), sound.mute)
 
+# ------------------------------------------------ writing and going about, with the music on
+def text():
+    user = ctypes.WinDLL("user32")
+    user.SendMessageW.argtypes, user.SendMessageW.restype = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p), ctypes.c_ssize_t
+    kind = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    note = next((w.hwnd for w in winapi.app_windows() if w.process.lower() == "notepad.exe"), 0)
+    boxes = []
+
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(80)
+        user.GetClassNameW(ctypes.c_void_p(h), name, 80)
+        if name.value in ("Edit", "RichEditD2DPT"):
+            boxes.append(h)
+        return 1
+    user.EnumChildWindows(ctypes.c_void_p(note), kind(each), None)
+    if not boxes:
+        return ""
+    size = user.SendMessageW(boxes[0], 0x0E, 0, None)
+    out = ctypes.create_unicode_buffer(size + 2)
+    user.SendMessageW(boxes[0], 0x0D, size + 1, out)
+    return " / ".join(out.value.split("\r")).replace("\n", "")
+
+
+def windows(name): return [w for w in winapi.app_windows() if name.lower() in f"{w.title} {w.process}".lower()]
+
+
+before = second()
+say("open Notepad and write milk, eggs and bread", lambda r: text() == "milk, eggs and bread", text)
+say("start a new line and write coffee", lambda r: text() == "milk, eggs and bread / coffee", text)
+say("open the calculator", lambda r: "calc" in f"{front().title} {front().process}".lower())
+say("open paint and the calculator", lambda r: windows("paint") and "calc" in f"{front().title} {front().process}".lower())
+say("show me the desktop", lambda r: front().process.lower() not in ("notepad.exe", "msedge.exe", "mspaint.exe"))
+say("how much space is left on my disk", lambda r: "GB" in r.summary)
+say("how many days until New Year", lambda r: "days until" in r.summary or "day until" in r.summary)
+say("what song is this", lambda r: "Song" in r.summary and second() > before + 5, player)  # it played all the time
+
+# ------------------------------------------------ a long task, and everything else in between
+from skyagent import files, inputs, together  # noqa: E402
+import threading  # noqa: E402
+
+main, answers = Control(), []
+home = pathlib.Path(tempfile.mkdtemp()) / "Downloads"
+home.mkdir()
+for name in ("a.pdf", "b.jpg", "c.txt"):
+    (home / name).write_text(name)
+files.places = lambda: [home]
+known = files.place
+files.place = lambda name: home if "download" in name.lower() else known(name)
+both = together.Together(lambda: agent, lambda: main if working.is_alive() else None, lambda side: Host(), lambda side, result: answers.append((side.words, result)), lambda words, spoken: answers.append((words, "queued")))
+note = next(w.hwnd for w in windows("notepad.exe"))
+winapi.focus_window(note, timeout=2)
+WANT = "".join(f"{i} " for i in range(120))
+
+
+def long_task():
+    """As every long task does it: look, check the window, act, again and again."""
+    main.on_resume = agent._after_takeover
+    agent._expected = note
+    inputs.press("ctrl+a", main)
+    for i in range(120):
+        main.checkpoint()
+        agent._ensure_target()
+        inputs.type_text(f"{i} ", main)
+        main.sleep(0.25)
+
+
+working = threading.Thread(target=long_task, daemon=True)
+began, played = time.monotonic(), second()
+working.start()
+time.sleep(2)
+
+
+def between(words, test, shown=lambda: "", wait=40):
+    global count
+    count += 1
+    started = time.monotonic()
+    done = agent.aside(words)
+    if done is None:
+        side = both.take(words)
+        size = len(answers)
+        while side and len(answers) == size and time.monotonic() - started < wait:
+            time.sleep(0.05)
+        done = f"{side.kind}: {getattr(answers[-1][1], 'summary', answers[-1][1])}" if side and len(answers) > size else "not taken" if side is None else "no answer"
+    took = time.monotonic() - started
+    time.sleep(0.6)
+    good = working.is_alive() and bool(test(done))
+    print("OK  " if good else "FAIL", f"{took:4.1f} s  (in between) {words}  ->  {done[:170]}   [{str(shown())[:90]}]")
+    if not good:
+        faults.append(words)
+        picture(f"fault{len(faults)}")
+
+
+for name in ("CalculatorApp.exe", "win32calc.exe", "mspaint.exe"):
+    subprocess.run(["taskkill", "/f", "/im", name], capture_output=True)
+between("pause the music", lambda d: " paused " in player(), player)
+between("continue the music", lambda d: " playing " in player(), player)
+between("open the calculator", lambda d: windows("calc") and front().hwnd == note, lambda: [w.title for w in windows("calc")])
+between("sort my Downloads folder by type", lambda d: not (home / "a.pdf").exists() and len(list(home.rglob("*.*"))) == 3, lambda: sorted(p.relative_to(home).as_posix() for p in home.rglob("*.*")))
+tabs = len(windows("msedge.exe"))
+between("open the website example.com", lambda d: len(windows("msedge.exe")) == tabs + 1 and front().hwnd == note, lambda: [w.title[:30] for w in windows("msedge.exe")])
+between("next song", lambda d: "Goat Song" in player(), player)
+working.join(120)
+time.sleep(0.5)
+count += 2
+got = text()
+if got.strip() != WANT.strip():
+    faults.append("the long task wrote something else")
+print("OK  " if got.strip() == WANT.strip() else "FAIL", f"{time.monotonic() - began:4.1f} s  the long task: 120 numbers written into Notepad, nothing lost and nothing in between   [{got[:60]} … {got[-30:]}]")
+if second() - played < 0.6 * (time.monotonic() - began):
+    faults.append("the music stopped")
+print("OK  " if second() - played >= 0.6 * (time.monotonic() - began) else "FAIL", f"the music played {second() - played} of {time.monotonic() - began:.0f} seconds   [{player()}]")
+
 picture("end")
 print(count - len(faults), "/", count)
 print("faults:", faults or "none")

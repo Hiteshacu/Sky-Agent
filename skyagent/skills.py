@@ -231,6 +231,11 @@ else:
     _Base = object
 
 
+def _waited(control: Control) -> float:
+    seconds = getattr(control, "waited", 0.0)
+    return seconds if isinstance(seconds, float) else 0.0
+
+
 class Skills(_Base):
     """Mixed into the agent."""
 
@@ -251,8 +256,11 @@ class Skills(_Base):
         """Look again and again until ``test`` finds something on the screen."""
         deadline = time.monotonic() + seconds
         told = False
+        waited = _waited(control)
         while True:
             control.checkpoint()
+            if (more := _waited(control) - waited) > 0:  # the user had the mouse, or an errand came in between: that does not count
+                deadline, waited = deadline + more, waited + more
             observation = self._observe()
             found = test(observation)
             if found or time.monotonic() >= deadline:

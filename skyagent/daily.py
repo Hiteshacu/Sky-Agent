@@ -51,12 +51,12 @@ class Daily(_Base):
         if do == "play" and now is not None:
             return f"{called(now) if now.title else 'it'} is playing already"
         if not every:
-            if do == "play" and self._played[0]:
+            if do == "play" and self._played[0] and not args.get("aside"):
                 return str(self._do_play({"what": self._played[0], "site": self._played[1]}, None, control))
             raise LookupError("no music or video is open. Say, for example, “play some relaxing music”")
         one = now or every[0]
         if do == "next" and not one.can_next:
-            if self._played[0]:  # this player knows no next one, but I know what was asked for
+            if self._played[0] and not args.get("aside"):  # this player knows no next one, but I know what was asked for
                 return str(self._do_play({"another": True}, None, control))
             raise LookupError("this player has no next one. Say what you want to hear")
         if do == "previous" and not one.can_previous:

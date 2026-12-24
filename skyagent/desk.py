@@ -283,7 +283,8 @@ class Desk(_Base):
     def _open_it(self, path: Path) -> str:
         """Show the user what was made. It is there also if no program can open it."""
         try:
-            result = apps.open_file(path)
+            with self._screen() as free:  # a task may be using it
+                result = apps.open_file(path) if free else 0
         except OSError:
             return ""
         self._opened = result or 0

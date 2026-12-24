@@ -277,7 +277,7 @@ class Browsers(_Base):
         called = apps.SITE_TITLES.get(site, site.title()) if site else name
         here = self._browser_here()
         wanted = str(args.get("browser") or "")
-        if here and wanted in ("", here.browser) and _EMPTY.match(winapi.window_text(here.window)):
+        if here and not self._apart and wanted in ("", here.browser) and _EMPTY.match(winapi.window_text(here.window)):
             # An empty tab is open already: that is the new tab.
             if not winapi.focus_window(here.window, timeout=1.5):
                 raise RuntimeError("the browser did not come to the front")
@@ -308,7 +308,7 @@ class Browsers(_Base):
     def _switch_to_tab(self, name: str, control: Control, everywhere: bool = False) -> bool:
         """Click the browser tab of a known site if one is open in the chosen browser and profile."""
         site = apps.site_name(name)
-        if not site:
+        if not site or self._apart:
             return False
         pattern = re.compile(rf"{re.escape(site)}\b", re.IGNORECASE)
         for window in self._browser_windows(everywhere):

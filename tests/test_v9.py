@@ -399,7 +399,7 @@ class PlacesTests(Played):
 
 class StopTests(unittest.TestCase):
     def app(self) -> Any:
-        app = mock.Mock(spec_set=["era", "incoming", "utterances", "speaker", "listening", "tasks", "open_jobs", "jobs_lock", "research", "waiting", "control", "pending", "_answer", "root"])
+        app = mock.Mock(spec_set=["era", "incoming", "utterances", "speaker", "listening", "tasks", "open_jobs", "jobs_lock", "research", "waiting", "control", "pending", "_answer", "root", "together"])
         app.era, app.open_jobs, app.jobs_lock, app.research, app.waiting, app.pending = 0, 1, threading.Lock(), {}, [], None
         app.incoming, app.utterances, app.tasks = ui.queue.Queue(), ui.queue.Queue(), ui.queue.Queue()
         return app
@@ -413,6 +413,7 @@ class StopTests(unittest.TestCase):
         self.assertTrue(app.incoming.empty() and app.utterances.empty() and app.tasks.empty())
         self.assertEqual((app.era, app.open_jobs), (1, 0))
         app.control.stop.assert_called_once()
+        app.together.stop.assert_called_once()
         app.listening.forget.assert_called_once()
 
     def test_what_was_being_understood_is_dropped(self) -> None:
