@@ -86,6 +86,7 @@ class Graph:
 
     def _open(self) -> sqlite3.Connection:
         if self.path is not None and not self.keep():  # switched off: what was there goes too
+            self._no_picture()
             for end in ("", "-journal"):
                 with contextlib.suppress(OSError):
                     Path(f"{self.path}{end}").unlink(missing_ok=True)
@@ -121,8 +122,15 @@ class Graph:
         with self._lock:
             self._db.close()
 
+    def _no_picture(self) -> None:
+        """What is forgotten must not stay in the last picture."""
+        if self.path is not None:
+            with contextlib.suppress(OSError):
+                self.path.with_suffix(".html").unlink(missing_ok=True)
+
     def clear(self) -> int:
         """Everything goes; how many sentences there were."""
+        self._no_picture()
         with self._lock, self._db as db:
             count = int(db.execute("SELECT COUNT(*) FROM episode").fetchone()[0])
             for table in ("edge", "node", "episode"):
@@ -135,6 +143,8 @@ class Graph:
     def forget(self, about: str) -> int:
         """The tasks these words are about go, with everything that belongs to them."""
         gone = [t for t, _, score in self._ranked(about) if score >= 0.99]
+        if gone:
+            self._no_picture()
         with self._lock, self._db as db:
             for task in gone:
                 db.execute("DELETE FROM episode WHERE task = ?", (task,))

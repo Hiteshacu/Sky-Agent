@@ -142,7 +142,10 @@ class TheGraph(unittest.TestCase):
     def test_forgetting(self) -> None:
         self.trip()
         self.graph.did("find a recipe for soup", "find a recipe for soup", "Tomato soup", True)
+        picture = self.path.with_suffix(".html")
+        picture.write_text(self.graph.picture(), encoding="utf-8")
         self.assertEqual((self.graph.forget("the soup"), self.graph.forget("the pizza")), (1, 0))
+        self.assertFalse(picture.exists())
         self.assertIsNone(self.graph.resume("soup"))
         self.assertEqual(self.graph.clear(), 4)
         self.assertEqual(self.graph.recall("what were we doing"), "We have not begun anything yet.")
