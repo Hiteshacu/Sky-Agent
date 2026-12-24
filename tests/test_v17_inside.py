@@ -6,7 +6,7 @@ from typing import Any
 from unittest import mock
 
 from skyagent import agent as agents
-from skyagent import inputs, inside, screen, sense, winapi
+from skyagent import inputs, inside, instant, screen, sense, winapi
 from skyagent.config import Settings
 from skyagent.editing import answer_below
 from skyagent.inputs import Control
@@ -215,6 +215,24 @@ class InsideTests(unittest.TestCase):
         self.assertIn("Which chat", self.asked[0])
         self.assertEqual(["Rain in Peru"], c.clicked)
 
+
+class Songs(unittest.TestCase):
+    """Songs and singers have names that no dictionary knows."""
+
+    def test_an_unusual_name_beside_another_task(self) -> None:
+        common = frozenset("play music and open the some a song songs by then videos pictures folder".split())
+        world = sense.World(sense.on_this_pc(["Notepad"], ["chrome"], [], []), common=common)
+        for what in ("lofi music", "Quorra videos", "Dekko pictures", "the song Belavari"):
+            for rest in ("", " and open Notepad"):
+                with self.subTest(what + rest):
+                    self.assertEqual(f"play {what}{rest}".replace(" and ", " then "), sense.read([f"play {what}{rest}"], world).text)
+
+    def test_a_song_with_a_name_and_one_that_is_pointed_at(self) -> None:
+        for said, meant in (("play the song shape of you", "song shape of you"), ("play the movie Belavari", "movie Belavari")):
+            [command] = instant.parse(said) or []
+            self.assertEqual(("play", meant), (command.action, command.args["what"]))
+        for said in ("play the song on the left", "play the video I saw yesterday", "play the song again", "play the video full screen"):
+            self.assertNotIn("play", [c.action for c in instant.parse(said) or []], said)
 
 if __name__ == "__main__":
     unittest.main()

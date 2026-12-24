@@ -212,7 +212,7 @@ class TableTests(Folder):
             r = self.say("put the receipts in my Downloads folder into a spreadsheet with date, shop and total")
         [row] = tables.read(self.a._made).rows  # type: ignore[arg-type]
         self.assertEqual([str(row[0])[:10], row[1], row[-1]], ["2026-12-14", "Hill Hardware", "receipt 1.txt"])
-        self.assertNotIn("99", r.summary)  # it is not in the paper
+        self.assertNotIn("99.00", r.summary)  # it is not in the paper; "99" alone may be in the name of the test folder
         self.assertIn("Left empty", r.summary)
 
     def test_the_words_beside_the_buttons_go_into_the_table(self) -> None:

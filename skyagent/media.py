@@ -45,6 +45,10 @@ _ANOTHER = re.compile(rf"(?:play|put on|watch|show)(?: me)? (?:(?:another|a diff
 _HERE = re.compile(
     r"(?:it|this|that|them)\b(?: \w+){1,4}|(?:it|this|that|these|those|them|out|over|again|back|now|here|me|(?:the |my |this |that )(?:video|song|music|film|movie|screen|game|page|next|previous|last|same|current|rest)\b.*|(?:the )?(?:next|previous|last|same|current)\b.*|"
     r"(?:the |number |no\.? )?(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: (?:one|result|" + _KIND + r"))?|(?:music|video|songs?|sound|audio)|(?:full ?screen|in full ?screen|from the (?:start|beginning))\b.*)", re.IGNORECASE)  # fmt: skip
+# "The song Shape of You" has a name; "the song on the left", "the video I saw yesterday", "the song again" have none.
+_NAMED = re.compile(
+    r"the (?:song|music|video|movie|film)s? (?:(?:called|named|titled) )?(?!(?:again|now|please|here|there|on|in|at|with|to|about|for|i|you|we|he|she|they|that|which|who|whose|is|once|twice|louder|softer|faster|slower|until|till|below|above|next|under|beside|after|before|over|loudly|and|or|then|as|full ?screen|by (?:clicking|pressing|itself)"
+    r"|from (?:the )?(?:list|results?|page|top|left|right|start|beginning|middle|here|there|yesterday|before|last))\b)\S.*", re.IGNORECASE)  # fmt: skip
 _GAME = re.compile(r"\b(?:games?|chess|ludo|cards|sudoku|solitaire|minesweeper|quiz|tic tac toe|2048|with me|against|role|a part|a trick)\b", re.IGNORECASE)
 _ANY_ONE = re.compile(rf"(?:(?:the |any |some )?(?:(?:first|best|top|good|nice|random|funny)\s*)*(?:one|result|{_KIND})(?: (?:of them|you like|there|from (?:there|the list|the results)))?|it|that|any|some|anything|something|whatever(?: you like)?)", re.IGNORECASE)
 _THEN_CHOOSE = re.compile(  # "... and select one and play it" says how, not what
@@ -78,7 +82,7 @@ def interpret(text: str) -> tuple[str, dict[str, object]] | None:
                 return None  # "search lofi and play the third one": counted on the page
             query = what
     else:
-        if (_HERE.fullmatch(what) or _GAME.search(what)) and not (named and _ANY_ONE.fullmatch(what) and what.lower() not in ("it", "that")):
+        if (_HERE.fullmatch(what) and not _NAMED.fullmatch(what) or _GAME.search(what)) and not (named and _ANY_ONE.fullmatch(what) and what.lower() not in ("it", "that")):
             return None
         if not named and (m["verb"].lower() == "start" or m["verb"].lower() in ("put on", "watch") and not re.search(rf"\b{_KIND}\b", what, re.IGNORECASE)):
             return None  # "put on the lights", "watch my bag"

@@ -202,6 +202,49 @@ By sort, said once → twice, out of 42: song, user louder 29 → 35; song, as l
 
 **Not tried:** real loudspeakers with a real microphone (GitHub's Windows has no sound card, so volume, mute and the lowering of other programs were only tested with stand-ins), real YouTube and Spotify, a long task with the real AI while errands come in.
 
+### New on 24 December, last: real echo cancellation, and working inside Claude, ChatGPT and any program
+
+The owner asked for echo cancellation "so it listens properly" (as Wispr Flow seems to), and that Sky works inside Claude, ChatGPT and all apps.
+
+**What Wispr Flow does, as far as its own pages say:** it is closed; it turns nothing down and cleans no room noise itself, it asks for a good microphone near the mouth. It is a key you hold, not something that listens over music. So there was nothing to copy; the canceller here is own code after published papers.
+
+| File | What it does |
+|---|---|
+| `skyagent/played.py` | records what the PC plays (WASAPI loopback of the loudspeaker in use, follows when another one is chosen). Nothing is stored |
+| `skyagent/cancel.py` | `Canceller`: learns how the loudspeaker sounds at the microphone and takes exactly that off (Kalman filter in the spectrum). `Tape`/`Cleaner`: bring the two streams together: wait for late pieces, line up again by the sound after a gap, find out how far the two clocks run apart |
+| `skyagent/voice.py`, `echo.py` | the listener gets the clean microphone. The older guard (music gets quiet for a moment) stays behind it. Sky can be interrupted while it speaks |
+| `skyagent/inside.py` | "ask ChatGPT …", "type … in Slack", "in Claude start a new chat", "read the answer", "open the chat about …", "stop generating", "try again", "attach a file", "change the model", "mute myself", "ask … and paste the answer in Notepad". `wish()` reads the words, `Inside` does it. A chat is known by its box, buttons by what programs usually call them |
+| `skyagent/names.py` | `also_called()`: preferences = settings = options, log out = sign out, basket = cart |
+| `practice/real_sound.py`, `real_chat.py`, `chat.html` | the proofs on real Windows, each with its own job in the workflow "Tests" |
+| `practice/phrases/apps.txt`, `apps.py` | 63 sentences said in front of a chat |
+
+Sending is as before: shown, counted down or asked, and "asked ChatGPT" is said only when the words stand in the chat. "type … in" never sends. A draft that is there is never written over. Signing in is for the user.
+
+Measured:
+
+| What | Before | Now |
+|---|---|---|
+| **Real Windows** with a virtual cable instead of loudspeaker and microphone, a voice talking at full volume (`real_sound.py`): commands right | 0 of 8 | 6 or 7 of 8 in three runs, never a false one |
+| The same: the PC's voice left in the microphone | 0 to 6 dB less | 41 to 43 dB less |
+| Made-up rooms, real timing (`listen_music.py`), user as loud as the PC or twice as loud, each command once | 65 of 168 (guard only) | 221 of 224 |
+| The same, user half as loud | not measured | 91 of 112 |
+| Something else done / a false hearing that did something | 1 / 1 | 0 / 0 |
+| Interrupting Sky while it speaks, user twice / as loud / half as loud | could not | 13 / 12 / 9 of 14; it never took itself for the user |
+| WebRTC, the canceller of the browsers, for comparing, user as loud as the PC | | 2 to 6 of 14: it turns the user down as well |
+| 63 sentences in front of a chat (the rules were made with them) | few had a proper way | 63 |
+| **Real Edge and a real Electron window** (`real_chat.py`): ask, read, type, old chats, buttons | – | 132 of 132 (three kinds of window, 22 requests each, everything twice; the first run had 45 of 66) |
+
+It learns a room in 10 to 15 seconds of sound; before that the older guard has to help. Tried and not better: learning several times from one piece, faster forgetting at the start.
+
+Mended on the way: "play lofi music and open Notepad" opened the music folder as soon as Sky knew which words are ordinary English (every unusual name of a singer could do that), and "play the song Shape of You" was not understood at all. Of 48 such sentences with made-up names 34 were right, now all 48.
+
+**What only real Windows showed** (the simulation was too kind each time; it now has the real timing, `Machine` in `tests/test_v17_cancel.py`):
+1. The filter switched itself off for minutes after the first pause when the microphone was *digitally* silent, as with a noise gate.
+2. The times Windows gives for played sound are wrong by up to 3 ms, though the sound has no gap. Joined it is right; put down by its times it is not. After a real gap the place is found by the sound itself.
+3. In Electron, headings are not told, and an answer is still growing for a moment after it looks complete.
+
+**Not tried:** a real loudspeaker and a real microphone in a room; Bluetooth headsets and loudspeakers, which are late by 100 to 300 ms (the filter reaches back half a second); the real pages of Claude and ChatGPT, because they need the owner's sign-in.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -369,7 +412,9 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
-First, on the laptop with loudspeakers: play a song, say "pause the music", "next song", "open the calculator" from half a metre and from two. Does the music get quiet and come back? If it dips too often while nobody speaks, raise `REST` in `echo.py`. **Real echo cancellation** would hear the first word too: Windows has it built in (Voice Capture DSP, `CLSID_CWMAudioAEC`), but it can only be tried on a PC with a microphone and loudspeakers.
+First, on the laptop with its own loudspeakers and microphone: play a song or a talk, wait ten seconds (it learns the room), then say "pause the music", "next song", "open the calculator" from half a metre and from two. If it is bad, look at the log: is the loopback open (`Played.why`)? Then let Sky read something long and say "stop" in between.
+
+Second, with your own sign-in: "ask Claude what is rain", "read the answer", "start a new chat", "ask ChatGPT for a packing list and paste it in Notepad", in the browser and in the desktop programs. Where a button is not found, its name belongs into `inside.BUTTONS`.
 
 Can be done from the phone (code, checked by the workflow):
 

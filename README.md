@@ -192,6 +192,10 @@ Local contact suggestions come from `data\contacts.json` when running the projec
 | "Go to Edge browser", "open YouTube in Firefox", "close Chrome" | That very browser. "Go to a specific browser" asks which one |
 | "Go to the first tab", "open three tabs", "open the second result" | Tabs and search results by number |
 | "Scroll down", "scroll the left side down", "scroll to the bottom", "keep scrolling" … "stop" | Done at once. It checks that the page moved, and says so if it is at the end |
+| "Ask ChatGPT what is photosynthesis", "open Claude and ask …", "ask it to make that shorter" | Goes there (its window, its tab, or opens it), writes it, shows it, sends it, and says so only when it stands in the chat. You sign in yourself |
+| "Read me the answer", "ask Gemini for a packing list and paste it in Notepad" | Waits until the answer is complete, then reads, copies or pastes it |
+| "Type hello in Slack", "in Discord open the settings", "mute myself in Zoom" | The same in any open program. "Type" never sends |
+| "Start a new chat", "open the chat about rain", "stop generating", "try again", "attach a file", "change the model", "close the sidebar" | Finds the button, whatever that program calls it |
 | "Minimize Claude", "maximize Chrome", "minimize everything", "switch to Notepad" | Done at once, for any open window, also while another task is running |
 | "Open Hitesh in Chrome", "open Chrome with Hitesh", "open Bolluer", "switch to the College profile" | Opens that browser profile, or goes to its window. Names are matched by their sound, so "Bowler" finds "Bolluer" |
 | "Open Portfolio", "open MongoDB Compass" | Anything on your desktop: shortcuts, folders, documents |
@@ -312,7 +316,10 @@ skyagent/
   sayings.py   everyday sentences and what they mean
   daily.py     music, sound, brightness, screenshot, a word on the page, two windows side by side
   sound.py     volume, mute and players, told exactly; other programs quieter while you speak
+  played.py    records what the PC plays, for the next one
+  cancel.py    takes that out of the microphone, so that you are heard over it
   echo.py      tells you from the music of the PC itself
+  inside.py    working inside a chat with an AI and any other program
   together.py  several things at once: beside, or in between
   editing.py   text by voice: remove, copy from … to …, paste, change, put back
   spans.py     finds the part of a text that is meant

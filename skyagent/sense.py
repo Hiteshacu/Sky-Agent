@@ -194,6 +194,8 @@ def _variants(clause: str, world: World) -> Iterator[tuple[str, float]]:
     first = words[0].lower().strip(",.!?") if words else ""
     if not first:
         return
+    if (told := instant.directed(clause)) and told.action == "play":
+        return  # songs and singers have names no dictionary knows: "play lofi music" is not "open the music folder"
     begins: list[tuple[str, float]] = [(clause, 0.0)]
     if m := re.match(r"(?:just )?(?:cancel|end|quit) ((?:the |this |that )?(?:browser|window|tab|app|program))\b", clause, re.IGNORECASE):
         yield f"close {m[1]}", 0.25  # likely, but only after a question

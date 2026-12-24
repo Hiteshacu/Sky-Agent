@@ -126,7 +126,7 @@ def main() -> int:
     record = played.Played().start()
     time.sleep(1.0)
     print("loopback:", record.why or "open")
-    loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 170]
+    loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 180]
     threading.Thread(target=lambda: sd.play(loud, 48000), daemon=True).start()
     time.sleep(3.0)
     tape = record.tape
@@ -175,7 +175,7 @@ def main() -> int:
     heard: list[tuple[float, bytes]] = []
     listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played())
     listener.start()
-    time.sleep(12)
+    time.sleep(20)  # it learns the way from the loudspeaker to the microphone in the first 10 to 15 seconds
     right = 0
     alone = len(heard)
     for text, wave_ in zip(SAY, commands, strict=True):
