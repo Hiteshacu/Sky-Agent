@@ -182,6 +182,15 @@ def common_words() -> frozenset[str]:
     return frozenset(words)
 
 
+def _only_quiet_since(before: array[int], samples: array[int]) -> bool:
+    """Is this the same recording, and what came after it only a moment without any new sound?"""
+    more = len(samples) - len(before)
+    if not 0 <= more <= 11_000 or samples[: len(before)] != before:
+        return False
+    end = before[-3200:]
+    return not more or max(map(abs, samples[len(before) :])) <= 1.6 * max(60, max(map(abs, end)))
+
+
 def _unquoted(text: str) -> str:
     """Nobody says quotation marks: recognisers put them around words they are not sure of."""
     return re.sub(r"[\"“”]", "", text).strip()
@@ -218,6 +227,7 @@ class Ears:
         self._takes_names = False  # can the second recogniser be told what is on the screen?
         self._lock = threading.Lock()
         self._other_lock = threading.Lock()
+        self._last: tuple[array[int] | None, list[str]] = (None, [])  # the last recording, and what was understood
         self._loading = threading.Lock()
         self.better = False  # the setting "Better hearing"
         self.model = self.second = ""
@@ -271,6 +281,7 @@ class Ears:
                 continue
             with self._other_lock:
                 self._other, self.second, self._takes_names = new, model, takes_names
+                self._last = (None, [])
             return
         with self._other_lock:
             self._other, self.second = None, ""
@@ -279,6 +290,9 @@ class Ears:
         """What each of the recognisers understood, the better one first. ``names``: what is on the screen."""
         if not samples or len(samples) > MAX_SECONDS * 16_000 or self._other is None:
             return [t for t in (_unquoted(self.hear_all(samples)),) if t]
+        before, known = self._last
+        if before and _only_quiet_since(before, samples):
+            return list(known)  # the same sentence, looked at once more a moment later
         started, second = time.monotonic(), [""]
 
         def also() -> None:
@@ -291,7 +305,9 @@ class Ears:
         first = self.hear(samples)
         self.seconds = time.monotonic() - started
         helper.join(3)
-        return list(dict.fromkeys(_unquoted(t) for t in (first, second[0]) if t))
+        found = list(dict.fromkeys(_unquoted(t) for t in (first, second[0]) if t))
+        self._last = (samples, found) if found and not helper.is_alive() else (None, [])
+        return found
 
     def hear(self, samples: array[int]) -> str:
         """The words in 16 kHz samples; "" if nothing was understood or it is not loaded."""

@@ -802,7 +802,8 @@ class App:
             return voice.END_SILENCE
         if _COUNTS.search(plain):
             return 1.5  # "click the first ...": the thing itself is still to come
-        if sure == "now" or (sure and quiet >= 0.55):
+        # "click Home": a whole name that is on the screen, and none there that goes on after it ("Next", "Next question").
+        if sure == "now" or sure and (quiet >= 0.55 or agent.whole_name(words)):  # "open Spotify" may go on: "and play jazz"
             self._take_in(text)
             return 0.0
         if plain.rsplit(" ", 1)[-1] in _UNFINISHED:

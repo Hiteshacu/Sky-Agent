@@ -109,6 +109,23 @@ class LongerTasks(unittest.TestCase):
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "Two seats at 6 pm."))
         self.assertIn("new on the screen: 6:00 PM chosen", self.ai.steps[1])  # the AI is told what the step did
 
+    def test_steps_named_ahead_are_done_without_asking_again(self) -> None:
+        ahead = [{"action": "click", "name": "2 seats", "text": ""}]
+        result = self.run_task(self.CINEMA, step("click", 1, then=ahead), step("finished", text="Two seats at 6 pm."), WHOLE)
+        self.assertEqual((self.clicked, result.success, len(self.ai.steps)), (["6:00 PM", "2 seats"], True, 2))
+
+    def test_but_only_if_the_screen_is_as_expected(self) -> None:
+        for name in ("Three seats", "Proceed to pay"):  # not there; commits to something: the AI looks again
+            with self.subTest(name):
+                self.clicked.clear()
+                self.run_task(self.CINEMA, step("click", 1, then=[{"action": "click", "name": name, "text": ""}, {"action": "click", "name": "2 seats", "text": ""}]), step("finished", text="Done."), WHOLE)
+                self.assertEqual((self.clicked, self.host.confirms), (["6:00 PM"], []))
+
+    def test_nor_after_a_step_that_did_nothing(self) -> None:
+        self.on_click = lambda _: None
+        self.run_task(self.CINEMA, step("click", 1, then=[{"action": "click", "name": "2 seats", "text": ""}]), step("impossible", text="It does not react."))
+        self.assertEqual(self.clicked, ["6:00 PM"])
+
     def test_a_second_look_before_finished(self) -> None:
         result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
@@ -454,7 +471,7 @@ class TheTaskAI(unittest.TestCase):
         with mock.patch.object(taskbrain.TaskBrain, "_laptop", laptop):
             answer = taskbrain.TaskBrain("qwen3.5:9b", False).decide([{"role": "system", "content": "Rules."}, {"role": "user", "content": "TASK"}], tasker.FORM, lambda: False)
         self.assertEqual(answer["action"], "wait")
-        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object", "left: the part of the TASK to do now"):
+        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object", "seen: in a few words", '"then": [{"action"'):
             self.assertIn(word, shown[0][0]["content"])
 
     def test_without_a_task_ai_it_says_so_and_guesses_nothing(self) -> None:
@@ -476,7 +493,7 @@ class TheTaskAI(unittest.TestCase):
             self.assertEqual(loaded, [])
             for _ in range(3):
                 agent.prepare_for("find the cheapest flight from Delhi to Goa")
-        self.assertEqual(loaded, [tasker.PROMPT])
+        self.assertEqual(loaded, [f"{tasker._instructions()}\n\n{taskbrain.shape(tasker.FORM)}"])  # the same words as at a real step, else they are read twice
 
 
 class JobOrCommand(unittest.TestCase):

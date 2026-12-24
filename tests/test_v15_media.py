@@ -108,6 +108,11 @@ class Playing(unittest.TestCase):
         with self.assertRaisesRegex(media.safety.Unverified, "nothing opened"):
             self.run_it(LIST, LIST, LIST)
 
+    def test_the_site_that_is_open_already(self) -> None:
+        self.assertEqual(media._in_front(page(url="https://open.spotify.com/", title="Spotify - Web Player")), "spotify")
+        self.assertEqual(media._in_front(page(url="https://www.youtube.com/", title="YouTube")), "youtube")
+        self.assertEqual(media._in_front(page(url="https://maple.example/", title="Maple Leaf")), "youtube")
+
     def test_another_one(self) -> None:
         plays = page(("button", "Pause", "", 300), url="https://www.youtube.com/watch?v=aa")
         _, _, sky = self.run_it(LIST, LIST, plays)

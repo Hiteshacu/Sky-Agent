@@ -37,7 +37,7 @@ def parts(text: str) -> list[str]:
     """The instructions in one sentence, in the words of the user: "change the language, switch off the newsletter and save it" has three."""
     found, begin = [], 0
     for m in _THEN.finditer(text):
-        if _acts(text[m.start("verb"):]) or m["verb"].lower() in ("tell", "read", "say"):
+        if _acts(text[m.start("verb"):]) or m["verb"].lower() in ("tell", "read", "say", "list", "suggest", "recommend", "summarise", "summarize", "show"):
             found.append(text[begin:m.start()])
             begin = m.start("verb")
     return [p for part in (*found, text[begin:]) if (p := part.strip(" ,.;"))]

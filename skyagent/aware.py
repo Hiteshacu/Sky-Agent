@@ -245,6 +245,15 @@ class Aware(Writing, _Base):
         """Is exactly this on the screen, as far as it was just looked at?"""
         return bool(self._seen and time.monotonic() - self._seen[0] < 10 and any(sense.fit(name, t) >= 0.97 for t in self._seen[3].of("control", "tab")))
 
+    def whole_name(self, words: str) -> bool:
+        """Is this a click on something that is on the screen, with its whole name? Then nothing more is to come."""
+        commands = instant.parse(words)
+        if not self._seen or not commands or len(commands) != 1 or commands[0].action != "click_name":
+            return False
+        name = names.plain(str(commands[0].args.get("name") or ""))
+        there = [names.plain(t.name) for t in self._seen[3].of("control", "tab")]
+        return name in there and not any(t.startswith(name + " ") for t in there)
+
     def names_here(self) -> list[str]:
         """What may be named in the next sentence, for the speech recognition on this PC: first what is on the screen, as it was just looked at."""
         try:

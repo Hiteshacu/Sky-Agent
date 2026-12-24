@@ -202,6 +202,8 @@ class Media(_Base):
             what, site, before = self._played
             if not what:
                 raise LookupError("I have not played anything yet. Say, for example, “play a funny song”")
+        elif site == "youtube" and (said := getattr(self, "_request", "")) and not re.search(_SITE, said, re.IGNORECASE):
+            site = _in_front(self._observe())  # "open Spotify" ... "and play jazz"
         name = TITLES.get(site, site.title())
         self.host.status(f"Looking for “{what[:50]}” on {name}…")
         self._opened = self._open_page(SITES[site].format(quote(what)), None, control).hwnd or 0
@@ -250,6 +252,12 @@ class Media(_Base):
 
 def _address(o: Observation) -> str:
     return next((e.value or "" for e in o.elements if is_address(e, o)), "")
+
+
+def _in_front(o: Observation) -> str:
+    """The site for music or films that is open right now; YouTube if it is another page."""
+    here = re.sub(r"[^a-z]", "", _where(o).split("?")[0] if _address(o) else o.window.title.lower())
+    return next((s for s in sorted(SITES, key=len, reverse=True) if s.replace(" ", "") in here), "youtube")
 
 
 def _where(o: Observation) -> str:

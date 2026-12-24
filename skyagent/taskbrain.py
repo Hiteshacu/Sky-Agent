@@ -25,14 +25,14 @@ from .groq import GroqError
 CHOICES = ("laptop", "online", "off")  # Settings: which AI does longer tasks
 HOST, PORT = "127.0.0.1", 11434
 CONTEXT = 8192
-KEEP = "10m"  # how long the model stays in memory after a task
+KEEP = "30m"  # how long the model stays in memory after a task
 _last_warm = [-1e9]  # when the model was last loaded ahead
 ONLINE = "nvidia"  # the only online service that may be used for tasks
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
-_MAY_BE_MISSING = ("note", "proof", "result")  # it can go on without these
+_MAY_BE_MISSING = ("seen", "note", "enter", "then", "proof", "result")  # it can go on without these
 _found: tuple[float, list[str]] = (-1e9, [])
 
 
@@ -60,9 +60,14 @@ def on_this_pc(fresh: bool = False) -> list[str]:
 def shape(form: Mapping[str, Any]) -> str:
     """The wanted answer in words: Ollama holds the AI to the form, but does not show it what the parts mean."""
     parts = form["properties"].items()
-    fields = ", ".join(f'"{name}": ' + ("|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false", "array": '["…"]'}.get(part["type"], '"…"')) for name, part in parts)
+    fields = ", ".join(f'"{name}": ' + (f"[{part['example']}]" if "example" in part else "|".join(part["enum"]) if "enum" in part else {"integer": "0", "boolean": "true or false", "array": '["…"]'}.get(part["type"], '"…"')) for name, part in parts)
     meaning = "\n".join(f"{name}: {part['description']}" for name, part in parts if "description" in part)
     return "Answer only with one JSON object: {" + fields + "}\n" + meaning
+
+
+def _bare(form: Mapping[str, Any]) -> dict[str, Any]:
+    """The form as Ollama knows it, without what is only for shape()."""
+    return {**{k: v for k, v in form.items() if k != "_told"}, "properties": {n: {k: v for k, v in p.items() if k != "example"} for n, p in form["properties"].items()}}
 
 
 class Fell(GroqError):
@@ -82,7 +87,7 @@ class TaskBrain:
         """The answer in the wanted form. One more try if it is not readable. ``deep``: think first, for hard questions
         (only online; on a laptop that would take minutes)."""
         # Ollama 0.17.6 to about 0.31.1 ignored "format" for Qwen without thinking (ollama issue 14645): say it in words too.
-        messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form)}"}, *messages[1:]]
+        messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form.get("_told", form))}"}, *messages[1:]]
         for again in (1, 0):
             try:
                 text = self._online(messages, stop, most, deep) if self.online else self._laptop(messages, form, stop, most)
@@ -97,7 +102,7 @@ class TaskBrain:
                 return answer
         raise GroqError("The task AI gave no usable answer.")
 
-    def warm_up(self, instructions: str) -> None:
+    def warm_up(self, instructions: str, form: Mapping[str, Any]) -> None:
         """Load the model while the user is still speaking; the first time it takes long. The instructions that every
         step begins with are read already."""
         if self.online or time.monotonic() - _last_warm[0] < 120:
@@ -106,7 +111,7 @@ class TaskBrain:
 
         def work() -> None:
             try:
-                self._laptop([{"role": "system", "content": instructions}, {"role": "user", "content": "ok"}], None, lambda: False, 1)
+                self._laptop([{"role": "system", "content": f"{instructions}\n\n{shape(form)}"}, {"role": "user", "content": "ok"}], None, lambda: False, 1)
             except GroqError:
                 pass
 
@@ -118,7 +123,7 @@ class TaskBrain:
             "options": {"temperature": 0, "num_predict": most, "num_ctx": CONTEXT},
         }  # fmt: skip
         if form:
-            body["format"] = form
+            body["format"] = _bare(form)
         line = http.client.HTTPConnection(HOST, PORT, timeout=300)
         done = threading.Event()
         words: list[str] = []

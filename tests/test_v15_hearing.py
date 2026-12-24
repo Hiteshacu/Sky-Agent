@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import unittest
+from array import array
 from typing import Any
 from unittest import mock
 
@@ -132,6 +133,25 @@ class Guessing(unittest.TestCase):
     def test_without_an_answer_of_the_ai_the_user_is_asked_as_before(self) -> None:
         result, asked, opened = self.ask(taskbrain.GroqError("too slow"), "no")
         self.assertEqual((len(asked), opened, result.success), (1, [], False))
+
+
+class Quickly(unittest.TestCase):
+    """As soon as it is clear that a sentence is over, nobody waits any longer."""
+
+    def test_a_whole_name_on_the_screen(self) -> None:
+        agent = agent_module.Agent(Settings(), base.FakeHost(True))
+        agent._seen = (time.monotonic(), 1, "", world("Home", "Next", "Next question"))
+        self.assertTrue(agent.whole_name('click "Home"'))
+        for more_may_come in ('click "Next"', 'click "Offers"', "open Spotify", "search for rain"):
+            self.assertFalse(agent.whole_name(more_may_come), more_may_come)
+
+    def test_the_same_recording_is_not_read_twice(self) -> None:
+        quiet, voice = array("h", [20, -20] * 2400), array("h", [4000, -4000] * 4000)
+        first = voice + quiet
+        self.assertTrue(ears._only_quiet_since(first, first))
+        self.assertTrue(ears._only_quiet_since(first, first + quiet))
+        for other in (first + voice[:1600] + quiet, voice, quiet + first, first + quiet * 3):  # new words, shorter, another one, a long time after
+            self.assertFalse(ears._only_quiet_since(first, other))
 
 
 class AModelThatFalls(unittest.TestCase):
