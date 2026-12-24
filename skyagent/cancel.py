@@ -29,6 +29,7 @@ GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than t
 HISS = 3e-4  # what is less loud than this says nothing (1 is the loudest)
 SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
 FAR, PIECE, LATER, TRIES = 1500, 10, 2, 60  # when the place is not known: how far off it may be (94 ms), blocks that are compared, blocks after them, blocks until it gives up
+BETTER = 0.15  # so much more alike must the sound be at another place (1 is the same) before that is believed
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
 MOST = 400e-6  # two clocks are never further apart than this
 
@@ -166,11 +167,12 @@ class Canceller:
         got = [self._step(mic[i : i + self.hop], far[i : i + self.hop]) for i in range(0, len(mic), self.hop)]
         return array("h", np.clip(np.concatenate(got) * 32768, -32768, 32767).astype(np.int16).tobytes())
 
-    def slipped(self, mic: Any, before: Any, most: int = SLIP) -> float | None:
+    def slipped(self, mic: Any, before: Any, most: int = SLIP, way: Any = None, better: float = -1.0) -> float | None:
         """By how many samples the echo now comes later than what was learnt says; None if that cannot be told. ``before``: what was played
-        until the end of this piece and ``most`` samples more, beginning so early that the whole way through the room is in it."""
+        until the end of this piece and ``most`` samples more, beginning so early that the whole way through the room is in it. ``way``: what was learnt until an earlier moment.
+        ``better``: by how much the new place has to be more like it than the old one."""
         np, size = self.np, 1 << 15
-        way = np.fft.irfft(self.way, axis=1)[:, : self.hop].reshape(-1)
+        way = np.fft.irfft(self.way if way is None else way, axis=1)[:, : self.hop].reshape(-1)
         guess = np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) - 2 * most - 1 : len(before)]
         loud = float(mic @ mic)
         guess, mic = guess[1:] - 0.9 * guess[:-1], np.append(mic[0], mic[1:] - 0.9 * mic[:-1])  # the high tones tell places better than the deep ones
@@ -178,7 +180,7 @@ class Canceller:
         power = np.concatenate([[0.0], np.cumsum(guess**2)])
         like = like / np.sqrt((power[len(mic) :][: len(like)] - power[: len(like)]) * float(mic @ mic) + 1e-12)
         best = int(like.argmax())
-        if not 0 < best < 2 * most or loud < len(mic) * HISS**2 or like[best] < 0.5:
+        if not 0 < best < 2 * most or loud < len(mic) * HISS**2 or like[best] < 0.5 or like[best] - like[most] < better:
             return None
         a, b, c = like[best - 1 : best + 2]
         return most - best - float((a - c) / (2 * (a - 2 * b + c)))
@@ -242,7 +244,7 @@ class Cleaner:
         self._again = self.canceller.again()  # is still looking for the place where what was learnt fits
         self._lately: deque[Any] = deque(maxlen=PIECE + LATER)  # the newest blocks of the microphone, while something plays
         self._tries = 0
-        self._sure: deque[tuple[Any, Any, int]] = deque(maxlen=2)  # what was learnt, from the last moments when it fitted
+        self._sure: deque[tuple[Any, Any, int]] = deque(maxlen=3)  # what was learnt until half a second, a second and one and a half ago
         self._off: deque[float] = deque(maxlen=40)
         self._still = 0
 
@@ -263,60 +265,63 @@ class Cleaner:
             self._find()
         elif tape.began is not None and float(tape.at or 0.0) + len(near) > tape.began + HOP:
             self._line_up(np.frombuffer(near, np.int16) / 32768)
+        else:
+            self._watch()
         far = tape.take(len(near), self.canceller.apart)
         self._still = 0 if far.any() else self._still + 1
         tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
         loud = float(np.sqrt(np.mean(tens**2)))
-        if self._again:
-            if self._still:
-                self._lately.clear()
-            else:
-                self._lately.append(np.frombuffer(near, np.int16) / 32768)
+        self._lately.append(np.frombuffer(near, np.int16) / 32768)
+        if self._again or self._still > 20:
             return near, loud
-        if self._still > 20:
-            return near, loud
-        got = self.canceller.clean(near, far)
-        self._lost()
-        return got, loud
+        return self.canceller.clean(near, far), loud
 
-    def _lost(self) -> None:
+    def _place(self, way: Any = None, better: float = -1.0) -> float | None:
+        """By how much the echo in the last half second came later than expected; None if that cannot be told."""
+        tape, np, long = self.tape, self.canceller.np, (PARTS + 1) * HOP
+        mic = np.concatenate(list(self._lately)[:PIECE])
+        start = float(tape.at or 0.0) - sum(map(len, self._lately))
+        return self.canceller.slipped(mic, tape.read(start - long - FAR, long + len(mic) + 2 * FAR, 0.0), FAR, way, better)
+
+    def _move(self, late: float) -> None:
+        tape, long = self.tape, (PARTS + 1) * HOP
+        tape.at = float(tape.at or 0.0) - late
+        self.canceller.recall(tape.read(tape.at - long, long, 0.0))
+        tape.began = None
+
+    def _watch(self) -> None:
         """Windows sometimes loses a few hundredths of a second of a sound. Then all that was learnt stands in the wrong place, and learning
-        it anew takes long. So as soon as what fitted well does not fit at all, the place is looked for."""
+        it anew takes long. So twice a second the place is compared, with what was learnt before the loss."""
         one = self.canceller
         if self._sure and one.steps < self._sure[-1][2]:  # it was made to begin anew
             self._sure.clear()
-        if one.weighs < 1.0:
+        if self._still or len(self._lately) < PIECE + LATER or self._sure and one.steps < self._sure[-1][2] + LOOK // 2:
             return
-        fits = one.fits / one.weighs
-        # The voice of the user hardly changes this number: 0.98 even if they are eight times as loud as the PC.
-        if fits > 0.9 and (not self._sure or one.steps >= self._sure[-1][2] + LOOK):
-            self._sure.append((one.way.copy(), one.doubt.copy(), one.steps))
-        elif fits < 0.6 and self._sure:
-            one.way, one.doubt, _ = self._sure[0]  # the newest one may have been made a moment after the loss
+        late = self._place(self._sure[0][0], BETTER) if self._sure else None
+        if late is not None and abs(late) > 8:
+            one.way, one.doubt, _ = self._sure[0]
             one.pause()
-            self._again, self._tries = True, 0
+            self._move(late)
             self._sure.clear()
             self._lately.clear()
+        else:
+            self._sure.append((one.way.copy(), one.doubt.copy(), one.steps))
 
     def _find(self) -> None:
-        """The microphone is on again, or a piece was lost. The delay is another one now; the echo tells which. If what was learnt does not fit
+        """The microphone is on again. Its delay is another one than the last time; the echo tells which. If what was learnt does not fit
         any more (another loudspeaker, a headset), everything is learnt anew."""
-        tape, one, np = self.tape, self.canceller, self.canceller.np
-        if len(self._lately) < PIECE + LATER:
+        if self._still or len(self._lately) < PIECE + LATER:
             return
         self._tries += 1
-        at, long = float(tape.at or 0.0), (PARTS + 1) * HOP
-        mic = np.concatenate(list(self._lately)[:PIECE])
-        start = at - sum(map(len, self._lately))
-        late = one.slipped(mic, tape.read(start - long - FAR, long + len(mic) + 2 * FAR, 0.0), FAR)
+        late = self._place()
         if late is not None:
-            tape.at = at - late
-            one.recall(tape.read(at - late - long, long, 0.0))
+            self._move(late)
         elif self._tries > TRIES:
-            one.reset()
+            self.canceller.reset()
         else:
             return
-        self._again, tape.began = False, None
+        self._again = False
+        self._lately.clear()
 
     def _line_up(self, mic: Any) -> None:
         """After a gap: the times that Windows tells are wrong by a few thousandths of a second, but the echo itself tells where it is."""
