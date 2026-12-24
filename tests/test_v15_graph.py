@@ -147,6 +147,7 @@ class TheGraph(unittest.TestCase):
         self.assertEqual((self.graph.forget("the soup"), self.graph.forget("the pizza")), (1, 0))
         self.assertFalse(picture.exists())
         self.assertIsNone(self.graph.resume("soup"))
+        self.assertNotIn(b"soup", self.path.read_bytes())
         self.assertEqual(self.graph.clear(), 4)
         self.assertEqual(self.graph.recall("what were we doing"), "We have not begun anything yet.")
 

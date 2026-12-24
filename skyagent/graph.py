@@ -96,6 +96,7 @@ class Graph:
                     if where != ":memory:":
                         Path(where).parent.mkdir(parents=True, exist_ok=True)
                     db = sqlite3.connect(where, check_same_thread=False, timeout=3)
+                    db.execute("PRAGMA secure_delete = ON")  # what is forgotten is overwritten in the file
                     db.executescript(_TABLES)
                     db.execute("DELETE FROM episode WHERE at < ?", (time.time() - KEEP,))
                     self._tidy(db)
