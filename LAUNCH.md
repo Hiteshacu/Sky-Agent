@@ -84,10 +84,31 @@ Limits already in the server (the first three matter only with the online AI): d
 - Sending the key by email. A customer whose laptop breaks has to write to you, unless they copied the key.
 - Payments from outside India (the prices are in rupees; ask Razorpay what it needs for other countries).
 - Invoices with your GST number: switch them on at Razorpay or ask your accountant.
-- Automatic updates (the Store does this for you).
 - Screens in Hindi and other languages. The offline speech recognition knows only English.
 - Reports of crashes from customers' laptops.
 - A website.
+
+## Updates
+
+The program updates itself: it looks twice a day, downloads a new version quietly and installs it when the user quits or starts it the next time. It trusts only what you signed. (From the Microsoft Store, the Store does it instead.)
+
+**Once, before the first customer** (a copy given out before this can never update itself):
+
+1. On your own PC, in this folder: `.\.venv\Scripts\python.exe build_tools\release.py key`. It writes the secret key into a file in your user folder and the public one into `skyagent\update_keys.txt`.
+2. On GitHub: Settings → Secrets and variables → Actions → New repository secret. Name `UPDATE_KEY`, and paste the secret key. Never send it to anybody, and to no AI.
+3. Keep a copy in a password manager and delete the file. **If you lose it, no installed copy can be updated any more. If somebody steals it, they can put a program on your customers' PCs.**
+4. Commit `skyagent\update_keys.txt` and bring everything to the branch `main`. The workflow "Release" shows its button only from there.
+5. For the customer version, save the content of your `product.json` as the secret `PRODUCT_JSON`. Without it the version without accounts is built.
+
+**For each new version:**
+
+1. Raise `VERSION` in `skyagent/product.py` (0.16.0 → 0.16.1).
+2. Actions → Release → Run workflow. Write what is new; users read it. It runs the tests, builds, installs it once, signs it and makes a **draft**.
+3. Under Releases, download the installer of the draft and try it. Then "Publish release", with "Set as the latest release" ticked. From that moment customers get it.
+
+**Something is wrong with a version?** Going back is not possible, on purpose. Publish the good code again with a higher number.
+
+The files must be open to everybody, so this repository has to stay public, or you put `update.json` and the installer on your own https address: name it under `updates` in `product.json` before the first customer.
 
 ## Before each release
 

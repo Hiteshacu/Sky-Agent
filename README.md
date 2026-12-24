@@ -21,11 +21,13 @@ The first time, it sets itself up and downloads the offline AI (560 MB) and the 
 | Button | What happens |
 |---|---|
 | **Run on open source model** | Installs [Ollama](https://ollama.com) and downloads Qwen3.5 (9B with 16 GB of memory, 4B with 8 GB; about 9 or 6 GB in all, once). It goes on where it stopped if the internet is lost. Without a good graphics card a longer task takes several minutes |
-| **Add API key** | Claude, ChatGPT, Grok or Nemotron: paste the key, it is tested, done. While a longer task runs, and when you talk with it, your words, the text on the screen and what it remembers about you go to that company, which charges you for it. Your voice stays here. The key is locked to your Windows account |
+| **Add API key** | Claude, ChatGPT, Grok or Nemotron: paste the key, then **choose the model**: automatic, one of the list of your key, or any other by typing its name. It is tested, done. While a longer task runs, and when you talk with it, your words, the text on the screen and what it remembers about you go to that company, which charges you for it. Your voice stays here. The key is locked to your Windows account |
 
 Simple commands ("open Chrome", "scroll down") work without either.
 
 **It keeps running.** A small second process watches the program and starts it again after a crash. Only one copy runs at a time. The keyboard shortcuts, the microphone and Ollama are brought back if they get lost. `logs/crash.log` says where something went wrong, never what you said.
+
+**It updates itself** (the installed version): it looks for a new version twice a day, downloads it quietly and installs it when you quit or start it the next time, never in the middle of your work. ⋯ → "Look for updates" does it at once, and so does "update yourself". Settings → Updates: automatic, ask me, or off. Only versions signed by the makers are installed.
 
 Its symbol appears at the top centre of the screen with a small white pill under it. Answers and questions appear as **speech bubbles**.
 
@@ -328,6 +330,7 @@ skyagent/
   bench.py     the folder of a piece of work, the programs that may run, their results
   knowhow/     advice for each sort of work, one page each
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
+  updates.py   new versions of the program: look, check the signature, download, install
   choices.py, question_intent.py   practice questions with several answers
   travel.py, events.py, dates.py   bus and film sites, calendar entries, dates in words
   offline.py   understands everything else by rules; checked texts from the offline AI

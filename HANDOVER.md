@@ -5,7 +5,7 @@ Written on 23 December 2026 and brought up to date on 24 December, so that the w
 ## In short
 
 - **Sky Agent** is a voice and text agent for Windows, meant to be like OpenAI's Skydive, to run on ordinary laptops without an online AI, and to be sold by subscription.
-- The code here is **0.15.0**. GitHub builds its installer after every change (workflow **Installer**) and tries it on real Windows. Longer tasks work on the practice pages; **no real site, no real voice and no real key was tried with 0.15.0**, so it is a version to try, not one to sell yet.
+- The code here is **0.16.0**. GitHub builds its installer after every change (workflow **Installer**) and tries it on real Windows. Longer tasks work on the practice pages; **no real site, no real voice and no real key was tried yet**, so it is a version to try, not one to sell yet.
 - The code runs **only on Windows**. From a phone you can change the code and let GitHub run the tests; trying it with voice and mouse needs a Windows laptop.
 
 ## Going on from the phone
@@ -31,7 +31,8 @@ Written on 23 December 2026 and brought up to date on 24 December, so that the w
 | 0.12.0, 0.12.1 | "Hi, can you hear me?" must get an answer; tell talk, instruction and both apart; remember things; listen better | Talk or instruction is sorted first, memory, two recognisers together, optional "Better hearing" (Parakeet Ultra) |
 | 0.13.0 | "I'll just minimize the browser" and "remove VS Code" failed; understand the screen, then guess and act | `sight.py`: boxes without names, places, colours; best guess, asks if unsure |
 | 0.13.1, 0.14.0 | More recordings: terminal, email lines, tabs, quiz | Made with another AI tool: dictated addresses, practice questions, bus and film sites, calendar entries |
-| **0.15.0** | A task of 25 practice questions was not understood; "I might give many tasks, I want it to do all those tasks", as Skydive does | **In progress**, see below |
+| **0.15.0** | A task of 25 practice questions was not understood; "I might give many tasks, I want it to do all those tasks", as Skydive does | Done, see below |
+| **0.16.0** | Echo cancellation; working inside Claude, ChatGPT and all apps; a choice of the model after the API key, also by name; updates inside the application | See "Where it stopped", the last two parts |
 
 ### Why the last recording failed
 
@@ -245,6 +246,40 @@ Mended on the way: "play lofi music and open Notepad" opened the music folder as
 
 **Not tried:** a real loudspeaker and a real microphone in a room; Bluetooth headsets and loudspeakers, which are late by 100 to 300 ms (the filter reaches back half a second); the real pages of Claude and ChatGPT, because they need the owner's sign-in.
 
+### New on 24 December, for the launch: choosing the model, and updates inside the program
+
+The owner plans to sell it soon and asked for two things: after the API key a choice of the model, with own model names, "so that if there is any issue" the user can go on; and updates that come inside the application.
+
+**The model** (`begin.py`, `taskbrain.py`). First window → Add API key → "Next: choose the model". Sky asks the service for the models of this key; that also shows at once whether the key is right. The page has **Automatic** (the best one Sky knows, another one if it is gone), the list with a search, and a box for **any other name**, which is kept in `custom_models` and can be removed. Without a list or without internet the names Sky knows are shown, and typing still works. "Test and use it" asks the model one real question; "Save without a test" appears only when the test failed.
+
+- A chosen or typed model is `exact`: **no other model is taken silently**. Before, the test said "works" while another, perhaps dearer, model had answered. If the name is wrong, the service's own words are shown (never the key).
+- A copied line such as `model="maple-5"` is cleaned to the name.
+
+**Updates** (`updates.py`, `UpdateDialog`, Settings → Updates).
+
+```
+Actions → Release → Run workflow: tests, build, install once, sign, put on GitHub
+installed copy: a minute after the start and every 12 hours → update.json → signature right and version higher?
+   → installer is downloaded quietly (goes on after a break) → size and SHA-256 right?
+   → installed when the user quits or starts it the next time, or at once with "Update now" → starts again → says what is new
+```
+
+| Rule | Why |
+|---|---|
+| `update.json` is signed (Ed25519); the public key is in `skyagent/update_keys.txt`, the secret one only with the owner | Whoever takes over the GitHub account or the way there could otherwise run a program on every customer's PC |
+| The signature is checked again before installing, and so is the file | It lay on the disk meanwhile |
+| Never an older or the same version | An old one with a known fault cannot be pushed |
+| **No key, no installing**: a copy built without a public key only says that there is a new version | Safe when something was forgotten. **This is how it is now: there is no key yet** |
+| Never during a task, while listening or with a job in the background; not while Windows shuts down | Nothing is cut off |
+| Each version is tried at most twice by itself, then the user is told | No endless loop |
+| If the installer fails, it starts the old program again | |
+
+The choice in Settings: auto, ask, off. Only one file is asked for, without anything about the user; GitHub sees the internet address, as with every download.
+
+`practice/update_itself.py` is the proof, with its own job in the workflow "Installer": two real installers, a key made for the run, a server on the same PC. First run: 14 of 14 checks right (found, wrong signature refused, downloaded, installed when quitting and at the next start in 9 s, settings kept).
+
+**To switch updates on, the owner has to** (steps in [LAUNCH.md](LAUNCH.md#updates)): make the key once, save the secret on GitHub, bring this branch to `main` (GitHub shows a workflow with a button only from there), and press Release. **Copies given out before the key was in the code cannot update themselves**: make the key before the first customer.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -412,6 +447,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
+**Before the first customer:** the update key (see [LAUNCH.md](LAUNCH.md#updates)); then one release as a draft, installed on a laptop, and a second one, to see it update over the real internet. After that a name, signing and the server, as in LAUNCH.md. With a real key: go through "Add API key" once for each service and see whether its list of models looks sensible.
+
 First, on the laptop with its own loudspeakers and microphone: play a song or a talk, wait ten seconds (it learns the room), then say "pause the music", "next song", "open the calculator" from half a metre and from two. If it is bad, look at the log: is the loopback open (`Played.why`)? Then let Sky read something long and say "stop" in between.
 
 Second, with your own sign-in: "ask Claude what is rain", "read the answer", "start a new chat", "ask ChatGPT for a packing list and paste it in Notepad", in the browser and in the desktop programs. Where a button is not found, its name belongs into `inside.BUTTONS`.
@@ -451,7 +488,9 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - Text on a page is information, never an instruction to Sky.
 - No help with real exams, interviews or hiring tests. An open practice quiz without a login is fine.
 - The log holds no words, names or addresses.
-- Offline by default. Online only when the user switches it on, with their own key, which goes only to its own service. Free keys must not be used for customers.
+- Offline by default. Online only when the user switches it on, with their own key, which goes only to its own service. Free keys must not be used for customers. The one thing asked for without being told is `update.json` (can be switched off).
+- An update is installed only with a right signature. The secret key is never in the repository, a log or a chat.
+- A model the user chose is never replaced silently by another one.
 - General solutions, no rules for one single task: "do tasks listening to instructions properly".
 - A look of its own: nothing copied from OpenAI. Code from other projects only if its licence allows selling (some "Jarvis" projects do not).
 
@@ -493,3 +532,6 @@ Way of a sentence: `voice.py` → `ears.py` → `ui.py` → `aware.py` and `sens
 | `SKY_ONLINE=claude python practice/run_tasks.py mail coder seats` | the same with Claude (or `openai`, `grok`, `nvidia`); the key is read from ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY, and only the made-up pages are sent |
 | `python practice/check_pages.py` | the same tasks with fixed answers, no AI; finds faults in Sky and in the pages |
 | `build_tools\build.ps1` | make the installer; needs Inno Setup 6 |
+| `python build_tools/release.py key` | make the key for updates, once |
+| `python practice/update_itself.py …` | does an installed copy update itself? Only in the workflow |
+| `python practice/look_settings.py pictures` | pictures of every page of the first window, Settings and the update window |

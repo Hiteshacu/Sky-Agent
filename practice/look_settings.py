@@ -4,7 +4,7 @@ import sys,pathlib,queue,types
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent.parent))
 import tkinter as tk
 from tkinter import ttk
-from skyagent import begin,dialogs,localai,screen,taskbrain,winapi
+from skyagent import begin,dialogs,localai,screen,taskbrain,updates,winapi
 from skyagent.config import Settings
 OUT=pathlib.Path(sys.argv[1]); OUT.mkdir(parents=True,exist_ok=True)
 Settings.save=lambda s: None
@@ -13,7 +13,7 @@ faults=[]
 def under(w): return [w]+[x for c in w.winfo_children() for x in under(c)]
 for models in ([],["qwen3.5:9b","qwen3.5:4b"]):
     taskbrain.on_this_pc=lambda fresh=False,m=models: m
-    app=types.SimpleNamespace(root=root,px=lambda n: round(n*scale),settings=Settings(),agent=None,ui_queue=queue.Queue())
+    app=types.SimpleNamespace(root=root,px=lambda n: round(n*scale),settings=Settings(),agent=None,ui_queue=queue.Queue(),look_for_update=lambda: None)
     d=dialogs.SettingsDialog(app); w=d.window; w.geometry("+60+20"); w.update(); tabs=next(x for x in under(w) if isinstance(x,ttk.Notebook))
     for i in range(tabs.index("end")):
         title=tabs.tab(i,"text")
@@ -80,4 +80,7 @@ d.use_key(); app.ui_queue.get(timeout=5)(); look(d,"Start-9-wrong-model")
 if app.settings.task_ai!="laptop": faults.append("a key that does not work was kept")
 taskbrain.check=lambda s: ["✓ works"]; d.use_key(); app.ui_queue.get(timeout=5)()
 if (app.settings.task_ai,app.settings.task_service,app.settings.openai_api_key,app.settings.task_model,app.settings.own_models("openai"))!=("online","openai","test-key","my-own-model",["my-own-model"]): faults.append("the key is not taken over")
+app.get_update=lambda found,progress: (progress(40),False)[1]; app.update_wanted=False
+u=dialogs.UpdateDialog(app,updates.Update("9.9.9",notes="- Maple Leaf opens faster\n- A new page for updates",size=90_000_000)); look(u,"Update-1"); u.start(); app.ui_queue.get(timeout=5)(); app.ui_queue.get(timeout=5)(); look(u,"Update-2-no-internet")
+if str(u.go.cget("state"))!="normal" or app.update_wanted: faults.append("no second try after a failed download")
 print("faults:",faults or "none"); sys.exit(bool(faults))
