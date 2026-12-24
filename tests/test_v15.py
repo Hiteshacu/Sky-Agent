@@ -126,6 +126,59 @@ class LongerTasks(unittest.TestCase):
         self.run_task(self.CINEMA, step("click", 1, then=[{"action": "click", "name": "2 seats", "text": ""}]), step("impossible", text="It does not react."))
         self.assertEqual(self.clicked, ["6:00 PM"])
 
+    def quiz(self) -> None:
+        self.news[:] = ["Question 2 of 5", "Which SQL command removes a table completely?"]
+        self.rows[:] = [("radio", "DELETE"), ("radio", "DROP"), ("button", "Submit answer")]
+        self.chosen: list[str] = []
+        whole = self.page
+
+        def page() -> Observation:
+            seen = whole()
+            for e in seen.elements:
+                e.selected = (e.name in self.chosen) if e.kind == "radio" else None
+            return seen
+
+        self.page = page  # type: ignore[method-assign]
+        self.on_click = lambda name: self.news.append("Your answer is saved.") if name == "Submit answer" else self.chosen.append(name)
+
+    def test_no_answer_is_handed_in_before_one_is_chosen(self) -> None:
+        self.quiz()
+        ahead = [{"action": "click", "name": "Submit answer", "text": ""}]
+        self.run_task("read this exercise, solve it without help and send me the result, then tell me how it went", step("click", 3, note="DROP is already selected"), step("click", 2, then=ahead), step("finished", text="Done."), WHOLE, approve=True)
+        self.assertEqual(self.clicked, ["DROP", "Submit answer"])
+        self.assertIn("no answer is chosen yet, every option is still off: DELETE | DROP", self.ai.steps[1])
+        self.assertNotIn("already selected", self.ai.steps[1])  # the screen shows it; a wrong note would mislead the next steps
+        self.assertNotIn("handed in: question 2", self.ai.steps[1])
+        self.assertIn("Answers handed in: question 2 of 5", self.ai.steps[2])
+
+    def test_an_answer_counts_only_when_the_page_reacted(self) -> None:
+        self.quiz()
+        self.on_click = lambda name: self.chosen.append(name)
+        self.run_task("read this exercise, solve it without help and send me the result, then tell me how it went", step("click", 2), step("click", 3), step("impossible", text="It does not react."), approve=True)
+        self.assertEqual(self.clicked, ["DROP", "Submit answer"])
+        self.assertNotIn("handed in", self.ai.steps[2])
+
+    def test_questions_with_options_need_one_answer_each(self) -> None:
+        """Solve, choose, hand in, next: the AI is asked once for a question, not for each of the clicks."""
+        self.quiz()
+        self.rows.append(("button", "Next question"))
+
+        def click(name: str) -> None:
+            if name == "Next question":
+                self.news[:], self.chosen[:] = ["Question 3 of 5", "Which SQL command adds a row to a table?"], []
+                self.rows[:] = [("radio", "INSERT"), ("radio", "APPEND"), ("button", "Submit answer")]
+            elif name == "Submit answer":
+                self.news.append("Your answer is saved.")
+                self.rows[-1] = ("button", "Next question") if "2 of 5" in self.news[0] else ("button", "Close")
+            else:
+                self.chosen.append(name)
+
+        self.on_click = click
+        self.rows.pop()
+        self.run_task("read each exercise, solve it and go to the next one until all of them are done", {"why": "DROP", "answer": "B"}, {"why": "INSERT", "answer": "A"}, step("finished", text="Done."), WHOLE, approve=True)
+        self.assertEqual(self.clicked, ["DROP", "Submit answer", "Next question", "INSERT", "Submit answer"])
+        self.assertIn("Answers handed in: question 2, 3 of 5", self.ai.steps[-1])
+
     def test_a_second_look_before_finished(self) -> None:
         result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {"missing": "two seats", "complete": False}, step("click", 2), step("finished", text="All done."), WHOLE)
         self.assertEqual((self.clicked, result.summary), (["6:00 PM", "2 seats"], "All done."))
