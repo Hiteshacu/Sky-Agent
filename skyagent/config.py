@@ -47,6 +47,7 @@ class Settings:
     task_service: str = "nvidia"  # which online service: one of taskbrain.SERVICES
     task_model: str = ""  # which of its models; empty: automatic, the first one in providers.py that works
     custom_models: dict[str, list[str]] = field(default_factory=dict)  # names of models the user typed in, by service
+    task_eyes: str = "ask"  # a picture of the window for the online AI if its text is not enough: ask (once) | on | off
     own_api_address: str = ""  # any other service that speaks the same protocol as OpenAI: https://.../v1
     own_api_key: str = ""
     workshop: str = "each start"  # making things with files and programs: each start | one yes | off (see workshop.py)

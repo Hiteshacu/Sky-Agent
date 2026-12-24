@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -386,7 +386,12 @@ def held(name: str, values: Iterable[Value]) -> Part | None:
     """The real thing as a block, out of its known sizes, if the AI left it out."""
     known = [v for v in values if v.source.startswith("page") and not _OF_A_PIECE.search(f"{v.name} {v.what}")]
     sizes = [next((v.name for v in known if which.match(v.what.lower())), "") for which in _ITS_OWN]
-    return Part(name, "holds", size=(sizes[0], sizes[1], sizes[2])) if all(sizes) else None
+    return Part(name, "holds", size=(sizes[0], sizes[1], sizes[2]), round=corners(known)) if all(sizes) else None
+
+
+def corners(known: Iterable[Value]) -> str:
+    """How round the corners of the real thing are, if a page or the user says it."""
+    return next((v.name for v in known if re.search(r"\bcorners?\b", v.what, re.IGNORECASE) and re.search(r"\bradius\b", v.what, re.IGNORECASE) and not _OF_A_PIECE.search(v.what)), "0")
 
 
 def changed(plan: Plan, answer: dict[str, Any]) -> Plan:
@@ -422,7 +427,7 @@ def described(built: Built) -> str:
     return "\n".join(lines)
 
 
-def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> list[str]:
+def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "", used: Collection[str] = ()) -> list[str]:
     """What the user or the web said and the design does not follow."""
     faults = []
     there = [abs(n) for n in built.numbers.values()]
@@ -437,8 +442,9 @@ def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> l
         size = solid.extent(solid._all(built.bodies.values()))
         if abs(size[2] - up.mm[0]) > 0.05:
             faults.append(f"it has to be {solid._mm(up.mm[0])} mm high, but from its lowest to its highest point (z) it is {solid._mm(size[2])} mm" + (". That size stands in y: z is up, so size is [width, depth, HEIGHT]" if abs(size[1] - up.mm[0]) < 0.05 else ""))
+    faults += _not_so_wide(built, said, goal) if not holds else []
     texts = " ".join([*(v.size for v in built.plan.values.values()), *(t for p in built.plan.parts for t in (*p.size, *p.at, p.round, p.soft, p.top, *p.step))])
-    used = set(re.findall(r"[A-Za-z_]\w*", texts))
+    used = {*used, *_NAMES.findall(texts)}
     written = {round(float(n), 3) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", " ".join(t for p in built.plan.parts for t in (*p.size, *p.at)))}
     for v in built.plan.values.values():
         if v.source.startswith("page") and not v.name.startswith("said_") and v.name not in used and round(built.numbers.get(v.name, -1), 3) not in written:
@@ -452,6 +458,32 @@ def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> l
     return faults
 
 
+_NAMES = re.compile(r"[A-Za-z_]\w*")
+
+
+def _said_as(kind: str, said: Sequence[Said], goal: str) -> Said | None:
+    """The size that the user gave for the whole: "80 mm wide", "a width of 80 mm"."""
+    after, before = {"high": (r"high|tall|in height", "height"), "wide": (r"wide|in (?:width|diameter)|across", "width|diameter")}[kind]
+    for s in said:
+        m = re.search(rf"{re.escape(s.words)}\s+(?:{after})\b|\b(?:{before}) (?:of |is )?{re.escape(s.words)}", goal, re.IGNORECASE) if len(s.mm) == 1 else None
+        if m is not None and not _OF_ANOTHER.search(goal[: m.start()]):
+            return s
+    return None
+
+
+def _not_so_wide(built: Built, said: Sequence[Said], goal: str) -> list[str]:
+    """“a mug 80 mm wide with a handle”: its main piece, or all of it, measures that from side to side."""
+    main = max((s for s in built.steps if s.changed > 0), key=lambda s: s.changed, default=None)
+    if main is None:
+        return []
+    if (s := _said_as("wide", said, goal)) is not None:
+        whole, one = solid.extent(solid._all(built.bodies.values())), solid.extent(main.solid)
+        if not any(abs(x - s.mm[0]) < 0.3 for x in (*whole[:2], *one[:2])):
+            return [f"it has to be {solid._mm(s.mm[0])} mm wide from side to side, but “{main.part.name}” is {solid._mm(one[0])} mm wide. For a round one that is twice its radius on the outside, the wall is part of it"]
+    return []
+
+
+_OF_ANOTHER = re.compile(r"\b(?:for|holds?|holding|fits?|its?|it's|with|each|every|holes?|screws?|slots?|compartments?|handle|letters?)\b", re.IGNORECASE)  # from there on a size belongs to something else
 _NEEDS_A_SHAPE = re.compile(r"\b(?:hook|hanger|holder|stand|mount|bracket|case|cover|enclosure|housing|tray|organi[sz]er|rack|mug|cup|vase|bowl|bottle|pot|planter|box|chair|stool|bench|desk|table|shel(?:f|ves)|clip|clamp)s?\b", re.IGNORECASE)
 _ABOUT_SIZE = re.compile(r"\b(?:sizes?|big(?:ger)?|larger?|small(?:er)?|high(?:er)?|low(?:er)?|tall(?:er)?|wide(?:r)?|narrow(?:er)?|deep(?:er)?|long(?:er)?|short(?:er)?|height|width|depth|length|scale|double|half|times|percent|%)\b", re.IGNORECASE)
 
@@ -684,9 +716,18 @@ class Designing(_Base):
     def _look_over(self, plan: Plan, design: Design, was: Built | None = None, task: str = "") -> Built:
         if design.holds and plan.parts and not any(p.does == "holds" for p in plan.parts) and (thing := held(design.holds, plan.values.values())):
             plan.parts.append(thing)
-        design.guessed = places.put_right(plan, [line for page in design.pages for line in re.split(r"(?<=[.!?])\s+|\n", page.notes) if not errors._ORDERS.search(line)]) if design.holds else []
+        used = {n for p in plan.parts for text in (*p.size, *p.at) for n in _NAMES.findall(text)}  # before sizes and places are put right
+        design.guessed = places.put_right(plan, [line for page in design.pages for line in re.split(r"(?<=[.!?])\s+|\n", page.notes) if not errors._ORDERS.search(line)], used) if design.holds else []
+        places.to_lean(plan)
+        for i, p in enumerate(plan.parts):
+            if p.does == "holds" and p.shape == "box" and p.round in ("0", "0.0", ""):
+                plan.parts[i] = replace(p, round=corners(v for v in plan.values.values() if v.source == "user" or v.source.startswith("page")))
+        places.corners_together(plan)
+        if not design.holds:
+            high, wide = (_said_as(k, design.said, design.goal) for k in ("high", "wide"))
+            places.round_as_said(plan, high.mm[0] if high else 0.0, wide.mm[0] if wide else 0.0)
         built = solid.build(plan)
-        built.faults += [f for f in missing(built, design.said, design.holds, design.goal) if f not in built.faults]
+        built.faults += [f for f in missing(built, design.said, design.holds, design.goal, used) if f not in built.faults]
         built.faults += _still_as_large(was, built, task) if was else []
         return built
 

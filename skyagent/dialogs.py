@@ -130,6 +130,8 @@ class SettingsDialog:
         add("Service for online", "task_service", "choice", values=list(taskbrain.SERVICES))
         note("own: any other service that works like OpenAI's, with an address like https://api.example.com/v1. Model: choose one, or type the name of any other. Empty: automatic.")
         add("Model", "task_model", "models")
+        add("Pictures", "task_eyes", "choice", values=["ask", "on", "off"])
+        note("Some windows, such as games, maps and drawings, have no text I can read. Then a picture of that one window helps, if the AI can see. ask: I ask before the first one goes to the service. Password boxes are painted over.")
         keys_here = {} if product.ONLINE_AI else {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
         if not product.ONLINE_AI:
             self.pc_keys = {n: tk.BooleanVar(value=n in s.keys_from_this_pc) for n in keys_here}

@@ -55,6 +55,7 @@ class Service(http.server.BaseHTTPRequestHandler):
 class WithService(unittest.TestCase):
     def setUp(self) -> None:
         taskbrain._says_no.clear()
+        taskbrain._no_form.clear()
         Service.plan, Service.got, Service.models = [], [], []
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -83,7 +84,7 @@ class Services(WithService):
         path, who, body = Service.got[0]
         self.assertEqual((path, who["x-api-key"], who["anthropic-version"]), ("/v1/messages", "test-key", "2026-10-21"))
         self.assertNotIn("authorization", who)
-        self.assertEqual((body["model"], body["output_config"], body["fallbacks"]), ("claude-opus-5-6", {"effort": "medium"}, "default"))
+        self.assertEqual((body["model"], body["output_config"]["effort"], body["fallbacks"]), ("claude-opus-5-6", "medium", "default"))
         self.assertIn("Choose.", body["system"][0]["text"])
         self.assertEqual([m["role"] for m in body["messages"]], ["user"])
         self.assertFalse({"temperature", "thinking", "tool_choice"} & set(body))
@@ -98,9 +99,9 @@ class Services(WithService):
 
     def test_a_switch_it_does_not_know(self) -> None:
         for service in ("claude", "openai"):
-            Service.plan, Service.got = [(400, {"error": "unknown parameter"}), (400, {"error": "unknown parameter"})], []
+            Service.plan, Service.got = [(400, {"error": "unknown parameter"})] * 3, []
             self.assertEqual(self.ask(service), {"answer": "Seat L5"})
-            self.assertFalse({"output_config", "fallbacks", "reasoning_effort"} & set(Service.got[-1][2]))
+            self.assertFalse({"output_config", "response_format", "fallbacks", "reasoning_effort"} & set(Service.got[-1][2]))
 
     def test_reasons_in_plain_words(self) -> None:
         for service, status, body, words in (

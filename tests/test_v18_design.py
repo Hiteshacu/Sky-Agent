@@ -250,6 +250,66 @@ class Sides(unittest.TestCase):
         self.assertIn('shape "rest"', " ".join(design.missing(solid.build(plan), [], "", "")))
         self.assertIn("lie flat", solid.build(Plan("Stand", {}, [Part("stand", shape="rest", size=("80", "160", "20"), wall="4")])).faults[0])
 
+    def test_places_counted_from_a_corner(self):
+        """at is a middle, from the middle. A small AI wrote out_h - 18 for a button near the top, and -w/2 for something in the middle."""
+        parts = [Part("case", size=("84", "154", "12")), Part("room for the phone", "cut", size=("80", "150", "8"), at=("0", "0", "2")), Part("thing", "holds", size=("80", "150", "8"), at=("0", "0", "2")),
+                 Part("button opening", "cut", size=("4", "20", "6"), at=("-39", "136", "3")), Part("camera opening", "cut", size=("40", "30", "8"), at=("-20", "50", "2"))]
+        plan = Plan("Case", {}, parts)
+        places.put_right(plan, [])
+        self.assertEqual([p.at[:2] for p in plan.parts[3:]], [("-39.00", "59.00"), ("0.00", "50.00")])
+        built = solid.build(plan)
+        self.assertEqual(built.faults, [])
+        self.assertAlmostEqual(built.bodies["body"].slice(6).area(), 84 * 154 - 80 * 150 - 2 * 20, 0)  # the button is open to the side
+        self.assertGreater(built.bodies["body"].genus(), 0)
+
+    def test_a_socket_in_the_edge(self):
+        plan = Plan("Case", {}, [Part("case", size=("84", "154", "12")), Part("room", "cut", size=("80", "150", "12"), at=("0", "0", "2")), Part("thing", "holds", size=("80", "150", "8"), at=("0", "0", "2")),
+                                 Part("socket opening", "cut", size=("10", "4", "12"), at=("0", "-70", "2"))])
+        places.put_right(plan, ["The socket is 9 mm wide, in the middle of the lower edge."])
+        self.assertEqual((plan.parts[3].size[2], plan.parts[3].faces), ("4.00", "front"))
+        self.assertAlmostEqual(solid.build(plan).bodies["body"].slice(6).area(), 84 * 154 - 80 * 150 - 2 * 10, 0)
+
+    def test_round_shells_stay_closed_at_their_corners(self):
+        def shell(round_of_the_thing):
+            plan = Plan("Case", {}, [Part("case", size=("76", "156", "12"), round="13"), Part("room", "cut", size=("72", "152", "12"), at=("0", "0", "2")), Part("thing", "holds", size=("71", "151", "8"), round=round_of_the_thing, at=("0", "0", "2"))])
+            places.corners_together(plan)
+            return plan.parts, solid.build(plan).bodies["body"].slice(6)
+
+        parts, ring = shell("13")
+        self.assertEqual((parts[0].round, parts[1].round, len(ring.decompose())), ("13", "11.00", 1))
+        parts, ring = shell("0")  # what goes in has sharp corners: the shell is less round, the room stays as it was
+        self.assertEqual((parts[0].round, len(ring.decompose())), ("2.80", 1))
+
+    def test_a_mug_is_as_wide_and_high_as_it_was_said(self):
+        for size in (("80", "90", "2.5"), ("85", "75", "90")):
+            plan = Plan("Mug", {}, [Part("mug", shape="hollow cylinder", size=size, wall="2.5"), Part("handle", shape="handle", size=("35", "40", "25"), at=("50", "0", "45"))])
+            places.round_as_said(plan, 90, 80)
+            built = solid.build(plan)
+            self.assertAlmostEqual(solid.extent(built.bodies["body"])[1], 80, 1)
+            self.assertAlmostEqual(solid.extent(built.bodies["body"])[2], 90, 1)
+            handle = solid.extent(built.steps[-1].solid)
+            self.assertGreater(handle[2], handle[1], "a handle stands up")
+        said, goal = design.said_sizes("a mug 80 mm wide"), "a mug 80 mm wide"
+        wrong = solid.build(Plan("Mug", {}, [Part("mug", shape="hollow cylinder", size=("76", "76", "90"), wall="2.5")]))
+        self.assertIn("80 mm wide from side to side", " ".join(design.missing(wrong, said, "", goal)))
+        other = "a stand for my phone, it is 80 mm wide"
+        self.assertNotIn("side to side", " ".join(design.missing(wrong, design.said_sizes(other), "", other)))
+
+    def test_letters_follow_a_round_side(self):
+        built = solid.build(Plan("Mug", {}, [self.MUG[0], Part("name", shape="text", on="front", words="Maple", size=("60", "15", "2"), at=("0", "0", "35"))]))
+        ring = built.bodies["body"].slice(43)
+        self.assertLess(max((x * x + y * y) ** 0.5 for p in ring.to_polygons() for x, y in p), 42.3)
+
+    def test_a_flat_stand_is_made_anew(self):
+        values = {n: solid.Value(n, s, w, "") for n, s, w in (("pw", "75", "width of the phone"), ("ph", "160", "height of the phone"), ("pt", "12", "thickness of the phone"), ("w", "4", "thickness of the back wall"))}
+        plan = Plan("Stand", values, [Part("base", size=("80", "160", "17"), wish=1), Part("room", "cut", size=("75.6", "160.6", "12.6"), at=("0", "0", "2.5"), wish=2), Part("hole for a cable", "cut", size=("12", "12", "12"), at=("0", "0", "0"))], ["back to lean on", "opening for the phone"])
+        self.assertTrue(places.to_lean(plan))
+        self.assertEqual(([p.name for p in plan.parts], plan.wishes, plan.parts[0].top), (["stand", "hole for a cable"], ["back to lean on"], "12"))
+        built = solid.build(plan)
+        self.assertEqual(built.faults, [])
+        self.assertGreater(solid.extent(built.bodies["body"])[2], 90)
+        self.assertFalse(places.to_lean(plan))  # what is right stays
+
     def test_openings_that_another_cut_took_already(self):
         shell = [Part("shell", size=("78", "156", "15")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]
         built = solid.build(Plan("Cover", {}, [*shell, Part("camera_opening", "cut", size=("40", "30", "5"), at=("0", "50", "3")), Part("lens_opening", "cut", size=("10", "10", "5"), at=("0", "50", "3"))]))

@@ -6,7 +6,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from skyagent import coder, errors
+from skyagent import answers, coder, errors
 from skyagent.browse import Page
 
 TERMINAL = r"""PS C:\Users\maple\leaf-studio> python camera.py
@@ -200,8 +200,8 @@ class OwnCode(unittest.TestCase):
     def test_an_answer_without_the_new_field_counts(self) -> None:
         from skyagent import taskbrain
 
-        self.assertEqual(taskbrain.fitted({"why": "x", "fine": False, "changes": []}, coder.MEND_FORM), {"why": "x", "fine": False, "changes": []})
-        self.assertIsNone(taskbrain.fitted({"why": "x", "fine": False}, coder.MEND_FORM))
+        self.assertEqual(answers.fitted({"why": "x", "fine": False, "changes": []}, coder.MEND_FORM), {"why": "x", "fine": False, "changes": []})
+        self.assertIsNone(answers.fitted({"why": "x", "fine": False}, coder.MEND_FORM))
 
     def test_a_mended_line_stays_where_it_was(self) -> None:
         code = ["for x in range(3):", "    y = x", "print('Found', yy)"]

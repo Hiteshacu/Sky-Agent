@@ -71,6 +71,8 @@ class Round:
     choices: bool = True  # were there things to choose from in every one?
     going: bool = False  # does the program go on by itself?
     lost: int = 0  # screens that were neither the list nor what was opened
+    leaving: str = ""  # the button that was clicked last on the page of a row
+    back: str = ""  # the one that leads from there to the list
 
     @property
     def left(self) -> list[str]:
@@ -104,7 +106,8 @@ def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
     """The next step of the round, or None: it is over, or the AI has to find the way. What is on the screen is noted in ``r``."""
     rows = same_button(now, r.button)
     if set(rows.values()) & set(r.rows):  # the list is there
-        r.here, r.lost = "", 0
+        r.back = r.leaving or r.back  # that click led back to the list; it will from the next row as well
+        r.here, r.lost, r.leaving = "", 0, ""
         number = next((n for n, row in rows.items() if row in r.left), 0)
         if not number or not r.going:
             return None
@@ -118,7 +121,7 @@ def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
         r.choices = r.choices and bool(now.alike)
     if not r.going:
         return None
-    back = [n for n, e in now.numbered.items() if e.kind in ("button", "link") and _WAY_BACK.fullmatch(e.name.strip())]
+    back = [n for n, e in now.numbered.items() if e.kind in ("button", "link") and (e.name == r.back if r.back else _WAY_BACK.fullmatch(e.name.strip()))]
     return {"action": "click", "number": back[0], "text": "", "enter": False} if len(back) == 1 and r.left else None
 
 

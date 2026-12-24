@@ -34,6 +34,7 @@ class Online(unittest.TestCase):
 
     def setUp(self) -> None:
         taskbrain._says_no.clear()
+        taskbrain._no_form.clear()
 
     def ask(self, *answers: Any, deep: bool = False, model: str = SUPER) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         left, sent = list(answers), []
@@ -77,8 +78,8 @@ class Online(unittest.TestCase):
         self.assertEqual([s["model"] for s in sent], list(providers.PROVIDERS["nvidia"].models[:2]))
 
     def test_a_model_without_the_switch_for_thinking(self) -> None:
-        _, sent = self.ask(busy(400), WAIT)
-        self.assertEqual([("chat_template_kwargs" in s, s["model"]) for s in sent], [(True, SUPER), (False, SUPER)])
+        _, sent = self.ask(busy(400), busy(400), WAIT)  # the first thing that is left out is the form as a rule
+        self.assertEqual([("response_format" in s, "chat_template_kwargs" in s, s["model"]) for s in sent], [(True, True, SUPER), (False, True, SUPER), (False, False, SUPER)])
 
     def test_all_words_used_up_for_thinking(self) -> None:
         answer, sent = self.ask(("", "length"), WAIT, deep=True)

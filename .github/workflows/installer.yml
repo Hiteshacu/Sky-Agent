@@ -209,9 +209,33 @@ jobs:
         env:
           SKY_MODEL: qwen3.5:9b
           SKY_SLOW: "25"
-        run: python -u practice/run_tasks.py shop follow strict bus gadgets fares where teach
+        run: python -u practice/run_tasks.py shop follow strict bus gadgets fares where teach farms
       - name: Office work with it
         if: always()
         env:
           SKY_MODEL: qwen3.5:9b
         run: python -u practice/office.py
+
+  # The way that ChatGPT, Grok, NVIDIA and own services are asked, with a real model: Ollama answers under an address like theirs.
+  online:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      OLLAMA_CONTEXT_LENGTH: "16384"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - name: Whole tasks through the interface for online AIs
+        env:
+          SKY_MODEL: qwen3.5:9b
+          SKY_ONLINE: own
+          SKY_SLOW: "30"
+        run: python -u practice/run_tasks.py farms shop follow strict gadgets lockers

@@ -20,6 +20,7 @@ from . import (
     browsers,
     drawing,
     ears,
+    eyes,
     guess,
     inputs,
     instant,
@@ -507,6 +508,14 @@ class Aware(Writing, _Base):
             raise LookupError("the screen has changed, so I did not click. Please say it again")
         return near
 
+    def _as_seen(self, element: screen.Element, now: screen.Observation | None) -> None:
+        """Something out of a picture has no name in Windows: its place has to look as it did in that picture."""
+        seen = next((s for s in self._in_picture if s.element is element), None)
+        if seen is None or not eyes.still(seen, now or self._observe()):
+            raise LookupError("the picture has changed, so I did not click. Look at it again")
+
+    _in_picture: list[eyes.Seen] = []  # what the AI saw in the last picture of a window (tasker.py)
+
     def _show_numbers(self, elements: list[screen.Element], seconds: float) -> None:
         self.host.draw([drawing.Shape("number", e.rect, f"{i}\n") for i, e in enumerate(elements, 1)], seconds)
 
@@ -543,7 +552,10 @@ class Aware(Writing, _Base):
         if element.id < 10_000 and context.observation.element(element.id) is element:
             outcome: str = self._do_click({"id": element.id, "button": button or "left"}, context, control)
         else:
-            if (now := self._approved(safety.for_click(element), context.observation.window.hwnd)) is not None:
+            now = self._approved(safety.for_click(element), context.observation.window.hwnd)
+            if element.id >= eyes.FIRST:
+                self._as_seen(element, now)
+            elif now is not None:
                 element = self._still_there(element, now)
             self.host.point(*element.center)
             self._clicked = (element.rect, context.observation.window.hwnd, time.monotonic())

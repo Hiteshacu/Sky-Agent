@@ -20,7 +20,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from . import groq, providers
+from . import answers, groq, providers
 from .config import Settings
 from .groq import ChatReply, GroqError
 
@@ -31,6 +31,7 @@ KEEP = "30m"  # how long the model stays in memory after a task
 _last_warm = [-1e9]  # when the model was last loaded ahead
 ONLINE = "nvidia"  # the online service for tasks, unless the user chose another one
 SERVICES = ("claude", "openai", "grok", "nvidia", "gemini", "openrouter", "zai", "own")  # own: an address the user typed in
+_no_form: set[str] = set()  # models that do not take the form of the answer as a rule; they get it in words only
 _says_no: dict[str, int] = {}  # how many of the extras a model refused, so that each is offered only once
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
@@ -38,7 +39,6 @@ QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and wit
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
 _NOT_FOR_WORDS = re.compile(r"image|imagine|audio|realtime|video|voice|embed|transcri|tts|moderation|search|instruct|build|codex", re.IGNORECASE)
-_MAY_BE_MISSING = re.compile(r"seen|at|note|enter|then|proof|result|why|again|cause|check|found|(?:bad|next)_[\d_]+")  # it can go on without these
 _found: tuple[float, list[str]] = (-1e9, [])
 
 
@@ -109,31 +109,49 @@ class TaskBrain:
 
     def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
         self.model, self.online, self._key, self._service = model, online, key, service
+        self.service = service if online else "laptop"
         self.exact = exact  # the user chose this very model: no other one, which may cost more, takes its place
         self._base = address or providers.PROVIDERS[service].base
         self._at = place(service, address)
+        self._nearby = self._at in ("localhost", "127.0.0.1")  # a server on this very PC, maybe without a graphics card: it needs its time
         self.title = f"{model.split('/')[-1]} at {self._at} (online)" if online else f"{model} on this laptop"
+
+    @property
+    def where(self) -> str:
+        """Who gets what is asked, for the user."""
+        return self._at if self.online else "this laptop"
 
     # ------------------------------------------------------------------ asking
 
     def decide(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int = 260, deep: bool = False) -> dict[str, Any]:
-        """The answer in the wanted form. One more try if it is not readable. ``deep``: think first, for hard questions
-        (only online; on a laptop that would take minutes)."""
+        """The answer in the wanted form. If it cannot be used, the AI is told exactly why and answers again: online twice, as that
+        is quick, on the laptop once. ``deep``: think first, for hard questions (only online; on a laptop that would take minutes)."""
         # Ollama 0.17.6 to about 0.31.1 ignored "format" for Qwen without thinking (ollama issue 14645): say it in words too.
-        messages = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form.get("_told", form))}"}, *messages[1:]]
-        for again in (1, 0):
+        asked = [{**messages[0], "content": f"{messages[0]['content']}\n\n{shape(form.get("_told", form))}"}, *messages[1:]]
+        told, fault = asked, ""
+        for left in range(2 if self.online else 1, -1, -1):
+            self._cut = False
             try:
-                text = self._online(messages, stop, most, deep) if self.online else self._laptop(messages, form, stop, most)
+                text = self._online(told, stop, most, deep, form) if self.online else self._laptop(told, form, stop, most)
             except Fell:
-                if not again or stop():
+                if not left or stop():
                     raise
                 continue  # Ollama loads the model again by itself; a task of many steps must not end because of it
             if stop():
                 raise GroqError("Cancelled")
-            found = _first_object(text)
-            if found is not None and (answer := fitted(found, form)) is not None:
+            if (answer := answers.read(text, form)) is not None:
                 return answer
-        raise GroqError("The task AI gave no usable answer.")
+            if self._cut:  # half an answer is dropped as a whole: nothing in it was finished
+                most, fault = most * 2, f"it was longer than the space for it and was cut off after {len(text.split())} words"
+                again = f"Your last answer was not used: {fault}. Answer again, much shorter: only the JSON object, and every text in it as short as it can be."
+            else:
+                fault = answers.faults(text, form)
+                again = f"Your last answer was not used: {fault}. Nothing was done. Answer again with the whole JSON object, mended, and nothing before or after it."
+            said = [{"role": "assistant", "content": text.strip()[:1500]}] if text.strip() and not self._cut else []
+            told = [*asked, *said, {"role": "user", "content": again}]
+        raise GroqError(f"The task AI gave no usable answer: {fault}." if fault else "The task AI gave no usable answer.")
+
+    _cut = False  # was the last answer cut off, because it was too long?
 
     def warm_up(self, instructions: str, form: Mapping[str, Any]) -> None:
         """Load the model while the user is still speaking; the first time it takes long. The instructions that every
@@ -154,7 +172,7 @@ class TaskBrain:
 
     def _laptop(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any] | None, stop: Callable[[], bool], most: int) -> str:
         body: dict[str, Any] = {
-            "model": self.model, "messages": list(messages), "stream": True, "think": False, "keep_alive": KEEP,
+            "model": self.model, "messages": [_for_ollama(m) for m in messages], "stream": True, "think": False, "keep_alive": KEEP,
             "options": {"temperature": 0, "num_predict": most, "num_ctx": CONTEXT},
         }  # fmt: skip
         if form:
@@ -181,6 +199,7 @@ class TaskBrain:
                 if piece.get("error"):
                     raise Fell(f"The task AI stopped: {str(piece['error'])[:200]}. Is the memory full? Close some programs.")
                 words.append(str((piece.get("message") or {}).get("content") or ""))
+                self._cut = self._cut or piece.get("done_reason") == "length"
                 if self.progress and len(words) % 25 == 0:
                     self.progress(len("".join(words).split()))
         except (OSError, ValueError, http.client.HTTPException) as error:
@@ -192,11 +211,12 @@ class TaskBrain:
             line.close()
         return "".join(words)
 
-    def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool) -> str:
+    def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool, form: Mapping[str, Any] | None = None) -> str:
         """The chosen model; if it is gone or too busy, the other ones of the same service."""
         why = "no answer"
         others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS and not self.exact else ()
-        waiting = list(dict.fromkeys((self.model, *others)))
+        shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
+        waiting = list(dict.fromkeys((self.model, *(m for m in others if not shows or m in providers.PROVIDERS[self._service].seeing))))
         gone = 0  # models this service does not know (any more)
         tried: set[str] = set()
         while waiting:
@@ -204,21 +224,29 @@ class TaskBrain:
             tried.add(model)
             known = f"{self._base} {model}"
             refused = _says_no.get(known, 0)
+            formless = known in _no_form
             waited = 0
             while True:
                 if stop():
                     raise GroqError("Cancelled")
                 began = time.monotonic()
-                status, reply, pause = self._post(self._body(model, messages, refused, deep, most), stop, SLOWEST if deep else QUICKEST)
+                held = None if formless else form  # held to the form by the service itself
+                status, reply, pause = self._post(self._body(model, messages, refused, deep, most, held), stop, (SLOWEST if deep else QUICKEST) * (8 if self._nearby else 1))
                 if status == 200:
                     _says_no[known] = refused
                     if isinstance(reply, dict) and reply.get("stop_reason") == "refusal":
                         raise GroqError(f"{self._at} declined to help with this.")
                     text, cut = _words_of(reply)
                     if text.strip():
+                        if formless:  # only now is it sure that the form was what it did not take
+                            _no_form.add(known)
+                        self._cut = cut
                         return text
                     if cut and deep:  # it used up all its words for thinking
                         deep = False
+                        continue
+                    if held:  # "schema_enforcement_failed", or a model that cannot do both, think and keep to a form
+                        formless = True
                         continue
                     why = "an empty answer"
                 elif status and _NO_MONEY.search(str(reply)):
@@ -226,6 +254,9 @@ class TaskBrain:
                     raise GroqError(f"There is no credit left at {self._at}. Please add some there" + (f" ({urllib.parse.urlsplit(page).hostname})" if page else "") + ", or choose another AI in Settings, Tasks.")
                 elif status in (401, 403):
                     raise GroqError(f"{self._at} did not accept the key. Please check it in Settings, Tasks.")
+                elif status in (400, 422) and held:  # this one does not take a form: from now on it gets it in words only
+                    formless = True
+                    continue
                 elif status in (400, 422) and refused < 2:  # this model does not know the switch for thinking, or only the newer names
                     refused += 1
                     continue
@@ -262,19 +293,23 @@ class TaskBrain:
         names = list(dict.fromkeys(str(r["id"]) for r in rows))
         return names, "" if names else "key" if status in (401, 403) or status == 400 and re.search(r"api.?key", str(reply), re.IGNORECASE) else "line" if not status else "list"
 
-    def _body(self, model: str, messages: Sequence[Mapping[str, Any]], refused: int, deep: bool, most: int) -> dict[str, Any]:
-        """The question as this service wants it. ``refused``: how much of what is special was not taken."""
+    def _body(self, model: str, messages: Sequence[Mapping[str, Any]], refused: int, deep: bool, most: int, form: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """The question as this service wants it. ``refused``: how much of what is special was not taken. ``form``: the service
+        itself holds the model to it, so that no answer comes in a wrong form."""
         if self._service != "claude":
-            return {"model": model, "messages": list(messages), **_extras(self._service, refused, deep, most)}
+            held = {"response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": answers.schema(form)}}} if form else {}
+            return {"model": model, "messages": [_openly(m) for m in messages], **_extras(self._service, refused, deep, most), **held}
         told = "\n\n".join(str(m["content"]) for m in messages if m["role"] == "system")
         body: dict[str, Any] = {
             "model": model, "max_tokens": most + THOUGHTS,  # its thoughts count too
             # The same instructions begin every step: Claude keeps them for a few minutes, which is quicker and cheaper.
             "system": [{"type": "text", "text": told, "cache_control": {"type": "ephemeral"}}],
-            "messages": [dict(m) for m in messages if m["role"] != "system"] or [{"role": "user", "content": "Go on."}],
+            "messages": [_for_claude(m) for m in messages if m["role"] != "system"] or [{"role": "user", "content": "Go on."}],
         }  # fmt: skip
         if refused < 2:
             body["output_config"] = {"effort": "medium" if deep else "low"}
+        if form:
+            body.setdefault("output_config", {})["format"] = {"type": "json_schema", "schema": answers.schema(form)}
         if refused < 1 and "haiku" not in model:
             body["fallbacks"] = "default"  # another Claude answers if this one declines something harmless
         return body
@@ -342,12 +377,30 @@ def model_name(typed: str) -> str:
     return name if re.fullmatch(r"[\w.:/@+~\-]{2,200}", name) else ""
 
 
+def _openly(message: Mapping[str, Any]) -> dict[str, Any]:
+    """A message as OpenAI and those like it want it. ``picture``: a JPEG; the words come first, so the AI knows what to look for."""
+    if not message.get("picture"):
+        return {k: v for k, v in message.items() if k != "picture"}
+    return {"role": message["role"], "content": [{"type": "text", "text": message["content"]}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{message['picture']}"}}]}
+
+
+def _for_claude(message: Mapping[str, Any]) -> dict[str, Any]:
+    if not message.get("picture"):
+        return {k: v for k, v in message.items() if k != "picture"}
+    return {"role": message["role"], "content": [{"type": "text", "text": message["content"]}, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": message["picture"]}}]}
+
+
+def _for_ollama(message: Mapping[str, Any]) -> dict[str, Any]:
+    return {**{k: v for k, v in message.items() if k != "picture"}, **({"images": [message["picture"]]} if message.get("picture") else {})}
+
+
 def _extras(service: str, refused: int, deep: bool, most: int) -> dict[str, Any]:
     """What goes with a question, from all to nothing special: services know different switches."""
     if service in ("openai", "grok"):  # they think first unless they are told how much
         return {"max_completion_tokens": most + THOUGHTS, **({"reasoning_effort": "medium" if deep else "low"} if refused == 0 else {})} if refused < 2 else {"max_tokens": most + THOUGHTS}
     if refused == 0:
-        return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}}
+        effort = {"reasoning_effort": "medium" if deep else "none"} if service == "own" else {}  # Ollama and LM Studio know only this switch
+        return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}, **effort}
     if refused == 1:
         return {"temperature": 0, "max_tokens": most + THOUGHTS}
     return {"max_completion_tokens": most + THOUGHTS}
@@ -385,46 +438,6 @@ def _words_of(reply: Any) -> tuple[str, bool]:
         return "", False
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
     return text.split("</think>")[-1], choice.get("finish_reason") == "length"
-
-
-def _first_object(text: str) -> dict[str, Any] | None:
-    """The first JSON object in the text; line breaks inside its words are allowed, as in code."""
-    decoder = json.JSONDecoder(strict=False)
-    for m in re.finditer(r"\{", text):
-        try:
-            found, _ = decoder.raw_decode(text, m.start())
-        except ValueError:
-            continue
-        if isinstance(found, dict):
-            return found
-    return None
-
-
-def fitted(answer: Mapping[str, Any], form: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The answer with every part in the wanted kind: "[12]" is 12. None if something that is needed cannot be used.
-    Ollama holds the AI to the form, an online service does not."""
-    result: dict[str, Any] = {}
-    for name, part in form["properties"].items():
-        value = answer.get(name)
-        if value is None:
-            if name in form["required"] and not _MAY_BE_MISSING.fullmatch(name):
-                return None
-            continue
-        if part["type"] == "integer" and not isinstance(value, int):
-            digits = re.search(r"\d+", str(value))
-            value = int(digits[0]) if digits else 0
-        elif part["type"] == "boolean" and not isinstance(value, bool):
-            value = str(value).strip().lower() in ("true", "yes", "1")
-        elif part["type"] == "array" and not isinstance(value, list):
-            value = [str(value)]
-        elif part["type"] == "string" and not isinstance(value, str):
-            value = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
-        if "enum" in part and value not in part["enum"]:
-            value = next((e for e in part["enum"] if str(e).lower() in (plain := str(value).strip(" .").lower(), plain.replace(" ", "_"))), None)
-            if value is None:
-                return None
-        result[name] = value
-    return result
 
 
 def choose(settings: Settings) -> TaskBrain | None:

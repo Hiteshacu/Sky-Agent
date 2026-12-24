@@ -341,8 +341,8 @@ def build(plan: Plan) -> Built:
                 main = max((s.solid for s in built.steps if s.changed > 0), key=lambda s: s.volume(), default=None)
                 if main is not None:
                     part = _facing(blocks.on_a_plate(part, main, known), known)
-                if part.shape == "handle":
-                    part = blocks.upright(part, _all(built.bodies.values()), known)
+            if part.shape == "handle" and built.bodies:
+                part = blocks.upright(part, _all(built.bodies.values()), known)
             solids = blocks.shaped(part, known) if part.shape in blocks.OWN else shaped(part, known)
             if built.bodies and blocks.missed(part, solids, _all(built.bodies.values())):
                 part = replace(part, on=part.faces)  # put_on brings them onto that side
@@ -451,7 +451,7 @@ def _cut(built: Built, part: Part, whole: Manifold) -> None:
         built.faults.append(f"“{part.name}” cuts nothing: it is at {_where(whole)}, but {there}")
 
 
-_OPENING = re.compile(r"\b(?:openings?|cut-?outs?|cameras?|lens(?:es)?|sockets?|ports?|buttons?|windows?|slots?|vents?|jacks?|speakers?|holes?|cables?|volume|power|usb|switch(?:es)?|charg\w+)\b", re.IGNORECASE)
+_OPENING = re.compile(r"\b(?:openings?|cut-?outs?|cameras?|lens(?:es)?|sockets?|ports?|buttons?|windows?|slots?|vents?|jacks?|speakers?|holes?|cables?|volume(?! (?:for|of|inside|to)\b)|power|usb|switch(?:es)?|charg\w+)\b", re.IGNORECASE)
 
 
 def _open_up(built: Built) -> None:

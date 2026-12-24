@@ -365,6 +365,7 @@ class WhichService(unittest.TestCase):
         import urllib.error
 
         taskbrain._says_no.clear()
+        taskbrain._no_form.clear()
         sent: list[Any] = []
 
         def opened(request: Any, timeout: float) -> Any:
@@ -382,7 +383,7 @@ class WhichService(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(mind.decide([{"role": "system", "content": "x"}], form, lambda: False), {"answer": "yes"})
         self.assertEqual({(url, key) for url, key, _ in sent}, {("https://api.example.com/v1/chat/completions", "Bearer k")})
-        self.assertEqual([left for *_, left in sent], [["chat_template_kwargs", "max_tokens", "temperature"], ["max_tokens", "temperature"], ["max_completion_tokens"], ["max_completion_tokens"]])
+        self.assertEqual([left for *_, left in sent], [["chat_template_kwargs", "max_tokens", "reasoning_effort", "response_format", "temperature"], ["chat_template_kwargs", "max_tokens", "reasoning_effort", "temperature"], ["max_tokens", "temperature"], ["max_completion_tokens"], ["max_completion_tokens"]])
 
 
 if __name__ == "__main__":

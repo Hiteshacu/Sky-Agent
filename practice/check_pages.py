@@ -20,6 +20,13 @@ def mend(fault,line,first,last,new):
         code,result=shown[shown.index("CODE:"):].split("RESULT:",1); assert fault in result and line in code,shown  # the whole code and the whole error are there
         return {"why":"","fine":False,"changes":[{"first":first,"last":last,"new":new}]}
     return answer
+def green(body):
+    """Eyes for the locker plan: the lowest green field of the picture that was sent, its place from 0 to 1000."""
+    import base64,io
+    raw=json.dumps(body["messages"]); data=re.search(r'"data": "([^"]+)"|base64,([^"]+)"',raw); im=Image.open(io.BytesIO(base64.b64decode(data[1] or data[2]))); w,h=im.size
+    spots=[(x,y) for y in range(0,h,4) for x in range(0,w,4) if (p:=im.getpixel((x,y)))[1]>130 and p[0]<60 and p[2]<110]; low=max(y for _,y in spots); spots=[(x,y) for x,y in spots if y>low-h/8]
+    x,y=(sum(s[i] for s in spots)/len(spots) for i in (0,1))
+    return {"shows":"A plan of lockers. Green ones are free: A4, B2 and C5.","things":[{"name":"C5","kind":"button","x":round(x*1000/w),"y":round(y*1000/h),"w":110,"h":150}]}
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
 ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the screen" for i in range(1,9)},"result":"Everything is chosen."}
 solved={"found":"yes","cause":"The module cv2 comes with the package opencv-python, which is not installed.","check":"python camera.py shows no error.","steps":[
@@ -29,7 +36,7 @@ HOW={"sure":"yes","search":"","steps":[{"do":"Open the menu “Stock”.","see":
 def how(shown):
     assert "C3 is A5" in shown and "AI agents" not in shown and "PROGRAM: Maple Studio" in shown,shown
     return HOW
-STUDIO=[how,ok]  # nothing on the screen is called like that, so it is looked up at once; the steps name each control, so no AI is asked between them
+STUDIO=[*([{"sure":"no","search":"Maple Studio change paper size","facts":[],"steps":[]}] if VIA else []),how,ok]  # nothing on the screen is called like that, so it is looked up at once; the steps name each control, so no AI is asked between them
 FIXED={
 "unknown":STUDIO,"again":[*STUDIO,ok],  # the second time the way comes from memory, and A3 is C1 by the list on the page
 "tunes":[],  # no AI is asked here
@@ -59,6 +66,11 @@ FIXED={
 "stuck":[mend("NameError","9| ",9,9,"    return sign * reslt  # one"),mend("NameError","9| ",9,9,"    return sign * reslt  # two"),mend("NameError","9| ",9,9,"    return sign * reslt  # three"),
  mend("name in the message letter for letter","9| ",9,9,"    return sign * result"),mend("expected: 321","7| ",7,7,"        result = result * 10 + digit"),ok],
 "lookup":[lambda shown:(solved if "opencv-python" in shown and "Traceback" in shown and shown.count("\n[")==3 else shown)],"notes":[lambda shown:solved],
+"farms":[step("click","Open",row="Ash Farm",note="Ash Farm: 120 per kg, 3 days",stage=1),step("click","All farms",stage=1),  # the other three are opened without asking the AI, and the way back is known
+ lambda shown:{**ok,"done_3":"no","done_4":"no","done_5":"no","kept_1":"yes"} if all(x in shown for x in ("55 per 500 g","98 per kg","115 per kg","9 days")) else shown,
+ step("click","All farms"),step("click","New order",note="Best: Birch Farm, 110 per kg, 4 days. Cedar Farm comes too late",stage=4),
+ step("type","Farm","Birch Farm",stage=3,then=[{"action":"type","name":"Price per kg","text":"110"},{"action":"type","name":"Amount in kg","text":"5"},{"action":"click","name":"Save draft","text":""}]),step("finished",text="The draft with Birch Farm, 110 per kg and 5 kg is saved."),{**ok,"kept_1":"yes"}],
+**({"lockers":[green,step("click","C5"),{"shows":"Locker C5 is yours, it is blue now.","things":[]},step("finished",text="Locker C5 is yours."),ok]} if VIA else {}),  # only an AI that can see
 "seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
  step("click","View seats",row="Coast K"),{"best_1":"Seat L5","next_1":"Seat L6","place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
 class Fixed:
@@ -75,7 +87,12 @@ def through(service,mind):
         def do_POST(self):
             body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))); claude=self.path.endswith("/messages")
             assert claude==(service=="claude") and (self.headers["x-api-key"]=="k" if claude else self.headers["Authorization"]=="Bearer k")
-            try: words=json.dumps(mind.decide(body["messages"],{},None),ensure_ascii=False); status=200
+            told=json.dumps(body); planned=re.search(r"PARTS:\n(.*?)(?:\n(?:NEVER|\n))",str(body["messages"][-1]["content"]),re.S)
+            try:
+                if "You plan the work" in told: answer={"why":"","stages":[{"result":p.partition(". ")[2],"done_when":"it is on the screen","hand_on":"","where":""} for p in planned[1].splitlines()]}
+                elif "You are the eyes" in told: answer=mind.answers.pop(0); answer=answer(body) if callable(answer) else answer
+                else: answer=mind.decide(body["messages"],{},None)
+                words=json.dumps(answer,ensure_ascii=False); status=200
             except Exception as e: words,status=f"{type(e).__name__}: {e}",418
             if status!=200: print("     no fixed answer fits:",words[:300],flush=True)
             raw=json.dumps({"stop_reason":"end_turn","content":[{"type":"text","text":words}]} if claude else {"choices":[{"finish_reason":"stop","message":{"content":words}}]}).encode()

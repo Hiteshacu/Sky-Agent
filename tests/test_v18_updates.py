@@ -207,7 +207,7 @@ class Models(WithService):
         self.assertEqual(len(Service.got), 1, "no other, perhaps dearer, model is asked instead")
 
     def test_a_model_that_does_not_take_the_questions(self) -> None:
-        Service.plan = [(400, {"error": {"message": "This key test-key is for pictures only"}})] * 3
+        Service.plan = [(400, {"error": {"message": "This key test-key is for pictures only"}})] * 4
         with self.assertRaises(GroqError) as fault:
             self.ask_exact("maple-pictures")
         self.assertIn("does not take my questions", str(fault.exception))

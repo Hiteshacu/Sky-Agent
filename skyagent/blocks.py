@@ -263,6 +263,11 @@ def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[s
         solids = [_stretched(s, axis, begin + end) for s in solids]
         middle = face + way * (begin - end) / 2
         move[axis] = middle - (box[axis] + box[axis + 3]) / 2
+        if part.shape == "text" and part.does == "add" and sag > 0.3 and axis < 2:  # around something round every letter stands out equally far
+            by = [1 + 2 * depth / (side[i + 3] - side[i]) if i < 2 else 1.5 for i in range(3)]
+            mid = [(side[i] + side[i + 3]) / 2 for i in range(3)]
+            around = main.hull().translate(tuple(-m for m in mid)).scale(tuple(by)).translate(tuple(mid))
+            return [kept for s in solids if not (kept := s.translate(tuple(move)) ^ around).is_empty()]
     elif part.shape == "handle":
         move[axis] = face - way * STICKS  # its middle is on the surface; the inner half goes into the body
     else:
@@ -353,12 +358,22 @@ def _through(there: Manifold, spot: Sequence[float], axis: int, way: int, face: 
 
 
 def opened_up(solid_: Manifold, rooms: Manifold, body: Manifold, whole: Manifold) -> Manifold | None:
-    """An opening that ends inside the room and touches no wall is meant to go out through the wall next to it. What still has to be cut for that."""
+    """An opening that begins in the room and ends before the outside is meant to go out through the wall next to it. What still has to be cut for that."""
     from manifold3d import Manifold
 
-    if ((solid_ ^ whole) - rooms).volume() > 1e-3 * solid_.volume():
-        return None
     box, outer, walls = solid_.bounding_box(), whole.bounding_box(), whole - rooms  # as they were before any opening
+    if (solid_ ^ rooms).volume() < 1e-3 * solid_.volume():
+        return None  # it has nothing to do with the room
+    touched = solid_ ^ walls
+    for i in range(3):
+        for k in (i, i + 3):  # does it go through the skin on this side, with more than a corner of it?
+            if touched.is_empty() or abs(touched.bounding_box()[k] - outer[k]) > 1e-3:
+                continue
+            low, high = [outer[n] - OUT for n in range(3)], [outer[n + 3] + OUT for n in range(3)]
+            low[i], high[i] = (outer[k] - 0.3, outer[k]) if k > 2 else (outer[k], outer[k] + 0.3)
+            skin = Manifold.cube(tuple(high[n] - low[n] for n in range(3))).translate(tuple(low))
+            if (touched ^ skin).volume() > 0.5 * (solid_ ^ skin).volume():
+                return None  # it is open to the outside already
     ways = []
     for axis in range(3):
         for way in (-1, 1):

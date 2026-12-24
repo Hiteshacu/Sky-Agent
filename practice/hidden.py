@@ -1,7 +1,7 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
 in the page tells what is on it, and Sky's clicks and keys go only to that page.
-SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=claude (or openai, grok, nvidia; 1 = nvidia): the online AI, with the key in ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
-import contextlib, sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
+SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=claude (or openai, grok, nvidia; 1 = nvidia): the online AI (own: any address in SKY_ADDRESS, else Ollama on this PC, asked as if it were an online service), with the key in ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
+import base64, io, contextlib, sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
 from run_python import run_python
@@ -12,6 +12,7 @@ def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
 inputs._send=refuse; inputs.release_modifiers=lambda: None; winapi.focus_window=lambda *a,**k: True
 ONLINE=os.environ.get("SKY_ONLINE","").replace("1","nvidia")
 def go_online(s):  # a cloud session may add the key itself on the way
+    if ONLINE=="own": s.task_ai,s.task_service,s.task_model,s.own_api_address,s.own_api_key="online","own",os.environ["SKY_MODEL"],os.environ.get("SKY_ADDRESS","http://localhost:11434/v1"),os.environ.get("SKY_KEY","ollama"); return
     s.task_ai,s.task_service,s.task_model="online",ONLINE,os.environ.get("SKY_MODEL",""); setattr(s,f"{ONLINE}_api_key",os.environ.get(providers.PROVIDERS[ONLINE].key_names[0]) or "kept-by-the-network")
 real_online=taskbrain.TaskBrain._online
 if not ONLINE: taskbrain.TaskBrain._online=refuse
@@ -25,9 +26,9 @@ if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.sele
 els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
 const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
 const blocks={};document.querySelectorAll('pre').forEach(p=>{const raw=p.innerText;if(raw.includes('\n'))blocks[raw.replace(/\s+/g,' ').trim()]=raw});
-return{blocks,clip:window.__clip||'',copies:window.__copies||0,page:document.body.innerText,inBox:/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''),title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
+return{canvas:[...document.querySelectorAll('canvas')].map(c=>[R(c.getBoundingClientRect()),c.toDataURL()]),blocks,clip:window.__clip||'',copies:window.__copies||0,page:document.body.innerText,inBox:/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''),title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
 function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document.querySelectorAll('.pop').forEach(p=>{if(!p.contains(e))p.remove()});const b=e.closest('button,input,select,a,textarea,label')||e;if(b.disabled)return;if(b.tagName=='SELECT'){const r=b.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.style.cssText=`position:fixed;left:${r.left}px;top:${Math.min(r.bottom,innerHeight-26*b.options.length)}px;background:#fff;border:1px solid #333;z-index:99`;[...b.options].forEach((o,i)=>{const d=document.createElement('div');d.setAttribute('role','option');d.textContent=o.text;d.style.cssText='height:24px;min-width:140px';d.onclick=ev=>{ev.stopPropagation();b.selectedIndex=i;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));p.remove()};p.append(d)});document.body.append(p);return}
-if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
+if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.tagName=='CANVAS'?e.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true})):e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
 const fire=e=>e.dispatchEvent(new Event('input',{bubbles:true}));
 function keyInBox(e,k){const v=e.value,back=e.selectionDirection=='backward',s=e.selectionStart,t=e.selectionEnd,to=back?s:t,from=back?t:s,sh=k.startsWith('shift+'),b=k.replace(/^shift\+/,'');
@@ -91,6 +92,7 @@ def observe():
     for t in d["texts"]:
         c=t[2]
         if c.startswith("rgb("): dr.rectangle([t[3][0],t[3][1]+TOP,t[3][2],t[3][3]+TOP],fill=tuple(int(x) for x in c[4:-1].split(",")))
+    for r,data in d.get("canvas",[]): im.paste(Image.open(io.BytesIO(base64.b64decode(data.split(",")[1]))).convert("RGB").resize((r[2]-r[0],r[3]-r[1])),(r[0],r[1]+TOP))
     program=d["title"].endswith(" - Maple Studio")  # this page stands for a program of its own, without a browser around it
     if program: els[:]=[e for e in els if e.kind!="document" and e.rect.top>=TOP]
     o=screen.Observation(winapi.WindowInfo(W,d["title"],"MapleStudio","maplestudio.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
@@ -151,7 +153,7 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
             except RuntimeError: time.sleep(.2)
         a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
         if ONLINE: go_online(a.settings)
-        a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
+        a.mind.save=lambda: None; config.Settings.save=lambda s: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
         s=time.time()
         for said in [text] if isinstance(text,str) else text:
             if not isinstance(text,str): print("   SAID:",said,flush=True)

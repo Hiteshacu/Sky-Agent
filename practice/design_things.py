@@ -69,12 +69,13 @@ def case(t, r):
     for z in np.arange(b[2], b[5], 0.2):  # is there a place in it where the phone goes?
         fits = fits or (phone.translate(((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, z + d / 2)) ^ t.all).volume() < 0.5 and z + d <= b[5] + 1
     camera = t.through("z"); right = placed(t)
-    return {**right, "size": [round(x, 1) for x in t.size], "fits": bool(fits), "camera": [round(c) for c in camera[:3]], "ok": bool(fits and h + 1 < long < h + 12 and w + 1 < wide < w + 12 and d < deep < d + 9 and camera and 1800 < camera[0] < 4500 and t.pieces == 1 and 2 < right["camera from the end"] < 11 and right["socket open"])}
+    corners = min((Manifold.cube((9, 9, 2), True).translate((x, y, b[2] + z)) ^ t.all).volume() for x in (b[0] + 5, b[3] - 5) for y in (b[1] + 5, b[4] - 5) for z in (4, 7)); right["corners closed"] = corners > 8  # a square room in a round shell has slits there
+    return {**right, "size": [round(x, 1) for x in t.size], "fits": bool(fits), "camera": [round(c) for c in camera[:3]], "ok": bool(fits and corners > 8 and h + 1 < long < h + 12 and w + 1 < wide < w + 12 and d < deep < d + 9 and camera and 1800 < camera[0] < 4500 and t.pieces == 1 and 2 < right["camera from the end"] < 11 and right["socket open"])}
 def holder(t, r): rooms = [a for a in t.rooms(60) if a > 100]; return {"size": [round(x, 2) for x in t.size], "rooms": [round(a) for a in rooms], "ok": near(t.size, (80, 80, 100)) and len(rooms) == 4 and min(rooms) > 0.5 * max(rooms) and t.pieces == 1 and t.stands()}
 def hook(t, r):
     holes = [[a for a in t.through(x) if 15 < a < 26] for x in "xyz"]; return {"size": [round(x, 1) for x in t.size], "holes": [[round(a, 1) for a in h] for h in holes], "ok": any(abs(x - 40) < 0.05 for x in t.size) and any(len(h) == 2 for h in holes) and t.pieces == 1}
 def mug(t, r):
-    room = [a for a in t.rooms(45) if a > 1000]; return {"size": [round(x, 1) for x in t.size], "inside": [round(a) for a in room], "genus": max(m.genus() for _, m in t.parts), "parts": len(t.parts), "ok": abs(t.size[2] - 90) < 1.6 and len(room) == 1 and any(abs(x - 80) < 6 for x in t.size[:2]) and any(m.genus() >= 1 for _, m in t.parts)}
+    room = [a for a in t.rooms(45) if a > 1000]; return {"size": [round(x, 1) for x in t.size], "inside": [round(a) for a in room], "genus": max(m.genus() for _, m in t.parts), "parts": len(t.parts), "wide": (wide := round(solid.extent(t.all.slice(t.low[2] + 4).hull().extrude(1) if hasattr(t.all.slice(1), "extrude") else t.all)[1], 1)), "ok": abs(wide - 80) < 1 and abs(t.size[2] - 90) < 1.6 and len(room) == 1 and any(abs(x - 80) < 6 for x in t.size[:2]) and any(m.genus() >= 1 for _, m in t.parts)}
 def leans(t):
     """Is there a place where a phone (75 x 12 x 150 mm) stands on something and leans back against something, 5 to 35 degrees?"""
     phone = Manifold.cube((74.6, 11.8, 150)).translate((-37.3, -11.8, 0)); b = t.all.bounding_box(); mid = t.all.translate(tuple(-(b[i] + b[i + 3]) / 2 for i in range(2)) + (-b[2],))
