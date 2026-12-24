@@ -1,6 +1,6 @@
 # Hand-over note
 
-Written on 23 December 2026, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 24 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
@@ -118,15 +118,56 @@ All runs: Qwen3.5 9B on a computer without a graphics card, 50 to 63 s an answer
 
 Between the runs the program was changed: what is free to choose goes into the notes (`_of_one_sort`), the best of it is asked as one narrow question (`_best_of`), handed-in answers are counted. Qwen alone thought that the last row of a bus is comfortable; the prompt `_CHOOSE` now tells what is generally known about seats. In run 3 it looked at the seats of only one bus (the best rated), and still named a last-row seat as its third choice. One right run is no proof that it always works.
 
-With fixed answers instead of an AI (`practice/check_pages.py`) all pages except the quiz pass, 12 of 12, on Linux; the workflow runs the same ones on Windows.
+With fixed answers instead of an AI (`practice/check_pages.py`) 12 of 12 pages pass (the older `quiz` page is not among them), on Linux; the workflow runs the same ones on Windows.
 
 These are pages I made and single runs, so they say little about real sites. **No real site was tried with the new loop**, and neither the voice nor the real mouse. On battery the graphics chip slows down a lot: 5 steps took about 8 minutes.
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 525 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 543 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
+
+**All tasks again, real Qwen3.5 9B, 24 December**, after the work on speed (one run each, no graphics card, 68 answers, middle 45 s an answer):
+
+| Task | Result | Time | Before |
+|---|---|---|---|
+| Quiz with SQL and Python | right, 5 of 5 | 475 s | 846 s |
+| Bus Bangalore to Mysore, cheapest | right | 235 s (209 s in another run) | 339 s |
+| Bus Udupi to Bangalore, list and best seats | right, looked into all 4 buses | 1190 s | 925 s, looked into one bus |
+| Settings page | right | 240 s | failed in 2 of 3 runs, and twice more on 24 December before the last faults were mended |
+| Recipes, inbox, calendar, form, shop, cinema | all right | 153 to 318 s | mixed, see above |
+| Email with subject and text (Allow given by the test) | right | 16 s | right |
+| "open YouTube and play some funny comedy song" | right, no AI needed | 3 s | right |
+
+Read this with care: the ten longer tasks came right in one and the same run, but they are the pages the program was mended with, and one run each. New pages and real sites will do worse.
+
+### Speed
+
+The owner wants the task done as soon as the sentence is said. Two parts take time.
+
+**1. From the last word to the understood command.** `practice/quick.py` measures it with made-up voices, block by block as from a microphone. Old = 23 December, both measured on the same computer:
+
+| Sentences | Middle: old → new | 9 of 10 under: old → new | Cut off too early |
+|---|---|---|---|
+| `spoken.txt`, 42 | 0.72 → 0.53 s | 0.97 → 0.80 s | 0 |
+| `spoken2.txt`, 33 | 0.90 → 0.75 s | 1.02 → 0.83 s | 0 |
+| `spoken3.txt`, 56 | 0.79 → 0.65 s | 0.97 → 0.79 s | 0 |
+
+- What was said is looked at after 0.3, 0.45 and 0.6 s of quiet (`voice.CHECK_AT`). A click on something with its whole name on the screen counts at once (`aware.whole_name`); "open Spotify" still waits 0.6 s, because "and play jazz" may follow. A sentence that may go on (search, type, play) waits 0.8 s.
+- The same recording is not recognised a second time (`ears._only_quiet_since`). This saves most with "Better hearing".
+- Less quiet behind the last word made 3 of 206 sentences worse ("my sore" for Mysore). Now 0.6 s of quiet is added before recognising: as many sentences are right word for word as before (109 of 206, first reading only; that was measured before the last small condition was added).
+- Who stops for 0.6 s in the middle of a sentence is still cut in 4 of 11 sentences, as before. "open Spotify" … "and play jazz" now plays on the site that is in front (`media._in_front`).
+
+**2. The steps of a longer task.** Nearly all of the time is the AI writing its answer.
+
+- **Steps named ahead** (`then` in `tasker.FORM`, `_planned`): the AI may name up to four sure next steps. Each one is done only if the control with exactly that name is there, once, the step before changed something, it was not clicked already, and it commits to nothing.
+- **Questions with options** (`_quiz_step`): one narrow question to the AI for each, then "Submit answer" and "Next question" without asking it. The quiz page needs 7 answers instead of 14 with fixed answers.
+- The words every step begins with stay the same letter by letter (`_instructions`, `_told`), so Ollama does not read them again; they are read while the user still speaks (`warm_up`). The model stays in memory for 30 minutes.
+- The second look (`_check_form`) asks for a proof and yes or no for every part by its name. The old form refused finished work in most runs. 7 of 7 cases right with the new one (4 finished, 3 not; only these 7).
+- Settings → Tasks → "Test the AI" and `--doctor` say if the model does not fit on the graphics card (`taskbrain.on_the_card`). Ollama calls faster memory "VRAM" even on some computers without a card, so a missing card is not always noticed. **Not tried on a real card.**
+
+Faults the real Qwen showed on the way, mended for all pages: it handed in an answer before one was chosen (`_none_chosen`); an answer counted as handed in although the page had not reacted; it filled an empty "Phone" box with 1234567890 (`_made_up`); "24 December" was typed where the page writes the year (`_dated_like`); its notes were wrong plans that it followed again and again (`_PLANS`); a list it came back to with something new was taken for going in circles.
 
 ### Hearing
 
@@ -151,20 +192,21 @@ Can be done from the phone (code, checked by the workflow):
 
 1. When the owner wants the online way again: **run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
 2. Pictures: Nemotron 3.5 Super VL can also look at pictures. Sky sends it only text so far. A picture of the window would help with seat maps and questions that are drawn; it needs a switch in Settings, because more leaves the laptop.
-3. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
-4. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
-5. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.
+3. Speed, still open: the bus with seats asks the AI about 25 times, mostly for "back to the list" and "the next bus"; a smaller recogniser of the end of a sentence ([Smart Turn v3](https://www.daily.co/blog/announcing-smart-turn-v3-with-cpu-inference-in-just-12ms/), 8 MB, not tried) could shorten the 0.8 s and help those who pause; faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.
+4. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
+5. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
+6. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.
 
 Need a Windows laptop, plugged in:
 
 - **Hearing with a real voice:** Settings → Voice → "Better hearing" on; towns and people into Settings → "Names and words I say". Say the sentences of `practice/phrases/spoken3.txt`, near and from two metres, and note how long "Working out what you said…" takes.
 
-6. **On the Windows laptop, with real sites:** "open YouTube and play some funny comedy song", then "play another one"; the same with Spotify. If it finds nothing to play, look at the names and addresses of the links there (`media.found`). Then an open practice quiz with a code question, and the bus from Udupi to Bangalore.
-7. Run all tasks of `practice/run_tasks.py` on the graphics card, several times each, and note the times; `coder` and `seats` first, they were right only once.
-8. Open the Settings page "Tasks" and look at it; choose online, enter the NVIDIA key, press "Test the AI".
-9. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
-10. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
-11. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
+7. **On the Windows laptop, with real sites:** "open YouTube and play some funny comedy song", then "play another one"; the same with Spotify. If it finds nothing to play, look at the names and addresses of the links there (`media.found`). Then an open practice quiz with a code question, and the bus from Udupi to Bangalore.
+8. **First thing on the laptop with the graphics card:** press "Test the AI" and read whether the whole model fits on the card. Then run all tasks of `practice/run_tasks.py` three times each and note the times; `seats` and `prefs` first. Reports from others say 30 to 58 tokens a second for this model on cards with 8 GB; one step writes about 100, so a step should take a few seconds. That is an estimate, nobody measured it here.
+9. Open the Settings page "Tasks" and look at it; choose online, enter the NVIDIA key, press "Test the AI".
+10. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
+11. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
+12. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
 
 Later ideas: a smaller model that also reads pictures of the screen, for laptops without a big graphics card ([MolmoWeb 2](https://huggingface.co/allenai/molmoweb2_4B) 4B, or [Fara1.5](https://github.com/microsoft/fara)); neither was tried. For selling: see [LAUNCH.md](LAUNCH.md) (name, signing, server, payments, privacy policy).
 
@@ -200,6 +242,8 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - A small AI is good at one narrow question ("which of these is best?") and bad at the same question in the middle of a long task.
 - An AI must see when a text is cut. Sky showed the first 80 letters of what stood in a box; Qwen thought its own right code was incomplete and typed over it.
 - Test voices skip words they do not know, without a word about it. `listen.py` checks every word first.
+- Several steps from one answer save time only if each is checked on the screen first. Others do the same: [UFO²](https://arxiv.org/pdf/2504.14603), and [Qwen's own report on GUI agents](https://arxiv.org/pdf/2607.28227) (about 3 steps an answer, only when what comes between is predictable).
+- A yes or no for each part, asked by its name, is more reliable than one open question "what is missing?".
 - Telling the recogniser everyday names ("Google") makes it hear them everywhere. Only uncommon names are told.
 
 ## Where to look in the code

@@ -145,6 +145,14 @@ class Quickly(unittest.TestCase):
         for more_may_come in ('click "Next"', 'click "Offers"', "open Spotify", "search for rain"):
             self.assertFalse(agent.whole_name(more_may_come), more_may_come)
 
+    def test_some_quiet_behind_the_last_word(self) -> None:
+        quiet, voice = array("h", [20, -20] * 2400), array("h", [4000, -4000] * 4000)
+        for samples, longer in ((voice + quiet, 9600), (quiet + voice, 0)):  # a sound that was cut off is not repeated
+            recogniser = mock.Mock()
+            recogniser.create_stream.return_value.result.text = "Go back"
+            self.assertEqual(ears.Ears._read(recogniser, samples), "Go back")
+            self.assertEqual(len(recogniser.create_stream.return_value.accept_waveform.call_args[0][1]), len(samples) + longer)
+
     def test_the_same_recording_is_not_read_twice(self) -> None:
         quiet, voice = array("h", [20, -20] * 2400), array("h", [4000, -4000] * 4000)
         first = voice + quiet

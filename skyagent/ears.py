@@ -334,6 +334,10 @@ class Ears:
         loudest = max(1, max(samples), -min(samples))
         factor = min(0.7 / loudest, 20 / 32768)  # quiet microphones are common on laptops
         stream = recogniser.create_stream(names) if names else recogniser.create_stream()
+        # Sky waits only a moment after the last word. With too little quiet behind it that word is misheard more often.
+        end = samples[-1600:]
+        if len(samples) > 8000 and max(map(abs, end)) < loudest / 5:
+            samples = samples + end * 6
         stream.accept_waveform(16_000, array("f", (s * factor for s in samples)))
         recogniser.decode_stream(stream)
         text = str(stream.result.text).strip()
