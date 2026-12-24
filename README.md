@@ -94,6 +94,8 @@ While the PC plays music or a video, Sky makes it quieter for a moment when you 
 - **online**: only if you switch it on, with a key of your own: Claude, ChatGPT (`openai`), Grok, NVIDIA, Google Gemini, OpenRouter, Z.ai, or **own** for any service with an address that works like OpenAI's. With NVIDIA: Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
 - **off**.
 
+**With an online AI**, a long task gets a written plan first: what each stage has to reach, how that is seen, and which facts later stages need. If a window shows only a drawing (a seat plan, a map), Sky asks once whether it may send a picture of that window to your AI; boxes for passwords are blacked out. Settings → Tasks → **Pictures** switches this on or off.
+
 **Designing objects** (new): “Design the back cover of my phone”, “Make a pen holder 80 x 80 x 100 mm with 4 compartments”, “Open Blender and design a mug with a handle”. If the device is not named, Sky asks which one. It looks up the real sizes in your browser and uses a size only if a page really says it. The task AI plans the object, a program builds it and measures it: is it in one piece, is a wall too thin, does the phone fit and can it be put in? What is wrong goes back to the AI. Blender (free, blender.org) then shows how it is put together; without Blender Sky draws a picture itself. In `Documents\Sky Agent` you find the Blender file, files for a 3D printer (.3mf, .stl), pictures, and a sheet with every size and where it comes from. Go on with “make it red” or “make the walls 3 mm thick”. **Measure the real thing before you print:** a wrong web page gives a wrong cover. Only shapes made of simple solids; no faces or animals.
 
 **Drawing** (new): “Draw a house with a red roof in Paint”, “draw a sun here”, then “add a tree”. Sky moves the real cursor, takes the pencil and the colours, and looks after each stroke whether it is there.
@@ -318,9 +320,11 @@ skyagent/
   agent.py     runs the plan and the desktop loop; tools, approvals, target-window guard
   jobs.py      is it one clear command, or a job of several steps?
   tasker.py    longer tasks: look, decide, act, check
+  planning.py  long tasks with an online AI: a written plan in stages; answers.py holds its answers to their form
+  eyes.py      a picture of a window for an AI that can see
   rounds.py    one row of a list after the other, days in a calendar
   workshop.py  making things with files and programs
-  design.py    real objects: sizes from the web, plan, corrections; solid.py builds and measures, blender/ shows it
+  design.py    real objects: sizes from the web, plan, corrections; places.py puts openings where they belong, solid.py builds and measures, blender/ shows it
   sketch.py    drawing with the cursor
   files.py     sorting, moving, renaming, finding files; the diary for undo
   tables.py    Excel and CSV: read, compute, chart, compare, write
@@ -430,7 +434,7 @@ The graph follows the design of [Graphiti](https://github.com/getzep/graphiti) (
 | Several instructions in one breath | Yes, up to six |
 | New tasks of many steps in programs it has never seen | Partly, with the task AI; less surely than Skydive |
 | Files, spreadsheets, Word files, slides | Yes, directly instead of by clicking |
-| Games, drawing, editing pictures and videos, reacting to live video | No. Sky has no eyes for moving pictures |
+| Games, editing pictures and videos, reacting to live video | No. With an online AI that can see, Sky can look at one picture of a window at a time, not at moving ones |
 | Research with a written report | Yes, in your own browser tabs |
 | Works without internet and without usage limits | Sky Agent does (after the first download). Skydive needs both an account and the internet |
 
@@ -445,7 +449,7 @@ Sky Agent also has things these two pages do not mention: background mode, dry r
 
 - **Background mode in browsers:** Chrome and Edge stop updating a page that is completely covered, so such a window appears for about half a second per step, without taking your keyboard. Leave any corner of it visible and it stays put. Opening an app or a page also comes to the front for a moment, up to about 3 seconds for a slow page.
 - **Background mode cannot** use shortcuts (Ctrl+…), right-click, drag, or press Enter in a browser. It says so, and you can switch to Drive mode.
-- In apps that don't expose UI Automation (some games and custom-drawn apps) it can click words it reads off the picture, but not symbols without words.
+- In apps that don't expose UI Automation (some games and custom-drawn apps) it can click words it reads off the picture, but not symbols without words. With an online AI that can see, it may send a picture of that one window (it asks first; Settings → Tasks → Pictures).
 - **Hearing:** in tests with two Indian-English computer voices on a web page it had not seen before, 22 of 28 instructions were carried out right (version 0.8: 5). Two real recordings were replayed on practice pages (version 0.12): 12 of 12 instructions of the first and 17 of 18 of the second were handled, some after a question. The one that failed was a contact's name that both recognisers misheard. Names and dictated words are misheard most.
 - **Seeing the screen:** on two practice pages it had not seen before, with boxes and buttons that have no names, 13 and then 18 of 20 instructions were right at the first try; after improving the rules all 40 were. (The last repeat on the finished version could not be finished: the test browser showed blank pages.) If the thing you name is not on the screen and only sounds a little like a website or folder, Sky asks instead of opening it. Sometimes a browser does not tell what is on its page. Then Sky reads the words off the picture and can click them, but it cannot see boxes to type in and misses very small words. It does not understand photos or drawings.
 - **"I'll just …" and "remove …":** 30 new sentences, 28 right at the first try. Spoken by three computer voices, 324 of 333 of the new sentences were understood; one put misheard words into a box, none sent or closed anything without asking.

@@ -381,20 +381,40 @@ What was read for this, and what was taken from it, stands in [RESEARCH.md](RESE
 
 **Measured** (real Qwen `qwen3.5:9b` on GitHub's Windows computers, which have no graphics card, on made-up pages and in a made-up program; seconds from the order to the end):
 
-| Task | Before the last changes | Commit `1bd1791`, unless named |
-|---|---|---|
-| Mug with a handle and a name | failed, 656 s | right, 157 s |
-| Pen holder, then thicker walls, then red | right, 247 + 139 + 1 s | right, 221 + 126 + 1 s |
-| Wall hook with two holes | failed, 525 s | failed, 197 s (arm lengthwise, holes in the edge) |
-| Back cover of a phone | failed, 525 s | failed, 1515 s: the cover itself fits, but Qwen added letters nobody asked for |
-| Stand for a phone | failed, about 1372 s | failed, 995 s (planned a case) |
-| Draw a house, then "add a sun" | house 65 s; the sun came with a tree and clouds nobody asked for, 140 s | `e815383`: both right, 46 s and 179 s (the sun is only an outline) |
-| Change the paper size in a program it does not know | failed, 527 s | right, 331 s, looked up by itself |
-| The same with another size, from memory | failed, 847 s | failed, 741 s: chose C3 for A3 and said "done" |
+| Task | First | `1bd1791` | `a5142a9` | `a58a872`, the newest |
+|---|---|---|---|---|
+| Mug 90 mm high, 80 mm wide, handle, name | failed, 656 s | right, 157 s | 77 mm wide instead of 80, 258 s | right, 295 s |
+| Pen holder, then thicker walls, then red | right, 247 + 139 + 1 s | right, 221 + 126 + 1 s | right | right, 180 + 88 + 0 s |
+| Wall hook with two holes | failed, 525 s | failed, 197 s | right | right, 125 s |
+| Back cover of a phone, sizes looked up | failed, 525 s | failed, 1515 s | failed, 955 s | right, 514 s |
+| "Design the phone case": asks which phone first | failed, 947 s | failed, about 2100 s | failed, 631 s | ASK_NOW |
+| Stand for a phone | failed, about 1372 s | failed, 995 s | failed, flat | STAND_NOW |
+| Draw a house, then "add a sun" | 65 s, then 140 s with things nobody asked for | 90 and 163 s | right, 70 and 379 s, with ground lines nobody asked for | right, 67 and 254 s, with two roof lines nobody asked for |
+| Change the paper size in a program it does not know | failed, 527 s | right, 331 s | not run | right, 257 s, looked up by itself |
+| The same with another size, from memory | failed, 847 s | failed, 741 s | not run | right, 71 s |
 
-With fixed answers instead of an AI, on real Windows (`e815383`): 8 of 8 designs in the real Blender in 32 to 54 s each, the unknown program 8 s the first time and 6 s from memory. On Linux: 937 tests, 22 of 22 practice pages.
+One run each, so a "right" is no promise. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, a round body as wide as the user said.
 
-**Not done, not known:** no real CAD program, no real drawing program besides Paint and no real "how to" page was tried with Qwen. An object with many openings, such as a phone cover, is hard for a 9B model; an online model or a graphics card should do better, but this was **not measured**. Blender's window ended itself at random on the test computer; it is tried up to three times.
+With fixed answers instead of an AI, on real Windows (`a58a872`): all 8 designs were right in the real Blender, 26 to 52 s each, but in 3 of them Blender's window ended itself (this computer has no graphics card). All tests, 23 of 23 practice pages, and 11 of 11 pages through each of the interfaces of Claude and ChatGPT.
+
+**Not done, not known:** no real CAD program, and no real "how to" page was tried with Qwen; the real Paint was only drawn in with fixed answers. An object with many openings, such as a phone cover, is hard for a 9B model; an online model or a graphics card should do better, but this was **not measured**. Blender's window ended itself at random on the test computer; it is tried up to three times.
+
+### New on 24 December, the newest: a plan, strict answers and eyes for online AIs
+
+Asked for: read NVIDIA's NOCA, compare, and make what goes to the AI and what comes back so clear that the program can follow it. The comparison and the research stand in [RESEARCH.md](RESEARCH.md#noca-by-nvidia). Only ideas were taken, no code.
+
+| File | What it does |
+|---|---|
+| `skyagent/planning.py` | Long tasks only (`worth`): the online AI first writes up to 7 stages, each with the result, "reached when", facts to hand on, and where. Every step shows the plan: what is reached in a line, what comes now in full. A stage whose facts are in no note is not left (asked once). A way that failed gets a new plan, which has to be another one |
+| `skyagent/answers.py` | What comes back: a JSON object is found in any wrapping (fences, tags, tool calls, Python words), fitted to the form, or refused with the exact reasons, which go to the AI (online two more tries, laptop one). `schema()` is the same form for the service itself (`response_format`, Claude `output_config.format`); a model that refuses it gets the form in words (`taskbrain._no_form`) |
+| `skyagent/eyes.py` | A picture of the one window, for AIs that can see and windows whose text says little, or when the AI asks (action `look`). Places from 0 to 1000 become numbered controls. Password boxes are painted black. A click only if the place still looks as in the picture. Asked once, then Settings → Tasks → Pictures (`task_eyes`: ask, on, off) |
+| `tasker._MORE_RULES`, `_MORE_ACTIONS`, `_MORE_CHECK` | Longer instructions, online only. **What the laptop model gets stays letter by letter as it was measured** (`tests/test_v20_plan.py` holds that) |
+| `rounds.py` | The way back from a row to its list is learned from the first row ("All farms"), so the other rows need no AI |
+| `files.py`, `apps.show_folder` | "Make a folder named my app in documents and open it in VS Code" |
+
+A server on this PC (Ollama, LM Studio) can be typed in as an own service: it gets eight times the patience, and is told not to think. The job `online` in the workflow "Installer" (tag `[model]`) runs the real Qwen through exactly this interface.
+
+ONLINE_NOW
 
 ### Safety of the loop
 
@@ -579,7 +599,7 @@ Can be done from the phone (code, checked by the workflow):
 
 1. When the owner wants the online way again: **run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
-2. Pictures: Nemotron 3.5 Super VL can also look at pictures. Sky sends it only text so far. A picture of the window would help with seat maps and questions that are drawn; it needs a switch in Settings, because more leaves the laptop.
+2. Pictures are sent now when needed (`eyes.py`), but only made-up answers and Qwen were behind it. With a real key: `python practice/check_pages.py lockers` has the made-up ones, `SKY_ONLINE=claude python practice/run_tasks.py lockers farms` the real AI. Look whether it hits small things.
 3. Speed, still open: faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.
 4. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
 5. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
