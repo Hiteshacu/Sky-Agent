@@ -79,10 +79,4 @@ jobs:
         uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
         continue-on-error: true
       - name: Commands while the PC talks
-        run: python -u practice/real_sound.py sound.npz
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sound
-          path: sound.npz
-          retention-days: 5
+        run: python -u practice/real_sound.py

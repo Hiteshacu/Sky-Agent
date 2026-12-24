@@ -46,6 +46,37 @@ def rms(x: Any) -> float:
     return float(np.sqrt(np.mean(np.square(np.asarray(x, float)))) + 1e-9)
 
 
+def timing(pieces: list[tuple[float, float, np.ndarray]], blocks: list[tuple[float, float, np.ndarray]]) -> None:
+    """How the two streams really came in: steps, gaps, and by how much the microphone is behind the tape."""
+    def spread(x: Any) -> str:
+        return " ".join(f"{v:.1f}" for v in np.percentile(np.asarray(x) * 1000, [0, 5, 50, 95, 100]))
+
+    when, sizes = np.array([p[0] for p in pieces]), np.array([len(p[2]) for p in pieces])
+    came, arrived = np.array([p[1] for p in pieces]), np.array([b[0] for b in blocks])
+    ends = when + sizes / cancel.RATE
+    print(f"tape: {len(pieces)} pieces, {sizes.sum() / cancel.RATE:.1f} s of sound in {ends[-1] - when[0]:.1f} s; step ms {spread(np.diff(when))}; jump between pieces ms {spread(when[1:] - ends[:-1])}; late ms {spread(came - ends)}")
+    print(f"microphone: {len(blocks)} blocks, {len(blocks) * voice.BLOCK / cancel.RATE:.1f} s of sound in {arrived[-1] - arrived[0]:.1f} s; step ms {spread(np.diff(arrived))}")
+    whole = np.zeros(int((ends[-1] - when[0] + 2) * cancel.RATE))
+    for w, (_, _, piece) in zip(when, pieces, strict=True):
+        at = int(round((w - when[0]) * cancel.RATE))
+        whole[at : at + len(piece)] = piece
+    joined, room = np.concatenate([p[2] for p in pieces]), 12000
+    for tape, how in ((whole, "by its times"), (joined, "joined")):
+        found = []
+        for k in range(20, len(blocks) - 40, max(1, len(blocks) // 14)):
+            near = np.concatenate([b[2] for b in blocks[k : k + 30]]).astype(float)
+            at = int((arrived[k] - when[0]) * cancel.RATE) - voice.BLOCK
+            far = tape[max(0, at - room) : at + len(near) + room]
+            if at < room or len(far) < len(near) + 2 * room or rms(near) < 20 or rms(far) < 1e-4:
+                continue
+            size = 1 << 18
+            like = np.fft.irfft(np.fft.rfft(far, size) * np.conj(np.fft.rfft(near, size)), size)[: 2 * room + 1]
+            best = int(np.abs(like).argmax())
+            part = far[best : best + len(near)]
+            found.append(f"{(room - best) / 16:.1f}/{like[best] / np.linalg.norm(part) / np.linalg.norm(near):.3f}")
+        print(f"microphone behind the tape ({how}), ms / likeness:", " ".join(found))
+
+
 def main() -> int:
     import comtypes
     import sounddevice as sd
@@ -131,9 +162,7 @@ def main() -> int:
         print("right" if fits else "WRONG", "|", text, "|", texts)
     listener.stop()
     sd.stop()
-    if len(sys.argv) > 1:  # what really came in, for looking at it elsewhere: a made-up voice, nobody's words
-        np.savez_compressed(sys.argv[1], when=[p[0] for p in pieces], put=[p[1] for p in pieces], sizes=[len(p[2]) for p in pieces], out=np.concatenate([p[2] for p in pieces]),
-                            arrived=[b[0] for b in blocks], at=[b[1] for b in blocks], mic=np.concatenate([b[2] for b in blocks]))
+    timing(pieces, blocks)
     if not levels:
         print("WRONG: nothing was cleaned:", listener.played.why)
         return 1
