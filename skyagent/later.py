@@ -207,6 +207,8 @@ def understood(text: str, now: datetime | None = None) -> Item | str | None:
             hit = _WHEN.search(rest[: hit.end("c")] + " in the morning" + rest[hit.end("c") :]) or hit
         at, every = when(hit, now)
         what = _about(f"{rest[: hit.start()]} {rest[hit.end() :]}")
+        if re.fullmatch(r"(?:tomorrow |in the |this )*(?:morning|afternoon|evening|night|today|tomorrow|please|this|that|it)", what, re.IGNORECASE):
+            what = ""
         return Item("say", what or (f"Your timer of {hit['span']} is over" if hit["span"] else "It is time" if timer else "You wanted to be reminded now"), at, every)
     if m := _TELL.match(t):
         if re.search(r"\b(?:i|you) (?:say|type|tell|ask)\b", m["what"], re.IGNORECASE):

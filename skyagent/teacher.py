@@ -23,6 +23,7 @@ WAIT = 240.0  # seconds for one step of the user
 _MARK = re.compile(rf"{_START}(?:circle|highlight|mark(?= (?:the|my|this|that|these|those|where|every|each|all the)\b(?!.*\b(?:answers?|options?|questions?|checkbox(?:es)?|review)\b))|underline|point (?:at|to|out)|put a (?:circle|box|mark) (?:around|on)|draw (?:a |an )?(?:circle|box|arrow) (?:around|on|to|at)) (?P<w>.+?)(?: (?:for me|on (?:the |my |this )?(?:screen|page)))?[ .!?]*$", re.IGNORECASE)
 _WHERE = re.compile(rf"{_START}(?:show me where|where (?:do|should|must|can) i|which button (?:do|should|must) i|what (?:do|should|must) i) (?:(?:to|i (?:have|need) to|i must|i can|do i) )?(?:click|press|tap|go|find)(?: (?:on|here))?(?: (?:to|for|if i want to|in order to|so that))? (?P<w>.+?)[ .!?]*$", re.IGNORECASE)
 _TEACH = re.compile(rf"{_START}(?:teach me|walk me through|guide me(?: through)?|coach me|train me|show me (?:step by step|how)|explain (?:to me )?step by step|help me step by step)(?:,? (?:step by step|one step (?:at a time|after the other)))?(?: (?:how|to|on))*(?: to)? (?P<w>.+?)(?:,? (?:step by step|one step at a time))?[ .!?]*$", re.IGNORECASE)
+_LESSON = re.compile(r"\bhow (?:to|(?:do|can|should) (?:i|you|we)|i (?:can|do)|you)\b|\bstep by step\b|\bone (?:step|by one)\b|\b(?:me|coach) (?:through|to)\b", re.IGNORECASE)  # "teach me something about India" is talk
 _NEXT = re.compile(r"\W*(?:next|done|ok(?:ay)?|yes|ready|go on|continue|and now|what now|now what|i did(?: it| that)?|finished|next step)\W*", re.IGNORECASE)
 
 _RULES = """You teach the user on their own computer. They click and type themselves; you only say the ONE next step and which control it is about. You see the SCREEN as text; [number] is a control.
@@ -45,7 +46,7 @@ def wish(text: str) -> tuple[str, str] | None:
         return "mark", m["w"]
     if m := _WHERE.match(t):
         return "where", m["w"]
-    if (m := _TEACH.match(t)) and len(m["w"].split()) > 1:
+    if (m := _TEACH.match(t)) and len(m["w"].split()) > 1 and _LESSON.search(t):
         return "teach", m["w"]
     return None
 

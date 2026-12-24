@@ -114,6 +114,7 @@ _MAKE_SLIDES = re.compile(rf"{_ASK}(?:make|create|build|prepare|write|generate|p
 _MAKE_WORD = re.compile(rf"{_ASK}(?:(?:make|create|write|prepare|generate|turn|convert|save|put|export)\b(?P<a>.*?)\b(?:in(?:to)? |as |to )?(?:a |an |the )?(?:new )?(?P<k>{_WORD})\b(?P<b>.*))$", re.IGNORECASE)
 _LAST = re.compile(r"\b(?:that|the (?:last )?(?:answer|result|report|research|summary)|your (?:last |latest |previous )?(?:answer|report|summary|reply)|it|what you (?:said|found|wrote))\b", re.IGNORECASE)
 _HERE = re.compile(rf"\b(?:{_PAGE}|(?:this|these|the) (?:notes?|text|article|email|page)|my notes)\b", re.IGNORECASE)
+_WRITE_AND_SAVE = re.compile(rf"{_ASK}(?:write|make|create|prepare|draft) (?!(?:it|that|this|them)\b)(?P<t>.+?),? (?:and|then) (?:then )?(?:save|put|store|make) (?:it|that|this) ", re.IGNORECASE)
 _TOPIC = re.compile(r"\b(?:about|on|regarding|for|explaining|that explains) (?P<t>.+)$", re.IGNORECASE)
 
 
@@ -134,6 +135,8 @@ def paper_wish(text: str) -> Paper | None:
         topic = _TOPIC.search(m["b"]) or _TOPIC.search(m["a"])
         if topic and len(topic["t"]) > 2:
             return Paper(kind, topic["t"], "topic", count, t)
+        if w := _WRITE_AND_SAVE.match(t):  # "write a letter to my landlord and save it as a Word file"
+            return Paper(kind, w["t"], "topic", count, t)
         if _LAST.search(rest):
             return Paper(kind, "", "last", count, t)
     return None

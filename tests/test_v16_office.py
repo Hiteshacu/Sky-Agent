@@ -260,6 +260,8 @@ class PaperTests(Folder):
     def test_wishes(self) -> None:
         self.assertEqual(desk.paper_wish("make a Word document from these notes").source, "screen")  # type: ignore[union-attr]
         self.assertEqual(desk.paper_wish("save that as a Word file").source, "last")  # type: ignore[union-attr]
+        letter = desk.paper_wish("write a letter to my landlord and save it as a Word document")
+        self.assertEqual((letter.source, letter.about), ("topic", "a letter to my landlord"))  # type: ignore[union-attr]
         study = desk.study_wish("research our three biggest competitors and put their prices into a table")
         self.assertEqual((study.topic, study.into, study.columns), ("our three biggest competitors", "table", ["prices"]))  # type: ignore[union-attr]
         for other in ("open Word", "change the title of this slide to Winter plan", "write a letter to my landlord", "go to the next slide", "what does this word mean"):
@@ -277,6 +279,7 @@ class LaterTests(Folder):
             self.assertEqual((i.text, datetime.fromtimestamp(i.at).strftime("%d %H:%M")), (text, due), sentence)
         i = later.understood("every Monday at 9 am open the sales page and tell me the numbers", self.NOW)
         self.assertEqual((i.do, i.every, datetime.fromtimestamp(i.at).day), ("task", "days 0 09:00", 28))  # type: ignore[union-attr]
+        self.assertEqual(later.understood("set an alarm for 6:30 tomorrow morning", self.NOW).text, "It is time")  # type: ignore[union-attr]
         self.assertRaises(ValueError, later.understood, "remind me to call Maple", self.NOW)
         for other in ("tell me when the next bus goes", "book a cab at 5 pm", "wait a minute", "when is my next meeting", "add dentist to my calendar tomorrow at 3 pm", "play music in the kitchen", "set the timer on this page to 5 minutes"):
             self.assertIsNone(later.understood(other, self.NOW), other)
@@ -324,7 +327,7 @@ class ShowingTests(Folder):
     def test_wishes(self) -> None:
         for sentence, kind in (("circle the send button", "mark"), ("show me where to click to remove the background", "where"), ("teach me step by step how to make a pivot table here", "teach")):
             self.assertEqual((teacher.wish(sentence) or ("",))[0], kind, sentence)
-        for other in ("mark it as read", "mark for review", "Mark is my brother and he added me", "mark the correct answer", "show me the cheapest bus", "teach me", "click the send button", "show me my reminders"):
+        for other in ("show me how the weather is", "teach me something about India", "mark it as read", "mark for review", "Mark is my brother and he added me", "mark the correct answer", "show me the cheapest bus", "teach me", "click the send button", "show me my reminders"):
             self.assertIsNone(teacher.wish(other), other)
 
     def test_the_pupil_clicks_and_not_the_teacher(self) -> None:
