@@ -78,6 +78,7 @@ from .memory import Memory
 from .planner import Plan, Step
 from .safety import Declined, Instead, Level, Risk, Unverified
 from .sense import SURE
+from .sketch import Sketching
 from .skills import Skills
 from .tasker import Tasker
 from .workshop import Workshop
@@ -247,7 +248,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Designing, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Designing, Sketching, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -507,7 +508,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return self._desk_work(task) or ("text", edits)
         if there := self.inside_wish(task):
             return "inside", there
-        return self._desk_work(task) or (("text", edits) if edits else None)
+        return self._desk_work(task) or (("text", edits) if edits else None) or (("sketch", picture) if (picture := self._sketch_wish(task)) else None)
 
     def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult | None:
         """None: a closer look showed that it is something else."""
@@ -521,6 +522,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return self._solve_error(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "design":
             return self._design(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "sketch":
+            return self._sketch(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "inside":
             return self.work_inside(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "text":

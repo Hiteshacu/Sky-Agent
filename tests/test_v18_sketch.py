@@ -1,0 +1,146 @@
+"""Drawing with the mouse, on a sheet made of pixels: no real window and no real mouse."""
+
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+from skyagent import screen, sketch
+from skyagent.inputs import Control
+from skyagent.winapi import Rect
+
+HOUSE = [
+    {"name": "wall", "shape": "box", "points": [[20, 45], [80, 90]], "closed": "yes", "fill": "yellow", "colour": "black"},
+    {"name": "roof", "shape": "line", "points": [[15, 45], [50, 10], [85, 45]], "closed": "yes", "fill": "red", "colour": "black"},
+    {"name": "door", "shape": "box", "points": [[45, 65], [57, 90]], "closed": "yes", "fill": "none", "colour": "brown"},
+    {"name": "smoke", "shape": "curve", "points": [[70, 25], [74, 18], [68, 12], [74, 5]], "closed": "no", "fill": "none", "colour": "grey"},
+]
+
+
+class Board:
+    """A small Paint: buttons on top, a white sheet on grey."""
+
+    AREA = Rect(100, 50, 1100, 750)
+    NAMES = ("Select", "Pencil", "Fill", "Black", "Red", "Yellow", "Brown", "Gray")
+
+    def __init__(self, names=NAMES, tool="Select", stubborn=()):
+        self.image = Image.new("RGB", (1000, 700), "#d0d4da")
+        ImageDraw.Draw(self.image).rectangle((60, 80, 940, 660), fill="white")
+        self.tool, self.colour, self.old, self.strokes, self.stubborn = tool, "black", [], 0, list(stubborn)
+        self.buttons = [screen.Element(i, "Button", n, Rect(110 + 50 * i, 60, 150 + 50 * i, 90), selected=n == tool) for i, n in enumerate(names)]
+
+    def seen(self, *_, **__):
+        window = type("W", (), {"hwnd": 7, "title": "Maple Board", "process": "board.exe"})()
+        o = screen.Observation(window, self.AREA, self.AREA, self.buttons, "")
+        o._screenshot = self.grab()
+        return o
+
+    def grab(self, *_):
+        return self.image.copy()
+
+    def click(self, x, y, *_):
+        for b in self.buttons:
+            if b.rect.left <= x < b.rect.right and b.rect.top <= y < b.rect.bottom:
+                if b.name in ("Select", "Pencil", "Fill"):
+                    self.tool = b.name
+                else:
+                    self.colour = b.name.lower()
+                return
+        if self.tool == "Fill":
+            self.old.append(self.image.copy())
+            ImageDraw.floodfill(self.image, (x - 100, y - 50), {"yellow": (255, 235, 0), "red": (230, 40, 40)}.get(self.colour, (0, 0, 0)))
+
+    def draw(self, points, _):
+        self.strokes += 1
+        self.old.append(self.image.copy())
+        if self.tool == "Pencil" and self.strokes not in self.stubborn:
+            ImageDraw.Draw(self.image).line([(x - 100, y - 50) for x, y in points], fill=self.colour, width=3)
+
+    def press(self, *_):
+        self.image = self.old.pop()
+
+
+def drawing(board, rows, place="here"):
+    a = sketch.Sketching()
+    a._observe, a._ensure_target = board.seen, lambda: None
+    a.settings = None
+    a.host = type("H", (), {"status": lambda *_: None, "point": lambda *_: None, "target_window": lambda _: 7})()
+    a._task_brain = lambda: type("M", (), {"title": "AI", "online": False, "decide": lambda *_, **__: {"looks": "", "parts": rows}})()
+    with patch.object(sketch.inputs, "click", board.click), patch.object(sketch.inputs, "draw", board.draw), patch.object(sketch.inputs, "press", board.press), patch.object(sketch.screen, "grab", board.grab), patch.object(Control, "sleep", lambda *_: None):
+        return a._sketch(sketch.Wish("a house", place), Control(), []), a
+
+
+class Words(unittest.TestCase):
+    def test_what_is_to_be_drawn(self):
+        for text, what, place in (("draw a house with a red roof in Paint", "a house with a red roof", "paint"), ("open paint and draw a cat", "a cat", "paint"), ("please draw a sun and two trees", "a sun and two trees", ""), ("sketch a car on the canvas", "a car", "here"), ("draw a flower here", "a flower", "here")):
+            w = sketch.wish(text)
+            self.assertEqual((w.what, w.place), (what, place), text)
+
+    def test_what_is_not(self):
+        for text in ("draw a circle around the search box", "draw a chart of the sales", "draw a conclusion", "draw a line under the title", "draw a table in Word", "paint the wall red", "draw a flowchart of the login", "withdraw 20 euros", "open the website and draw a winner", "make it red"):
+            self.assertIsNone(sketch.wish(text), text)
+
+
+class Sheets(unittest.TestCase):
+    def test_the_white_sheet_not_the_grey_around_it(self):
+        self.assertEqual(sketch.sheet(Board().image), (64, 80, 936, 656))
+
+    def test_only_where_it_is_empty(self):
+        board = Board()
+        ImageDraw.Draw(board.image).ellipse((100, 120, 380, 600), outline="black", width=4)
+        left = sketch.sheet(board.image)[0]
+        self.assertGreaterEqual(left, 384)
+
+    def test_no_sheet(self):
+        self.assertIsNone(sketch.sheet(Image.effect_noise((800, 600), 90)))
+
+    def test_the_picture_keeps_its_shape(self):
+        strokes = sketch.strokes_of([{"name": "ball", "shape": "circle", "points": [[0, 0], [50, 50]]}])
+        f = sketch.frame_in(Rect(0, 0, 900, 400), strokes)
+        points = sketch.on_screen(strokes[0].points, f)
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        self.assertAlmostEqual(max(xs) - min(xs), max(ys) - min(ys), delta=2)
+        self.assertTrue(min(xs) >= 0 and max(xs) <= 900 and min(ys) >= 0 and max(ys) <= 400)
+
+
+class Drawings(unittest.TestCase):
+    def test_a_house(self):
+        board = Board()
+        result, agent = drawing(board, HOUSE)
+        self.assertTrue(result.success, result.summary)
+        self.assertNotIn("Not", result.summary)
+        f = agent._drawing.frame
+        for place, colour in (((30, 60), (255, 235, 0)), ((50, 30), (230, 40, 40)), ((50, 75), (255, 235, 0)), ((95, 50), (255, 255, 255))):
+            (x, y), = sketch.on_screen([place], f)
+            self.assertEqual(board.image.getpixel((x - 100, y - 50)), colour, place)
+
+    def test_a_stroke_that_did_not_come_is_drawn_again(self):
+        board = Board(tool="Pencil", stubborn=(4,))
+        result, _ = drawing(board, HOUSE)
+        self.assertTrue(result.success, result.summary)
+        self.assertEqual(board.strokes, 5)
+
+    def test_no_ink_at_all(self):
+        result, agent = drawing(Board(names=("Select", "Red")), HOUSE)
+        self.assertFalse(result.success)
+        self.assertIn("nothing is drawn", result.summary)
+        self.assertIsNone(agent._drawing)
+
+    def test_no_colours_and_no_fill(self):
+        result, _ = drawing(Board(names=("Select", "Pencil")), HOUSE)
+        self.assertTrue(result.success)
+        self.assertIn("brown", result.summary)
+        self.assertIn("Not filled: wall, roof", result.summary)
+
+    def test_colour_that_runs_out_is_taken_back(self):
+        gap = [{"name": "wall", "shape": "box", "points": [[20, 20], [80, 80]], "fill": "none", "colour": "black"}, HOUSE[1]]
+        board = Board(tool="Pencil")
+        real = board.draw
+        board.draw = lambda points, c: real(points[:-1] if len(points) == 4 else points, c)  # the roof stays open at the bottom
+        result, _ = drawing(board, gap[1:])
+        self.assertIn("Not filled: roof", result.summary)
+        self.assertEqual(board.image.getpixel((70, 90)), (255, 255, 255))
+
+
+if __name__ == "__main__":
+    unittest.main()

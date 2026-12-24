@@ -145,6 +145,26 @@ jobs:
       - name: What it saw and answered
         if: always()
         run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
+  # Pictures planned by the real AI and drawn with the real mouse.
+  sketch:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[sketch]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - name: Draw
+        env:
+          SKY_MODEL: qwen3.5:9b
+        run: python -u practice/draw_things.py pictures board
   # The real thing takes a while: only when asked for, or when the message of the commit says [model].
   model:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')

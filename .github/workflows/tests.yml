@@ -175,14 +175,34 @@ jobs:
         run: |
           choco install blender -y --no-progress | Select-Object -Last 3
           $b = Get-ChildItem "$env:ProgramFiles\Blender Foundation\*\blender.exe" | Select-Object -Last 1; $b.FullName
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-x86_64-mesa" | Select-Object -Last 3
-          Copy-Item C:\msys64\mingw64\bin\opengl32.dll,C:\msys64\mingw64\bin\libgallium_wgl.dll $b.Directory
-          "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa || pacman -Ss mesa" | Select-Object -Last 8
+          Copy-Item C:\msys64\ucrt64\bin\opengl32.dll,C:\msys64\ucrt64\bin\libgallium_wgl.dll $b.Directory
+          "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
       - name: Design, change, show
         run: '& "$env:pythonLocation\python.exe" -u practice/design_things.py --fixed --blender'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: blender
+          path: pictures
+          retention-days: 5
+  draw:  # pictures drawn with the real mouse, in a drawing page in Edge and in Paint
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Draw, add to it
+        run: python -u practice/draw_things.py pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: draw
           path: pictures
           retention-days: 5

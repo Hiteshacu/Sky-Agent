@@ -1,0 +1,432 @@
+"""Drawing with the mouse: "draw a house with a red roof in Paint", "draw a cat here".
+
+The task AI plans the picture as a few shapes on a grid, the large ones first. The program turns them into strokes, finds the white
+sheet and the colours in the window in front, and draws with the real cursor. After each stroke it looks whether something is there:
+without ink it takes the pencil and tries again, and what is missing at the end is drawn once more. It never says "drawn" unseen.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from . import inputs, modes, names, screen, taskbrain, winapi
+from .inputs import Control, Interrupted
+from .winapi import Rect
+
+if TYPE_CHECKING:
+    from typing import Any as _Base  # the agent, whose methods are used here
+else:
+    _Base = object
+
+Point = tuple[float, float]
+GRID = 100
+LEAST = 160  # pixels: a smaller sheet is none
+INK = 40  # how much a pixel has to change to count as drawn
+
+_ASK = r"^(?:(?:please|now|okay|ok|so|then|hey|sky|can you|could you|i (?:want|need|would like)(?: you)? to|let'?s|use the (?:mouse|cursor) (?:to|and)|(?:open|go to|start) (?P<first>[\w. ]{4,20}?)(?: and| then|,)+)[\s,]+)*"
+_PLACES = r"(?:ms |microsoft )?paint(?:\.net| 3d)?|krita|gimp|photoshop|whiteboard|excalidraw|tldraw|js ?paint|sketch ?(?:book|pad)|inkscape|canvas|drawing (?:app|board|page)|this (?:page|window|canvas|board|sheet)|here"
+_WISH = re.compile(rf"{_ASK}(?:draw|sketch|paint|doodle)(?: me| us)? (?P<what>.+?)(?:,? (?:in|on|into|onto|with|using) (?:the |my |a |an )?(?P<place>{_PLACES})| (?P<here>here))?(?: (?:for me|please))?$", re.IGNORECASE)
+_MORE = re.compile(rf"{_ASK}(?:also\s+)?(?:add|draw|put|give it)\s+(?P<what>.+?)(?:\s+(?:too|as well|to it|to the (?:drawing|picture)))?$", re.IGNORECASE)
+_NOT = re.compile(r"\b(?:charts?|graphs?|plots?|diagrams?|flow ?charts?|tables?|maps?|conclusions?|attention|comparisons?|circuits?|schematics?|wireframes?|mock-?ups?|lots|names? from|winners?|up a|money|around|under(?:neath)?|over the|beside|next to the|arrows? (?:to|at|from))\b|^(?:it|this|that|them)\b", re.IGNORECASE)
+_HERE = re.compile(r"canvas|drawing (?:app|board|page)|this |here", re.IGNORECASE)
+
+# What buttons are called for one colour, the best first.
+COLOURS: dict[str, tuple[tuple[int, int, int], tuple[str, ...]]] = {
+    "black": ((0, 0, 0), ("black",)), "grey": ((127, 127, 127), ("grey", "gray", "gray 50", "grey 50", "dark gray", "dark grey", "light gray", "light grey")), "red": ((230, 40, 40), ("red", "dark red")),
+    "orange": ((255, 130, 40), ("orange",)), "yellow": ((255, 235, 0), ("yellow", "gold", "light yellow")), "green": ((35, 170, 75), ("green", "dark green", "lime")), "blue": ((60, 90, 215), ("blue", "indigo", "dark blue")),
+    "light blue": ((120, 200, 240), ("light blue", "turquoise", "light turquoise", "sky blue", "cyan", "aqua", "blue gray")), "purple": ((160, 70, 165), ("purple", "violet", "lavender")), "pink": ((255, 175, 200), ("pink", "rose")), "brown": ((160, 100, 60), ("brown",)), "white": ((255, 255, 255), ("white",)),
+}  # fmt: skip
+_PENS = ("brush", "brushes", "paintbrush", "pencil", "pen", "draw", "freehand", "free draw", "marker", "freeform")
+_FILLS = ("fill", "fill with color", "fill with colour", "paint bucket", "bucket", "bucket fill", "bucket tool", "paint bucket tool", "flood fill", "fill tool")
+
+_RULES = """You draw a picture with a pencil. A program moves the pencil exactly as you say.
+The sheet is a grid: x goes from 0 (left) to 100 (right), y from 0 (top) to 100 (bottom). (50, 50) is the middle.
+parts, drawn one after the other:
+- shape: "line" (straight from point to point), "curve" (smooth through all its points), "circle" and "box" (points = two opposite corners of the space it fills, so a circle can also be an oval).
+- closed "yes": a line or curve goes back to its first point. Needed for everything that is filled.
+- fill: the colour inside, or "none". colour: the colour of its line.
+Rules
+- First say in "looks" how the thing is built and where each piece sits: what touches what, what is above, left, and in the middle.
+- Large pieces first, then what lies on them, small things last. A filled piece is drawn whole before the next one; what is drawn over it stays on top.
+- Pieces that belong together touch: the same numbers where they meet. What is symmetric has the same distance to its middle on both sides.
+- Use the whole sheet, 5 to 95. As few parts as a good simple drawing needs, at most 24. No letters."""
+EXAMPLE = {
+    "looks": "A snowman: a large ball at the bottom, a smaller one on it, both around x = 50. A hat sits on the head, eyes and mouth are in the head.",
+    "parts": [
+        {"name": "body", "shape": "circle", "points": [[28, 48], [72, 92]], "closed": "yes", "fill": "none", "colour": "black"},
+        {"name": "head", "shape": "circle", "points": [[36, 20], [64, 48]], "closed": "yes", "fill": "none", "colour": "black"},
+        {"name": "hat", "shape": "line", "points": [[32, 22], [68, 22], [68, 18], [60, 18], [60, 6], [40, 6], [40, 18], [32, 18]], "closed": "yes", "fill": "black", "colour": "black"},
+        {"name": "left eye", "shape": "circle", "points": [[43, 29], [46, 32]], "closed": "yes", "fill": "none", "colour": "black"},
+        {"name": "right eye", "shape": "circle", "points": [[54, 29], [57, 32]], "closed": "yes", "fill": "none", "colour": "black"},
+        {"name": "mouth", "shape": "curve", "points": [[43, 39], [50, 43], [57, 39]], "closed": "no", "fill": "none", "colour": "red"},
+    ],
+}
+_FORM: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "looks": {"type": "string", "maxLength": 500},
+        "parts": {
+            "type": "array", "minItems": 1, "maxItems": 24, "example": '{"name": "head", "shape": "circle", "points": [[36, 20], [64, 48]], "closed": "yes", "fill": "none", "colour": "black"}',
+            "items": {"type": "object", "properties": {
+                "name": {"type": "string", "maxLength": 40}, "shape": {"type": "string", "enum": ["line", "curve", "circle", "box"]}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "maxItems": 30},
+                "closed": {"type": "string", "enum": ["yes", "no"]}, "fill": {"type": "string", "enum": ["none", *COLOURS]}, "colour": {"type": "string", "enum": list(COLOURS)},
+            }, "required": ["name", "shape", "points", "closed", "fill", "colour"]},
+        },
+    },
+    "required": ["looks", "parts"],
+}  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Wish:
+    what: str
+    place: str  # "" = where one can draw in front, else Paint
+    more: bool = False  # to the drawing that is there
+
+
+@dataclass(frozen=True, slots=True)
+class Stroke:
+    name: str
+    points: tuple[Point, ...]
+    colour: str = "black"
+    fill: str = "none"
+    closed: bool = False
+
+
+@dataclass(slots=True)
+class Drawing:
+    """What was drawn, and where on the screen the grid lies."""
+
+    window: int
+    frame: Rect
+    around: Rect  # the window at that time
+    strokes: list[Stroke] = field(default_factory=list)
+
+
+def wish(text: str) -> Wish | None:
+    t = " ".join(text.split()).strip(" .!?")
+    if (m := _WISH.match(t)) is None or _NOT.search(m["what"]):
+        return None
+    first = " ".join((m["first"] or "").lower().split())
+    place = (m["place"] or m["here"] or (first if re.fullmatch(_PLACES, first) else "")).lower()
+    if first and not place:
+        return None  # in a program that is no drawing program
+    if re.match(r"paint\b", re.sub(_ASK, "", t, flags=re.IGNORECASE), re.IGNORECASE) and not place:
+        return None  # "paint the wall red"
+    if re.search(r"\b(?:in|into|on|with) (?:the |my |a )?(?:word|excel|powerpoint|blender|canva|figma|google|notepad|slide|document|cell)\b", t, re.IGNORECASE):
+        return None
+    return Wish(m["what"], "here" if place and _HERE.search(place) else place)
+
+
+# ----------------------------------------------------------------- the strokes
+
+
+def strokes_of(rows: Any) -> list[Stroke]:
+    found = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        points = [(min(max(float(p[0]), 0), GRID), min(max(float(p[1]), 0), GRID)) for p in r.get("points") or [] if isinstance(p, list) and len(p) == 2 and all(isinstance(c, int | float) for c in p)]
+        if len(points) < 2:
+            continue
+        shape, closed = str(r.get("shape")), str(r.get("closed")) == "yes" or str(r.get("fill") or "none") != "none"
+        if shape in ("circle", "box"):
+            (x1, y1), (x2, y2) = points[0], points[1]
+            closed = True
+            if shape == "box":
+                points = [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
+            else:
+                points = [((x1 + x2) / 2 + abs(x2 - x1) / 2 * math.sin(a * math.pi / 18), (y1 + y2) / 2 - abs(y2 - y1) / 2 * math.cos(a * math.pi / 18)) for a in range(36)]
+        elif shape == "curve" and len(points) > 2:
+            points = smooth(points, closed)
+        if closed and points[0] != points[-1]:
+            points.append(points[0])
+        fill, colour = str(r.get("fill") or "none"), str(r.get("colour") or "black")
+        found.append(Stroke(str(r.get("name") or "part")[:40], tuple(points), colour if colour in COLOURS else "black", fill if fill in COLOURS else "none", closed))
+    return found
+
+
+def smooth(points: Sequence[Point], closed: bool, each: int = 8) -> list[Point]:
+    """A smooth line through all the points (Catmull-Rom)."""
+    p = list(points)
+    if closed and p[0] == p[-1]:
+        p.pop()
+    n = len(p)
+    at = (lambda i: p[i % n]) if closed else (lambda i: p[min(max(i, 0), n - 1)])
+    out: list[Point] = []
+    for i in range(n if closed else n - 1):
+        a, b, c, d = at(i - 1), at(i), at(i + 1), at(i + 2)
+        for k in range(each):
+            t = k / each
+            out.append(tuple(0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t**3) for j in (0, 1)))  # type: ignore[arg-type]
+    if not closed:
+        out.append(p[-1])
+    return out
+
+
+def on_screen(points: Sequence[Point], frame: Rect) -> list[tuple[int, int]]:
+    return [(round(frame.left + x / GRID * frame.width), round(frame.top + y / GRID * frame.height)) for x, y in points]
+
+
+# ------------------------------------------------------------------- the sheet
+
+
+def sheet(image: Image.Image, within: tuple[int, int, int, int] | None = None, block: int = 8) -> tuple[int, int, int, int] | None:
+    """The largest empty rectangle of one light colour in the picture; one of another colour if there is no light one."""
+    whole = np.asarray(image.convert("RGB"), dtype=np.int16)
+    left, top, right, bottom = within or (0, 0, image.width, image.height)
+    pixels = whole[top:bottom, left:right]
+    rows, columns = pixels.shape[0] // block, pixels.shape[1] // block
+    if rows < 4 or columns < 4:
+        return None
+    tiles = pixels[: rows * block, : columns * block].reshape(rows, block, columns, block, 3)
+    low, high = tiles.min(axis=(1, 3)), tiles.max(axis=(1, 3))
+    even = (high - low).max(axis=2) <= 6
+    best: tuple[float, tuple[int, int, int, int]] | None = None
+    colours, counts = np.unique(low[even] // 8, axis=0, return_counts=True)
+    for colour in colours[np.argsort(-counts)[:4]]:
+        fits = even & (np.abs(low - (colour * 8 + 4)).max(axis=2) <= 8)
+        heights = np.zeros(columns, dtype=int)
+        for r in range(rows):
+            heights = np.where(fits[r], heights + 1, 0)
+            stack: list[int] = []
+            for c in range(columns + 1):  # the largest rectangle below a skyline
+                h = heights[c] if c < columns else 0
+                while stack and heights[stack[-1]] >= h:
+                    tall = int(heights[stack.pop()])
+                    start = stack[-1] + 1 if stack else 0
+                    wide = c - start
+                    points = tall * wide * min(1.0, 2.5 * min(tall, wide) / max(tall, wide, 1)) * (4 if colour.min() >= 30 else 1)
+                    if tall * block >= LEAST and wide * block >= LEAST and (best is None or points > best[0]):
+                        best = points, (left + start * block, top + (r - tall + 1) * block, left + c * block, top + (r + 1) * block)
+                stack.append(c)
+    return best[1] if best else None
+
+
+def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
+    """Where the grid lies, so that the picture fills the sheet, keeps its shape, and leaves a margin."""
+    xs, ys = [p[0] for s in strokes for p in s.points], [p[1] for s in strokes for p in s.points]
+    wide, tall = max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1)
+    unit = min(space.width * 0.88 / wide, space.height * 0.88 / tall)
+    left = space.left + space.width / 2 - (min(xs) + wide / 2) * unit
+    top = space.top + space.height / 2 - (min(ys) + tall / 2) * unit
+    return Rect(round(left), round(top), round(left + GRID * unit), round(top + GRID * unit))
+
+
+def changed(before: Image.Image, after: Image.Image) -> np.ndarray[Any, Any]:
+    a, b = np.asarray(before.convert("RGB"), dtype=np.int16), np.asarray(after.convert("RGB"), dtype=np.int16)
+    return np.abs(a - b).max(axis=2) > INK
+
+
+def drawn(ink: np.ndarray[Any, Any], points: Sequence[tuple[int, int]], at: tuple[int, int], near: int = 5) -> float:
+    """How much of a stroke is really there: the share of its places with ink close by."""
+    hits = total = 0
+    for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+        for i in range(n := max(1, round(max(abs(x2 - x1), abs(y2 - y1)) / 6))):
+            x, y = round(x1 + (x2 - x1) * i / n) - at[0], round(y1 + (y2 - y1) * i / n) - at[1]
+            if 0 <= y < ink.shape[0] and 0 <= x < ink.shape[1]:
+                total += 1
+                hits += bool(ink[max(0, y - near) : y + near + 1, max(0, x - near) : x + near + 1].any())
+    return hits / total if total else 0.0
+
+
+def inside(picture: Image.Image, points: Sequence[tuple[int, int]], at: tuple[int, int]) -> tuple[tuple[int, int], np.ndarray[Any, Any]] | None:
+    """A place well inside a closed shape where nothing is drawn yet, and the space of the shape."""
+    mask = Image.new("L", picture.size, 0)
+    ImageDraw.Draw(mask).polygon([(x - at[0], y - at[1]) for x, y in points], fill=255)
+    space, pixels = np.asarray(mask) > 0, np.asarray(picture.convert("RGB"), dtype=np.int16)
+    if space.sum() < 60:
+        return None
+    colours, counts = np.unique(pixels[space] // 16, axis=0, return_counts=True)
+    free = space & (np.abs(pixels - (colours[counts.argmax()] * 16 + 8)).max(axis=2) <= 16)
+    left = Image.fromarray((free * 255).astype(np.uint8))
+    while True:
+        smaller = left.filter(ImageFilter.MinFilter(5))
+        if smaller.getbbox() is None:
+            break
+        left = smaller
+    ys, xs = np.nonzero(np.asarray(left))
+    if not len(xs):
+        return None
+    middle = len(xs) // 2
+    return (int(xs[middle]) + at[0], int(ys[middle]) + at[1]), space
+
+
+# ------------------------------------------------------------------ the agent
+
+
+class Sketching(_Base):
+    """Mixed into the agent."""
+
+    _drawing: Drawing | None = None
+
+    def _sketch_wish(self, task: str) -> Wish | None:
+        if self.mode != modes.DRIVE:
+            return None
+        if (d := self._drawing) and (m := _MORE.match(" ".join(task.split()).strip(" .!?"))) and not _NOT.search(m["what"]) and (self.host.target_window() or winapi.root_window(winapi.foreground_window())) == d.window:
+            return Wish(m["what"], "here", True)
+        return wish(task)
+
+    def _sketch(self, w: Wish, control: Control, steps: list[str]) -> Any:
+        from .agent import RunResult
+
+        mind = self._task_brain()
+        if mind is None:
+            return RunResult(f"For drawing I need a capable AI. {taskbrain.about(self.settings)} See Settings, Tasks.", False, steps)
+        now = self._to_a_sheet(w, control)
+        old = self._drawing if w.more and self._drawing and self._drawing.around == now.window_rect else None
+        self.host.status(f"{mind.title} plans the drawing…")
+        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) if old else ""
+        with control.thinking():
+            answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
+        strokes = strokes_of(answer["parts"])
+        if not strokes:
+            return RunResult("The task AI planned no drawing that I can use.", False, steps)
+        self._expected = now.window.hwnd
+        self._ensure_target()
+        now = self._observe()
+        if old:
+            frame = old.frame
+        else:
+            space = self._sheet_of(now)
+            if space is None:
+                return RunResult(f"I see no empty sheet to draw on in “{now.window.title[:50]}”. Open a new one and say it again.", False, steps)
+            frame = frame_in(space, strokes)
+        drawing = old or Drawing(now.window.hwnd, frame, now.window_rect)
+        missing, plain, unfilled = self._draw_all(strokes, frame, now, control)
+        if missing is None:
+            return RunResult(f"The mouse leaves no line in “{now.window.title[:50]}”, so nothing is drawn. Take a pencil or brush there and say it again.", False, steps)
+        done = [s for s in strokes if s.name not in missing]
+        drawing.strokes += done
+        self._drawing = drawing
+        steps.append(f"drew {len(done)} of {len(strokes)} parts")
+        lines = [f"Drawn: {', '.join(dict.fromkeys(s.name for s in done))}." if done else "Nothing of it is on the sheet."]
+        lines += [f"Not on the sheet, though I tried twice: {', '.join(missing)}."] if missing else []
+        lines += [f"I found no button here for {', '.join(plain)}, so that is in the colour that was chosen."] if plain else []
+        lines += [f"Not filled: {', '.join(unfilled)}."] if unfilled else []
+        return RunResult(" ".join(lines), bool(done) and not missing, steps)
+
+    def _to_a_sheet(self, w: Wish, control: Control) -> screen.Observation:
+        """The window to draw in: the one in front if one can draw there, the one that was named, else Paint."""
+        now = self._observe()
+        if w.place == "here" or not w.place and _button(now, _PENS) is not None and self._sheet_of(now) is not None:
+            self._expected = now.window.hwnd
+            return now
+        self._to_program(w.place or "Paint", control)
+        control.sleep(0.6)
+        return self._observe()
+
+    def _sheet_of(self, now: screen.Observation) -> Rect | None:
+        """Where it is empty, in pixels of the screen. A window that says where its canvas is, is believed."""
+        area = now.window_rect
+        told = max((e.rect for e in now.elements if re.search(r"canvas|drawing|sheet", f"{e.name} {e.automation_id} {e.class_name}", re.IGNORECASE) and e.rect.width > LEAST and e.rect.height > LEAST), key=lambda r: r.width * r.height, default=None)
+        for within in (told, None) if told else (None,):
+            box = (max(0, within.left - area.left), max(0, within.top - area.top), min(area.width, within.right - area.left), min(area.height, within.bottom - area.top)) if within else None
+            if found := sheet(now.screenshot(), box):
+                return Rect(found[0] + area.left, found[1] + area.top, found[2] + area.left, found[3] + area.top)
+        return None
+
+    def _draw_all(self, strokes: list[Stroke], frame: Rect, now: screen.Observation, control: Control) -> tuple[list[str] | None, list[str], list[str]]:
+        """What is missing at the end (None: the mouse leaves no ink at all), colours without a button, and what was not filled."""
+        area, at = now.window_rect, (now.window_rect.left, now.window_rect.top)
+        clean = screen.grab(area)
+        pen = next((e for e in now.elements if e.selected and _called(e, _PENS)), None) or _button(now, _PENS)
+        bucket = _button(now, _FILLS)
+        plain: list[str] = []
+        unfilled: list[str] = []
+        colour = ""
+
+        def take(e: screen.Element | None) -> None:
+            if e is not None:
+                self._ensure_target()
+                self.host.point(*e.center)
+                inputs.click(*e.center, control)
+                control.sleep(0.12)
+
+        def paint(wanted: str) -> bool:
+            nonlocal colour
+            if wanted == colour:
+                return True
+            if (e := _button(now, COLOURS[wanted][1])) is None:
+                if wanted not in plain and not (wanted == "black" and not colour):  # black is what every program starts with
+                    plain.append(wanted)
+                return False
+            take(e)
+            colour = wanted
+            return True
+
+        def line(s: Stroke) -> bool:
+            points = on_screen(s.points, frame)
+            before = screen.grab(area)
+            for _ in range(3):
+                self._ensure_target()
+                try:
+                    inputs.draw(points, control)
+                    break
+                except Interrupted:  # the user moved the mouse in the middle of the line
+                    self._ensure_target()
+                    inputs.press("ctrl+z", control)
+            control.sleep(0.06)
+            return drawn(changed(before, screen.grab(area)), points, at) > 0.5
+
+        for i, s in enumerate(strokes):
+            self.host.status(f"Drawing {s.name}…")
+            paint(s.colour)
+            if not line(s) and i == 0:
+                take(pen)  # something else was in the hand
+                if not line(s):
+                    return None, plain, unfilled
+            if s.fill != "none" and s.fill != "white":
+                if bucket is None or not self._fill(s, frame, area, bucket, paint, take, control):
+                    unfilled.append(s.name)
+                if bucket is not None:
+                    take(pen)
+        for again in (True, False):
+            ink = changed(clean, screen.grab(area))
+            missing = [s for s in strokes if s.colour != "white" and drawn(ink, on_screen(s.points, frame), at) < 0.6]
+            if not missing or not again:
+                break
+            for s in missing:
+                paint(s.colour)
+                line(s)
+        return [s.name for s in missing], plain, unfilled
+
+    def _fill(self, s: Stroke, frame: Rect, area: Rect, bucket: screen.Element, paint: Any, take: Any, control: Control) -> bool:
+        """Pour the colour in, and look where it went. If it ran out of the shape, it is taken back."""
+        points, at = on_screen(s.points, frame), (area.left, area.top)
+        before = screen.grab(area)
+        found = inside(before, points, at)
+        if found is None or not paint(s.fill):
+            return False
+        place, space = found
+        take(bucket)
+        self._ensure_target()
+        inputs.click(*place, control)
+        control.sleep(0.25)
+        new = changed(before, screen.grab(area))
+        around = np.asarray(Image.fromarray((space * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))) > 0
+        canvas = np.zeros_like(space)
+        canvas[max(0, frame.top - at[1]) : frame.bottom - at[1], max(0, frame.left - at[0]) : frame.right - at[0]] = True
+        if (new & ~around & canvas).sum() > 0.3 * space.sum():
+            inputs.press("ctrl+z", control)
+            control.sleep(0.15)
+            return False
+        return bool((new & space).sum() > 0.05 * space.sum())
+
+
+def _called(e: screen.Element, wanted: Sequence[str]) -> bool:
+    said = re.sub(r"\b(?:tool|colou?r|select|use|the|stroke|shortcut|[a-z0-9])\b(?!\s*50)", " ", names.plain(e.name)).split()
+    return " ".join(said) in wanted or names.plain(e.name) in wanted
+
+
+def _button(now: screen.Observation, wanted: Sequence[str]) -> screen.Element | None:
+    """The button with one of these names, the first name first."""
+    found = [e for e in now.elements if not e.editable and e.kind.lower() not in ("text", "window", "group", "image", "pane", "document") and e.name and e.rect.width > 4 and e.rect.height > 4 and _called(e, wanted)]
+    return min(found, key=lambda e: next((i for i, w in enumerate(wanted) if w in names.plain(e.name)), 99), default=None)

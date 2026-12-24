@@ -10,7 +10,7 @@ import contextlib
 import ctypes
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from ctypes import wintypes
 
 from . import winapi
@@ -293,6 +293,24 @@ def drag(x1: int, y1: int, x2: int, y2: int, control: Control) -> None:
             time.sleep(0.08)
             move_to(x2, y2, control)
             time.sleep(0.08)
+        finally:
+            _send(_mouse(_LEFT_UP))
+
+
+def draw(points: Sequence[tuple[int, int]], control: Control) -> None:
+    """Hold the button and go along these places in small steps, as a hand draws."""
+    with control.whole():
+        move_to(points[0][0], points[0][1], control)
+        _send(_mouse(_LEFT_DOWN))
+        try:
+            time.sleep(0.04)
+            for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+                steps = max(1, round(max(abs(x2 - x1), abs(y2 - y1)) / 6))
+                for i in range(1, steps + 1):
+                    control.checkpoint()
+                    _send(_mouse(_MOVE | _ABSOLUTE | _VIRTUALDESK, *to_absolute(round(x1 + (x2 - x1) * i / steps), round(y1 + (y2 - y1) * i / steps))))
+                    time.sleep(0.004 * _pace[0])
+            time.sleep(0.04)
         finally:
             _send(_mouse(_LEFT_UP))
 

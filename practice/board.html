@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Maple Board</title>
+<style>body{margin:0;font:14px sans-serif;background:#e5e7eb}#bar{display:flex;gap:4px;padding:8px;background:#fff;align-items:center}button{height:30px;min-width:30px;border:1px solid #999;border-radius:4px;background:#fff}button[aria-pressed=true]{outline:3px solid #2563eb}canvas{display:block;margin:14px auto;background:#fff;box-shadow:0 0 6px #0003}</style>
+<div id="bar"></div><canvas id="c" width="900" height="520" aria-label="Drawing canvas" role="img"></canvas>
+<script>
+// A small drawing program. It starts with "Select" in the hand, which leaves no ink.
+const c = document.getElementById('c'), g = c.getContext('2d', {willReadFrequently: true}), bar = document.getElementById('bar'); let tool = 'Select', colour = '#000000', down = false, undo = [], log = []
+g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 520); g.lineWidth = 4; g.lineCap = g.lineJoin = 'round'
+const add = (name, back, act) => { const b = document.createElement('button'); b.ariaLabel = b.title = name; if (back) b.style.background = back; else b.textContent = name; b.onclick = () => { act(); [...bar.children].filter(x => !!x.style.background == !!back).forEach(x => x.ariaPressed = x == b) }; bar.append(b) }
+for (const t of ['Select', 'Pencil', 'Fill']) add(t, '', () => { tool = t })
+for (const [n, h] of Object.entries({Black: '#000000', Gray: '#7f7f7f', Red: '#ed1c24', Orange: '#ff7f27', Yellow: '#fff200', Green: '#22b14c', Turquoise: '#00a2e8', Indigo: '#3f48cc', Purple: '#a349a4', Brown: '#b97a57', White: '#ffffff'})) add(n, h, () => { colour = h })
+const tell = what => fetch('/told', {method: 'POST', body: JSON.stringify(what)}).catch(() => 0)
+const at = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+c.onpointerdown = e => { undo.push(g.getImageData(0, 0, 900, 520)); const [x, y] = at(e); if (tool == 'Pencil') { down = true; c.setPointerCapture(e.pointerId); g.strokeStyle = colour; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y); g.stroke() } if (tool == 'Fill') pour(Math.round(x), Math.round(y)); tell({tool, colour, x: Math.round(x), y: Math.round(y)}) }
+c.onpointermove = e => { if (!down) return; for (const p of e.getCoalescedEvents?.() ?? [e]) { const [x, y] = at(p); g.lineTo(x, y) } g.stroke() }
+c.onpointerup = () => { down = false }
+onkeydown = e => { if (e.ctrlKey && e.key == 'z' && undo.length) g.putImageData(undo.pop(), 0, 0) }
+function pour(x, y) {
+  const im = g.getImageData(0, 0, 900, 520), d = im.data, i = (y * 900 + x) * 4, from = [d[i], d[i + 1], d[i + 2]], to = [1, 3, 5].map(k => parseInt(colour.slice(k, k + 2), 16)); if (from.join() == to.join()) return
+  const same = k => Math.abs(d[k] - from[0]) + Math.abs(d[k + 1] - from[1]) + Math.abs(d[k + 2] - from[2]) < 60, seen = new Uint8Array(900 * 520), todo = [[x, y]]
+  while (todo.length) { const [a, b] = todo.pop(); if (a < 0 || b < 0 || a > 899 || b > 519 || seen[b * 900 + a]) continue; seen[b * 900 + a] = 1; const k = (b * 900 + a) * 4; if (!same(k)) continue; [d[k], d[k + 1], d[k + 2]] = to; todo.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]) }
+  g.putImageData(im, 0, 0)
+}
+</script>
