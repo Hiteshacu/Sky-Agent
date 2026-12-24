@@ -123,7 +123,7 @@ class Daily(_Base):
 
         def there() -> set[str]:
             try:
-                return {p.name for p in place.iterdir()} if place else set()
+                return {p.name for p in place.iterdir() if p.suffix.lower() in (".png", ".jpg") and p.stat().st_size} if place else set()
             except OSError:
                 return set()
 

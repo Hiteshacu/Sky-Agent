@@ -51,7 +51,7 @@ The biggest difference: Skydive sorts files and fills spreadsheets by clicking i
 | **Forms, bookings, services** | 14 + 6 | ✅ | ✅ | stops before submitting; signing in, codes and captchas stay with you (with Skydive too) |
 | **Reminders, timers, "every Monday …"** | | ❌ | ✅ | `later.py`; Sky must be running |
 | **Waiting:** "tell me when the download is finished", "when the page shows Ready, click Download" | 52 (several things at once) | ❌ | ✅ | reads the window every few seconds in the background |
-| Several tasks truly at the same time | | ❌ | ❌ | one mouse, one task; the next ones wait in line |
+| Several tasks truly at the same time | | ❌ | 🟡 | files, tables, papers and making things run beside; short commands come in between; two long tasks that both need the mouse still wait for each other |
 | **Guidance:** circle a button, "where do I click", teaching step by step | 39 + 11 | 🟡 | ✅ | `teacher.py`: marks the place, you click, it goes on by itself. Tried on one practice page |
 | **Questions about the screen**, a PDF, an error message | 16 | ✅ | ✅ | reads words; it does not understand photos |
 | **Music and video:** search, play, pause, next, speed | 29 | ✅ | ✅ | practice page |

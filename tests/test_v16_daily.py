@@ -196,8 +196,9 @@ class SecondList(unittest.TestCase):
             shots.mkdir()
             agent = agent_module.Agent(Settings(), FakeHost(True))
             with mock.patch.object(daily.files, "place", return_value=Path(folder)), mock.patch.object(daily.inputs, "press", side_effect=lambda *_: (shots / "Screenshot (1).png").write_bytes(b"x")) as press:
+                (shots / "desktop.ini").write_text("x")  # Windows puts it there the first time
                 self.assertIn("Screenshot (1).png", agent._do_screenshot({}, None, Control()))
-                press.side_effect = None
+                press.side_effect = lambda *_: (shots / "other.ini").write_text("x")
                 with mock.patch.object(daily.time, "monotonic", side_effect=itertools.count(0.0, 3.0)), self.assertRaises(Unverified):
                     agent._do_screenshot({}, None, Control())
 

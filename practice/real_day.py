@@ -124,7 +124,7 @@ say("start a new line and write coffee", lambda r: text() == "milk, eggs and bre
 say("open the calculator", lambda r: "calc" in f"{front().title} {front().process}".lower())
 say("open paint and the calculator", lambda r: windows("paint") and "calc" in f"{front().title} {front().process}".lower())
 say("show me the desktop", lambda r: front().process.lower() not in ("notepad.exe", "msedge.exe", "mspaint.exe"))
-say("take a screenshot", lambda r: "Pictures" in r.summary)
+say("take a screenshot", lambda r: ".png" in r.summary)
 say("how much space is left on my disk", lambda r: "GB" in r.summary)
 say("how many days until New Year", lambda r: "days until" in r.summary or "day until" in r.summary)
 say("what song is this", lambda r: "Song" in r.summary and second() > before + 5, player)  # it played all the time

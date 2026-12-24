@@ -168,6 +168,40 @@ Measured:
 
 **Not tried:** Word, Google Docs, the real ChatGPT page, the new Notepad of Windows 11, a real voice.
 
+### New on 24 December, night: a normal user's day, several things at once, listening over music
+
+The owner asked to use Sky like a normal user, to find everything that fails (listening, doing, writing), and that music goes on while other tasks are done.
+
+| File | What it does |
+|---|---|
+| `skyagent/sayings.py` | a table of everyday sentences and what they mean; "open Notepad and Calculator"; a reason before a wish ("the computer is slow, show me …") |
+| `skyagent/sound.py` | volume, mute, brightness, and the players Windows knows: told exactly what is wanted. Before, "unmute" and "pause" only turned things round and could do the opposite |
+| `skyagent/daily.py` | carries these out; a screenshot is taken at once, and only said to be there when the file is |
+| `skyagent/together.py` | several things at once. **desk**: files, tables, papers, making things need no screen and run beside. **errand**: a short command that opens something of its own; the long task waits at its next safe place (never in the middle of a word), gets its window back and goes on. Everything else waits in line as before |
+| `skyagent/inputs.py` | `Control.hold / release / thinking / whole`: where a long task may be held |
+| `skyagent/echo.py` | the PC's own music and voices are not the user. It learns how loud the loudspeaker arrives at the microphone. If a voice may be the user, the other programs get quiet for a moment: a singer gets quieter with them, a person does not. After a sentence they stay low for 3 seconds. `data/quiet.json` puts the loudness back after a crash |
+| `practice/phrases/everyday.txt`, `everyday2.txt` | 123 and 85 sentences; `everyday.py` shows what Sky would do |
+| `practice/real_day.py` | all of it on **real** Windows with a player that counts its seconds. Takes mouse and keyboard: only for GitHub's Windows |
+| `practice/listen_music.py` | commands said over a talk or a song |
+
+Measured:
+
+| What | Before | Now |
+|---|---|---|
+| 123 everyday sentences, the rules were made with them | 87 | 123 |
+| 85 others, written after that and before they were tried | – | 72 at the first try, then all 85 |
+| Commands said while the PC plays a talk or song (made-up voices, made-up room, the user as loud as the loudspeaker or twice as loud), each said once | 0 of 168 | 65 of 168 |
+| The same, each said twice, as people do | 0 of 168 | 103 of 168 |
+| Something else was done, once / twice | 1 / 0 | 3 / 6 |
+| The PC's own sound taken for a command, 14 minutes without a user | 1 | 0 |
+| While nobody spoke, the music got quiet for half a second | – | 51 times in 14 minutes |
+
+By sort, said once → twice, out of 42: song, user louder 29 → 35; song, as loud 15 → 27; talk, user louder 14 → 25; talk, as loud 7 → 16. What is lost is mostly the first word, spoken before the music is low.
+
+**On GitHub's real Windows** (`real_day.py`, 26 checks, all right): a song played on while Sky wrote into Notepad, opened Paint and the calculator and showed the desktop. Then a long task typed 120 numbers into Notepad for 47 seconds, and in between Sky paused and continued the music, opened the calculator, sorted a folder, opened a website and went to the next song: not one number was lost or in the wrong place, and the music played 47 of 47 seconds. Music commands took 0.2 s, the calculator 1.3 s, the website 10 s (Chrome started for the first time). Faults it showed first: "open the website …" was not understood in between, and "desktop.ini" was called a screenshot.
+
+**Not tried:** real loudspeakers with a real microphone (GitHub's Windows has no sound card, so volume, mute and the lowering of other programs were only tested with stand-ins), real YouTube and Spotify, a long task with the real AI while errands come in.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -247,7 +281,7 @@ One run each. The files and pages are mine, so real papers will do worse. The sa
 
 **The same with the real model on GitHub's Windows** (4 slow cores): the 12 tasks without an AI right; rename right (27 s), weakest month right (under 1 s), slides right (55 s), Word document right (30 s), page to Excel right (42 s), table of 12 rows right (7 s), teach right (119 s). **Two marked as failed:** "show me where to click" pointed at "Offers" instead of "Messages" (the model's mistake; it was right on Linux), and the receipts (49 s): that Windows is set to American dates, so 03/12/2026 was read as 12 March, as intended, and Sky said so. The check was wrong there and is mended.
 
-Tests: 713 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: text 111/111, 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 756 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: everyday 123/123 and 85/85, text 111/111, 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -334,6 +368,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+First, on the laptop with loudspeakers: play a song, say "pause the music", "next song", "open the calculator" from half a metre and from two. Does the music get quiet and come back? If it dips too often while nobody speaks, raise `REST` in `echo.py`. **Real echo cancellation** would hear the first word too: Windows has it built in (Voice Capture DSP, `CLSID_CWMAudioAEC`), but it can only be tried on a PC with a microphone and loudspeakers.
 
 Can be done from the phone (code, checked by the workflow):
 

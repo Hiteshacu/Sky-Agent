@@ -71,6 +71,19 @@ Every sentence is sorted first, by rules:
 
 ## What you can say
 
+### Several things at once (new)
+
+Music goes on while Sky does other things. While a longer task runs you can say:
+
+- "Pause the music", "next song", "what song is this", "set the volume to 40": done at once.
+- "Open the calculator", "open YouTube", "search the web for …": the longer task waits a moment at a safe place, the short one is done in a window of its own, and the longer one goes on.
+- "Sort my Downloads folder", "find my resume", "make a presentation about …": runs beside it, because it needs no mouse.
+- Anything else that needs the mouse waits in line, for there is only one.
+
+"What are you doing?" lists everything, "stop" stops everything.
+
+While the PC plays music or a video, Sky makes it quieter for a moment when you speak. If it missed the first word, say it again: the music stays low for three seconds.
+
 ### Longer tasks (new in 0.15.0)
 
 "Look for a bottle here and add the best rated one to my basket" needs several steps that depend on what the page shows. Sky looks at the screen, lets an AI choose one step, does it, checks what changed, and goes on. ⋯ → Settings → **Tasks** says who chooses the steps:
@@ -296,6 +309,11 @@ skyagent/
   reading.py   the text of PDF, Word, Excel, PowerPoint, pictures
   papers.py    writes Word files and slides
   desk.py      office work: puts the four above together with the task AI
+  sayings.py   everyday sentences and what they mean
+  daily.py     music, sound, brightness, screenshot, a word on the page, two windows side by side
+  sound.py     volume, mute and players, told exactly; other programs quieter while you speak
+  echo.py      tells you from the music of the PC itself
+  together.py  several things at once: beside, or in between
   editing.py   text by voice: remove, copy from … to …, paste, change, put back
   spans.py     finds the part of a text that is meant
   later.py     reminders, timers, waiting for something
