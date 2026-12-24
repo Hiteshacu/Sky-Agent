@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from . import inputs, modes, names, screen, taskbrain, winapi
 from .inputs import Control, Interrupted
@@ -210,6 +210,41 @@ def sheet(image: Image.Image, within: tuple[int, int, int, int] | None = None, b
     return best[1] if best else None
 
 
+def swatch(image: Image.Image, colour: tuple[int, int, int], leave: tuple[int, int, int, int]) -> tuple[tuple[int, int], tuple[int, int, int]] | None:
+    """The middle of a small square of this colour outside the sheet, and its exact colour: a palette whose colours have no names."""
+    pixels = np.asarray(image.convert("RGB"), dtype=np.int32)
+    far = np.sqrt(((pixels - np.array(colour)) ** 2).sum(axis=2))
+    fits = far < 75
+    fits[leave[1] : leave[3], leave[0] : leave[2]] = False
+    side = 9
+    summed = np.pad(fits.astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    whole = summed[side:, side:] - summed[:-side, side:] - summed[side:, :-side] + summed[:-side, :-side] == side * side
+    best: tuple[float, tuple[int, int], tuple[int, int, int]] | None = None
+    for _ in range(60):
+        if not whole.any():
+            break
+        y, x = (int(i) for i in np.unravel_index(whole.argmax(), whole.shape))
+        cy, cx = y + side // 2, x + side // 2
+        ends = []
+        for line, at in ((fits[cy], cx), (fits[:, cx], cy)):
+            a = b = at
+            while a > 0 and line[a - 1]:
+                a -= 1
+            while b < len(line) - 1 and line[b + 1]:
+                b += 1
+            ends += [a, b]
+        x1, x2, y1, y2 = ends
+        whole[max(0, y1 - side) : y2 + 1, max(0, x1 - side) : x2 + 1] = False
+        wide, tall = x2 - x1 + 1, y2 - y1 + 1
+        piece = pixels[y1 : y2 + 1, x1 : x2 + 1]
+        if side <= wide <= 60 and side <= tall <= 60 and max(wide, tall) < 2 * min(wide, tall):
+            middle = np.median(piece.reshape(-1, 3), axis=0)
+            distance = float(np.sqrt(((middle - np.array(colour)) ** 2).sum()))
+            if best is None or distance < best[0] - 1:
+                best = distance, ((x1 + x2) // 2, (y1 + y2) // 2), (int(middle[0]), int(middle[1]), int(middle[2]))
+    return best[1:] if best else None
+
+
 def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
     """Where the grid lies, so that the picture fills the sheet, keeps its shape, and leaves a margin."""
     xs, ys = [p[0] for s in strokes for p in s.points], [p[1] for s in strokes for p in s.points]
@@ -221,8 +256,7 @@ def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
 
 
 def changed(before: Image.Image, after: Image.Image) -> np.ndarray[Any, Any]:
-    a, b = np.asarray(before.convert("RGB"), dtype=np.int16), np.asarray(after.convert("RGB"), dtype=np.int16)
-    return np.abs(a - b).max(axis=2) > INK
+    return np.asarray(ImageChops.difference(before.convert("RGB"), after.convert("RGB"))).max(axis=2) > INK  # type: ignore[no-any-return]
 
 
 def drawn(ink: np.ndarray[Any, Any], points: Sequence[tuple[int, int]], at: tuple[int, int], near: int = 5) -> float:
@@ -246,7 +280,9 @@ def inside(picture: Image.Image, points: Sequence[tuple[int, int]], at: tuple[in
         return None
     colours, counts = np.unique(pixels[space] // 16, axis=0, return_counts=True)
     free = space & (np.abs(pixels - (colours[counts.argmax()] * 16 + 8)).max(axis=2) <= 16)
-    left = Image.fromarray((free * 255).astype(np.uint8))
+    ys, xs = np.nonzero(space)
+    x0, y0 = int(xs.min()), int(ys.min())
+    left = Image.fromarray((np.pad(free[y0 : ys.max() + 1, x0 : xs.max() + 1], 1) * 255).astype(np.uint8))  # with an edge around it, that counts as drawn
     while True:
         smaller = left.filter(ImageFilter.MinFilter(5))
         if smaller.getbbox() is None:
@@ -256,7 +292,7 @@ def inside(picture: Image.Image, points: Sequence[tuple[int, int]], at: tuple[in
     if not len(xs):
         return None
     middle = len(xs) // 2
-    return (int(xs[middle]) + at[0], int(ys[middle]) + at[1]), space
+    return (int(xs[middle]) + x0 - 1 + at[0], int(ys[middle]) + y0 - 1 + at[1]), space
 
 
 # ------------------------------------------------------------------ the agent
@@ -309,7 +345,7 @@ class Sketching(_Base):
         steps.append(f"drew {len(done)} of {len(strokes)} parts")
         lines = [f"Drawn: {', '.join(dict.fromkeys(s.name for s in done))}." if done else "Nothing of it is on the sheet."]
         lines += [f"Not on the sheet, though I tried twice: {', '.join(missing)}."] if missing else []
-        lines += [f"I found no button here for {', '.join(plain)}, so that is in the colour that was chosen."] if plain else []
+        lines += [f"I found no {', '.join(plain)} here, so that has another colour."] if plain else []
         lines += [f"Not filled: {', '.join(unfilled)}."] if unfilled else []
         return RunResult(" ".join(lines), bool(done) and not missing, steps)
 
@@ -343,24 +379,43 @@ class Sketching(_Base):
         unfilled: list[str] = []
         colour = ""
 
+        shown: dict[str, tuple[int, int, int]] = {}  # colours that were found by looking, and how they look
+        sheet_there = (max(0, frame.left - at[0]), max(0, frame.top - at[1]), max(0, frame.right - at[0]), max(0, frame.bottom - at[1]))
+
+        def press(place: tuple[int, int]) -> None:
+            self._ensure_target()
+            self.host.point(*place)
+            inputs.click(*place, control)
+            control.sleep(0.12)
+
         def take(e: screen.Element | None) -> None:
             if e is not None:
-                self._ensure_target()
-                self.host.point(*e.center)
-                inputs.click(*e.center, control)
-                control.sleep(0.12)
+                press(e.center)
 
         def paint(wanted: str) -> bool:
             nonlocal colour
             if wanted == colour:
                 return True
-            if (e := _button(now, COLOURS[wanted][1])) is None:
-                if wanted not in plain and not (wanted == "black" and not colour):  # black is what every program starts with
+            if (e := _button(now, COLOURS[wanted][1])) is not None:
+                take(e)
+            elif wanted == "black" and not colour:
+                return False  # every program starts with it
+            elif found := swatch(clean, COLOURS[wanted][0], sheet_there):
+                press((found[0][0] + at[0], found[0][1] + at[1]))
+                shown[wanted] = found[1]
+            else:
+                if wanted not in plain:
                     plain.append(wanted)
                 return False
-            take(e)
             colour = wanted
             return True
+
+        def right_colour(wanted: str, new: np.ndarray[Any, Any], picture: Image.Image) -> None:
+            """A colour that was only recognised by its look: did the program take it?"""
+            if wanted in shown and wanted == colour and new.any():
+                seen = np.median(np.asarray(picture.convert("RGB"), dtype=np.int32)[new], axis=0)
+                if np.abs(seen - np.array(shown[wanted])).max() > 70 and wanted not in plain:
+                    plain.append(wanted)
 
         def line(s: Stroke) -> bool:
             points = on_screen(s.points, frame)
@@ -374,7 +429,10 @@ class Sketching(_Base):
                     self._ensure_target()
                     inputs.press("ctrl+z", control)
             control.sleep(0.06)
-            return drawn(changed(before, screen.grab(area)), points, at) > 0.5
+            after = screen.grab(area)
+            new = changed(before, after)
+            right_colour(s.colour, new, after)
+            return drawn(new, points, at) > 0.5
 
         for i, s in enumerate(strokes):
             self.host.status(f"Drawing {s.name}…")
@@ -384,7 +442,7 @@ class Sketching(_Base):
                 if not line(s):
                     return None, plain, unfilled
             if s.fill != "none" and s.fill != "white":
-                if bucket is None or not self._fill(s, frame, area, bucket, paint, take, control):
+                if bucket is None or not self._fill(s, frame, area, bucket, paint, take, right_colour, control):
                     unfilled.append(s.name)
                 if bucket is not None:
                     take(pen)
@@ -398,7 +456,7 @@ class Sketching(_Base):
                 line(s)
         return [s.name for s in missing], plain, unfilled
 
-    def _fill(self, s: Stroke, frame: Rect, area: Rect, bucket: screen.Element, paint: Any, take: Any, control: Control) -> bool:
+    def _fill(self, s: Stroke, frame: Rect, area: Rect, bucket: screen.Element, paint: Any, take: Any, right_colour: Any, control: Control) -> bool:
         """Pour the colour in, and look where it went. If it ran out of the shape, it is taken back."""
         points, at = on_screen(s.points, frame), (area.left, area.top)
         before = screen.grab(area)
@@ -410,7 +468,9 @@ class Sketching(_Base):
         self._ensure_target()
         inputs.click(*place, control)
         control.sleep(0.25)
-        new = changed(before, screen.grab(area))
+        after = screen.grab(area)
+        new = changed(before, after)
+        right_colour(s.fill, new & space, after)
         around = np.asarray(Image.fromarray((space * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))) > 0
         canvas = np.zeros_like(space)
         canvas[max(0, frame.top - at[1]) : frame.bottom - at[1], max(0, frame.left - at[0]) : frame.right - at[0]] = True

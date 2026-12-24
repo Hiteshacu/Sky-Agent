@@ -332,7 +332,7 @@ def open_url(url: str, browser: str | None = None, *, local_file: bool = False, 
             raise FileNotFoundError(f"{key.title()} is not installed on this PC.")
         winapi.user32.AllowSetForegroundWindow(-1)
         subprocess.Popen([exe, *_profile_args(key, profile), *(["--new-window"] if apart else []), url], creationflags=subprocess.CREATE_NO_WINDOW)
-        hwnd = _wait_for_window(before, BROWSERS[key][0], 10)
+        hwnd = _wait_for_window(before, BROWSERS[key][0], 10 if _existing_window(BROWSERS[key][0]) else 25)  # the first start on a slow PC
         where = key.title()
     else:
         os.startfile(url)

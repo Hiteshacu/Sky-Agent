@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 from skyagent import screen, sketch
 from skyagent.inputs import Control
@@ -23,9 +23,12 @@ class Board:
     AREA = Rect(100, 50, 1100, 750)
     NAMES = ("Select", "Pencil", "Fill", "Black", "Red", "Yellow", "Brown", "Gray")
 
-    def __init__(self, names=NAMES, tool="Select", stubborn=()):
+    def __init__(self, names=NAMES, tool="Select", stubborn=(), squares=()):
         self.image = Image.new("RGB", (1000, 700), "#d0d4da")
         ImageDraw.Draw(self.image).rectangle((60, 80, 940, 660), fill="white")
+        self.squares = [(c, (600 + 26 * i, 20)) for i, c in enumerate(squares)]  # colours without names, 18 pixels wide
+        for c, (x, y) in self.squares:
+            ImageDraw.Draw(self.image).rectangle((x, y, x + 17, y + 17), fill=c, outline="#444444")
         self.tool, self.colour, self.old, self.strokes, self.stubborn = tool, "black", [], 0, list(stubborn)
         self.buttons = [screen.Element(i, "Button", n, Rect(110 + 50 * i, 60, 150 + 50 * i, 90), selected=n == tool) for i, n in enumerate(names)]
 
@@ -46,9 +49,13 @@ class Board:
                 else:
                     self.colour = b.name.lower()
                 return
+        for c, (left, top) in self.squares:
+            if left <= x - 100 < left + 18 and top <= y - 50 < top + 18:
+                self.colour = c
+                return
         if self.tool == "Fill":
             self.old.append(self.image.copy())
-            ImageDraw.floodfill(self.image, (x - 100, y - 50), {"yellow": (255, 235, 0), "red": (230, 40, 40)}.get(self.colour, (0, 0, 0)))
+            ImageDraw.floodfill(self.image, (x - 100, y - 50), {"yellow": (255, 235, 0), "red": (230, 40, 40)}.get(self.colour) or ImageColor.getrgb(self.colour))
 
     def draw(self, points, _):
         self.strokes += 1
@@ -131,6 +138,13 @@ class Drawings(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertIn("brown", result.summary)
         self.assertIn("Not filled: wall, roof", result.summary)
+
+    def test_a_palette_without_names(self):
+        board = Board(names=("Select", "Pencil", "Fill"), squares=("#000000", "#7f7f7f", "#880015", "#ed1c24", "#ff7f27", "#fff200", "#22b14c", "#b97a57", "#ffffff"))
+        result, agent = drawing(board, HOUSE)
+        self.assertEqual(result.summary, "Drawn: wall, roof, door, smoke.")
+        (x, y), = sketch.on_screen([(50, 30)], agent._drawing.frame)
+        self.assertEqual(board.image.getpixel((x - 100, y - 50)), (0xED, 0x1C, 0x24))
 
     def test_colour_that_runs_out_is_taken_back(self):
         gap = [{"name": "wall", "shape": "box", "points": [[20, 20], [80, 80]], "fill": "none", "colour": "black"}, HOUSE[1]]
