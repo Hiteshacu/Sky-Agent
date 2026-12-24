@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, dates, followups, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, followups, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -466,7 +466,13 @@ class Tasker(_Base):
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
+        self._coded: list[coder.Coded] = []  # the coding questions that were worked on
+        self._unsolved: list[str] = []  # and those whose code is still wrong
+        self._code_here_allowed = ""  # the window in which code may run on this computer, for this work
         result = self._work_on(task, control, steps)
+        if result is not None and self._unsolved:
+            result.success = False
+            result.summary = result.summary.rstrip() + "\n\nNot solved: " + "; ".join(self._unsolved)
         if result is None or not result.success or len(self._proofs) < 3 and all(ok for ok, _ in self._proofs.values()):
             return result
         result.summary += "\n\nI checked every instruction:\n" + "\n".join(f"{'✓' if ok else '✗'} {part}" + (f" – not proven: {why}" if not ok and why else "") for part, (ok, why) in self._proofs.items())
@@ -501,7 +507,7 @@ class Tasker(_Base):
         ends = time.monotonic() + MINUTES * 60 * max(1.0, most / STEPS / 2)
         steps += self._way_there(task, control)
         history: list[str] = list(steps[-4:])
-        hard = bool(_QUESTIONS.search(goal))  # its answers need thinking
+        hard = bool(_QUESTIONS.search(goal) or coder.wanted(task))  # its answers need thinking
         asked_about: set[str] = set()  # what is on the page and was asked for nevertheless
         before: screen.Observation | None = None
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
@@ -630,11 +636,28 @@ class Tasker(_Base):
                     plan = []
                     self.host.status(f"Step {count}: thinking…")
                     ahead = self._quiz_step(mind, goal, observation, now, history, solved, control) if hard and not offered else None
+                    if ahead is None and hard and not offered:
+                        began = time.monotonic()
+                        coded = self._code_step(mind, goal, observation, now, history, said, control)
+                        if isinstance(coded, str):  # it was written, run and mended; that has its own limit
+                            ends += time.monotonic() - began
+                            history.append(coded)
+                            steps.append(coded[:400])
+                            self.host.status(coded[:200])
+                            if coder.is_all(goal, wanted):
+                                return RunResult(coded[:1].upper() + coded[1:] + ".", not self._unsolved, steps)
+                            continue
+                        ahead = coded
                 if ahead is None:
                     with control.thinking():
                         choice = mind.decide(messages, _form_without(useless, hard), lambda: control.stopped or control.has_messages, 900, deep=hard)
                 else:
                     choice = ahead
+            except Interrupted as error:
+                history.append(f"the work on the code was interrupted ({error}); look again")
+                continue
+            except Declined as no:
+                return RunResult(f"{no}. {_told_steps(steps)}".replace("..", ".").strip(), False, steps)
             except GroqError:
                 control.checkpoint()
                 if control.has_messages:  # the user said something meanwhile: that counts first
@@ -790,7 +813,7 @@ class Tasker(_Base):
         answer and go on without asking the AI again. None: this screen is something else, the AI looks at it as usual."""
         from . import choices
 
-        if not _ANSWERS.search(goal) or _ONE_OF_THEM.search(goal):
+        if not _ANSWERS.search(goal) or _ONE_OF_THEM.search(coder.plain_goal(goal)):
             return None
 
         def click(e: screen.Element) -> dict[str, Any] | None:

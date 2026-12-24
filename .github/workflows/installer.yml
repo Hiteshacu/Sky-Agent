@@ -88,6 +88,35 @@ jobs:
       - name: Old one, new one
         run: python -u practice/update_itself.py run dist/SkyAgent-Setup-0.16.0.exe dist/SkyAgent-Setup-0.16.1.exe
 
+  # The quiz with code, by the real AI: it writes, the page runs it, and the AI mends what is wrong.
+  coding:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[coding]')
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ["runner", "broken", "coder"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - name: The quiz with it
+        env:
+          SKY_MODEL: qwen3.5:9b
+          SKY_SLOW: "25"
+          SKY_TRACE: trace.jsonl
+        run: python -u practice/run_tasks.py ${{ matrix.task }}
+      - name: What it saw and answered
+        if: always()
+        run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
   # The real thing takes a while: only when asked for, or when the message of the commit says [model].
   model:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')

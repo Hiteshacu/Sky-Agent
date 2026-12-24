@@ -595,6 +595,53 @@ def passage(hwnd: int, element: Element | None) -> Passage | EditControl | None:
         return None
 
 
+_CODE_INPUT = re.compile(r"\b(?:inputarea|native-edit-context|ace_text-input|cm-content|codemirror\S*|monaco\S*)|editor content|^cursor at row \d+", re.IGNORECASE)
+
+
+def hidden_inputs(hwnd: int) -> list[Element]:
+    """The inputs of code editors that have no size of their own: the editor draws the code, and the input is only a point
+    where its cursor is. They are left out of what is seen, because nobody could click them; the place is still right."""
+    found: list[Element] = []
+    try:
+        uia = _uia()
+        edits = uia.client.ElementFromHandle(hwnd).FindAll(4, uia.client.CreatePropertyCondition(_TYPE, 50004))
+        walker = uia.client.RawViewWalker
+        for index in range(min(edits.Length, 60)):
+            e = edits.GetElement(index)
+            name, sort = _clean(e.CurrentName)[:150], _clean(e.CurrentClassName)[:80]
+            if e.CurrentIsPassword or not _CODE_INPUT.search(name) and not _CODE_INPUT.search(sort):
+                continue
+            r = e.CurrentBoundingRectangle
+            area = Rect(r.left, r.top, r.right, r.bottom)
+            if area.height < 2 or not (area.left or area.top):  # not even a place: the part of the page around it
+                around = walker.GetParentElement(e)
+                for _ in range(4):
+                    if around is None:
+                        break
+                    r = around.CurrentBoundingRectangle
+                    if r.right - r.left > 60 and r.bottom - r.top > 20:
+                        break
+                    around = walker.GetParentElement(around)
+                if around is None or around.CurrentControlType == 50030 and not (area.left or area.top):
+                    continue
+                if around.CurrentControlType != 50030:
+                    area = Rect(r.left, r.top, r.right, r.bottom)
+            found.append(Element(20_000 + index, "edit", name, area, None, None, bool(e.CurrentHasKeyboardFocus), False, True, _clean(e.CurrentAutomationId)[:80], "", sort))
+    except (OSError, AttributeError, ValueError):
+        pass
+    return found
+
+
+def cursor_in_box() -> bool:
+    """Is the cursor in something that takes words, however small it says it is?"""
+    try:
+        focused = _uia().client.GetFocusedElement()
+        return focused.CurrentControlType in (50004, 50030) and not focused.CurrentIsPassword and not (
+            focused.CurrentControlType == 50030 and winapi.window_info(winapi.root_window(winapi.foreground_window())).process in BROWSER_PROCESSES)  # there it is the page
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
 def focus_left(box: Element | None) -> bool:
     """Has the cursor gone from this box to somewhere else? A quick look for while something is typed."""
     try:

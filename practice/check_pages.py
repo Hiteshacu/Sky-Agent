@@ -15,6 +15,11 @@ def step(action,label="",text="",row="",**more):
         if not found: raise AssertionError(f"{label!r} is not on the screen:\n{shown}")
         return {"seen":"","left":"","action":action,"number":int(found[0]),"text":text,**more}
     return answer
+def mend(fault,line,first,last,new):
+    def answer(shown):
+        code,result=shown[shown.index("CODE:"):].split("RESULT:",1); assert fault in result and line in code,shown  # the whole code and the whole error are there
+        return {"why":"","fine":False,"changes":[{"first":first,"last":last,"new":new}]}
+    return answer
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
 ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the screen" for i in range(1,9)},"result":"Everything is chosen."}
 FIXED={
@@ -34,6 +39,12 @@ FIXED={
 "coder":[{"why":"1 + 3","answer":"C"},{"why":"DROP","answer":"B"},  # nobody is asked about "Submit answer" and "Next question" there
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;",then=ON),
  step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())",then=ON),{"why":"halves","answer":"C"},step("click","Finish quiz"),ok],
+"runner":[{"why":"def","answer":"B"},{"plan":"put each one in front","code":"def reverse_list(items):\n    result = []\n    for x in items:\n        result.insert(0, y)\n    return reslt"},
+ mend("NameError","4| ",4,4,"result.insert(0, x)"),mend("reslt","5| ",5,5,"    return result"),  # the first one without its spaces in front, as small AIs do
+ {"why":"-1 is the last","answer":"A"},{"plan":"sum by count","code":"def average(numbers)\n    return sum(numbers) / len(numbers)"},
+ mend("SyntaxError","1| ",1,1,"def average(numbers):"),mend("ZeroDivisionError","2| ",2,2,"    if not numbers:\n        return 0\n    return sum(numbers) / len(numbers)"),step("finished",text="All four questions are answered."),ok],
+"broken":[mend("[5, 3, 8]","4| ",4,4,"        result.insert(0, x)"),{"why":"","fine":True,"changes":[]},
+ mend("expected ':'","3| ",3,3,"for word in sentence.split():"),mend("cuont","6| ",6,6,'print("Found", count)'),{"why":"","fine":True,"changes":[]},mend("0","2| ",2,2,"best = numbers[0]"),{"why":"","fine":True,"changes":[]},step("finished",text="All three programs are mended."),ok],
 "seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
  step("click","View seats",row="Coast K"),{"best_1":"Seat L5","next_1":"Seat L6","place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
 class Fixed:
@@ -62,7 +73,7 @@ html=(S/"sites.html").read_text(encoding="utf-8"); R=[]; only=[n for n in sys.ar
 for name,answers in FIXED.items():
     if only and name not in only: continue
     page,t,said,check=T[name]; mind=Fixed(answers) if not VIA else through(VIA,Fixed(answers)); taskbrain.choose=lambda s,m=mind: m
-    try: log,r,dt,asked,conf,opened=job(html,page,t,said,yes=name in YES,limit=110+WAIT,show="--show" in sys.argv); good=bool(check(log,r)) and not opened and len(conf)==(name in YES) and r.success; told=r.summary
+    try: log,r,dt,asked,conf,opened=job(html,page,t,said,yes=name in YES,limit=110+WAIT,show="--show" in sys.argv); good=bool(check(log,r)) and not opened and len(conf)==ASKED.get(name,name in YES) and r.success; told=r.summary
     except Exception as e: good,told,log,dt,conf=False,f"{type(e).__name__}: {e}",[],0,[]
     R.append(good); print("OK  " if good else "FAIL",name,"|",told[:400].replace("\n"," / "),"|",log,conf,f"| {dt:.0f}s",flush=True)
     if PAGE_NOTES: print("     the page noticed:",PAGE_NOTES)

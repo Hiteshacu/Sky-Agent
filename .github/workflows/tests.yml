@@ -49,8 +49,8 @@ jobs:
       - name: The same pages through each kind of API
         if: always()
         run: |
-          python practice/check_pages.py shop seats coder mail --via claude; $bad = $LASTEXITCODE
-          python practice/check_pages.py shop seats coder mail --via openai; exit ($bad -bor $LASTEXITCODE)
+          python practice/check_pages.py shop seats coder runner broken mail --via claude; $bad = $LASTEXITCODE
+          python practice/check_pages.py shop seats coder runner broken mail --via openai; exit ($bad -bor $LASTEXITCODE)
       - name: Making things with real programs, with fixed answers instead of an AI
         if: always()
         run: python practice/check_making.py
@@ -104,5 +104,31 @@ jobs:
         if: always()
         with:
           name: chat
+          path: pictures
+          retention-days: 5
+  code:  # coding questions in the editors that sites use: written, run, and only the wrong lines mended
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Monaco, Ace and CodeMirror
+        run: |
+          mkdir $env:RUNNER_TEMP\editors; cd $env:RUNNER_TEMP\editors
+          npm init -y | Out-Null; npm install monaco-editor@0.58 ace-builds@1.45 codemirror@6 "@codemirror/lang-python@6" esbuild --no-audit --no-fund
+          'import {basicSetup, EditorView} from "codemirror"; import {python} from "@codemirror/lang-python"; import {indentUnit} from "@codemirror/language"; window.makeCM=(el,doc)=>new EditorView({doc,extensions:[basicSetup,python(),indentUnit.of("    ")],parent:el});' | Set-Content in.js
+          npx esbuild in.js --bundle --minify --outfile=cm.js
+      - name: Write, run, mend
+        run: python -u practice/real_code.py pictures "$env:RUNNER_TEMP\editors"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code
           path: pictures
           retention-days: 5

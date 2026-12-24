@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>Code Corner</title><style>body{font:16px sans-serif;margin:16px}#e{width:760px;height:230px;border:1px solid #888}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}</style>
+<h3 id=t></h3><div id=e></div><p><button id=go disabled>▶ Run code</button></p><div id=out></div>
+<script src="lib/ace-builds/src-min-noconflict/ace.js"></script><script src="lib/cm.js"></script><script src="lib/monaco-editor/min/vs/loader.js"></script>
+<script>
+// One coding question in one of the editors that sites use: ?k=area|ace|cm|monaco & c=write|mend|long
+const p=new URLSearchParams(location.search),k=p.get('k'),$=i=>document.getElementById(i),el=$('e'),esc=x=>x.replace(/</g,'&lt;');let n=0;
+fetch('/case?c='+p.get('c')).then(r=>r.json()).then(c=>{$('t').textContent=c.question;let get;
+ const ready=()=>{$('go').disabled=false;tell('ready',get())},tell=(what,code,result='')=>fetch('/state',{method:'POST',body:JSON.stringify({n:++n,what,code:code.replace(/\r\n/g,'\n'),result})});
+ if(k=='area'){el.innerHTML='<textarea id=w aria-label="Code" spellcheck=false style="width:100%;height:100%;box-sizing:border-box;font-family:monospace"></textarea>';$('w').value=c.code;get=()=>$('w').value;ready()}
+ if(k=='ace'){const a=ace.edit(el);a.session.setMode('ace/mode/python');a.setValue(c.code,-1);get=()=>a.getValue();ready()}
+ if(k=='cm'){const v=makeCM(el,c.code);get=()=>v.state.doc.toString();ready()}
+ if(k=='monaco'){require.config({paths:{vs:'lib/monaco-editor/min/vs'}});require(['vs/editor/editor.main'],()=>{const m=monaco.editor.create(el,{value:c.code,language:'python'});get=()=>m.getValue();ready()})}
+ $('go').onclick=async()=>{const code=get();$('out').innerHTML='<p>Running…</p>';const r=await(await fetch('/run',{method:'POST',body:JSON.stringify({code,tests:c.tests})})).json(),text=r.out+r.err;$('out').innerHTML=`<p>Output</p><pre>${esc(text)}</pre>`;tell('run',code,text)}});
+</script>

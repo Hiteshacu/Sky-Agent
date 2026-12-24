@@ -469,6 +469,7 @@ for _name, _restype, _argtypes in (
     ("GlobalLock", ctypes.c_void_p, (ctypes.c_void_p,)),
     ("GlobalUnlock", wintypes.BOOL, (ctypes.c_void_p,)),
     ("GlobalFree", ctypes.c_void_p, (ctypes.c_void_p,)),
+    ("GlobalSize", ctypes.c_size_t, (ctypes.c_void_p,)),
 ):
     getattr(_kernel32, _name).restype = _restype
     getattr(_kernel32, _name).argtypes = _argtypes
@@ -561,23 +562,106 @@ def clipboard_count() -> int:
     return int(winapi.user32.GetClipboardSequenceNumber())
 
 
+# Kept as they are when the clipboard is needed for a moment: everything that is plain memory. Pictures on the clipboard have
+# a copy of that kind (8, 17), from which Windows makes the others again.
+_NO_MEMORY = {2, 3, 9, 14, 0x80, 0x82, 0x83, 0x8E}
+_MOST_KEPT = 200_000_000
+
+
+def _whole_clipboard() -> list[tuple[int, bytes]] | None:
+    """Everything on the clipboard; None if it cannot be kept."""
+    if not _open_clipboard():
+        return None
+    kept: list[tuple[int, bytes]] = []
+    try:
+        formats, current = [], 0
+        while current := winapi.user32.EnumClipboardFormats(current):
+            formats.append(current)
+        for one in formats:
+            if one in _NO_MEMORY or 0x200 <= one <= 0x3FF:
+                continue
+            handle = winapi.user32.GetClipboardData(one)
+            pointer = _kernel32.GlobalLock(handle) if handle else None
+            if not pointer:
+                continue
+            try:
+                kept.append((one, ctypes.string_at(pointer, _kernel32.GlobalSize(handle))))
+            finally:
+                _kernel32.GlobalUnlock(handle)
+            if sum(len(data) for _, data in kept) > _MOST_KEPT:
+                return None
+        return kept if kept or not formats else None
+    finally:
+        winapi.user32.CloseClipboard()
+
+
+def _put_back(kept: list[tuple[int, bytes]]) -> bool:
+    if not _open_clipboard():
+        return False
+    try:
+        winapi.user32.EmptyClipboard()
+        for one, data in kept:
+            handle = _kernel32.GlobalAlloc(0x0002, len(data) or 1)
+            pointer = _kernel32.GlobalLock(handle) if handle else None
+            if not pointer:
+                continue
+            ctypes.memmove(pointer, data, len(data))
+            _kernel32.GlobalUnlock(handle)
+            if not winapi.user32.SetClipboardData(one, handle):
+                _kernel32.GlobalFree(handle)
+        return True
+    finally:
+        winapi.user32.CloseClipboard()
+
+
+@contextlib.contextmanager
+def kept_clipboard() -> Iterator[None]:
+    """In here the clipboard may be used; afterwards the user has back what was on it, also a picture or files."""
+    kept = _whole_clipboard()
+    if kept is None:
+        raise RuntimeError("what is on the clipboard now is too large or in use, so I cannot borrow it. Copy a word, then say it again")
+    try:
+        yield
+    finally:
+        _put_back(kept)
+
+
+def paste(text: str, control: Control) -> None:
+    """Put the text in at once, letter for letter. Only inside ``kept_clipboard``."""
+    if not to_clipboard(text):
+        raise RuntimeError("another program is using the clipboard. Please say it once more")
+    press("ctrl+v", control)
+    time.sleep(0.35)  # the program reads the clipboard after the key press
+
+
+def copied(control: Control) -> str | None:
+    """What is selected, by copying it; None if nothing was copied. Only inside ``kept_clipboard``."""
+    count = clipboard_count()
+    press("ctrl+c", control)
+    for _ in range(16):
+        if clipboard_count() != count:
+            control.sleep(0.04)  # some programs write it in two steps
+            return clipboard_text()
+        control.sleep(0.05)
+    return None
+
+
 def enter_long_text(text: str, control: Control, soft_breaks: bool = False) -> None:
     """Paste long text, then put the user's clipboard back.
 
-    If the clipboard holds something that could not be restored (an image, files,
-    formatted text), the text is typed instead.
+    If the clipboard holds something that could not be restored, the text is typed instead.
     """
-    saved = _plain_clipboard()
-    if saved is None or not _set_clipboard(text.replace("\r\n", "\n").replace("\n", "\r\n")):
-        if saved is not None:
-            _set_clipboard(saved)
+    kept = _whole_clipboard()
+    if kept is None or not to_clipboard(text):
+        if kept is not None:
+            _put_back(kept)
         type_text(text, control, soft_breaks)
         return
     try:
         press("ctrl+v", control)
         time.sleep(0.6)  # the app reads the clipboard after the key press
     finally:
-        _set_clipboard(saved)
+        _put_back(kept)
 
 
 def release_modifiers() -> None:

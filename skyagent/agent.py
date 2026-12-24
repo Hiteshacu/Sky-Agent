@@ -64,6 +64,7 @@ from .aware import Aware, not_heard
 from .brain import Brain
 from .browsers import Browsers, _EMPTY, exact_profiles
 from .choices import Choices
+from .coder import Coding
 from .events import Events
 from .drafts import Drafts
 from .config import DATA_DIR, Settings, logs_dir, reports_dir, write_log
@@ -89,6 +90,7 @@ from .store import Notes, Routines
 
 MAX_STEP_LOG = 14
 LONG_TEXT = 160  # longer text is pasted instead of typed
+_MOVED_IN = re.compile(r"\n[ \t]+\S")  # code: editors put spaces in front by themselves, so typed lines would get them twice
 SPOT_SECONDS = 120  # "scroll down" keeps using the part of the window scrolled this recently
 AGAIN_SECONDS = 15  # "again" and "a little more" refer to a command this recent
 GUIDE_TURNS = 5
@@ -243,7 +245,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -396,15 +398,17 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 task = self._request = whole = went_on
             self.host.clear_drawings()
             self._expected = 0
-            making = own is None and plan is None and not explicit and self._is_making(task)
+            if coding := plan is None and not product.ONLINE_AI and not self._beside and self._is_coding(task):  # questions with code: neither a file to make nor a text to correct
+                own = explicit = None
+            making = not coding and own is None and plan is None and not explicit and self._is_making(task)
             if self.mode == modes.DRIVE:
                 self._focus_target()
             elif self.mode == modes.BACKGROUND:
                 self._expected = self.host.target_window()
-            if plan is None and not product.ONLINE_AI and not making and own is None and not sense.explicit(task):
+            if plan is None and not product.ONLINE_AI and not making and not coding and own is None and not sense.explicit(task):
                 task = self._request = self.mind.fill(self._meant_before(self.mind.learned(task) or task))
             routine = self.routines.find(task) if plan is None else None
-            if not product.ONLINE_AI and plan is None and routine is None and not making and own is None and self.mode != modes.GUIDE:
+            if not product.ONLINE_AI and plan is None and routine is None and not making and not coding and own is None and self.mode != modes.GUIDE:
                 if not spoken and task not in self._doubts:
                     task = self._typed_task(task)
                 task = self._request = self._settled(task, lambda: control.stopped)
@@ -418,9 +422,9 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 result = self._run_routine(routine, control, steps)
             elif making and routine is None and (worked := self._make(task, control, steps)) is not None:
                 result = worked
-            elif plan is None and (jobs.is_job(task) or self._next_step(task)) and (worked := self._run_job(task, control, steps)) is not None:
+            elif plan is None and (coding or jobs.is_job(task) or self._next_step(task)) and (worked := self._run_job(task, control, steps)) is not None:
                 result = worked
-            elif plan is None and self._next_step(task):
+            elif coding or plan is None and self._next_step(task):
                 result = self._needs_task_ai(task, sure=True)
             else:
                 commands = instant.parse(task) if plan is None else None
@@ -2037,7 +2041,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             inputs.press("right", control)
             control.sleep(0.05)
         with control.whole():
-            if len(text) > LONG_TEXT:
+            if len(text) > LONG_TEXT or _MOVED_IN.search(text) and not soft and not safety.runs_commands(observation):
                 if left():
                     raise RuntimeError("The cursor is in another box, so nothing was typed")
                 inputs.enter_long_text(text, control, soft_breaks=soft)

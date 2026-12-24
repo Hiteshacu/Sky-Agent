@@ -1,9 +1,10 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
 in the page tells what is on it, and Sky's clicks and keys go only to that page.
 SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=claude (or openai, grok, nvidia; 1 = nvidia): the online AI, with the key in ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
-import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
+import contextlib, sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
+from run_python import run_python
 from skyagent import graph, apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
@@ -24,12 +25,20 @@ if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.sele
 els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
 const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
 const blocks={};document.querySelectorAll('pre').forEach(p=>{const raw=p.innerText;if(raw.includes('\n'))blocks[raw.replace(/\s+/g,' ').trim()]=raw});
-return{blocks,title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
+return{blocks,clip:window.__clip||'',copies:window.__copies||0,page:document.body.innerText,inBox:/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''),title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
 function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document.querySelectorAll('.pop').forEach(p=>{if(!p.contains(e))p.remove()});const b=e.closest('button,input,select,a,textarea,label')||e;if(b.disabled)return;if(b.tagName=='SELECT'){const r=b.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.style.cssText=`position:fixed;left:${r.left}px;top:${Math.min(r.bottom,innerHeight-26*b.options.length)}px;background:#fff;border:1px solid #333;z-index:99`;[...b.options].forEach((o,i)=>{const d=document.createElement('div');d.setAttribute('role','option');d.textContent=o.text;d.style.cssText='height:24px;min-width:140px';d.onclick=ev=>{ev.stopPropagation();b.selectedIndex=i;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));p.remove()};p.append(d)});document.body.append(p);return}
 if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
-function key(k){const e=document.activeElement||document.body;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
-(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
+const fire=e=>e.dispatchEvent(new Event('input',{bubbles:true}));
+function keyInBox(e,k){const v=e.value,back=e.selectionDirection=='backward',s=e.selectionStart,t=e.selectionEnd,to=back?s:t,from=back?t:s,sh=k.startsWith('shift+'),b=k.replace(/^shift\+/,'');
+const begin=i=>v.lastIndexOf('\n',i-1)+1,end=i=>{const j=v.indexOf('\n',i);return j<0?v.length:j};let p=null;
+if(b=='ctrl+home')p=0;if(b=='ctrl+end')p=v.length;if(b=='home')p=begin(to);if(b=='end')p=end(to);if(b=='left')p=Math.max(0,to-1);if(b=='right')p=!sh&&s!=t?t:Math.min(v.length,to+1);
+if(b=='down'){const n=end(to)+1;p=n>v.length?v.length:Math.min(end(n),n+to-begin(to))}if(b=='up'){const c=begin(to);p=c?Math.min(c-1,begin(c-1)+to-c):0}
+if(p!==null){sh?e.setSelectionRange(Math.min(p,from),Math.max(p,from),p<from?'backward':'forward'):e.setSelectionRange(p,p);return true}
+if(k=='ctrl+a'){e.select();window.__all=1;return true}if(k=='ctrl+c'){if(s!=t){window.__clip=v.slice(s,t);window.__copies=(window.__copies||0)+1}return true}
+if(k=='ctrl+v'){e.setRangeText(window.__clip||'',s,t,'end');window.__all=0;fire(e);return true}if(k=='delete'){e.setRangeText('',s,s==t?t+1:t,'end');window.__all=0;fire(e);return true}window.__all=0;return false}
+function key(k){const e=document.activeElement||document.body;if(e.tagName=='TEXTAREA'&&!/^(enter|esc|tab|backspace|alt.*)$/.test(k)&&keyInBox(e,k))return;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
+(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='clip')window.__clip=c.t;if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
 class Page:
     def __init__(self, html):
         self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=self.loads=0; me=self
@@ -40,6 +49,7 @@ class Page:
             def do_POST(s):
                 d=json.loads(s.rfile.read(int(s.headers["Content-Length"])) or b"null"); r=b""
                 if s.path=="/state": me.state.update(d)
+                elif s.path=="/run": r=json.dumps(run_python(d["code"],d.get("tests",""))).encode()
                 else:
                     if d:
                         if d.get("error"): PAGE_NOTES.append(d["error"])
@@ -86,6 +96,8 @@ def observe():
 inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
 inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
+inputs.clipboard_text=lambda: PAGE.ask("snap")["clip"]; inputs.clipboard_count=lambda: PAGE.ask("snap")["copies"]; inputs.to_clipboard=lambda t: bool(PAGE.ask("clip",t=t)); inputs.kept_clipboard=contextlib.nullcontext
+screen.hidden_inputs=lambda h: []; screen.cursor_in_box=lambda: PAGE.ask("snap")["inBox"]
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
 screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe()
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
@@ -95,7 +107,7 @@ def made():
     """The newest table that was written."""
     return tables.read(max(MADE.glob("*.*"),key=lambda p:p.stat().st_mtime))
 am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not remembered
-A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None
+A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None; A._page_lines=lambda s,o: PAGE.ask("snap")["page"].split("\n")
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
