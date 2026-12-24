@@ -580,7 +580,7 @@ class TheTaskAI(unittest.TestCase):
         with mock.patch.object(taskbrain.TaskBrain, "_laptop", laptop):
             answer = taskbrain.TaskBrain("qwen3.5:9b", False).decide([{"role": "system", "content": "Rules."}, {"role": "user", "content": "TASK"}], tasker.FORM, lambda: False)
         self.assertEqual(answer["action"], "wait")
-        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object", "seen: in a few words", '"then": [{"action"'):
+        for word in ('"number": 0', "click|type|press", "Answer only with one JSON object", "seen: in at most 20 words", '"then": [{"action"'):
             self.assertIn(word, shown[0][0]["content"])
 
     def test_without_a_task_ai_it_says_so_and_guesses_nothing(self) -> None:

@@ -25,6 +25,7 @@ from . import (
     ears,
     inputs,
     instant,
+    jobs,
     look,
     modes,
     names,
@@ -34,6 +35,7 @@ from . import (
     sense,
     voice,
     winapi,
+    workshop,
 )
 from .agent import Agent, RunResult
 from .config import Settings, write_log
@@ -51,6 +53,8 @@ from .voice import Listener, Speaker
 _UNFINISHED = frozenset(
     ["a", "an", "the", "my", "to", "in", "on", "at", "of", "for", "with", "and", "or", "then", "open", "launch", "start", "click", "search", "find", "go", "type", "write", "send", "message", "tell", "close", "minimize", "maximize", "switch", "play", "is", "um", "uh", "about", "from", "by", "into"]
 )
+_LONG = re.compile(r"(?:please |now |sky |can you |could you |i want you to )*(?:book|reserve|compare|list|read (?:each|every|all|the)|fill|find (?:me )?(?:the |a |an )|solve|answer|design|make|create|build)\b")
+_FREE_WORDS = re.compile(r"(?:please |now |sky |can you |could you )*(?:type|write|find|search|look for|google|play)\b")
 _COUNTS = re.compile(r"\b(?:click|open|select|choose|play|press|tap|pick|go to)(?: on)? (?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|\d+(?:st|nd|rd|th))$")
 _THING = re.compile(rf"(?:the )?(?:{instant._ITEM}|tab|window|button|box|field)s?")
 STOP_WORDS = {"stop", "stop it", "stop that", "stop now", "stop here", "stop there", "stop scrolling", "enough", "that's enough", "ok stop", "okay stop", "cancel", "cancel that", "cancel it", "abort", "ruko", "bas", "band karo"}
@@ -808,7 +812,11 @@ class App:
             return 0.0
         if plain.rsplit(" ", 1)[-1] in _UNFINISHED:
             return 1.6  # "open the ...": still thinking
-        return 0.65 if sure else voice.END_SILENCE
+        if sure:
+            return 0.65
+        # People stop to think in the middle of what is long or has free words, and nothing in the words tells it. A task of
+        # minutes may wait half a second longer; to begin with half of it costs more.
+        return 1.4 if jobs.is_job(words) or _LONG.match(plain) or workshop.makes(words) else 1.1 if _FREE_WORDS.match(plain) else voice.END_SILENCE
 
     def _understood(self, wav: bytes, agent: Agent) -> str:
         """The words in a recording: from Whisper, or from this PC when Whisper is slow, busy or away."""

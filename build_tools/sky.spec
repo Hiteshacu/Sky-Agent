@@ -9,7 +9,7 @@ a = Analysis(
     [str(root / "build_tools" / "start.py")],
     pathex=[str(root)],
     binaries=[(str(Path(sys.prefix) / "Scripts" / f"{n}.dll"), "runtime") for n in ("msvcp140", "vcruntime140", "vcruntime140_1")],  # for the offline AI (brain.py)
-    datas=[(str(root / "THIRD-PARTY.md"), "."), (str(root / "skyagent" / "silero_vad.int8.onnx"), "skyagent"), *([(str(info), "skyagent")] if info.exists() else [])],
+    datas=[(str(root / "THIRD-PARTY.md"), "."), (str(root / "skyagent" / "knowhow"), "skyagent/knowhow"), (str(root / "skyagent" / "silero_vad.int8.onnx"), "skyagent"), *([(str(info), "skyagent")] if info.exists() else [])],
     hiddenimports=["comtypes.stream", "comtypes.gen", "sherpa_onnx", "winrt.windows.foundation", "winrt.windows.foundation.collections", "winrt.windows.globalization", "winrt.windows.graphics.imaging", "winrt.windows.media.ocr", "winrt.windows.storage.streams"],
     excludes=["numpy", "unittest", "pydoc", "test", "mypy", "PIL.AvifImagePlugin", "PIL._avif", "PIL._webp", "PIL.ImageQt", "sqlite3", "lib2to3"],
 )

@@ -14,6 +14,7 @@ import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -27,7 +28,9 @@ HOST, PORT = "127.0.0.1", 11434
 CONTEXT = 8192
 KEEP = "30m"  # how long the model stays in memory after a task
 _last_warm = [-1e9]  # when the model was last loaded ahead
-ONLINE = "nvidia"  # the only online service that may be used for tasks
+ONLINE = "nvidia"  # the online service for tasks, unless the user chose another one
+SERVICES = ("nvidia", "gemini", "openrouter", "zai", "own")  # own: an address the user typed in
+_says_no: dict[str, int] = {}  # how many of the extras a model refused, so that each is offered only once
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
@@ -101,9 +104,11 @@ class Fell(GroqError):
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
-    def __init__(self, model: str, online: bool, key: str = "") -> None:
-        self.model, self.online, self._key = model, online, key
-        self.title = f"{model.split('/')[-1]} at NVIDIA (online)" if online else f"{model} on this laptop"
+    def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "") -> None:
+        self.model, self.online, self._key, self._service = model, online, key, service
+        self._base = address or providers.PROVIDERS[service].base
+        self._at = place(service, address)
+        self.title = f"{model.split('/')[-1]} at {self._at} (online)" if online else f"{model} on this laptop"
 
     # ------------------------------------------------------------------ asking
 
@@ -182,26 +187,29 @@ class TaskBrain:
     def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool) -> str:
         """The chosen model; if it is gone or too busy, the other ones of the same service."""
         why = "no answer"
-        for model in dict.fromkeys((self.model, *providers.PROVIDERS[ONLINE].models)):
-            extras: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": deep}}
+        others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS else ()
+        for model in dict.fromkeys((self.model, *others)):
+            known = f"{self._base} {model}"
+            refused = _says_no.get(known, 0)
             waited = 0
             while True:
                 if stop():
                     raise GroqError("Cancelled")
-                body = {"model": model, "messages": list(messages), "temperature": 0, "max_tokens": most + (THOUGHTS if extras.get("chat_template_kwargs", {}).get("enable_thinking", True) else 300), **extras}
+                body = {"model": model, "messages": list(messages), **_extras(refused, deep, most)}
                 status, reply, pause = self._post(body, stop, SLOWEST if deep else QUICKEST)
                 if status == 200:
+                    _says_no[known] = refused
                     text, cut = _words_of(reply)
                     if text.strip():
                         return text
                     if cut and deep:  # it used up all its words for thinking
-                        deep, extras = False, {"chat_template_kwargs": {"enable_thinking": False}}
+                        deep = False
                         continue
                     why = "an empty answer"
                 elif status in (401, 403):
-                    raise GroqError(f"{providers.PROVIDERS[ONLINE].title} did not accept the key. Please check it in Settings, Tasks.")
-                elif status in (400, 422) and extras:  # this model does not know the switch for thinking
-                    extras = {}
+                    raise GroqError(f"{self._at} did not accept the key. Please check it in Settings, Tasks.")
+                elif status in (400, 422) and refused < 2:  # this model does not know the switch for thinking, or only the newer names
+                    refused += 1
                     continue
                 elif status == 429 and waited < 3:
                     waited += 1
@@ -217,7 +225,7 @@ class TaskBrain:
     def _post(self, body: Mapping[str, Any], stop: Callable[[], bool], patience: float) -> tuple[int, Any, float]:
         """(status, answer, seconds to wait) from the service; status 0 if it could not be reached. Esc does not wait for it."""
         request = urllib.request.Request(
-            providers.PROVIDERS[ONLINE].base + "/chat/completions", json.dumps(body).encode(),
+            self._base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
             {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
         )  # fmt: skip
         got: list[tuple[int, Any, float]] = []
@@ -239,6 +247,36 @@ class TaskBrain:
             if stop():
                 raise GroqError("Cancelled")
         return got[0] if got else (0, "no answer", 0.0)
+
+
+def _extras(refused: int, deep: bool, most: int) -> dict[str, Any]:
+    """What goes with a question, from all to nothing special: services know different switches."""
+    if refused == 0:
+        return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}}
+    if refused == 1:
+        return {"temperature": 0, "max_tokens": most + THOUGHTS}
+    return {"max_completion_tokens": most + THOUGHTS}
+
+
+def place(service: str, address: str = "") -> str:
+    """Where the text of the screen goes, in words for the user."""
+    if service == "own":
+        return urllib.parse.urlsplit(address).hostname or "your own service"
+    return "NVIDIA" if service == "nvidia" else providers.PROVIDERS[service].title
+
+
+def address_fault(address: str) -> str:
+    """Why a key must not be sent to this address, or ""."""
+    try:
+        parts = urllib.parse.urlsplit(address.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return "that is no web address"
+    if parts.scheme == "http" and host in ("localhost", "127.0.0.1"):
+        return ""
+    if parts.scheme != "https" or not host or parts.username or parts.query or parts.fragment:
+        return "it has to look like https://api.example.com/v1"
+    return ""
 
 
 def _words_of(reply: Any) -> tuple[str, bool]:
@@ -295,8 +333,14 @@ def fitted(answer: Mapping[str, Any], form: Mapping[str, Any]) -> dict[str, Any]
 def choose(settings: Settings) -> TaskBrain | None:
     """The AI for tasks, as the user set it. Never online unless that was switched on."""
     if settings.task_ai == "online":
-        key = settings.other_keys().get(ONLINE, "")
-        return TaskBrain(settings.task_model.strip() or providers.PROVIDERS[ONLINE].models[0], True, key) if key else None
+        service, model = settings.task_service if settings.task_service in SERVICES else ONLINE, settings.task_model.strip()
+        if service == "own":
+            address, key = settings.own_api_address.strip().rstrip("/").removesuffix("/chat/completions"), settings.own_api_key.strip()
+            return TaskBrain(model, True, key, "own", address) if model and key and not address_fault(address) else None
+        key = settings.other_keys().get(service, "")
+        if any(model in p.models for name, p in providers.PROVIDERS.items() if name != service) and model not in providers.PROVIDERS[service].models:
+            model = ""  # it was chosen for another service
+        return TaskBrain(model or providers.PROVIDERS[service].models[0], True, key, service) if key else None
     if settings.task_ai == "laptop":
         here = on_this_pc()
         wanted = settings.local_model.strip()
@@ -326,5 +370,8 @@ def about(settings: Settings) -> str:
     if brain := choose(settings):
         return f"Longer tasks are done by {brain.title}."
     if settings.task_ai == "online":
-        return "Online tasks need an NVIDIA key."
+        if settings.task_service == "own":
+            fault = address_fault(settings.own_api_address)
+            return "Online tasks with your own service need its address, a model and a key." + (f" The address does not fit: {fault}." if fault and settings.own_api_address else "")
+        return f"Online tasks need {'an NVIDIA key' if settings.task_service not in SERVICES or settings.task_service == ONLINE else 'a key for ' + providers.PROVIDERS[settings.task_service].title}."
     return "No AI for longer tasks was found on this laptop. It needs Ollama with a model such as qwen3.5:9b (6.6 GB) and a good graphics card."

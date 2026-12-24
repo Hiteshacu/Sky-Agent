@@ -444,6 +444,28 @@ class ListeningTests(unittest.TestCase):
         self.assertGreater(ui.App._early(app, mock.Mock(), 0.6), 1.0)
         app._take_in.assert_not_called()
 
+    def waits(self, words: str, certain: str = "") -> float:
+        app = mock.Mock(busy=False, pending=None, open_jobs=0)
+        app.agent.doubts.return_value = False
+        app.agent.whole_name.return_value = False
+        app.settings.wake_word = False
+        app._special.return_value = ""
+        app.agent.heard.side_effect = lambda r: mock.Mock(text=r[0])
+        app.ears.readings.return_value = [words]
+        with mock.patch.object(ui.instant, "certain", return_value=certain):
+            return ui.App._take_early(app, mock.Mock(), 0.3, app.agent)
+
+    def test_long_instructions_get_time_to_think(self) -> None:
+        """People stop in the middle of "book a bus from Udupi ... to Bangalore". Short commands stay quick."""
+        for words in ("book a bus from Udupi", "find me a table for two", "answer the questions on this page", "design a 4 bit counter", "write a python program that sorts names"):
+            with self.subTest(words):
+                self.assertEqual(self.waits(words), 1.4)
+        for words in ("play some funny song", "search for red shoes", "type hello"):
+            with self.subTest(words):
+                self.assertEqual(self.waits(words), 1.1)
+        self.assertEqual(self.waits("open Notepad", "end"), 0.65)
+        self.assertEqual(self.waits("click Home", "now"), 0.0)
+
     def test_a_late_noun_is_no_new_command(self) -> None:
         app = mock.Mock(era=0, pending=None, busy=False, heard_at=("click the first", time.monotonic()))
         app.settings.wake_word = False

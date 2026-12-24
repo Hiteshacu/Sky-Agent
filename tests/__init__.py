@@ -46,3 +46,10 @@ def _programs(self):  # type: ignore[no-untyped-def]
 
 
 apps.AppIndex._load = _programs  # type: ignore[method-assign]
+
+# Nor does it start a program or write into the user's documents. Tests of the workshop bring their own answers.
+from skyagent import bench, workshop  # noqa: E402
+
+workshop.home = lambda: Path(_FOLDER.name) / "work"  # type: ignore[assignment]
+bench.on_this_pc = lambda: {"python": "python", "iverilog": "iverilog", "vvp": "vvp"}
+bench.Bench.run = lambda *_, **__: (_ for _ in ()).throw(AssertionError("a test started a program"))  # type: ignore[method-assign,assignment,return-value]

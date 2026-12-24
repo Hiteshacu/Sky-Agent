@@ -29,8 +29,8 @@ FIXED={
 "coder":[{"why":"1 + 3","answer":"C"},{"why":"DROP","answer":"B"},  # nobody is asked about "Submit answer" and "Next question" there
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;",then=ON),
  step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())",then=ON),{"why":"halves","answer":"C"},step("click","Finish quiz"),ok],
-"seats":[step("type","From","Udupi"),step("type","To","Bangalore"),step("click","Choose a day"),step("click","28"),step("click","Search buses"),step("click","View seats",row="Coast K"),{"weighed":"","number":2,"why":"in the middle, by the window"},step("click","Back to the buses"),step("click","View seats",row="Green Hills"),{"weighed":"","number":2,"why":"in the middle, by the window"},
- step("finished",text="Sea Breeze 21:30 ₹899, Coast King 20:15 ₹520, Green Hills 22:45 ₹1150, City Runner 09:00 ₹610."),ok]}
+"seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
+ step("click","View seats",row="Coast K"),{"best_1":2,"next_1":3,"place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
 class Fixed:
     title="fixed answers"; online=False
     def __init__(self,answers): self.answers=list(answers); self.half=len(answers)//2

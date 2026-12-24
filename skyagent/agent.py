@@ -67,6 +67,7 @@ from .safety import Declined, Instead, Level, Risk, Unverified
 from .sense import SURE
 from .skills import Skills
 from .tasker import Tasker
+from .workshop import Workshop
 from .media import Media
 from .travel import Travel
 from .store import Notes, Routines
@@ -227,7 +228,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -350,14 +351,15 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 return RunResult(managed, True, steps)
             self.host.clear_drawings()
             self._expected = 0
+            making = plan is None and not explicit and self._is_making(task)
             if self.mode == modes.DRIVE:
                 self._focus_target()
             elif self.mode == modes.BACKGROUND:
                 self._expected = self.host.target_window()
-            if plan is None and not product.ONLINE_AI and not sense.explicit(task):
+            if plan is None and not product.ONLINE_AI and not making and not sense.explicit(task):
                 task = self._request = self.mind.fill(self._meant_before(self.mind.learned(task) or task))
             routine = self.routines.find(task) if plan is None else None
-            if not product.ONLINE_AI and plan is None and routine is None and self.mode != modes.GUIDE:
+            if not product.ONLINE_AI and plan is None and routine is None and not making and self.mode != modes.GUIDE:
                 if not spoken and task not in self._doubts:
                     task = self._typed_task(task)
                 task = self._request = self._settled(task, lambda: control.stopped)
@@ -367,6 +369,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 result = self._run_guide(task, control, steps)
             elif routine is not None:
                 result = self._run_routine(routine, control, steps)
+            elif making and routine is None and (worked := self._make(task, control, steps)) is not None:
+                result = worked
             elif plan is None and jobs.is_job(task) and (worked := self._run_job(task, control, steps)) is not None:
                 result = worked
             else:

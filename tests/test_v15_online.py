@@ -32,6 +32,9 @@ def busy(code: int, pause: str = "") -> urllib.error.HTTPError:
 class Online(unittest.TestCase):
     """Nothing is sent: the made-up service gives these answers one after the other."""
 
+    def setUp(self) -> None:
+        taskbrain._says_no.clear()
+
     def ask(self, *answers: Any, deep: bool = False, model: str = SUPER) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         left, sent = list(answers), []
 

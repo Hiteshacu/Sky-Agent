@@ -56,6 +56,12 @@ class SettingsDialog:
             elif kind == "choice":
                 var = tk.StringVar(value=value)
                 widget = ttk.Combobox(page, textvariable=var, values=options["values"], state="readonly")
+            elif kind == "models":  # those of the chosen service, or any other that is typed in
+                var = tk.StringVar(value=value)
+                models = ttk.Combobox(page, textvariable=var)
+                service = self.vars["task_service"]
+                models.configure(postcommand=lambda: models.configure(values=["", *(providers.PROVIDERS[service.get()].models if service.get() in providers.PROVIDERS else ())]))
+                widget = models
             else:
                 var = tk.StringVar(value=value)
                 widget = ttk.Entry(page, textvariable=var, width=46, show="•" if kind == "secret" else "")
@@ -119,17 +125,25 @@ class SettingsDialog:
             note(f"Found: {', '.join(here)}. Empty: I use {here[0]}.")
         else:
             note("No fitting AI was found on this laptop. After installing Ollama, type in a terminal: ollama pull qwen3.5:9b (6.6 GB).")
-        note("online: works on every laptop, but the text on your screen is sent to NVIDIA while a task runs. " + providers.PROVIDERS[taskbrain.ONLINE].terms)
+        note("online: works on every laptop and needs an API key, but the text on your screen is sent to the service you choose while a task runs.")
+        add("Service for online", "task_service", "choice", values=list(taskbrain.SERVICES))
+        note("own: any service with an address like https://api.example.com/v1 that works like OpenAI's. For the others the model may stay empty; I then use the first one of the list.")
+        add("Model", "task_model", "models")
         if not product.ONLINE_AI:
-            add("AI for online", "task_model", "choice", values=["", *providers.PROVIDERS[taskbrain.ONLINE].models])
-            note(f"Empty: {providers.PROVIDERS[taskbrain.ONLINE].models[0]}. If it is too busy, I ask the next one of the list, with the same key.")
-            add("NVIDIA key (only for online)", "nvidia_api_key", "secret")
-            note("You get a key here. It is kept on this laptop and goes only to NVIDIA.", providers.PROVIDERS[taskbrain.ONLINE].key_page)
-            if taskbrain.ONLINE in keys_on_this_pc():
-                self.pc_keys = {taskbrain.ONLINE: tk.BooleanVar(value=taskbrain.ONLINE in s.keys_from_this_pc)}
-                row = page.grid_size()[1]
-                ttk.Checkbutton(page, variable=self.pc_keys[taskbrain.ONLINE], text="or use the NVIDIA key that is already on this PC").grid(row=row, column=1, sticky="w")
+            for name in taskbrain.SERVICES[:-1]:
+                service = providers.PROVIDERS[name]
+                add(f"{service.title.partition(' (')[0]} key", f"{name}_api_key", "secret")
+                note(f"{service.terms} Key: {service.key_page.removeprefix('https://')}", service.key_page)
+            here_already = {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
+            self.pc_keys = {n: tk.BooleanVar(value=n in s.keys_from_this_pc) for n in here_already}
+            for n, tick in self.pc_keys.items():
+                ttk.Checkbutton(page, variable=tick, text=f"or use the {providers.PROVIDERS[n].title.partition(' (')[0]} key that is already on this PC").grid(row=page.grid_size()[1], column=1, sticky="w")
+        add("Own service: address", "own_api_address", "text")
+        add("Own service: key", "own_api_key", "secret")
+        note("Keys stay on this laptop, and each goes only to its own service. A paid service costs money with every step.")
         note("off: longer tasks are not done.")
+        add("Making things", "workshop", "choice", values=["each start", "one yes", "off"])
+        note("Programs, chip and circuit designs, 3D parts, tables: I write files into Documents\\Sky Agent and try them with the programs you have. each start: I ask before I run anything. one yes: I ask once for each piece of work, and again if code does more than work in its folder. There is no closed-off area: what you allow runs like any other program on your PC.")
 
         page = new_page("Voice")
         add("Microphone", "hands_free", "check", text="keep listening until I switch it off")
