@@ -118,6 +118,31 @@ The owner asked: after "open red bus and search bus", a later "from Barkur to Ba
 
 Limits: details of a sort the list in `followups.SORTS` does not know ("with a window seat please") are new sentences for the old ways, not follow-ups. A detail replaces another one of the same sort; two days in one task ("on Friday and Sunday") are not kept apart. If the AI presses the button of the wrong row first, it is told so but does not always find the way to undo it.
 
+### New on 24 December, last: what people do with Skydive
+
+The owner asked for the full list of what people have Skydive do, a test of Sky against it, how Skydive does it, and the missing things built. The list with marks and sources is [SKYDIVE.md](SKYDIVE.md). Skydive does everything by clicking in the real programs while it watches live video. A 9B model on a laptop cannot do that, so files, tables and papers are done **directly by the program**, and the AI is asked only for what needs understanding.
+
+| File | What it does |
+|---|---|
+| `skyagent/desk.py` | Office work: takes the wish, puts the parts below together, checks each value of the AI against the paper or page it comes from |
+| `skyagent/files.py` | Which files are meant, the plan that is shown before Allow, moving without writing over anything, the diary for undo (`data/moved.json`), zip, doubles, finding by content |
+| `skyagent/tables.py` | Excel and CSV: numbers and dates in many spellings, questions computed by the program, months out of dates, charts, totals, comparing. Your file is never changed, a copy is made |
+| `skyagent/reading.py`, `papers.py` | Text out of PDF, Word, Excel, PowerPoint, pictures; Word files and slides written |
+| `skyagent/later.py` | Reminders, timers, "every Monday", "tell me when …" (`data/later.json`). `ui.App._remind` looks every second |
+| `skyagent/teacher.py` | "circle …", "where do I click …", "teach me step by step …"; the user clicks |
+| `skyagent/agent.py` | `own_way()` asks these before follow-ups, making and longer tasks; `_go_own_way()` does it |
+
+Rules that hold in it:
+
+- Moving and renaming show the whole plan first and wait for Allow. Nothing is deleted, not even doubles; they are only named.
+- Papers and new words of a window go to an online AI only after an Allow that names the service and how many files.
+- What was missed while Sky was off is told and **not** done later by itself. A thing that is waited for ends after a day.
+- If a question to a table has a part that is not understood, there is no number, or the task AI puts it as a calculation; it never computes itself.
+- A cell that begins with "=" stays words, so a web page cannot put a formula into the user's file.
+- A date that can be read two ways (03/12/2026) is read as Windows is set, and Sky says how it read it.
+
+New libraries: openpyxl, python-docx, python-pptx, pypdfium2, XlsxWriter, lxml. Their licences allow selling, see [THIRD-PARTY.md](THIRD-PARTY.md).
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -178,7 +203,11 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 621 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+**Office work, real Qwen3.5 9B, 24 December** (`practice/office.py`: made-up files in a temporary folder, each result judged by a check the AI does not see; no graphics card):
+
+@@OFFICE@@
+
+Tests: @@TESTS@@ On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -264,7 +293,8 @@ Need a Windows laptop, plugged in:
 10. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
 11. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
 12. Download the installer from GitHub (Actions → Installer), install it and go through both buttons of the first window: the whole way of Ollama and the model (9 GB) was **not** run on Windows, only its parts were tested. Then a real key: which of the four is quick and right enough? `SKY_ONLINE=1` runs all practice tasks with it.
-13. Sign the installer before customers get it: unsigned, Windows warns (SmartScreen) or refuses (Smart App Control). Azure Artifact Signing is about $10 a month but takes single persons only in the USA and Canada; elsewhere a company or an OV certificate is needed. Even signed files must first earn their reputation.
+13. **Office work on the real laptop:** put copies of some papers into a folder and say "sort the files in the folder … by type", "undo the last sorting", "put the receipts in the folder … into a spreadsheet with date, shop and total". Then: does Excel open the result, does "put Chrome on the left side" work, does the reminder ring, is a file in OneDrive that is only online left alone (it should be)? Scanned papers go through the text recognition of Windows, which was not tried on Linux.
+14. Sign the installer before customers get it: unsigned, Windows warns (SmartScreen) or refuses (Smart App Control). Azure Artifact Signing is about $10 a month but takes single persons only in the USA and Canada; elsewhere a company or an OV certificate is needed. Even signed files must first earn their reputation.
 
 Later ideas: a smaller model that also reads pictures of the screen, for laptops without a big graphics card ([MolmoWeb 2](https://huggingface.co/allenai/molmoweb2_4B) 4B, or [Fara1.5](https://github.com/microsoft/fara)); neither was tried. For selling: see [LAUNCH.md](LAUNCH.md) (name, signing, server, payments, privacy policy).
 

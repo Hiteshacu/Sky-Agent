@@ -90,6 +90,23 @@ The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same 
 | “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
 | “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
 
+**Office work without clicking** (new). Sky reads and writes the files itself, so it is quick and can be taken back:
+
+| Say | What happens |
+| --- | --- |
+| “Sort the files in my Downloads folder into folders by type”, “move all screenshots to a folder called Review” | Shows what would go where, waits for Allow, moves. “Undo the last sorting” brings everything back. Nothing is deleted or written over. |
+| “Rename the invoices in Downloads to date and company name” | Reads each one with the task AI and shows the new names first. |
+| “Find the PDF about the electricity bill”, “which files are the biggest”, “find duplicate files” | Looks at names and into the files. |
+| “Put the receipts in Downloads into a spreadsheet with date, shop and total” | One row for each paper. Only what stands in it is written; the rest stays empty and is named. |
+| “Collect the names and prices on this page into an Excel file” | Reads the page while scrolling. |
+| “Which month was best in sales.xlsx”, “make a bar chart by region”, “add a total row”, “compare budget.xlsx and expenses.xlsx” | Computed by the program, not by the AI. Your file stays as it was; changes go into a copy. |
+| “Make a presentation with five slides about electric cars”, “make a Word document from these notes” | Real .pptx and .docx files. Please read them before you use them. |
+| “Remind me at 5 pm to call Maple”, “every Monday at 9 open the sales page”, “cancel the timer” | Sky must be running. What was missed is told, not done later by itself. |
+| “Tell me when the download is finished”, “wait until the page shows Ready and then click Download” | Looks at the window every few seconds while you work on. |
+| “Circle the send button”, “teach me step by step how to make a pivot table here” | Marks the place and says what to do; you click. |
+
+All that people do with Skydive, and what Sky can and cannot do of it: [SKYDIVE.md](SKYDIVE.md).
+
 **Every instruction counts** (new): a long instruction is taken apart into its single instructions, also over several sentences. "Do not …" and "never …" become rules that hold for every step. At the end each one needs a proof in what was done or seen; a proof with a number or words that stood nowhere does not count. With three or more instructions you see the list with ✓ and ✗. Details nobody gave are asked for, not guessed.
 
 It asks before paying, submitting, sending and before typing words you did not say. It does not do real exams or hiring tests. This part is new and has had few tests: see [HANDOVER.md](HANDOVER.md).
@@ -225,7 +242,7 @@ Your own mouse and keys always win. Nothing glows and nothing is asked when you 
 
 **What leaves this laptop:** nothing goes to an AI company, neither your voice nor your screen. Web searches and pages open in your browser as if you had typed them. The two downloads come from GitHub and Hugging Face, once.
 
-**What it keeps:** `data\memory.json` holds what you told it to remember and the last 60 sentences of your conversation (at most 30 days), so that it can follow you. `data\memory.db` holds your tasks of the last 30 days with their sites and details (route, day, price …), of emails and messages only the first three words, and `data\memory.html` the last picture of it that you opened. It stays on this PC. Switch the conversation and the tasks off under Settings → Privacy. `data\logs\activity-….jsonl` holds the kind of each action, whether it worked and how long it took, but no words, names or window titles. For finding a fault you can switch on "Finding faults" under Settings → Privacy; these contain what you said, stay on this PC and are deleted after 7 days (the others after 30). **"Clear the history now"** on the same page deletes all logs, also those of older versions, which did contain texts, and the conversation; the facts stay until you say "forget everything".
+**What it keeps:** `data\memory.json` holds what you told it to remember and the last 60 sentences of your conversation (at most 30 days), so that it can follow you. `data\memory.db` holds your tasks of the last 30 days with their sites and details (route, day, price …), of emails and messages only the first three words, and `data\memory.html` the last picture of it that you opened. `data\later.json` holds your reminders until they are over or cancelled ("cancel all reminders"), `data\moved.json` where files were before the last sortings, for "undo". It stays on this PC. Switch the conversation and the tasks off under Settings → Privacy. `data\logs\activity-….jsonl` holds the kind of each action, whether it worked and how long it took, but no words, names or window titles. For finding a fault you can switch on "Finding faults" under Settings → Privacy; these contain what you said, stay on this PC and are deleted after 7 days (the others after 30). **"Clear the history now"** on the same page deletes all logs, also those of older versions, which did contain texts, and the conversation; the facts stay until you say "forget everything".
 
 **Offline limits.** Sky can follow supported sequences, fill named visible text fields and read text through Windows OCR. It cannot reliably plan arbitrary work inside unfamiliar software, interpret diagrams or understand Hindi speech. Give it named steps such as “click …” and “type …” when needed.
 
@@ -259,6 +276,13 @@ skyagent/
   tasker.py    longer tasks: look, decide, act, check
   rounds.py    one row of a list after the other, days in a calendar
   workshop.py  making things with files and programs
+  files.py     sorting, moving, renaming, finding files; the diary for undo
+  tables.py    Excel and CSV: read, compute, chart, compare, write
+  reading.py   the text of PDF, Word, Excel, PowerPoint, pictures
+  papers.py    writes Word files and slides
+  desk.py      office work: puts the four above together with the task AI
+  later.py     reminders, timers, waiting for something
+  teacher.py   marks places on the screen, teaches step by step
   bench.py     the folder of a piece of work, the programs that may run, their results
   knowhow/     advice for each sort of work, one page each
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
@@ -342,12 +366,14 @@ The graph follows the design of [Graphiti](https://github.com/getzep/graphiti) (
 | Your mouse and keyboard always win; it goes on afterwards | Yes |
 | Stop by button or Esc twice | Yes, and by voice |
 | Asks before it sends a message or deletes files for good | Yes, and it always waits for your answer |
-| Points, circles and writes notes on the screen | Partly: it circles what you name. It does not teach a whole program by itself |
+| Points, circles and writes notes on the screen | Yes: it circles what you name and teaches one step after the other (new, tried with made-up answers only) |
 | Colour of the drawings and speed of the mouse, on request | Yes |
 | Standing instructions ("use Outlook for email") | Partly: browser, profile, email program, asking, speaking, notes for single apps |
 | Bar at the top, can be moved and made small | Yes |
 | Several instructions in one breath | Yes, up to six |
-| New tasks of many steps in programs it has never seen, games, pictures, spreadsheets | No. This needs a large AI model; you give it the single steps |
+| New tasks of many steps in programs it has never seen | Partly, with the task AI; less surely than Skydive |
+| Files, spreadsheets, Word files, slides | Yes, directly instead of by clicking |
+| Games, drawing, editing pictures and videos, reacting to live video | No. Sky has no eyes for moving pictures |
 | Research with a written report | Yes, in your own browser tabs |
 | Works without internet and without usage limits | Sky Agent does (after the first download). Skydive needs both an account and the internet |
 

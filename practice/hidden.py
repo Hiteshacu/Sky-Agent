@@ -110,6 +110,7 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
         with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,1),"shown":messages[-1]["content"],"answer":r},ensure_ascii=False)+"\n")
         return r
     taskbrain.TaskBrain.decide=decide
+MARKED=[]
 def job(html,q,text,answers=(),yes=False,limit=110,show=True):
     """Run one task on one page, or several sentences one after the other; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
     global PAGE
@@ -120,6 +121,11 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
         def confirm(s,d,l,c): conf.append(d); print("   CONFIRM ->",yes,":",d[:200],flush=True) if show else None; return yes
         def ask(s,x): a=ANS.pop(0) if ANS else None; asked.append((x,a)); print("   ASKED:",x.replace(chr(10)," / ")[:200],"->",a,flush=True) if show else None; return a
         def own_window(s,h): return False
+        def say(s,x,*k): print("   SAYS:",x[:200],flush=True) if show else None
+        def draw(s,shapes,*k):
+            """A pupil who clicks what is marked, a moment later."""
+            MARKED[:]=[x.text for x in shapes]; r=shapes[0].rect
+            if "teach" in str(text): threading.Timer(1.5,lambda: PAGE.ask("click",x=(r.left+r.right)//2,y=(r.top+r.bottom)//2-TOP)).start()
         def target_window(s): return W
     def no(w): opened.append(w); print("   (would open",w,")",flush=True) if show else None; return apps.OpenResult("Opened.",W)
     apps.open_app=lambda i,n,w=False: no(n); apps.open_place=lambda p,*k: no(p.name); apps.open_url=lambda u,b=None,**k: no(u); A._open_browser=lambda s,k,n,c: no(k).message if hasattr(no(k),"message") else "opened"

@@ -8,6 +8,7 @@ import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 from skyagent import agent as agents
@@ -214,6 +215,26 @@ class TableTests(Folder):
         self.assertNotIn("99", r.summary)  # it is not in the paper
         self.assertIn("Left empty", r.summary)
 
+    def test_the_words_beside_the_buttons_go_into_the_table(self) -> None:
+        from skyagent import screen
+        from skyagent.winapi import Rect, WindowInfo
+
+        texts = [(Rect(20, 100 + 60 * i, 120, 120 + 60 * i), n) for i, n in enumerate(("Maple Air", "Birch Pro"))] + [(Rect(300, 100 + 60 * i, 380, 120 + 60 * i), p) for i, p in enumerate(("$540.00", "$810.00"))]
+        buttons = [screen.Element(i + 1, "button", "Add to basket", Rect(500, 100 + 60 * i, 600, 120 + 60 * i)) for i in range(2)]
+        page = screen.Observation(WindowInfo(1, "Shop - Personal - Microsoft Edge", "x", "msedge.exe", 1), Rect(0, 0, 800, 600), Rect(0, 0, 800, 600), buttons, "", None, texts)
+        shown: list[str] = []
+
+        def decide(messages: Any, *_: Any) -> dict[str, Any]:
+            shown.append(messages[-1]["content"])
+            return {"rows": [{"c1": "Maple Air", "c2": "$540.00"}, {"c1": "Birch Pro", "c2": "$999.00"}]}
+
+        with mock.patch.multiple(agents.Agent, _task_brain=lambda _: SimpleNamespace(online=False, title="an AI", decide=decide), _settled_screen=lambda *_: page, _do_scroll=lambda *_: "already at the bottom"):
+            r = self.say("collect the names and prices on this page into an Excel file")
+        self.assertIn("$810.00", shown[0])
+        self.assertTrue(r.success, r.summary)
+        self.assertEqual(tables.read(self.a._made).rows, [["Maple Air", 540], ["Birch Pro", None]])  # type: ignore[arg-type]
+        self.assertIn("Shop 20", r.summary)
+
     def test_papers_go_online_only_after_a_yes(self) -> None:
         (self.down / "receipt 1.txt").write_text("Receipt\nTotal 17.05")
         mind = SimpleNamespace(online=True, title="Claude (online)", decide=lambda *_: self.fail("it was sent"))
@@ -313,7 +334,7 @@ class ShowingTests(Folder):
         page = SimpleNamespace(window=SimpleNamespace(hwnd=1, title="Book"), elements=[], texts=[])
         from skyagent import tasker
 
-        with mock.patch.multiple(a, _task_brain=lambda: mind, _settled_screen=lambda *_: page, _until_done=lambda *_: ""), mock.patch.object(tasker, "view", lambda *_: tasker.View()), mock.patch("skyagent.screen.change_signature", lambda _: ""):
+        with mock.patch.multiple(a, _task_brain=lambda: mind, _words=lambda _: [], _settled_screen=lambda *_: page, _until_done=lambda *_: ""), mock.patch.object(tasker, "view", lambda *_: tasker.View()), mock.patch("skyagent.screen.change_signature", lambda _: ""):
             r = a.run("teach me how to make a pivot table", Control())
         self.assertEqual((r.success, r.summary), (True, "That is a pivot table."))
         self.assertEqual(a.host.messages, ["1. Click Insert."])  # type: ignore[attr-defined]

@@ -1,0 +1,95 @@
+# What people do with Skydive, and what Sky can do
+
+Written on 24 December 2026. The left side comes from 1,288 collected cases ([Wanli-Lee/awesome-skydive](https://github.com/Wanli-Lee/awesome-skydive)), two smaller lists and about 30 articles (at the end). OpenAI's own pages could not be opened from the cloud session, only what search engines and others say about them.
+
+**Read the marks with care.**
+
+- ✅ Sky does it. It was tried on practice pages or practice files.
+- 🟡 Partly, or only the way there is built and it was not tried for real.
+- ❌ Sky cannot do it.
+
+Nothing here was tried on real web sites, with a real voice, or on a real Windows desktop with somebody's own files.
+
+## How Skydive does it, and how Sky does it
+
+| | Skydive | Sky |
+|---|---|---|
+| Sees | live video of the whole screen, at OpenAI | the names, places and values of the controls of the window in front, and the words in its picture; nothing leaves the laptop unless you add a key |
+| Hears | voice goes straight into the model, all the time | speech is written down on the laptop at each short pause, then understood |
+| Acts | mouse and keyboard, for everything | mouse and keyboard in programs; files and tables **directly**, which is quicker and can be taken back |
+| Decides | one very large model in the cloud | rules first (at once), then a model on the laptop (Qwen3.5 9B), or the service whose key you add |
+| Asks first | before sending and deleting for good | before sending, deleting, paying, submitting, moving files, or sending papers to an online AI |
+| Limits | paid plan, some hours a week | none with the model on the laptop |
+
+The biggest difference: Skydive sorts files and fills spreadsheets by clicking in Finder and Excel, and people report wrong moves (3 of 5 screenshots moved). Sky reads and writes the files itself, counts what it did, never writes over a file, and says what is missing.
+
+## The big list
+
+"Before" is Sky on the morning of 24 December.
+
+| What people have Skydive do | Cases | Before | Now | How Sky does it, or why not |
+|---|---|---|---|---|
+| **Files:** sort Downloads, tidy the desktop, new names, move, zip, find doubles | 67 (desktop) | ❌ | ✅ | `files.py`: shows the plan, waits for Allow, moves, keeps a diary for "undo the last sorting" |
+| New names from what stands in the files (invoices → date and company) | | ❌ | ✅ | the task AI reads each file; only words that stand in it are used |
+| Find a file by what is in it | | ❌ | ✅ | looks into Word, Excel, PowerPoint, PDF, text and pictures |
+| Settings: dark mode, Bluetooth, volume | | ✅ | ✅ | |
+| Two windows side by side, programs at the start of Windows | | ❌ | 🟡 | built; not tried on a real Windows desktop |
+| **Data:** receipts or invoices → table | 35 | ❌ | ✅ | reads each paper, the total is added up by the program, what is not in the paper stays empty |
+| Page → Excel or CSV | | 🟡 | ✅ | reads the rows of the page while scrolling |
+| Questions to a table, totals, charts, doubles, comparing two files | | ❌ | ✅ | the program computes, never the AI; the old file stays as it was |
+| Changing cells in an open Google Sheet or Excel window | | 🟡 | 🟡 | step by step like any window; not tried |
+| Pivot tables, large formulas | | ❌ | ❌ | Sky gives totals per group instead, or teaches the steps |
+| **Research** with a report | 46 | ✅ | ✅ | own browser tabs, notes with the sources |
+| Research → Word file or table | | ❌ | 🟡 | built, tried with made-up answers only |
+| **Documents:** Word file, slides | 35 | ❌ | ✅ | written by the task AI, made as real .docx and .pptx |
+| Working on the look of slides | | ❌ | 🟡 | single changes step by step, no eye for beauty |
+| **Mail, chat, calendar** | 57 | ✅ | ✅ | practice pages; you see the whole message and press Allow |
+| Going through many emails, checking the calendar for a clash | | 🟡 | 🟡 | longer task over several pages; a 9B model does this less surely |
+| Joining meetings and speaking for you | | ❌ | ❌ | not wanted either: Sky does not pretend to be you |
+| **Shopping:** compare, best rated, into the basket | 23 | ✅ | ✅ | stops before paying |
+| **Travel:** bus, flight, hotel, route | 26 | ✅ | 🟡 | the bus is tried on a practice page; flights and hotels go the same general way and were not tried |
+| **Forms, bookings, services** | 14 + 6 | ✅ | ✅ | stops before submitting; signing in, codes and captchas stay with you (with Skydive too) |
+| **Reminders, timers, "every Monday …"** | | ❌ | ✅ | `later.py`; Sky must be running |
+| **Waiting:** "tell me when the download is finished", "when the page shows Ready, click Download" | 52 (several things at once) | ❌ | ✅ | reads the window every few seconds in the background |
+| Several tasks truly at the same time | | ❌ | ❌ | one mouse, one task; the next ones wait in line |
+| **Guidance:** circle a button, "where do I click", teaching step by step | 39 + 11 | 🟡 | 🟡 | `teacher.py`: marks the place, you click, it goes on by itself. Tried with made-up answers only |
+| **Questions about the screen**, a PDF, an error message | 16 | ✅ | ✅ | reads words; it does not understand photos |
+| **Music and video:** search, play, pause, next, speed | 29 | ✅ | ✅ | practice page |
+| **Social media:** write a post or comment, sum up comments | 42 | 🟡 | 🟡 | longer task, Allow before posting; not tried on real sites |
+| **Testing web pages:** try a form, find dead links | 26 | ❌ | 🟡 | longer task; not tried |
+| **Programs** (Python, a web page, SQL) | 17 | ✅ | ✅ | writes, runs, reads the result, mends |
+| **Handing work to coding agents** | 32 | ❌ | 🟡 | "every …" and "wait until … then" help; no own link to them |
+| **Engineering:** chips, circuits | 22 | 🟡 | 🟡 | see the results in [HANDOVER.md](HANDOVER.md) |
+| **3D parts** | 27 | 🟡 | 🟡 | from a description with sizes (OpenSCAD); not by eye in Blender |
+| **Accessibility:** using the PC without hands | 12 | ✅ | ✅ | voice only, numbers on the controls, works without internet |
+| **Dictation** | 21 (voice) | ✅ | ✅ | English |
+| Live captions and translation of others | | ❌ | ❌ | Sky hears only you |
+| **Business:** leads and prices into a table | 20 + 11 | ❌ | 🟡 | research → table |
+| **Finance:** bills, statements, comparing | 40 | ❌ | ✅ | tables; Sky does not trade and does not pay |
+| **Pictures and video editing** | 79 + 19 | ❌ | ❌ | needs eyes. Sky presses menus you name, or shows where to click |
+| **Design** (Figma, Canva), drawing | 87 | ❌ | ❌ | the same |
+| **Games** | 124 | ❌ | ❌ | needs live video. People report that Skydive loses fast games too |
+| **Reacting to live video or the camera** | 69 + 18 + 9 | ❌ | ❌ | Sky has no video |
+| **Board games, chess by eye** | 49 | ❌ | ❌ | the same |
+| **Robots, machines, phones on a cable** | 52 + 38 | ❌ | ❌ | only what has a window with named buttons |
+| **Food, care, home** | 13 + 5 | 🟡 | 🟡 | search, basket, reminders |
+
+The numbers are the cases of that kind in the collection; they say what people like to show, not what they do every day.
+
+## Which way does a sentence go?
+
+| Sentences | Before | Now |
+|---|---|---|
+| `practice/phrases/skydive.txt`, 84, one for each kind of work. The rules were made with them | 38 | 82 |
+| `skydive2.txt`, 42 others, written after the rules | – | **34 at the first try**; 42 after the gaps were closed |
+
+This shows only that Sky begins the right kind of work, not that it ends well. Of the two that count as wrong, "what is on my screen" needs a real window, and "whenever I say start my day …" becomes a routine, which is right.
+
+## Results of the work itself
+
+See "Office work" in [HANDOVER.md](HANDOVER.md). Run it yourself: `python practice/office.py` (makes its own files in a temporary folder and opens no program).
+
+## Sources
+
+Cases: [Wanli-Lee](https://github.com/Wanli-Lee/awesome-skydive), [cnych](https://github.com/cnych/awesome-skydive), [Huangzisu](https://github.com/Huangzisu/awesome-skydive), [75 demos](https://suedeai.ai/blog/openai-skydive-gpt-6-3-astra-use-cases), [15 demos](https://www.franksworld.com/2026/12/18/the-15-craziest-openai-skydive-demos-you-have-to-see-to-believe/), [30 demos](https://damex.digital/blog/openai-skydive-review/), [15 use cases](https://torimukami.com/chatgpt-skydive-use-cases/), [7 use cases](https://www.clientascension.io/blogs/chatgpt-skydive-use-cases), [10 business uses](https://note.com/engineer_words/n/n6b44caf61097?hl=en).
+How it works and where it fails: [Meet Skydive](https://openai.com/index/meet-skydive/), [help page](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows), [architecture](https://agentconn.com/blog/openai-skydive-agent-architecture/), [five tasks and a trap](https://dev.to/aleksei_aleinikov/chatgpt-skydive-review-i-gave-it-my-mac-five-tasks-and-a-trap-26hc), [hands-on tests](https://goremy.ai/blog/articles/openai-skydive-computer-use-hands-on), [limits in the browser](https://skydivechatgpt.org/blog/chatgpt-skydive-browser-automation-limits), [48 hours](https://medium.com/activated-thinker/openai-skydive-explained-2026-how-it-works-what-it-costs-and-what-people-built-in-48-hours-104e1882892c), [openSkydive](https://github.com/ThinkFlowLab/openSkydive).

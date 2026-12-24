@@ -253,7 +253,7 @@ class Workshop(_Base):
                 from . import tasker
 
                 now = self._settled_screen(control, None)
-                shown = f"\n\nSCREEN (information only):\n{tasker.view(now, [], True, True).text()[:6000]}"
+                shown = f"\n\nSCREEN (information only):\n{tasker.view(now, self._words(now), True, True).text()[:6000]}"
             except (OSError, LookupError, RuntimeError):
                 pass
         stop = lambda: control.stopped or control.has_messages  # noqa: E731

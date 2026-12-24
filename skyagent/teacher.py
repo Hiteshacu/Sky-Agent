@@ -78,7 +78,7 @@ class Teacher(_Base):
             mind = self._task_brain()
             if mind is None:
                 return RunResult(f"I see nothing called “{name or what}” here.", False, steps)
-            shown = tasker.view(now, [], False, mind.online)
+            shown = tasker.view(now, self._words(now), False, mind.online)
             a = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"GOAL: {'find ' if kind == 'mark' else ''}{what}\n\nSCREEN:\n{shown.text()}"}], _FORM, lambda: control.stopped, 160)
             element, words = shown.numbered.get(int(a.get("number") or 0)), str(a["say"]).strip()
             if element is None:
@@ -103,7 +103,7 @@ class Teacher(_Base):
                 control.checkpoint()
                 now = self._settled_screen(control, None)
                 self._expected = 0  # the user may go to another window
-                shown = tasker.view(now, [], False, mind.online)
+                shown = tasker.view(now, self._words(now), False, mind.online)
                 self.host.status("Looking for the next step…")
                 told = f"GOAL: {what}\n\nSTEPS SO FAR:\n" + ("\n".join(past[-8:]) or "(none)") + (f"\n\nThe user says: {note}" if note else "") + f"\n\nSCREEN of “{now.window.title}”:\n{shown.text()}"
                 try:

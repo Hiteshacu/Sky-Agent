@@ -61,8 +61,8 @@ class Sheet:
 def _columns(text: str) -> list[str]:
     m = _WITH.search(text.strip(" ."))
     said = m["c"] if m else ""
-    if not said and (m := re.search(r"\b(?:collect|get|list|extract|copy|gather|grab|take|put)(?: me)? (?:the |all )*(?P<c>[\w ]+?(?:,? and [\w ]+?|, [\w ,]+?)) of\b", text, re.IGNORECASE)):
-        said = m["c"]
+    if not said and (m := re.search(r"\b(?:collect|get|list|extract|copy|gather|grab|take|put|save|write|export)(?: me)? (?:the |all )*(?P<c>[\w ]+?(?:, [\w ,]+?)?(?:,? and [\w ]+?)?) (?:of|(?:on|from|in) (?:this|the))\b", text, re.IGNORECASE)):
+        said = m["c"] if re.search(r",|\band\b", m["c"]) else ""  # "the search results on this page" names no columns
     parts = [_TALKY.sub("", p.strip()) for p in re.split(r",| and | & |/| plus ", said) if p.strip()]
     return [re.sub(r"s$", "", p) if p in ("names", "prices", "titles", "dates", "ratings", "links", "views") and p != "views" else p for p in parts if len(p) < 30][:10]
 
@@ -645,12 +645,12 @@ class Desk(_Base):
         mind = None if first else self._task_brain()
         if mind is None and first is None:
             raise ValueError(f"I see no plain table here. To pick things out of a page I need the task AI. {taskbrain.about(self.settings)} See Settings, Tasks.")
-        columns = first.columns if first else wish.columns or self._heads(mind, wish.text, tasker.view(now, [], True, True).text(), control)
+        columns = first.columns if first else wish.columns or self._heads(mind, wish.text, tasker.view(now, self._words(now), True, True).text(), control)
         rows: dict[str, list[Any]] = {}
         left_out, still = 0, 0
         for turn in range(SCREENS):
             control.checkpoint()
-            seen = tasker.view(now, [], True, True).text()
+            seen = tasker.view(now, self._words(now), True, True).text()
             loose = loosened(seen)
             fresh = self._more_of(now, columns) if first else self._rows(mind, wish.text, columns, seen, control)
             before = len(rows)
@@ -681,7 +681,7 @@ class Desk(_Base):
         if not lines:
             return RunResult("I found no such rows on this page.", False, steps)
         table = Table([c[:1].upper() + c[1:] for c in columns], [list(r) for r in lines], "Page").typed()
-        title = files.clean_name(re.sub(r" [-–—|] [^-–—|]*$", "", now.window.title))[:50] or "Page"
+        title = files.clean_name(re.sub(r"(?: [-–—|] (?:Personal|Work|Profile \d+|InPrivate))?(?: and \d+ more pages?)? [-–—|] [^-–—|]*$", "", now.window.title))[:50] or "Page"
         aim = tables.write(self._made_in() / f"{title} {date.today().isoformat()}{wish.end}", [table])
         self._made = aim
         steps.append(f"{len(lines)} rows")
@@ -767,7 +767,7 @@ class Desk(_Base):
             material, title = reading.text_of(path, 16_000), path.stem
         elif wish.source == "screen":
             now = self._settled_screen(control, None)
-            material = (now.focused_text or "") if len(now.focused_text or "") > 80 else now.page_text or tasker.view(now, [], True, True).text()
+            material = (now.focused_text or "") if len(now.focused_text or "") > 80 else now.page_text or tasker.view(now, self._words(now), True, True).text()
             title = re.sub(r"^\*|\s[-–—|]\s[^-–—|]*$", "", now.window.title).strip() or "Notes"
             if len(material.strip()) < 20:
                 return RunResult("I see no text here that I could use. Open your notes and say it again.", False, steps)

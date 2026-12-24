@@ -76,7 +76,7 @@ TASKS = {
     "total": ("add a total row to the expenses table in my Documents", lambda P, r, h: "960.80" in r.summary and len(sheet(h).rows) == 4),
     "twice": ("find the duplicates in expenses.xlsx", lambda P, r, h: len(sheet(h).rows) == 3),
     "differ": ("compare the two files budget.xlsx and expenses.xlsx and tell me what is different", lambda P, r, h: all(w in r.summary for w in ("Gifts", "Bus", "480", "500"))),
-    "receipts*": ("put the receipts in my Downloads folder into a spreadsheet with date, shop and total", lambda P, r, h: sorted(zip(map(str, sheet(h, "date")), sheet(h, "total"))) == [("2026-11-28", 25.5), ("2026-12-03", 5.3), ("2026-12-14", 17.05), ("2026-12-21", 9.6)] and all(any(w in str(s).lower() for w in ("grocer", "hardware", "bookshop", "maple")) for s in sheet(h, "shop"))),
+    "receipts*": ("put the receipts in my Downloads folder into a spreadsheet with date, shop and total", lambda P, r, h: sorted(zip([str(d)[:10] for d in sheet(h, "date")], sheet(h, "total"))) == [("2026-11-28", 25.5), ("2026-12-03", 5.3), ("2026-12-14", 17.05), ("2026-12-21", 9.6)] and all(any(w in str(s).lower() for w in ("grocer", "hardware", "bookshop", "maple")) for s in sheet(h, "shop"))),
     "rename*": ("rename the invoices in my Downloads folder to date and company name", lambda P, r, h: any(p.name.startswith("2026-10-05 Birch") for p in P["Downloads"].iterdir()) and any(p.name.startswith("2026-11-19 Willow") for p in P["Downloads"].iterdir())),
     "question*": ("which month was the weakest for Kettle in sales.csv", lambda P, r, h: r.summary.startswith((lambda t: min(t, key=lambda k: t[k]))(months(P, "Kettle")))),
     "slides*": ("make a presentation with five slides about electric cars", deck_ok),
