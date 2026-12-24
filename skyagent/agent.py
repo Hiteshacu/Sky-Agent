@@ -253,6 +253,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._follows: Thread | None = None  # the task that the present instruction goes on with
         self._where = ""  # the site or program of the present task
         self._waiting = False  # it ended with a question that the next sentence answers
+        self._changed_task = ""  # the task with what the user changed while it was being done
         self._settled_details = ""  # what the user answered on the way: "from Barkur to Bangalore on 28 December"
         self.results: dict[str, str] = {}  # text produced by Groq: R1, R2, ...
         self._expected = 0  # the window keystrokes and clicks are meant for
@@ -349,7 +350,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._spoken = spoken
         self._recorded = []
         self._done = []
-        self._follows, self._where, self._waiting, self._settled_details = None, "", False, ""
+        self._follows, self._where, self._waiting, self._settled_details, self._changed_task = None, "", False, "", ""
         first_words, whole = task, ""
         control.on_resume = self._after_takeover
         ignored = False
@@ -483,6 +484,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         small = commands is not None and all(c.action not in _BEGINS_TASK for c in commands) and not jobs.is_job(whole)
         if small or not result.success and not self._where:
             return
+        whole = self._changed_task or whole
         goes_on = self._follows is not None
         if goes_on and followups.next_step(said):
             whole = followups.with_step(self._follows.goal, said)  # type: ignore[union-attr]

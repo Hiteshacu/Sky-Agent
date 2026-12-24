@@ -275,6 +275,17 @@ class InALongerTask(LongerTasks):
         self.assertFalse(result.success)
         self.assertIn("Still missing", self.ai.steps[2])
 
+    def test_a_detail_said_while_it_works_changes_the_task(self) -> None:
+        control = Control()
+
+        def change(_: str) -> dict[str, Any]:
+            control.tell("make it three seats")
+            return step("click", 1)
+
+        self.run_task(self.CINEMA, change, step("finished", text="Three seats."), WHOLE, control=control)
+        self.assertRegex(self.ai.steps[1], r"TASK: check the timings of River Song and select the 6 pm show for three seats\n")
+        self.assertNotIn("two seats", self.ai.steps[1].split("STEPS SO FAR")[0])
+
     def test_earlier_steps_are_shown_as_information(self) -> None:
         agent = agent_module.Agent(Settings(), base.FakeHost(False))
         agent.graph.did("search bus from Barkur to Bangalore", "search bus from Barkur to Bangalore", "12 buses shown", True, "redBus")

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, dates, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, dates, followups, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -450,6 +450,9 @@ class Tasker(_Base):
     """Part of the agent."""
 
     _where: str  # the site or program the task is in
+    _changed_task: str
+    _request: str
+    _expected: int
 
     def _task_brain(self) -> taskbrain.TaskBrain | None:
         if self.mode != modes.DRIVE:
@@ -530,9 +533,14 @@ class Tasker(_Base):
             if time.monotonic() > ends:
                 return RunResult(f"I stopped after {int((MINUTES * most) / STEPS)} minutes. So far: {_short(history)}", False, steps)
             for message in control.take_messages():
-                goal += f"\nNEW INSTRUCTION from the user, it comes first: {message}"
                 said += "\n" + message
-                wanted += [f"NEW: {p}" for p in jobs.parts(message)]
+                if changed := followups.merged(message, self._request):  # "make it Friday": one task, with the other day in it
+                    goal, self._request = goal.replace(self._request, changed) if self._request in goal else f"{goal}\nNEW INSTRUCTION from the user, it comes first: {changed}", changed
+                    self._changed_task = changed
+                    wanted[:] = jobs.parts(changed) or [changed]
+                else:
+                    goal += f"\nNEW INSTRUCTION from the user, it comes first: {message}"
+                    wanted += [f"NEW: {p}" for p in jobs.parts(message)]
                 self._forbidden += jobs.rules(message)
                 figures |= set(_NUMBER.findall(message))
                 history.append(f"the user said: {message[:160]}")
@@ -872,6 +880,7 @@ class Tasker(_Base):
         shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
         answer = mind.decide([{"role": "system", "content": _CHECK}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
+        self._proofs = {}
         for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
             proof = str(answer.get(f"proof_{i}") or "").strip()
             if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(proof, shown)):
