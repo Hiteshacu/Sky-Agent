@@ -235,7 +235,7 @@ Measured:
 | 63 sentences in front of a chat (the rules were made with them) | few had a proper way | 63 |
 | **Real Edge and a real Electron window** (`real_chat.py`): ask, read, type, old chats, buttons | – | 132 of 132 (three kinds of window, 22 requests each, everything twice; the first run had 45 of 66) |
 
-It learns a room in 10 to 15 seconds of sound; before that the older guard has to help. Tried and not better: learning several times from one piece, faster forgetting at the start.
+It learns a room in 10 to 15 seconds of sound in the simulation, but **on real Windows it takes about half a minute** until it is good: in the last 8 runs only the first two commands were ever missed (10 of 16), never one of the six after them (48 of 48). And it forgot everything whenever the microphone was switched off. So what was learnt is now kept (`Canceller.again`, `save`; `data/room.npz`, 250 KB, holds how the loudspeaker sounds at the microphone, no sound). When listening starts again, the echo itself tells the new delay (up to 50 ms off); if nothing fits, as with a headset, all is learnt anew after 3 seconds. In the simulation the echo is 38 to 50 dB less one second after the start; from nothing that takes 6 to 8 seconds there. On real Windows: AGAIN_RESULT Tried and not better: learning several times from one piece, faster forgetting at the start.
 
 Mended on the way: "play lofi music and open Notepad" opened the music folder as soon as Sky knew which words are ordinary English (every unusual name of a singer could do that), and "play the song Shape of You" was not understood at all. Of 48 such sentences with made-up names 34 were right, now all 48.
 
@@ -276,7 +276,7 @@ installed copy: a minute after the start and every 12 hours → update.json → 
 
 The choice in Settings: auto, ask, off. Only one file is asked for, without anything about the user; GitHub sees the internet address, as with every download.
 
-`practice/update_itself.py` is the proof, with its own job in the workflow "Installer": two real installers, a key made for the run, a server on the same PC. First run: 14 of 14 checks right (found, wrong signature refused, downloaded, installed when quitting and at the next start in 9 s, settings kept).
+`practice/update_itself.py` is the proof, with its own job in the workflow "Installer": two real installers, a key made for the run, a server on the same PC. 17 of 17 checks right in two runs: found, a wrong signature refused, downloaded, installed when quitting and at the next start (8 s), "Update now" pressed with the mouse (9 s), settings kept.
 
 **To switch updates on, the owner has to** (steps in [LAUNCH.md](LAUNCH.md#updates)): make the key once, save the secret on GitHub, bring this branch to `main` (GitHub shows a workflow with a button only from there), and press Release. **Copies given out before the key was in the code cannot update themselves**: make the key before the first customer.
 

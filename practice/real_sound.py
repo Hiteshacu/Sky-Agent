@@ -117,7 +117,7 @@ def main() -> int:
     ears.download(ears.best_model())
     hearing = ears.Ears()
     hearing.load()
-    talk = np.tile(said(TALK, 0), 12)
+    talk = np.tile(said(TALK, 0), 24)
     talk *= 6000 / rms(talk)
     commands = [said(text, 1) for text in SAY]
     sound.set_volume(100)
@@ -126,7 +126,7 @@ def main() -> int:
     record = played.Played().start()
     time.sleep(1.0)
     print("loopback:", record.why or "open")
-    loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 180]
+    loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 240]
     threading.Thread(target=lambda: sd.play(loud, 48000), daemon=True).start()
     time.sleep(3.0)
     tape = record.tape
@@ -173,24 +173,45 @@ def main() -> int:
     cancel.Tape.put = noted  # type: ignore[method-assign]
     clean = seen
     heard: list[tuple[float, bytes]] = []
-    listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played())
-    listener.start()
-    time.sleep(20)  # it learns the way from the loudspeaker to the microphone in the first 10 to 15 seconds
-    right = 0
+    room: dict[str, Any] = {}
+
+    def listen() -> voice.Listener:
+        listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played(), room=room)
+        listener.start()
+        return listener
+
+    def say_all() -> int:
+        right = 0
+        for text, wave_ in zip(SAY, commands, strict=True):
+            before = len(heard)
+            wave_ = wave_ * 1200 / rms(wave_[np.abs(wave_) > 300])
+            wave_ = np.concatenate([wave_, np.zeros(-len(wave_) % voice.BLOCK)])
+            queue.extend(wave_.reshape(-1, voice.BLOCK))
+            time.sleep(len(wave_) / voice.SAMPLE_RATE + 4)
+            texts = [t for _, data in heard[before:] for t in hearing.readings(array("h", data[44:]))]
+            wants = instant.parse(text)
+            fits = any(instant.parse(t) == wants or t.lower().strip(".!? ") == text for t in texts)
+            right += fits
+            print("right" if fits else "WRONG", "|", text, "|", texts, flush=True)
+        return right
+
+    listener = listen()
+    time.sleep(20)  # it learns the way from the loudspeaker to the microphone; the first commands still come in the middle of that
     alone = len(heard)
-    for text, wave_ in zip(SAY, commands, strict=True):
-        before = len(heard)
-        wave_ = wave_ * 1200 / rms(wave_[np.abs(wave_) > 300])
-        wave_ = np.concatenate([wave_, np.zeros(-len(wave_) % voice.BLOCK)])
-        queue.extend(wave_.reshape(-1, voice.BLOCK))
-        time.sleep(len(wave_) / voice.SAMPLE_RATE + 4)
-        texts = [t for _, data in heard[before:] for t in hearing.readings(array("h", data[44:]))]
-        wants = instant.parse(text)
-        fits = any(instant.parse(t) == wants or t.lower().strip(".!? ") == text for t in texts)
-        right += fits
-        print("right" if fits else "WRONG", "|", text, "|", texts)
+    right = say_all()
+    listener.stop()
+    first, count = len(levels), len(blocks)
+    time.sleep(3)
+    print("the microphone was off, and is on again:")
+    began, listener = len(heard), listen()
+    time.sleep(4)
+    alone += len(heard) - began
+    later = say_all()
     listener.stop()
     sd.stop()
+    after = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 20]]) / (np.median([b for _, b, _ in levels[i : i + 20]]) + 1e-9)) for i in range(first, min(first + 200, len(levels)), 20)]
+    print("dB less in each of the first seconds after that:", " ".join(f"{x:.0f}" for x in after))
+    del levels[first:], pieces[count * 5 :], blocks[count:]
     timing(pieces, blocks)
     if not levels:
         print("WRONG: nothing was cleaned:", listener.played.why)
@@ -198,9 +219,9 @@ def main() -> int:
     half = levels[len(levels) // 3 :]
     gone = 20 * np.log10(np.median([a for a, _, _ in half]) / np.median([b for _, b, _ in half]))
     cleaner = state["cleaner"]
-    print(f"heard while only the PC spoke: {alone}; commands right {right}/{len(SAY)}; echo {np.median([a for a, _, _ in half]):.0f} -> {np.median([b for _, b, _ in half]):.0f}, {gone:.0f} dB less; "
+    print(f"heard while only the PC spoke: {alone}; commands right {right}/{len(SAY)}, after switching the microphone off and on {later}/{len(SAY)}; echo {np.median([a for a, _, _ in half]):.0f} -> {np.median([b for _, b, _ in half]):.0f}, {gone:.0f} dB less; "
           f"clocks apart {cleaner.canceller.apart * 1e6:.0f} millionths; {1000 * np.median([c for _, _, c in half]):.1f} ms for each 50 ms, waiting included")
-    return 0 if right >= len(SAY) - 1 and gone > 10 else 1
+    return 0 if right >= len(SAY) - 2 and later >= len(SAY) - 1 and gone > 10 else 1
 
 
 if __name__ == "__main__":

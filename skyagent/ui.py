@@ -48,7 +48,7 @@ from . import (
 from .agent import Agent, RunResult
 from .begin import StartDialog
 from .dialogs import UpdateDialog
-from .config import Settings, write_log
+from .config import DATA_DIR, Settings, write_log
 from .dialogs import SettingsDialog, WelcomeDialog
 from .fetch import Stopped as Closing
 from .groq import GroqError
@@ -172,6 +172,7 @@ class App:
         self.drawn_on: tuple[int, str] | None = None  # the window the drawings belong to
         self.drawing_number = 0
         self.quota_told = False
+        self.room: dict[str, Any] = {"file": DATA_DIR / "room.npz"}  # how the loudspeaker sounds at the microphone, learnt while listening
         self.update: updates.Update | None = None  # a newer version of this program
         self.update_ready = self.update_wanted = self.updating = False  # downloaded | the user said now | the installer was started
         self.update_line = threading.Lock()
@@ -927,6 +928,7 @@ class App:
             speech=ears.speech_detector(),
             playing=sound.level,
             played=played.Played(),
+            room=self.room,
             quiet=lambda low: self.hush.quiet() if low else self.hush.back(),
             on_lost=lambda: self.ui_queue.put(functools.partial(self.write, "The microphone is gone. I listen again as soon as there is one.", "bad")),
             on_dead=lambda: self.ui_queue.put(functools.partial(self.write, "Your microphone gives no sound at all. Is it muted, or switched off in the Windows settings under Privacy → Microphone?", "bad")),

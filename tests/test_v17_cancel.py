@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 import random
+import tempfile
 import unittest
+from pathlib import Path
 from array import array
 from collections import deque
 
@@ -36,15 +39,23 @@ def whole(x: np.ndarray) -> array[int]:
     return array("h", np.clip(x * 32768, -32768, 32767).astype(np.int16).tobytes())
 
 
+def twin(one: cancel.Canceller) -> cancel.Canceller:
+    other = copy.copy(one)
+    for name, value in vars(one).items():
+        if isinstance(value, np.ndarray):
+            setattr(other, name, value.copy())
+    return other
+
+
 class Machine:
     """The two sound streams as Windows gives them, as measured: what plays comes in pieces of 10 ms, 10 to 18 ms late and now and then 33,
     with a time that is up to 3 ms wrong, and not at all when nothing has played for a second; a block of the microphone comes 15 to 27 ms late."""
 
-    def __init__(self, drift: float = 0.0, seed: int = 1) -> None:
+    def __init__(self, drift: float = 0.0, seed: int = 1, known: cancel.Canceller | None = None) -> None:
         self.quiet = 0
         self.clock, self.drift, self.chance = 0.0, drift, random.Random(seed)
         self.tape = cancel.Tape()
-        self.cleaner = cancel.Cleaner(self.tape, lambda: self.clock, self.sleep)
+        self.cleaner = cancel.Cleaner(self.tape, lambda: self.clock, self.sleep, known)
         self.rest, self.played, self.coming = np.zeros(0), 0, deque[tuple[float, float, np.ndarray]]()
 
     def sleep(self, seconds: float) -> None:
@@ -73,8 +84,8 @@ class Machine:
 
 
 class Cancelling(unittest.TestCase):
-    def run_through(self, mic: np.ndarray, far: np.ndarray, drift: float = 0.0) -> tuple[np.ndarray, cancel.Cleaner]:
-        machine, got = Machine(drift), []
+    def run_through(self, mic: np.ndarray, far: np.ndarray, drift: float = 0.0, known: cancel.Canceller | None = None, seed: int = 1) -> tuple[np.ndarray, cancel.Cleaner]:
+        machine, got = Machine(drift, seed, known), []
         machine.play(far)
         for n in range(len(mic) // BLOCK):
             took = machine.hear(whole(mic[n * BLOCK : (n + 1) * BLOCK]), n)
@@ -113,6 +124,49 @@ class Cancelling(unittest.TestCase):
         got, cleaner = self.run_through(echo[: 19 * RATE], far, 1e-4)
         self.assertAlmostEqual(cleaner.canceller.apart * 1e6, 100, delta=25)
         self.assertLess(rms(got[-3 * RATE :]), 0.2 * rms(echo[16 * RATE : 19 * RATE]))
+
+    def test_what_was_learnt_is_there_the_next_time(self) -> None:
+        """The microphone was off. Now music plays already, and the microphone's delay is another one."""
+        far = sounds(20, 1)
+        _, cleaner = self.run_through(through(far), far)
+        for late, seed in ((1600, 2), (1130, 3), (2130, 4)):
+            known = twin(cleaner.canceller)
+            far = sounds(8, 10 + seed)
+            echo = through(far, late)
+            got, again = self.run_through(echo[2 * RATE :], far[2 * RATE :], known=known, seed=seed)
+            self.assertIs(again.canceller, known)
+            left = rms(got[int(1.5 * RATE) : 4 * RATE]) / rms(echo[int(3.5 * RATE) : 6 * RATE])
+            self.assertLess(left, 0.1, f"{late}")
+
+    def test_it_is_kept_until_the_next_start(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            file, one, two = Path(folder) / "room.npz", cancel.Canceller(), cancel.Canceller()
+            one.save(file)
+            self.assertFalse(file.exists(), "nothing was learnt yet")
+            two.load(file)
+            self.assertFalse(two.again())
+            one.way[0, 5], one.apart, one.steps = 0.5 + 0.2j, 1e-5, cancel.LEARNT
+            one.save(file)
+            two.load(file)
+            self.assertTrue(two.again())
+            self.assertEqual((two.way[0, 5], two.apart), (0.5 + 0.2j, 1e-5))
+            for broken in (b"", b"PK\x03\x04 broken", file.read_bytes()[:300]):
+                file.write_bytes(broken)
+                three = cancel.Canceller()
+                three.load(file)
+                self.assertFalse(three.again())
+
+    def test_another_loudspeaker_is_learnt_anew(self) -> None:
+        far = sounds(12, 1)
+        _, cleaner = self.run_through(through(far), far)
+        far = sounds(16, 21)
+        other = np.random.default_rng(77).standard_normal(2400) * np.exp(-np.arange(2400) / 500) * 0.08
+        echo = np.concatenate([np.zeros(900), np.convolve(far, other)])[: len(far)]
+        got, _ = self.run_through(echo, far, known=cleaner.canceller)
+        self.assertLess(rms(got[11 * RATE :]), 0.15 * rms(echo[11 * RATE : len(got)]))
+        user = sounds(12, 23) * 0.3  # headphones now: nothing is taken off the user
+        got, _ = self.run_through(user, far[: 12 * RATE], known=cleaner.canceller)
+        self.assertLess(rms((got - user[: len(got)])[6 * RATE :]), 0.25 * rms(user[6 * RATE :]))
 
     def test_with_headphones_nothing_is_changed(self) -> None:
         far, user = sounds(8, 4), sounds(8, 5) * 0.3

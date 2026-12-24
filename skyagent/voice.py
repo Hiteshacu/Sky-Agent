@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from operator import mul
 from typing import Any
 
-from .cancel import Cleaner
+from .cancel import Canceller, Cleaner
 from .echo import SETTLE, SURE, TEST, Echo
 
 SAMPLE_RATE = 16_000
@@ -224,6 +224,7 @@ class Listener:
         playing: Callable[[], float] = lambda: 0.0,
         quiet: Callable[[bool], object] = lambda _: None,
         played: Any = None,
+        room: dict[str, Any] | None = None,
     ) -> None:
         self.on_utterance, self.on_end, self.on_speaking = on_utterance, on_end, on_speaking
         self.hands_free, self.timeout, self.muted = hands_free, timeout, muted
@@ -233,6 +234,7 @@ class Listener:
         self.on_dead = on_dead  # called once if the microphone gives no sound at all: it is switched off
         self.on_lost = on_lost  # the microphone was unplugged; it is looked for again
         self.playing, self.quiet = playing, quiet  # how loud this PC plays now, 0 to 1; make the music low, or as before
+        self.room = {} if room is None else room  # what is known about the way from the loudspeaker to the microphone
         self.played = played  # gives the sound itself that this PC plays (skyagent/played.py); then it is taken out of the microphone
         self._played: deque[float] = deque(maxlen=100)
         self._last_out = 0.0
@@ -352,7 +354,11 @@ class Listener:
         """What takes the PC's own sound out of a block; None if that is not possible here."""
         played = self.played
         try:
-            cleaner = Cleaner(played.tape) if played else None
+            if played and "way" not in self.room:
+                self.room["way"] = Canceller()
+                if "file" in self.room:  # from the last time the program ran
+                    self.room["way"].load(self.room["file"])
+            cleaner = Cleaner(played.tape, known=self.room["way"]) if played else None
         except ImportError:
             cleaner = None
         if cleaner is None:
@@ -399,6 +405,8 @@ class Listener:
             _safely(self.quiet, None, False)
             if self.played:
                 self.played.stop()
+            if "file" in self.room and "way" in self.room:
+                _safely(self.room["way"].save, None, self.room["file"])
 
 
 class Speaker:
