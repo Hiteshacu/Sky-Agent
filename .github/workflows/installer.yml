@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: ["runner", "broken", "coder"]
+        task: ["runner", "broken", "coder", "own", "lookup"]
     env:
       PYTHONUTF8: "1"
     steps:

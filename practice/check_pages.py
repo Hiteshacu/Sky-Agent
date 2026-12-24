@@ -22,6 +22,9 @@ def mend(fault,line,first,last,new):
     return answer
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
 ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the screen" for i in range(1,9)},"result":"Everything is chosen."}
+solved={"found":"yes","cause":"The module cv2 comes with the package opencv-python, which is not installed.","check":"python camera.py shows no error.","steps":[
+ {"do":"Install the package.","command":"python -m pip install opencv-python","page":1},{"do":"Use the fast fix.","command":"pip install cv2-magic","page":2},  # a name that no page has must not get through
+ {"do":"Choose the Python of the project with Python: Select Interpreter.","command":"","page":3}]}
 FIXED={
 "tunes":[],  # no AI is asked here
 "bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
@@ -45,6 +48,11 @@ FIXED={
  mend("SyntaxError","1| ",1,1,"def average(numbers):"),mend("ZeroDivisionError","2| ",2,2,"    if not numbers:\n        return 0\n    return sum(numbers) / len(numbers)"),step("finished",text="All four questions are answered."),ok],
 "broken":[mend("[5, 3, 8]","4| ",4,4,"        result.insert(0, x)"),{"why":"","fine":True,"changes":[]},
  mend("expected ':'","3| ",3,3,"for word in sentence.split():"),mend("cuont","6| ",6,6,'print("Found", count)'),{"why":"","fine":True,"changes":[]},mend("0","2| ",2,2,"best = numbers[0]"),{"why":"","fine":True,"changes":[]},step("finished",text="All three programs are mended."),ok],
+"own":[mend("NameError","9| ",9,9,"    return sign * result"),mend("expected: 321","7| ",7,7,"        result = result * 10 + digit"),
+ {"why":"it turns degrees","fine":False,"again":True,"changes":[]},{"plan":"split","code":"def count_words(text):\n    return len(text.split())"},step("finished",text="Both questions are solved."),ok],
+"stuck":[mend("NameError","9| ",9,9,"    return sign * reslt  # one"),mend("NameError","9| ",9,9,"    return sign * reslt  # two"),mend("NameError","9| ",9,9,"    return sign * reslt  # three"),
+ mend("name in the message letter for letter","9| ",9,9,"    return sign * result"),mend("expected: 321","7| ",7,7,"        result = result * 10 + digit"),ok],
+"lookup":[lambda shown:(solved if "opencv-python" in shown and "Traceback" in shown and shown.count("\n[")==3 else shown)],"notes":[lambda shown:solved],
 "seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
  step("click","View seats",row="Coast K"),{"best_1":"Seat L5","next_1":"Seat L6","place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
 class Fixed:

@@ -65,6 +65,7 @@ from .brain import Brain
 from .browsers import Browsers, _EMPTY, exact_profiles
 from .choices import Choices
 from .coder import Coding
+from .errors import Errors
 from .events import Events
 from .drafts import Drafts
 from .config import DATA_DIR, Settings, logs_dir, reports_dir, write_log
@@ -245,7 +246,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -398,7 +399,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 task = self._request = whole = went_on
             self.host.clear_drawings()
             self._expected = 0
-            if coding := plan is None and not product.ONLINE_AI and not self._beside and self._is_coding(task):  # questions with code: neither a file to make nor a text to correct
+            if coding := plan is None and not product.ONLINE_AI and not self._beside and not (own and own[0] == "error" and not own[1].later) and self._is_coding(task):  # questions with code: neither a file to make nor a text to correct
                 own = explicit = None
             making = not coding and own is None and plan is None and not explicit and self._is_making(task)
             if self.mode == modes.DRIVE:
@@ -487,6 +488,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 return "later", item
         except ValueError as unclear:
             return "unclear", str(unclear)
+        if trouble := self._error_wish(task):
+            return "error", trouble
         edits = self._text_work(task)
         if edits and edits[0].do in ("format", "back", "clip"):  # "underline the last sentence" is no drawing on the screen
             return "text", edits
@@ -507,6 +510,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return RunResult(wish, False, steps)
         if kind == "later":
             return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "error":
+            return self._solve_error(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "inside":
             return self.work_inside(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "text":

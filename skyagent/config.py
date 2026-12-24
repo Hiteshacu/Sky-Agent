@@ -88,6 +88,7 @@ class Settings:
     mail_service: str = "gmail"  # where new emails are written: gmail | outlook
     # Research opens pages in your browser and writes into Notepad. Off: Groq searches by itself.
     research_in_browser: bool = True
+    search_errors: bool = True  # an error in code that the AI cannot solve is looked up on the web, without names and paths
     speed: str = "balanced"  # deliberate | balanced | fast
     mark_color: str = "violet"  # drawings on the screen
     detailed_log: bool = False  # also keep what was said and done, for finding faults; deleted after a week

@@ -97,7 +97,7 @@ inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
 inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
 inputs.clipboard_text=lambda: PAGE.ask("snap")["clip"]; inputs.clipboard_count=lambda: PAGE.ask("snap")["copies"]; inputs.to_clipboard=lambda t: bool(PAGE.ask("clip",t=t)); inputs.kept_clipboard=contextlib.nullcontext
-screen.hidden_inputs=lambda h: []; screen.cursor_in_box=lambda: PAGE.ask("snap")["inBox"]
+screen.hidden_inputs=lambda h: []; screen.cursor_in_box=lambda: PAGE.ask("snap")["inBox"]; screen.focus_left=lambda box: False
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
 screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe()
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
@@ -122,6 +122,8 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
         with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,1),"shown":messages[-1]["content"],"answer":r},ensure_ascii=False)+"\n")
         return r
     taskbrain.TaskBrain.decide=decide
+from web import stand_in
+SEARCHED,NOTED=stand_in()  # the web and Notepad of the practice: a few pages of our own, and a list
 MARKED=[]
 def job(html,q,text,answers=(),yes=False,limit=110,show=True):
     """Run one task on one page, or several sentences one after the other; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""

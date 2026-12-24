@@ -34,6 +34,7 @@ ENGINES = (
     ("DuckDuckGo", "https://duckduckgo.com/?q="),
 )
 _SEARCH_HOSTS = re.compile(r"(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|gstatic\.com|googleusercontent\.com|microsoft\.com|msn\.com)$")
+_THEIR_HELP = re.compile(r"^(?:learn|support|answers|developers?|cloud|devblogs)\.(?:google|microsoft)\.com$")  # pages of their own to read, not the search
 _NOT_READABLE = re.compile(  # needs a login, or is not text
     r"(^|\.)(youtube\.com|youtu\.be|facebook\.com|instagram\.com|tiktok\.com|pinterest\.[a-z.]+|x\.com|twitter\.com|"
     r"linkedin\.com|threads\.net|play\.google\.com|apps\.apple\.com)$"
@@ -98,7 +99,7 @@ def results(found: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
             continue
         url = real_address(link).split("#")[0]
         host = _host(url)
-        if not url.startswith("http") or not host or _SEARCH_HOSTS.search(host) or len(name.strip()) < 8:
+        if not url.startswith("http") or not host or _SEARCH_HOSTS.search(host) and not _THEIR_HELP.match(host) or len(name.strip()) < 8:
             continue
         if url not in kept or len(name) > len(kept[url][0]):
             kept[url] = (name.strip(), url)
@@ -202,6 +203,8 @@ class Notebook:
 
 
 class Researcher:
+    least = 300  # letters that a page must have
+
     def __init__(
         self,
         groq: Any,
@@ -217,6 +220,7 @@ class Researcher:
         self.window = 0
         self.engine = 0
         self.address = ""  # of the page read last
+        self.apart = False  # the first page gets a window of its own, and the others go there too
 
     def run(self, topic: str, depth: str, notebook: Notebook | None) -> Outcome:
         searches, wanted, more = DEPTHS.get(depth, DEPTHS["standard"])
@@ -343,7 +347,7 @@ class Researcher:
     def _open(self, url: str) -> screen.WebPage | None:
         """Open an address in a new tab and wait until its text is there."""
         self.control.checkpoint()
-        opened = apps.open_url(url, self.browser, profile=self.profile)
+        opened = apps.open_url(url, self.browser, profile=self.profile, **({"apart": True} if self.apart and not self.window else {}))
         self.window = opened.hwnd or self.window
         if not self.window:
             raise RuntimeError("The browser did not open")
@@ -410,8 +414,8 @@ class Researcher:
         moved = later is not None and (_host(later.url), urllib.parse.urlsplit(later.url).path) != (_host(page.url), urllib.parse.urlsplit(page.url).path)
         title = "" if moved else winapi.window_text(self.window)
         page = page if moved or later is None else later
-        text = main_text(page.text, topic, PAGE_CHARS if product.ONLINE_AI else OFFLINE_CHARS)
-        if len(text) < 300 or (len(text) < 1200 and _WALL.search(page.text)):
+        text = self._text_of(page.text, topic)
+        if len(text) < self.least or (len(text) < 1200 and _WALL.search(page.text)):
             return None
         title = re.sub(r" and \d+ more pages?.*$| [-–—] [^-–—]*(?:Chrome|Edge|Firefox|Brave|Opera)$", "",
                        title.replace("\u200b", "")).strip() or name  # fmt: skip
@@ -419,6 +423,9 @@ class Researcher:
         if not notes or re.match(r"\W*skip\b", notes, re.IGNORECASE):
             return None
         return Page(title[:140], page.url or url, notes.replace("**", ""))
+
+    def _text_of(self, text: str, topic: str) -> str:
+        return main_text(text, topic, PAGE_CHARS if product.ONLINE_AI else OFFLINE_CHARS)
 
     def _note(self, notebook: Notebook, text: str) -> None:
         """Write into the notes where the user can see it, then go back to the browser."""

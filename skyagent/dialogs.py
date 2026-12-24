@@ -118,6 +118,7 @@ class SettingsDialog:
         page = new_page("Tasks")
         note("Longer tasks, such as “find buses to Mysore tomorrow” or “fill in this form”, need an AI that decides each step. Clear single commands work without it.")
         add("Who does them", "task_ai", "choice", values=list(taskbrain.CHOICES))
+        add("Errors in code", "search_errors", "check", text="look them up in the browser when the AI cannot solve them (without your names and folders)")
         note("laptop: an AI on this laptop, through the free program Ollama. Nothing leaves the laptop. It needs a graphics card with about 8 GB.", "https://ollama.com")
         here = taskbrain.on_this_pc()
         if here:

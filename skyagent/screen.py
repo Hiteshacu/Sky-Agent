@@ -642,6 +642,14 @@ def cursor_in_box() -> bool:
         return False
 
 
+def focused_name() -> str:
+    """The name of what has the cursor, "" if it is not known. Also of inputs that have no size."""
+    try:
+        return _clean(_uia().client.GetFocusedElement().CurrentName)[:200]
+    except (OSError, AttributeError, ValueError):
+        return ""
+
+
 def focus_left(box: Element | None) -> bool:
     """Has the cursor gone from this box to somewhere else? A quick look for while something is typed."""
     try:
