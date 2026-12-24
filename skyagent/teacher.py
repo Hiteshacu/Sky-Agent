@@ -20,7 +20,7 @@ else:
 
 STEPS = 30
 WAIT = 240.0  # seconds for one step of the user
-_MARK = re.compile(rf"{_START}(?:circle|highlight|mark|underline|point (?:at|to|out)|put a (?:circle|box|mark) (?:around|on)|draw (?:a |an )?(?:circle|box|arrow) (?:around|on|to|at)) (?P<w>.+?)(?: (?:for me|on (?:the |my |this )?(?:screen|page)))?[ .!?]*$", re.IGNORECASE)
+_MARK = re.compile(rf"{_START}(?:circle|highlight|mark(?= (?:the|my|this|that|these|those|where|every|each|all the)\b(?!.*\b(?:answers?|options?|questions?|checkbox(?:es)?|review)\b))|underline|point (?:at|to|out)|put a (?:circle|box|mark) (?:around|on)|draw (?:a |an )?(?:circle|box|arrow) (?:around|on|to|at)) (?P<w>.+?)(?: (?:for me|on (?:the |my |this )?(?:screen|page)))?[ .!?]*$", re.IGNORECASE)
 _WHERE = re.compile(rf"{_START}(?:show me where|where (?:do|should|must|can) i|which button (?:do|should|must) i|what (?:do|should|must) i) (?:(?:to|i (?:have|need) to|i must|i can|do i) )?(?:click|press|tap|go|find)(?: (?:on|here))?(?: (?:to|for|if i want to|in order to|so that))? (?P<w>.+?)[ .!?]*$", re.IGNORECASE)
 _TEACH = re.compile(rf"{_START}(?:teach me|walk me through|guide me(?: through)?|coach me|train me|show me (?:step by step|how)|explain (?:to me )?step by step|help me step by step)(?:,? (?:step by step|one step (?:at a time|after the other)))?(?: (?:how|to|on))*(?: to)? (?P<w>.+?)(?:,? (?:step by step|one step at a time))?[ .!?]*$", re.IGNORECASE)
 _NEXT = re.compile(r"\W*(?:next|done|ok(?:ay)?|yes|ready|go on|continue|and now|what now|now what|i did(?: it| that)?|finished|next step)\W*", re.IGNORECASE)

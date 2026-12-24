@@ -1,10 +1,10 @@
-"""Which way does Sky take for the things that people have Skydive do? Nothing is clicked, no AI is asked.  python practice/phrases/skydive.py [-v] [area]"""
+"""Which way does Sky take for the things that people have Skydive do? Nothing is clicked, no AI is asked.  python practice/phrases/skydive.py [-v] [skydive2.txt] [area]"""
 import sys,pathlib,re
 from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(HERE.parent.parent))
 import tests  # noqa: F401  keeps the user's files, programs and memory out of it
 from tests.test_offline import FakeHost
-from skyagent import agent as am, instant, taskbrain
+from skyagent import agent as am, instant, talk, taskbrain
 from skyagent.agent import RunResult
 from skyagent.config import Settings
 from skyagent.inputs import Control
@@ -17,10 +17,11 @@ def way(sentence):
     parts["_go_own_way"]=lambda own,*x: note({"later":"watch","paper":"table","mark":"guide","where":"guide","teach":"guide","start":"do"}.get(own[0],own[0]))()
     with mock.patch.multiple(a,**parts), mock.patch.object(taskbrain,"choose",return_value=object()):
         r=a.run(sentence,Control())
+    if seen==["unknown"] and len(sentence.split())>=4 and not talk.is_talk(sentence): seen=["job"]  # Agent._in_other_words: what no rule knows is tried step by step
     return (seen or ["said: "+r.summary[:90]])[0]
 if __name__=="__main__":
-    only=[x for x in sys.argv[1:] if x[0]!="-"]; n=ok=0
-    for line in (HERE/"skydive.txt").read_text(encoding="utf-8").splitlines():
+    names=[x for x in sys.argv[1:] if x.endswith(".txt")] or ["skydive.txt"]; only=[x for x in sys.argv[1:] if x[0]!="-" and x not in names]; n=ok=0
+    for line in [l for f in names for l in (HERE/f).read_text(encoding="utf-8").splitlines()]:
         if not line or line[0]=="#": continue
         area,want,sentence=line.split("|",2)
         if only and area not in only: continue

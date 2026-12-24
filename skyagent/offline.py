@@ -31,7 +31,7 @@ _WRITE = re.compile(
 _WHERE = re.compile(rf"[,\s]+(?:(?:and |then )*(?:put|type|write|save|paste|insert) (?:it |that |this |them )(?:down )?)?(?:(?:in|into|on|inside|to) {_PLACE}|(?P<at>(?:right |over )?here))$", re.IGNORECASE)
 _PUT = re.compile(rf"(?:put|type|write|save|paste|insert|note|copy)\s+(?:it|that|this|them|everything|the (?:result|answer|summary|text|notes|report|information|details))(?: down)?\s+(?:in|into|on|to)?\s*{_PLACE}", re.IGNORECASE)
 _OPEN_EDITOR = re.compile(rf"(?:open|start|launch)(?: up)? {_PLACE}", re.IGNORECASE)
-_THIS = (r"(?:this|that|the|my|current|open)(?: \w+){0,2}? (?:web ?page|page|web ?site|site|article|blog|document|doc|file|tab|screen|window|text|e-?mail|mail|message|notes?|pdf|story|paragraph|content)"
+_THIS = (r"(?:this|that|the|my|current|open)(?: \w+){0,2}? (?:web ?page|page|web ?site|site|article|blog|document|doc|file|tab|screen|window|text|e-?mail|mail|message|notes?|pdf|story|paragraph|content|error|warning|notice|dialog(?:ue)?|pop-?up|alert)"
          r"(?: (?:here|on (?:the|my) screen|in front|open))?")
 _READ = re.compile(
     rf"(?:please )?(?:(?:summari[sz]e|sum up|shorten|simplify|explain|translate|read(?: out)?)(?: (?:{_THIS}|it|this|that|everything))?(?: .*)?"

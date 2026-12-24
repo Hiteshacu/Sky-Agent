@@ -112,7 +112,7 @@ _DECK = r"(?:power ?point(?: presentation| deck)?|presentation|slide ?shows?|sli
 _WORD = r"(?:word (?:document|file|doc|report)|docx(?: file)?|document in word)"
 _MAKE_SLIDES = re.compile(rf"{_ASK}(?:make|create|build|prepare|write|generate|put together|turn|convert)\b(?P<a>.*?)\b(?P<k>{_DECK})\b(?P<b>.*)$", re.IGNORECASE)
 _MAKE_WORD = re.compile(rf"{_ASK}(?:(?:make|create|write|prepare|generate|turn|convert|save|put|export)\b(?P<a>.*?)\b(?:in(?:to)? |as |to )?(?:a |an |the )?(?:new )?(?P<k>{_WORD})\b(?P<b>.*))$", re.IGNORECASE)
-_LAST = re.compile(r"\b(?:that|the (?:last )?(?:answer|result|report|research|summary)|your (?:answer|report)|it|what you (?:said|found|wrote))\b", re.IGNORECASE)
+_LAST = re.compile(r"\b(?:that|the (?:last )?(?:answer|result|report|research|summary)|your (?:last |latest |previous )?(?:answer|report|summary|reply)|it|what you (?:said|found|wrote))\b", re.IGNORECASE)
 _HERE = re.compile(rf"\b(?:{_PAGE}|(?:this|these|the) (?:notes?|text|article|email|page)|my notes)\b", re.IGNORECASE)
 _TOPIC = re.compile(r"\b(?:about|on|regarding|for|explaining|that explains) (?P<t>.+)$", re.IGNORECASE)
 
@@ -149,7 +149,7 @@ class Study:
     text: str = ""
 
 
-_STUDY = re.compile(rf"{_ASK}(?:(?:do|make|start) (?:a |some )?(?:deep |quick |thorough )?research(?: on| about| into)?|(?:deep(?:ly)? |quickly )?research(?: on| about| into)?|investigate) (?P<t>.+)$", re.IGNORECASE)
+_STUDY = re.compile(rf"{_ASK}(?:(?:do|make|start) (?:a |some )?(?:deep |quick |thorough )?research(?: on| about| into)?|(?:deep(?:ly)? |quickly )?research(?: on| about| into)?|investigate|look into|find out(?: everything| more| all)? about) (?P<t>.+)$", re.IGNORECASE)
 _NEWS = re.compile(rf"{_ASK}(?:find|get|collect|gather|look for|read|search for)(?: me)?(?: the| some)?(?: latest| newest)? (?P<k>news|articles?|papers?|studies|reports?|opinions?) (?:about|on|over|of) (?P<t>.+?) (?:in|from|on|across) (?:\w+ )?(?:different |other )?(?:news ?papers?|sources?|news sites?|sites?|websites?|magazines?)\b.*$", re.IGNORECASE)
 _INTO = re.compile(rf"[,;]?\s*(?:and |then )+(?:save|write|put|make|create|turn|list|collect|give me|summari[sz]e|export)\b(?P<w>.*?\b(?:(?P<word>{_WORD}|word|docx)|(?P<table>{_SHEET}))\b.*)$", re.IGNORECASE)
 
@@ -787,6 +787,7 @@ class Desk(_Base):
                 return self._deck(mind, wish, title, told, control, steps)
             self.host.status("Writing…")
             form = {"type": "object", "properties": {"title": {"type": "string", "maxLength": 120}, "text": {"type": "string", "description": "the whole document"}}, "required": ["title", "text"]}
+            mind.progress = lambda n: self.host.status(f"Writing… {n} words so far")
             a = mind.decide([{"role": "system", "content": _WORDS}, {"role": "user", "content": told}], form, lambda: control.stopped, 2400, deep=mind.online)
             title, text = str(a["title"]).strip() or title, str(a["text"])
             if len(text.strip()) < 40:
@@ -805,6 +806,7 @@ class Desk(_Base):
             "title": {"type": "string", "maxLength": 90, "description": "of the whole presentation"}, "under": {"type": "string", "maxLength": 120, "description": "one line below the title"},
             "slides": {"type": "array", "items": slide, "minItems": count, "maxItems": count, "example": '{"title": "…", "points": ["…", "…"]}', "description": f"exactly {count}"},
         }, "required": ["title", "slides"]}  # fmt: skip
+        mind.progress = lambda n: self.host.status(f"Writing {count} slides… {n} words so far")
         a = mind.decide([{"role": "system", "content": _SLIDES}, {"role": "user", "content": f"{told}\n\nWrite exactly {count} slides."}], form, lambda: control.stopped, 260 * count + 300, deep=mind.online)
         pages = [papers.Slide(str(s.get("title") or ""), [str(p) for p in s.get("points") or [] if str(p).strip()][:7]) for s in a["slides"] if isinstance(s, dict)]
         pages = [p for p in pages if p.title and p.points][:count]

@@ -89,6 +89,7 @@ _FIND_THEN_ACT = re.compile(
 # Work on the page in front that no single command does: read all of it, try it out, change how something plays, write a post in it.
 _ON_THE_PAGE = re.compile(
     r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:want|need) you to)[\s,]+)*(?:"
+    r"(?:search|look|find|check)(?: for| up)? .{5,120}?\b(?:and|then)\s+(?:list|compare|tell me|show me|give me) (?:me )?(?:all )?(?:of )?(?:the |your |their )?(?:options?|choices?|times?|prices?|connections?|offers?)\b.*|"
     r"(?:scroll|go|look|read|browse|skim) (?:through|down|over) .{3,60}?\b(?:and|then)\s+(?:tell me|list|sum|say|find|count|write down|show me)\b.*|"
     r"(?:test|try(?: out)?|check|review|inspect|audit) (?:the |this |my )?.{2,50}?\b(?:form|page|site|website|app|program|game|buttons?|links?|menu|screen|flow|sign ?up|log ?in|checkout)\b.{0,60}?\b(?:and|then)\s+(?:tell me|list|say|report|write down|show me)\b.*|"
     r"(?:play|run|watch|set|make|change)(?: (?:it|this|the (?:video|film|song|podcast|speed|playback speed)))?(?: play)?(?: to| at| with)?(?: a)? (?:double|half|normal|(?:\d(?:\.\d+)?|two|one and a half) ?(?:x|times))(?: the)?(?: speed)?|"

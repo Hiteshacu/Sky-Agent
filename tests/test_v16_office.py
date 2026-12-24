@@ -104,6 +104,11 @@ class FilesTests(Folder):
         self.assertEqual(named("files older than two weeks"), ["guide.pdf"])
         self.assertEqual(named("pdf files from today"), ["invoice 7.pdf"])
 
+    def test_other_words_for_it(self) -> None:
+        w = files.wish("my Downloads folder is a mess, please tidy it up")
+        self.assertEqual((w.do, w.where), ("sort", "Downloads"))  # type: ignore[union-attr]
+        self.assertIsNone(files.wish("put the receipts in my Downloads folder into a spreadsheet with total"))
+
     def test_new_names(self) -> None:
         self.put("x.jpg", "y.jpg")
         every = files.inside(self.down)
@@ -298,7 +303,7 @@ class ShowingTests(Folder):
     def test_wishes(self) -> None:
         for sentence, kind in (("circle the send button", "mark"), ("show me where to click to remove the background", "where"), ("teach me step by step how to make a pivot table here", "teach")):
             self.assertEqual((teacher.wish(sentence) or ("",))[0], kind, sentence)
-        for other in ("mark it as read", "show me the cheapest bus", "teach me", "click the send button", "show me my reminders"):
+        for other in ("mark it as read", "mark for review", "Mark is my brother and he added me", "mark the correct answer", "show me the cheapest bus", "teach me", "click the send button", "show me my reminders"):
             self.assertIsNone(teacher.wish(other), other)
 
     def test_the_pupil_clicks_and_not_the_teacher(self) -> None:
@@ -315,10 +320,53 @@ class ShowingTests(Folder):
         self.assertFalse(a.teaching)
 
 
+class ClockTests(Folder):
+    """The part of the window that looks what is due: a real App is not built, no program starts."""
+
+    def ring(self, *items: later.Item, words: str = "") -> tuple[list[str], list[str]]:
+        import queue
+
+        from skyagent import ui
+
+        turns = iter([False] * 4 + [True])
+        a = SimpleNamespace(later=later.Later(self.root / "l.json"), watcher=later.Watcher(lambda _: words, lambda *_: None, lambda: self.down))
+        for i in items:
+            a.later.add(i)
+        told: list[str] = []
+        jobs_: list[str] = []
+        app = SimpleNamespace(agent=a, era=1, closing=SimpleNamespace(wait=lambda _: next(turns)), ui_queue=queue.Queue(), add_job=lambda j: jobs_.append(j.text), _ring=told.append)
+        with mock.patch("skyagent.winapi.focus_window", lambda *_, **__: True):
+            ui.App._remind(app)  # type: ignore[arg-type]
+        while not app.ui_queue.empty():
+            app.ui_queue.get()()
+        self.assertEqual(a.later.items, [])
+        return told, jobs_
+
+    def test_reminders_ring_and_work_begins(self) -> None:
+        now = time.time()
+        told, begun = self.ring(later.Item("say", "Call Maple", now - 1), later.Item("task", "open Notepad", now - 1))
+        self.assertEqual((told, begun), (["Reminder: Call Maple", "It is time: open Notepad"], ["open Notepad"]))
+
+    def test_missed_work_is_told_and_not_done(self) -> None:
+        told, begun = self.ring(later.Item("task", "send the report", time.time() - 9000))
+        self.assertEqual(begun, [])
+        self.assertIn("I did not do this: send the report", told[0])
+
+    def test_what_was_awaited_goes_on(self) -> None:
+        i = later.understood("wait until the page shows Ready and then click Download")
+        assert isinstance(i, later.Item)
+        i.watch.update(window=5, name="Page", before="")
+        i.made = time.time()
+        told, begun = self.ring(i, words="Status\nReady")
+        self.assertEqual(begun, ["click Download"])
+        self.assertIn("Ready", told[0])
+
+
 class SmallTests(unittest.TestCase):
     def test_work_on_the_page_is_a_job(self) -> None:
         for sentence in ("scroll through the comments and tell me what people complain about", "test the sign up form of this page and tell me what does not work", "play it at double speed", "write a post here: we open on Monday"):
             self.assertTrue(jobs.is_job(sentence), sentence)
+        self.assertTrue(jobs.is_job("search a train from Mysore to Chennai on Sunday morning and list the options"))
         self.assertFalse(jobs.is_job("scroll down"))
 
     def test_a_3d_part_is_measured(self) -> None:

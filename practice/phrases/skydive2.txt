@@ -1,0 +1,43 @@
+# area|way|sentence. 42 sentences written after the rules, in other words than skydive.txt: the honest measure.
+files|files|my Downloads folder is a mess, please tidy it up
+files|files|put all the photos from my desktop into Pictures
+files|files|rename the pictures in the folder Trip to Goa 1, Goa 2 and so on
+files|files|which file takes up the most space in my Documents
+files|files|unzip the last zip file in Downloads
+files|find|where is the file with my rental agreement
+files|find|open the newest PDF in Downloads
+files|files|how many files are in my Downloads folder
+data|table|make an Excel sheet out of the invoices in my Documents folder
+data|table|turn the list on this page into a spreadsheet
+data|table|how much did I spend in expenses.xlsx in total
+data|table|what is the average price in products.csv
+data|table|sort sales.xlsx by revenue, highest first
+data|table|draw a pie chart of the costs in expenses.xlsx
+data|table|convert data.csv to Excel
+research|research|research the best standing desks and give me a Word report
+research|research|look into electric scooters, compare five of them and put it into Excel
+documents|table|create a PowerPoint about healthy food, six slides
+documents|table|write a two page Word document about the history of Mysore
+documents|table|save your last answer as a Word document
+documents|job|replace the word winter with summer everywhere in this document
+mail|job|look for the email with the invoice, download the attachment and reply thanks
+planning|watch|wake me at half past six
+planning|watch|in an hour remind me to drink water
+planning|watch|every day at 8 pm remind me to take a walk
+planning|watch|what reminders do I have
+planning|watch|cancel the timer
+planning|watch|tell me as soon as the upload is complete
+planning|watch|give me a shout when this page says Sold out
+planning|watch|at 6 pm open YouTube and play relaxing music
+shopping|job|look for running shoes size 9 under 4000 rupees and show me the best rated
+travel|job|search a train from Mysore to Chennai on Sunday morning and list the options
+settings|do|snap Notepad to the right half
+settings|do,job|don't let Teams start with Windows
+settings|do|mute the sound
+guidance|guide|where do I click to change my password
+guidance|guide|walk me through making a chart in this program
+guidance|guide|point at the search box
+guidance|write|what does this warning mean
+media|do,job|watch this at 1.5x speed
+social|do,job|write a comment here saying great work
+developing|job|check every link on this page and tell me which ones are broken

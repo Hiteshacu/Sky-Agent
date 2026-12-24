@@ -102,12 +102,15 @@ _WAYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((do, re.compile(_START + 
     ("folder", rf"(?:make|create|add) (?:a |an |the )?(?:new )?folder (?:called|named) [\"“]?(?P<to2>[\w .&()-]+?)[\"”]?(?: (?:on|in) (?:my |the )?(?P<at3>desktop|documents|downloads|pictures|videos|music)(?: folder)?)?"),
     ("find", r"(?:find|search for|look for|locate|where is|where did i (?:put|save)|open) (?:me )?(?:the |my |a |that )?(?P<kind>pdf|file|document|word file|word document|excel file|spreadsheet|picture|photo|presentation|invoice|receipt|contract|letter|statement)(?: files?| document)? (?:about|on|for|with|of|from|called|named|regarding|that (?:says|mentions|is about)|mentioning|containing) (?P<about>.{2,80}?)(?: (?:on|in) (?:my |this |the )?(?:pc|computer|laptop|files|documents|downloads|desktop))?"),
 ))  # fmt: skip
+_MESS = re.compile(r"^(?:my |the )?(?P<p>desktop|downloads?|documents|pictures|photos|videos|music)(?: folder)? (?:is|looks|has become|got) .{0,40}?[,.;:]?\s*(?:and |so |can you |could you |please )*(?:tidy|clean|sort|organi[sz]e|arrange)(?: (?:it|that|this|everything))?(?: (?:up|out))?(?: (?:for me|please))?[ .!?]*$", re.IGNORECASE)
 _ON_SCREEN = re.compile(r"\b(?:on (?:this|the) (?:page|site|website|screen|tab)|here|in (?:this|the) (?:table|list|chat|inbox|app|cart|basket)|google drive|gmail|whatsapp|website|online|in the browser)\b", re.IGNORECASE)
 
 
 def wish(text: str) -> Wish | None:
     """Is this about files on the PC? Only clear sentences; everything else keeps its own way."""
     whole = " ".join(text.split())
+    if m := _MESS.match(whole):  # "my Downloads folder is a mess, please tidy it up"
+        whole = f"sort {m['p']} folder"
     plan = [m[0] for m in _PLAN.finditer(whole)]
     bare = _PLAN.sub("", whole).strip(" ,.;")
     if _ON_SCREEN.search(bare):

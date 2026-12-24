@@ -149,6 +149,8 @@ class TaskBrain:
 
         threading.Thread(target=work, name="sky-task-warm", daemon=True).start()
 
+    progress: Callable[[int], None] | None = None  # told how many words are written, for long texts
+
     def _laptop(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any] | None, stop: Callable[[], bool], most: int) -> str:
         body: dict[str, Any] = {
             "model": self.model, "messages": list(messages), "stream": True, "think": False, "keep_alive": KEEP,
@@ -178,6 +180,8 @@ class TaskBrain:
                 if piece.get("error"):
                     raise Fell(f"The task AI stopped: {str(piece['error'])[:200]}. Is the memory full? Close some programs.")
                 words.append(str((piece.get("message") or {}).get("content") or ""))
+                if self.progress and len(words) % 25 == 0:
+                    self.progress(len("".join(words).split()))
         except (OSError, ValueError, http.client.HTTPException) as error:
             if stop():
                 raise GroqError("Cancelled") from None

@@ -60,7 +60,7 @@ def months(P, product):
     for r in SALES(P).rows:
         if r[2] == product: k = f"{r[0]:%B %Y}"; t[k] = t.get(k, 0) + r[4]
     return t
-def deck_ok(h, P):
+def deck_ok(P, r, h):
     import pptx
     s = pptx.Presentation(str(h.a._made)).slides; return len(s) == 6 and all(len([x for x in p.shapes if x.has_text_frame and len(x.text_frame.text) > 40]) for p in list(s)[1:])
 TASKS = {
