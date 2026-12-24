@@ -40,7 +40,7 @@ _NEXT_TO = r"(?:(?:right |just )?(?P<side>after|before|below|above|under|behind|
 _BACK = re.compile(r"(?:put|bring|get|add|write|type) (?:it|that|this|them|(?:the|that|my) (?:text|words?|sentences?|lines?|paragraphs?|part)|everything)(?: all)? back(?: (?:again|in|there|where it was))?|(?:restore|recover) (?:it|that|this|them|the (?:text|words?|sentences?|lines?|paragraphs?))|undo(?: (?:it|that|this|the (?:last )?(?:delete|deletion|deleting|removal|removing|change|edit)))?|(?:i want|give me) (?:it|that) back|undelete(?: (?:it|that))?", re.IGNORECASE)
 _CLIP = re.compile(r"(?:what (?:did i|have i|did you|is|'s) (?:just )?(?:copy|copied|(?:on|in) (?:my |the )?clip ?board)|what's (?:on|in) (?:my |the )?clip ?board|(?:show|read|tell)(?: me)? (?:what (?:i|you)(?: have|'ve)? (?:just )?copied|(?:my |the )?clip ?board)|what (?:i|you) copied)", re.IGNORECASE)
 _GO_BACK = re.compile(r"(?:just |no |wait |please )*go back(?: (?:or|and|then|and then) (?:just )?(?:remove|delete|erase|undo|clear|take)(?: (?:it|that|this|everything|what you wrote|it out|it back|the text|the sentence))?)?|(?:remove|delete|undo) (?:it |that )?(?:or|and) go back", re.IGNORECASE)
-_SCRATCH = re.compile(r"(?:no,? )?(?:scratch|strike|cancel|forget|drop) (?:that|it|this)(?: out)?|(?:take|get|leave) (?:that|it|this) (?:out|off|away)(?: again)?|take (?:that|it|this|what you (?:wrote|typed)|the last (?:sentence|line)) back|not that(?: one)?,? remove it", re.IGNORECASE)
+_SCRATCH = re.compile(r"(?:no,? )?(?:scratch|strike|drop) (?:that|it|this)(?: out)?|(?:take|get|leave) (?:that|it|this) (?:out|off|away)(?: again)?|take (?:that|it|this|what you (?:wrote|typed)|the last (?:sentence|line)) back|not that(?: one)?,? remove it", re.IGNORECASE)
 _REMOVE = re.compile(r"(?:remove|delete|erase|get rid of|cross out|strike(?: out)?|scratch(?: out)?|take out|take away|wipe(?: out)?|clear|drop|cut out|backspace|take back) (?P<p>.+)", re.IGNORECASE)
 _REMOVE_OUT = re.compile(r"(?:take|cut|leave|cross|strike) (?P<p>.+) (?:out|away|off|back)(?: (?:of|from) (?:it|there|the (?:text|document|page)))?", re.IGNORECASE)
 _COPY = re.compile(r"(?:copy|get me a copy of|make a copy of)(?: (?:me|down|out))? (?P<p>.+?)(?: (?:to|onto|into) (?:the |my )?clip ?board| for me)?", re.IGNORECASE)
@@ -177,7 +177,7 @@ def _one(said: str, now: Now) -> list[Edit] | None:
         return [Edit("clip")]
     if now.just and _GO_BACK.fullmatch(said):
         return [Edit("remove", Part("mine", how="" if re.search(r"remov|delet|eras|undo|clear|take", said, re.IGNORECASE) else "ask"))]
-    if _SCRATCH.fullmatch(said):
+    if _SCRATCH.fullmatch(said) and (now.just or re.search(r"\b(?:scratch|strike)\b", said, re.IGNORECASE) or now.words and "back" in said.lower()):
         return [Edit("remove", Part("mine"))]
     if made := _adding(said, now):
         return made

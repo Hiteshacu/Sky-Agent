@@ -247,7 +247,7 @@ One run each. The files and pages are mine, so real papers will do worse. The sa
 
 **The same with the real model on GitHub's Windows** (4 slow cores): the 12 tasks without an AI right; rename right (27 s), weakest month right (under 1 s), slides right (55 s), Word document right (30 s), page to Excel right (42 s), table of 12 rows right (7 s), teach right (119 s). **Two marked as failed:** "show me where to click" pointed at "Offers" instead of "Messages" (the model's mistake; it was right on Linux), and the receipts (49 s): that Windows is set to American dates, so 03/12/2026 was read as 12 March, as intended, and Sky said so. The check was wrong there and is mended.
 
-Tests: 712 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: text 111/111, 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 713 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: text 111/111, 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -285,7 +285,7 @@ Read this with care: the ten longer tasks came right in one and the same run, bu
 | Python program | – | right, 301 s | – |
 | Low pass filter for 1 kHz | – | right (1001 Hz), 205 s | – |
 | 3D plate with four holes | – | failed: pins instead of holes, 6 mm thick, and Sky said "ready". Mended (Sky measures the finished part, one more page of advice), then right, 348 s | – |
-| 4 bit counter in Verilog | failed after 43 minutes | failed again: the circuit is right each time (hidden check), but the AI does not get its own test right (917 s and 1356 s). Mended twice, one more run is going on | – |
+| 4 bit counter in Verilog | failed after 43 minutes | failed again: the circuit is right each time (hidden check), but the AI does not get its own test right (917 s and 1356 s). Two faults in Sky were mended (a proof went old too early; a test that says FAIL counted as good), the third run is not better: the 9B model expects 0 where 1 is right. A larger model or an online one is needed; not tried | – |
 
 ### Speed
 

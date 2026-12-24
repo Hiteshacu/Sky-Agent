@@ -366,6 +366,12 @@ class EditingTests(unittest.TestCase):
                       "close the last tab", "replace the battery", "delete everything", "copy the link", "undo", "paste"):  # fmt: skip
             self.assertIsNone(understood(words, now), words)
 
+    def test_never_mind_removes_nothing(self) -> None:
+        for words in ("forget it", "cancel that", "never mind"):
+            self.assertIsNone(understood(words, Now("Hello.", True)), words)
+        for words in ("drop it", "take it off", "go back", "remove it", "get rid of milk", "change the title to Home", "copy the link", "write to Maple"):
+            self.assertIsNone(understood(words, Now()), words)
+
     def test_undo_stays_undo_until_something_was_removed(self) -> None:
         self.assertIsNone(understood("undo that", Now()))
         self.assertEqual("back", (understood("undo that", Now(taken=True)) or [])[0].do)
