@@ -285,7 +285,7 @@ Read this with care: the ten longer tasks came right in one and the same run, bu
 | Python program | – | right, 301 s | – |
 | Low pass filter for 1 kHz | – | right (1001 Hz), 205 s | – |
 | 3D plate with four holes | – | failed: pins instead of holes, 6 mm thick, and Sky said "ready". Mended (Sky measures the finished part, one more page of advice), then right, 348 s | – |
-| 4 bit counter in Verilog | failed after 43 minutes | failed again: the circuit is right each time (hidden check), but the AI does not get its own test right (917 s and 1356 s). Two faults in Sky were mended (a proof went old too early; a test that says FAIL counted as good), the third run is not better: the 9B model expects 0 where 1 is right. A larger model or an online one is needed; not tried | – |
+| 4 bit counter in Verilog | failed after 43 minutes | failed again: the circuit is right each time (hidden check), but the AI does not get its own test right (917 s and 1356 s). Two faults in Sky were mended (a proof went old too early; a test that says FAIL counted as good), the third run was no better and was stopped after more than 30 minutes: the 9B model expects 0 where 1 is right. A larger model or an online one is needed; not tried | – |
 
 ### Speed
 
