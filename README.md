@@ -103,6 +103,8 @@ The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same 
 | “Write an email to maple@example.com, tell her I am sick today and cannot come, write a proper subject and send it” | Subject and text are written in clear sentences, only with what you said. You see the whole email and press Allow; then it is sent. |
 | “Open YouTube and play some funny comedy song”, “Open Spotify and play jazz”, “Play another one” | Searches there, leaves out advertisements, starts one and says “playing” only when it sees that. Needs no AI. |
 | “Read each question, answer it and go to the next one, some need code” | On a practice quiz: ticks answers, types SQL or code. One Allow for “Submit answer” counts for the whole quiz. It never hands in the whole quiz unless you say so. Answers can be wrong. |
+| “Answer all the questions, and at a coding question write the code, run it and fix the errors” | Writes the code, presses Run and reads the result. If there is an error, the whole code and the whole error go to the AI you chose. Sky then changes only the wrong lines and runs it again, at most five times. What it could not solve, it tells you. |
+| “Run the code and fix the error” | The same for code that is already in the box. |
 | “Book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest the best seats” | Opens the list for that day, reads it, looks at the seats and suggests some. Signing in and paying stay with you. |
 
 **Working with text** (new). Write, take back, copy, paste and change by voice, in Notepad, Word, a box on a web page or a page you only read:

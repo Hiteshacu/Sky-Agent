@@ -286,6 +286,34 @@ The choice in Settings: auto, ask, off. Only one file is asked for, without anyt
 
 **To switch updates on, the owner has to** (steps in [LAUNCH.md](LAUNCH.md#updates)): make the key once, save the secret on GitHub, bring this branch to `main` (GitHub shows a workflow with a button only from there), and press Release. **Copies given out before the key was in the code cannot update themselves**: make the key before the first customer.
 
+### New on 24 December, the newest: coding questions, with only the wrong lines corrected
+
+The owner's words: in a quiz, answer the choice questions and go on; at a coding question write the code, run it, and if there is an error, send **the whole error and the whole code to the model the user has selected**; that finds the solution, and **only that line** is changed, with its spaces in front, "not rewriting everything from starting"; run again until it is solved, then the next question. The owner said clearly: no switching between the laptop and the online AI by itself.
+
+```
+coder.py:  write (or keep what is there) -> press Run -> read what is new on the page
+   the page says "passed"  -> go on, no AI is asked
+   an error, a wrong or an unclear result -> whole code with line numbers + whole result -> the chosen AI
+        -> {why, fine, changes: [{first, last, new}]} -> checked by the program -> only these lines replaced -> code read again -> Run
+   at most 5 corrections, then it says honestly "Not solved: question 4 …" with the last error, and goes on
+```
+
+| Part | How, and why |
+|---|---|
+| Finding the box and the button | `code_box`, `run_button`: by the kind of the control and general words (Run, Run tests, Execute, Compile & run). Two alike: nothing is guessed. Monaco (VS Code, many quiz sites) shows other programs an input **without any size**, Ace one of 3 x 1 points: `screen.hidden_inputs` |
+| Reading the code | by copying it. Monaco tells Windows nothing of its code. The user's clipboard is put back, also a picture or files (`inputs.kept_clipboard`) |
+| Writing the code | pasted, never typed: Monaco, CodeMirror and Ace put spaces in front by themselves, so typed code is wrong in all three (measured). The same now holds for any text with moved-in lines (`_do_type_text`) |
+| Going to the line | Ctrl+Home, Down, Shift+End. **Not "Home"**: it stops at the first letter in all three editors, and the spaces in front would be doubled. What is selected is read back before it is replaced |
+| Checking the answer (`mended`) | the lines must exist, must not overlap; spaces that the AI lost are put back; Python must still be readable (it is only read, never run); a change that was tried before is refused |
+| Only the wrong lines (`pieces`) | the program compares old and new code itself, so also an answer that is too long touches only what differs. If an editor does not allow that, the whole code is put in again and Sky says so |
+| Where code runs | on a website: over there. In a program or a page of this PC: one Allow, and another one if the code deletes files, uses the internet and so on |
+
+Words: "read all the questions, answer them and go next, and if there is a coding question write the code and run it …" (`coder.wanted` = "quiz"), or "run the code and fix the error" with the code on the screen ("here"). "Correct only that line" is no longer taken for "answer only some questions".
+
+Research behind it: naming lines by their numbers avoids the most common fault of search-and-replace answers, a text that stands in two places; small models change more than needed, and after a few rounds hardly anything is won. **Not done:** code questions without any Run button are written as before and mended only if handing in shows a fault; VS Code as a program was not tried; no real site was tried.
+
+**Measured on 24 December:** on real Windows, in real Edge, with fixed answers instead of an AI, 12 of 12 right: three tasks (write, then two corrections; one wrong name in a program with a very long line; a missing colon and a line too many) in a plain box, Ace, CodeMirror and Monaco, 7 to 13 s each, 28 s for the long line in the plain box. The program in the editor was compared letter for letter, and the clipboard was the same afterwards. The practice pages `runner` and `broken` pass with fixed answers, also through the ways to Claude and ChatGPT (`check_pages.py`). With the real Qwen: the first run is under way (workflow Installer, jobs `coding`; they start when a commit message holds `[coding]`).
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -453,6 +481,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
+**Coding questions, on a laptop:** open a practice site with a Run button and say "answer all the questions, and at a coding question write the code, run it and fix the errors". If the box or the button is not found, see which name the page gives them, and add general words to `coder.code_box` or `coder.run_button`.
+
 **Before the first customer:** the update key (see [LAUNCH.md](LAUNCH.md#updates)); then one release as a draft, installed on a laptop, and a second one, to see it update over the real internet. After that a name, signing and the server, as in LAUNCH.md. With a real key: go through "Add API key" once for each service and see whether its list of models looks sensible.
 
 First, on the laptop with its own loudspeakers and microphone: play a song or a talk, wait ten seconds (it learns the room), then say "pause the music", "next song", "open the calculator" from half a metre and from two. If it is bad, look at the log: is the loopback open (`Played.why`)? Then let Sky read something long and say "stop" in between.
@@ -536,6 +566,8 @@ Way of a sentence: `voice.py` → `ears.py` → `ui.py` → `aware.py` and `sens
 | `bash practice/on_linux/tests.sh` | tests and mypy in a Linux cloud session |
 | `python practice/run_tasks.py cinema shop` | whole tasks in an invisible Edge; needs Ollama |
 | `SKY_ONLINE=claude python practice/run_tasks.py mail coder seats` | the same with Claude (or `openai`, `grok`, `nvidia`); the key is read from ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY, and only the made-up pages are sent |
+| `python practice/run_tasks.py runner broken` | quiz with code that is really run; programs that are wrong and have to be mended |
+| `python practice/real_code.py …` | the same in the real Monaco, CodeMirror and Ace on real Windows; only in the workflow (job `code`) |
 | `python practice/check_pages.py` | the same tasks with fixed answers, no AI; finds faults in Sky and in the pages |
 | `build_tools\build.ps1` | make the installer; needs Inno Setup 6 |
 | `python build_tools/release.py key` | make the key for updates, once |
