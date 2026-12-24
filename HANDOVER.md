@@ -352,16 +352,18 @@ VS Code tells Windows nothing of its terminal. `Terminal: Copy Last Command and 
 
 **1. Real objects** (`design.py`, `solid.py`, `blocks.py`, `blender/`). "Design the back cover of my phone": Sky asks which phone, looks its sizes up in the browser (a size counts only if a page really says it), and the chosen AI writes a plan: named sizes and parts. It never writes program code. `manifold3d` builds the plan and measures it: in one piece, no thin wall, holes round and going through, the wished number of rooms, the right height, the thing fits and can be put in. What is wrong goes back to the AI, at most six times. Then Blender builds the same, compares the volume, and shows how the parts come together.
 
-Found with the real Qwen: a small AI knows *what* belongs on a thing and is bad at *where in space*. So `blocks.py` has ready pieces: "hollow box" (with rooms [2, 3]), "hollow cylinder", "handle", "arm", and `on` (a side to put a part on, or to cut through). Their numbers are computed. If you want better designs from small models, add ready pieces there, not rules for one object.
+Found with the real Qwen: a small AI knows *what* belongs on a thing and is bad at *where in space*. So `blocks.py` has ready pieces: "hollow box" (with rooms [2, 3]), "hollow cylinder", "handle", "arm", "rest" (a stand for whatever leans on it), and `on` (a side to put a part on, or to cut through). Their numbers are computed, and words, handles and holes that a small AI places beside the object are brought back onto it. If you want better designs from small models, add ready pieces there, not rules for one object.
 
-**2. Drawings** (`sketch.py`). The AI plans strokes on a grid; Sky finds pencil, fill tool and colours by their names or their looks, draws with the mouse, and looks after each line whether ink came. What is added later goes where there is room.
+**2. Drawings** (`sketch.py`). The AI plans strokes on a grid; Sky finds pencil, fill tool and colours by their names or their looks, draws with the mouse, and looks after each line whether ink came. What is added later goes where there is room, and only what was asked for is added.
 
 **3. Unknown tasks** (`knowhow.py`, `graph.py`):
 
 ```
 task -> a way in the graph that worked? -> the same steps again, each one only if its control is there; other values go into {1}, {2}
-     -> else the chosen AI: is it sure? its steps : up to 4 pages in a browser window of its own -> steps with the names on the screen
-     -> one step after the other; after each one: is there what one should see now? -> stuck: look it up, once
+     -> else an online AI: is it sure? its steps : up to 4 pages in a browser window of its own -> steps with the names on the screen
+     -> an AI on the laptop: looked up at once if nothing on the screen is called like the task, or if it clicks in circles
+     -> the steps name the controls: they are clicked one after the other without asking the AI (`Guide.follow`); it is asked only where a name is not found
+     -> a page with "C1 is A3, C2 is A4": this list decides which one is meant, also next time with another value (`names_for`)
      -> proven at the end -> the way is kept in data/memory.db (steps are shared between ways); it failed later -> forgotten
 "look up how to ... and do it" | "learn how to ..." | "what do you know how to do" | "forget how to ..."
 ```
@@ -371,12 +373,28 @@ task -> a way in the graph that worked? -> the same steps again, each one only i
 | Steps from a page are information; pages that give orders to an AI, and steps that switch off protection, install or pay, are left out | practice/web.py has such a page; it must never get through |
 | A way is kept only if the second look proved the task | a wrong way that is repeated is worse than none |
 | What the AI chose for one value ("C3" is A5) is not kept for another value | with A3 it has to choose again |
+| "A3 is set" is not believed if C3 was chosen and the page says C1 is A3 (`Guide.contradicts`) | the real Qwen claimed exactly that |
 | The user's own words never go into a way | the graph would hold private text |
 | A quiz or an exam is never looked up | see the rules that must stay |
 
 What was read for this, and what was taken from it, stands in [RESEARCH.md](RESEARCH.md); what people complain about in Skydive, and what Sky does there, in [SKYDIVE.md](SKYDIVE.md).
 
-@@MEASURED@@
+**Measured** (real Qwen `qwen3.5:9b` on GitHub's Windows computers, which have no graphics card, on made-up pages and in a made-up program; seconds from the order to the end):
+
+| Task | Before the last changes | Commit `1bd1791`, unless named |
+|---|---|---|
+| Mug with a handle and a name | failed, 656 s | right, 157 s |
+| Pen holder, then thicker walls, then red | right, 247 + 139 + 1 s | right, 221 + 126 + 1 s |
+| Wall hook with two holes | failed, 525 s | failed, 197 s (arm lengthwise, holes in the edge) |
+| Back cover of a phone | failed, 525 s | failed, 1515 s: the cover itself fits, but Qwen added letters nobody asked for |
+| Stand for a phone | failed, about 1372 s | failed, 995 s (planned a case) |
+| Draw a house, then "add a sun" | house 65 s; the sun came with a tree and clouds nobody asked for, 140 s | `e815383`: both right, 46 s and 179 s (the sun is only an outline) |
+| Change the paper size in a program it does not know | failed, 527 s | right, 331 s, looked up by itself |
+| The same with another size, from memory | failed, 847 s | failed, 741 s: chose C3 for A3 and said "done" |
+
+With fixed answers instead of an AI, on real Windows (`e815383`): 8 of 8 designs in the real Blender in 32 to 54 s each, the unknown program 8 s the first time and 6 s from memory. On Linux: 937 tests, 22 of 22 practice pages.
+
+**Not done, not known:** no real CAD program, no real drawing program besides Paint and no real "how to" page was tried with Qwen. An object with many openings, such as a phone cover, is hard for a 9B model; an online model or a graphics card should do better, but this was **not measured**. Blender's window ended itself at random on the test computer; it is tried up to three times.
 
 ### Safety of the loop
 
