@@ -89,9 +89,18 @@ def _texts(numbers: Sequence[float]) -> tuple[str, str, str]:
 def on_a_plate(part: Part, there: Manifold, known: Mapping[str, float]) -> Part:
     """An arm that was put on the narrow edge of a plate belongs on its large face, and so does a hole that is wider than the edge. It keeps how far it sticks out and how high its tip is."""
     size = solid.extent(there)
+    if part.shape == "arm" and (out := SIDES.get(part.on or "front", SIDES["front"])[0]) != 2:
+        try:
+            wide, deep = solid.number(part.size[1 - out], known), solid.number(part.size[out], known)
+        except ValueError:
+            return part
+        if wide > size[1 - out] and deep < wide:  # "80 long, 12 wide": an arm is not wider than what it is on, it sticks out that far
+            texts = list(part.size)
+            texts[out], texts[1 - out] = texts[1 - out], texts[out]
+            part = replace(part, size=(texts[0], texts[1], texts[2]))
     thin = min(range(3), key=lambda i: size[i])
     axis, way = SIDES.get(part.on or "front", SIDES["front"])
-    if part.shape not in ("arm", "cylinder") or axis == thin or size[thin] > 0.35 * sorted(size)[1]:
+    if part.shape not in ("arm", "cylinder") or axis == thin or size[thin] > 0.4 * sorted(size)[1]:
         return part
     if part.shape == "cylinder":
         try:
@@ -106,6 +115,14 @@ def on_a_plate(part: Part, there: Manifold, known: Mapping[str, float]) -> Part:
     middle = there.bounding_box()
     at = [f"{(middle[i] + middle[i + 3]) / 2:.6f}" if i == axis else part.at[i] for i in range(3)]
     return replace(part, on=side, size=(texts[0], texts[1], texts[2]), at=(at[0], at[1], at[2] if thin != 2 else "0"))
+
+
+def missed(part: Part, solids: Sequence[Manifold], there: Manifold) -> bool:
+    """Round holes that lie beside the body or in its edge, so that there is no hole at all."""
+    if part.does != "cut" or part.on or part.shape != "cylinder" or part.faces not in SIDES or part.turn != ("0", "0", "0") or not re.search(r"holes?\b|screws?\b", part.name.replace("_", " "), re.IGNORECASE):
+        return False
+    body, axis = there.bounding_box(), SIDES[part.faces][0]
+    return any(b[i] < body[i] or b[i + 3] > body[i + 3] for b in (s.bounding_box() for s in solids) for i in range(3) if i != axis)
 
 
 def upright(part: Part, there: Manifold, known: Mapping[str, float]) -> Part:

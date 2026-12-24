@@ -306,7 +306,10 @@ class Guide:
 
     def _there(self, press: dict[str, Any], numbered: dict[int, screen.Element]) -> int | None:
         name = names.plain(filled(press["n"], self.values))
-        same = [n for n, e in numbered.items() if name and name in (names.plain(e.name), names.plain(e.near)) and e.kind not in ("text", "ocr") and (e.editable == (press["a"] == "type") or press["a"] == "click" and e.kind == press.get("k"))]  # a list to choose from can count as a field
+        called = [n for n, e in numbered.items() if name and name in (names.plain(e.name), names.plain(e.near)) and e.kind not in ("text", "ocr")]
+        same = [n for n in called if (e := numbered[n]) and (e.editable == (press["a"] == "type") or press["a"] == "click" and e.kind == press.get("k"))]  # a list to choose from can count as a field
+        if not same and "k" not in press:
+            same = [n for n in called if numbered[n].kind == "combobox"]  # a step only gives the name
         found = [n for n in same if numbered[n].kind == press.get("k")] or same
         return found[0] if len(found) == 1 else None
 

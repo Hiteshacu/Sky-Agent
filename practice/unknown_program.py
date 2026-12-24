@@ -36,7 +36,8 @@ class Fixed:
         return {"seen": "", "action": action, "number": number, "text": "The paper is set." if action == "finished" else "", "at": 0}
 
 
-CLICKS = [[("look_up", ""), ("click", "Stock"), ("click", "Leaf"), ("click", "Cut"), ("click", "C3"), ("click", "Across the loom"), ("click", "Keep"), ("finished", "")], [("click", "C1"), *[("finished", "")] * 3]]
+CLICKS = [[], [  # the first time the steps name every control, so no AI is asked between them
+    ("click", "C1"), *[("finished", "")] * 3]]
 
 
 class Host:

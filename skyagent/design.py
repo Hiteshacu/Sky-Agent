@@ -790,8 +790,13 @@ class Designing(_Base):
         return RunResult("\n".join(lines), not built.faults, steps)
 
     def _show_in_blender(self, program: str, folder: Path) -> bool:
-        """A window of its own; one with the user's work in it is not touched. Its graphics can fail at the first start, so it is started once more."""
-        return self._blender_window(program, folder) or time.monotonic() - self._gone < 5 and self._blender_window(program, folder, ("--gpu-backend", "opengl"))
+        """A window of its own; one with the user's work in it is not touched. Its graphics can fail at the start, so it is started again."""
+        for more in ((), ("--gpu-backend", "opengl"), ()):
+            if self._blender_window(program, folder, more):
+                return True
+            if time.monotonic() - self._gone > 5:
+                break  # it did not fail: it is only slow, or the user closed it
+        return False
 
     def _blender_window(self, program: str, folder: Path, more: Sequence[str] = ()) -> bool:
         before = {w.hwnd for w in self._windows()}
@@ -825,7 +830,7 @@ def _also_said(found: list[Value], pages: Sequence[browse.Page]) -> list[Value]:
     for nr in dict.fromkeys(int(v.source.split()[1]) for v in found):
         for line in re.split(r"(?<=[.!?])\s+|\n", pages[nr - 1].notes):
             sizes = _SAID_MM.findall(line)
-            if len(sizes) != 1 or not 4 <= len(line.split()) <= 24 or errors._ORDERS.search(line) or (mm := float(sizes[0].replace(",", "."))) in known or mm <= 0:
+            if len(sizes) != 1 or not line.rstrip().endswith((".", "!")) or not 5 <= len(line.split()) <= 24 or errors._ORDERS.search(line) or (mm := float(sizes[0].replace(",", "."))) in known or mm <= 0:
                 continue
             known.add(mm)
             more.append(Value(f"said_{len(more) + 1}", f"{mm:g}", f"the page says: {' '.join(line.split())}"[:120], f"page {nr}"))

@@ -344,6 +344,9 @@ def build(plan: Plan) -> Built:
                 if part.shape == "handle":
                     part = blocks.upright(part, _all(built.bodies.values()), known)
             solids = blocks.shaped(part, known) if part.shape in ("handle", "arm") else shaped(part, known)
+            if built.bodies and blocks.missed(part, solids, _all(built.bodies.values())):
+                part = replace(part, on=part.faces)  # put_on brings them onto that side
+                main = main or max((s.solid for s in built.steps if s.changed > 0), key=lambda s: s.volume(), default=None)
             if part.does != "holds" and (part.on in blocks.SIDES or part.shape in ("handle", "arm")) and built.bodies:
                 solids = blocks.put_on(part, solids, _all(built.bodies.values()), known, main)
         except ValueError as error:

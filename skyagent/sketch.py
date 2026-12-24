@@ -85,6 +85,14 @@ _FORM: dict[str, Any] = {
 }  # fmt: skip
 
 
+_WHERE = "apart from what is there"
+_MORE_FORM: dict[str, Any] = {  # for something that is added
+    "type": "object",
+    "properties": {"looks": _FORM["properties"]["looks"], "goes": {"type": "string", "enum": [_WHERE, "on or at what is there"]}, "parts": _FORM["properties"]["parts"]},
+    "required": ["looks", "goes", "parts"],
+}
+
+
 @dataclass(frozen=True, slots=True)
 class Wish:
     what: str
@@ -345,8 +353,8 @@ def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[
     return [s for s in fresh if s in kept]
 
 
-def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float]) -> list[Stroke]:
-    """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes."""
+def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float], apart: bool = False) -> list[Stroke]:
+    """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes. ``apart``: so is what covers something it does not belong to."""
 
     def bounds(strokes: Sequence[Stroke]) -> tuple[float, float, float, float]:
         xs, ys = [p[0] for s in strokes for p in s.points], [p[1] for s in strokes for p in s.points]
@@ -354,9 +362,10 @@ def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float
 
     x1, y1, x2, y2 = bounds(new)
     left, top, right, bottom = room[0] + 2, room[1] + 2, room[2] - 2, room[3] - 2
-    if x1 >= left and y1 >= top and x2 <= right and y2 <= bottom:
-        return list(new)
     there = [bounds([s]) for s in old]
+    covers = sum(max(0.0, min(x2, b[2]) - max(x1, b[0])) * max(0.0, min(y2, b[3]) - max(y1, b[1])) for b in there) > 0.05 * max(x2 - x1, 1) * max(y2 - y1, 1)
+    if x1 >= left and y1 >= top and x2 <= right and y2 <= bottom and not (apart and covers):
+        return list(new)
     best: tuple[float, float, float, float] | None = None
     for size in (1.0, 0.8, 0.6, 0.45, 0.3):
         wide, tall = max(x2 - x1, 1) * size, max(y2 - y1, 1) * size
@@ -440,12 +449,13 @@ class Sketching(_Base):
         old = self._drawing if w.more and self._drawing and self._drawing.around == now.window_rect else None
         self.host.status(f"{mind.title} plans the drawing…")
         there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) + _free(old) if old else ""
+        form = _MORE_FORM if old else _FORM
         with control.thinking():
-            answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
+            answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], form, lambda: control.stopped, 2600, deep=mind.online)
             strokes, wrong = as_said(strokes_of(answer["parts"]), w.what)
             if wrong and strokes:
                 self.host.status(f"Checked the plan: {wrong[0]}. {mind.title} corrects it…")
-                again = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"Draw: {w.what}{there}\n\nYou planned: {taskbrain.json.dumps(answer['parts'])}\n\nWRONG: {'; '.join(wrong)}. Plan it again, whole."}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
+                again = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"Draw: {w.what}{there}\n\nYou planned: {taskbrain.json.dumps(answer['parts'])}\n\nWRONG: {'; '.join(wrong)}. Plan it again, whole."}], form, lambda: control.stopped, 2600, deep=mind.online)
                 better, still = as_said(strokes_of(again["parts"]), w.what)
                 if better and len(still) < len(wrong):
                     strokes, wrong = better, still
@@ -455,7 +465,7 @@ class Sketching(_Base):
             there_already = {s.name.lower() for s in old.strokes}
             own = {n.split()[0] for x in there_already if (n := names.plain(x))}  # "roof left" belongs to the roof that is there
             strokes = [s for s in strokes if (s.name.lower() not in there_already and (names.plain(s.name).split() or [""])[0] not in own) or names.plain(s.name).split()[0] in names.plain(w.what).split()]
-            strokes = on_the_sheet(strokes, old.strokes, old.range()) if strokes else strokes
+            strokes = on_the_sheet(strokes, old.strokes, old.range(), str(answer.get("goes")) == _WHERE) if strokes else strokes
         if not strokes:
             return RunResult("The task AI planned no drawing that I can use.", False, steps)
         self._expected = now.window.hwnd

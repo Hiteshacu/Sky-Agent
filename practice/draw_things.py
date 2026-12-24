@@ -70,7 +70,7 @@ for place in sys.argv[2:] or ("board", "paint"):
     for i, (words, plan, colours) in enumerate(SAY):
         count += 1; words = words.format(" in Paint" if place == "paint" else ""); print(f"\n== {place}: {words}", flush=True); told.clear()
         if not MODEL: taskbrain.choose = lambda settings, p=plan: Fixed(p)
-        blank = share(screen.grab(winapi.window_rect(winapi.foreground_window())), "ink"); began = time.monotonic()
+        seen = winapi.window_rect(winapi.foreground_window()); before = screen.grab(seen); old = agent._drawing.strokes[:] if i and agent._drawing else []; began = time.monotonic()
         try: result = agent.run(words, Control())
         except Exception as error:
             import traceback; traceback.print_exc(); result = am.RunResult(f"{type(error).__name__}: {error}", False, [])
@@ -78,7 +78,12 @@ for place in sys.argv[2:] or ("board", "paint"):
         d = agent._drawing
         if d is None: print("FAIL", place, result.summary); continue
         shot = screen.grab(d.frame); shot.save(OUT / f"draw-{place}-{i}.png"); there = {c: share(shot, c) for c in ("red", "yellow", "ink")}
-        ok = result.success and all(there[c] > 0.03 for c in (colours if i == 0 else ("yellow",))) and ("Not filled" not in result.summary or bool(MODEL)); good += ok
+        covered = 0.0
+        if old:  # what is added has to be new yellow, and must not lie over the picture
+            after = screen.grab(seen); new = sketch.changed(before, after); xy = sketch.on_screen([p for s in old for p in s.points], d.frame)
+            x1, y1, x2, y2 = min(p[0] for p in xy) - seen.left, min(p[1] for p in xy) - seen.top, max(p[0] for p in xy) - seen.left, max(p[1] for p in xy) - seen.top
+            covered = round(float(new[y1:y2, x1:x2].mean()), 3); there["new yellow"] = share(after, "yellow") - share(before, "yellow"); there["over the old picture"] = covered
+        ok = result.success and covered < 0.05 and there.get("new yellow", 1) > 0.002 and all(there[c] > 0.03 for c in (colours if i == 0 else ("yellow",))) and ("Not filled" not in result.summary or bool(MODEL)); good += ok
         if place == "paint" and i == 0:
             now = screen.observe(None); print("     buttons:", now.window.title, now.window.process, [(e.kind, e.name, e.selected) for e in now.elements][:70], flush=True)
         print("OK  " if ok else "FAIL", f"{place} | {words} | {took:.1f} s | {result.summary[:500]} | on the sheet: {there} | {len(told)} presses", flush=True)

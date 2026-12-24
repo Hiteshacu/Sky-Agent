@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from skyagent import design, solid
+from skyagent import browse, design, solid
 from skyagent.solid import Part, Plan, Value
 
 
@@ -190,6 +190,14 @@ class Solids(unittest.TestCase):
         self.assertEqual(solid.picture(built).size, (1040, 1040))
 
 
+class LeftOut(unittest.TestCase):
+    def test_sizes_that_only_a_sentence_says(self):
+        page = browse.Page("Maple Phone measured", "https://caliper.example.org", "")
+        page.notes = "48MP main, 24 mm, f/1.78\nThe bump is 64.5 mm wide.\nIts upper edge is 4.5 mm below the top of the phone."
+        more = design._also_said([Value("camera_w", "64.5", "width of the bump", "page 1")], [page])
+        self.assertEqual([(v.size, v.source) for v in more], [("4.5", "page 1")])
+
+
 class Sides(unittest.TestCase):
     """Small AIs know what a thing needs and are bad at places in space."""
 
@@ -205,6 +213,11 @@ class Sides(unittest.TestCase):
         built = solid.build(Plan("Hook", {}, [Part("plate", size=("40", "60", "2.5")), Part("arm", shape="arm", on="front", size=("18", "40", "25"), at=("0", "0", "6"), wall="3"), Part("screw_holes", "cut", shape="cylinder", on="back", size=("5", "5", "2.5"), at=("-10", "0", "4"), copies="2", step=("40", "0", "0"))]))
         self.assertEqual(built.faults, [])
         self.assertEqual(built.bodies["body"].genus(), 2)
+
+    def test_an_arm_written_lengthwise_and_holes_beside_the_plate(self):
+        built = solid.build(Plan("Hook", {}, [Part("base", size=("40", "60", "15"), round="5"), Part("arm", shape="arm", on="front", size=("80", "12", "15"), at=("0", "0", "8"), wall="3"), Part("screw_holes", "cut", shape="cylinder", size=("5", "5", "15"), at=("0", "30", "7"), copies="2", step=("-80", "0", "0"))]))
+        self.assertEqual((built.faults, built.bodies["body"].genus()), ([], 2))
+        self.assertLess(solid.extent(built.bodies["body"])[0], 41)
 
     def test_an_opening_in_the_room_goes_through_the_nearest_wall(self):
         parts = [Part("shell", size=("78", "156", "15")), Part("camera_room", "cut", size=("60", "34", "5"), at=("0", "50", "3")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]

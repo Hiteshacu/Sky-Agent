@@ -119,6 +119,15 @@ class Asked(unittest.TestCase):
         self.assertEqual([s.name for s in sketch.only_asked(new, old, "something nice")], ["tree_top", "sun_outer", "middle"])
 
 
+class Apart(unittest.TestCase):
+    def test_a_sun_is_not_drawn_over_the_house(self):
+        house = sketch.strokes_of([{"name": "wall", "shape": "box", "points": [[20, 60], [80, 100]]}])
+        sun = sketch.strokes_of([{"name": "sun", "shape": "circle", "points": [[40, 50], [70, 80]]}])
+        self.assertEqual(sketch.on_the_sheet(sun, house, (0, 0, 100, 100)), list(sun))  # a round window stays
+        ys = [p[1] for p in sketch.on_the_sheet(sun, house, (0, 0, 100, 100), apart=True)[0].points]
+        self.assertLess(max(ys), 61)
+
+
 class Drawings(unittest.TestCase):
     def test_a_house(self):
         board = Board()
