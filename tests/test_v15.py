@@ -234,6 +234,12 @@ class LongerTasks(unittest.TestCase):
         self.assertNotIn("on this very screen before", self.ai.steps[2])
         self.assertIn("on this very screen before", self.ai.steps[3])
 
+    def test_coming_back_to_a_list_with_something_new_is_no_circle(self) -> None:
+        self.rows[:] = [("button", "List"), ("button", "Seats")]
+        self.on_click = lambda name: self.news.__setitem__(slice(None), [f"part {name}"])
+        self.run_task("compare the prices of the buses on this page and list them", *[step("click", 1 + i % 2, note=f"bus {i} costs {500 + i}") for i in range(5)], step("finished", text="All five compared."), WHOLE)
+        self.assertEqual((len(self.clicked), len(self.ai.checks)), (5, 1))
+
     def test_what_was_read_is_kept(self) -> None:
         self.run_task(self.CINEMA, step("click", 1, note="Copper bottle has 4.7 stars"), step("click", 2, note=""), step("finished", text="Done."), WHOLE)
         self.assertNotIn("NOTES", self.ai.steps[0])

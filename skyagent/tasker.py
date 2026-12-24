@@ -475,6 +475,7 @@ class Tasker(_Base):
         empty_handed: set[int] = set()  # screens where an answer was to be handed in before one was chosen
         plan: list[dict[str, Any]] = []  # steps the AI named ahead
         visits: dict[int, int] = {}  # how often each screen came up again after another one
+        known_at: dict[int, list[str]] = {}  # the notes when it was there last
         last_here = 0
         opened: set[str] = set()  # names of what was clicked
         checked = refused = 0
@@ -534,8 +535,9 @@ class Tasker(_Base):
             here = hash(screen.change_signature(observation))
             visits[here] = visits.get(here, 0) + (here != last_here)
             last_here = here
+            learned, known_at[here] = notes != known_at.get(here, notes), list(notes)
             again = ""
-            if visits[here] > 2 and checked < 2 and notes:  # round and round between the same pages: perhaps everything is known
+            if visits[here] > 2 and checked < 2 and notes and not learned:  # round and round without anything new: perhaps everything is known
                 checked += 1
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing and result and not _cut_off(result):
