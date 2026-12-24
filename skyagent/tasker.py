@@ -829,7 +829,7 @@ class Tasker(_Base):
 
     def prepare_for(self, words: str) -> None:
         """Called while the user is still speaking: have the task AI in memory if this becomes a job."""
-        if self.settings.mode == modes.DRIVE and jobs.is_job(words) and (mind := taskbrain.choose(self.settings)):
+        if self.settings.mode == modes.DRIVE and (jobs.is_job(words) or self._is_making(words)) and (mind := taskbrain.choose(self.settings)):
             mind.warm_up(_instructions(), FORM)
 
     def _way_there(self, task: str, control: Control) -> list[str]:

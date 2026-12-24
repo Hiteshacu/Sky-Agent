@@ -33,6 +33,9 @@ jobs:
       - name: Whole tasks on practice pages, with fixed answers instead of an AI
         if: always()
         run: python practice/check_pages.py
+      - name: Making things with real programs, with fixed answers instead of an AI
+        if: always()
+        run: python practice/check_making.py
       - name: The settings window
         if: always()
         run: python practice/look_settings.py pictures

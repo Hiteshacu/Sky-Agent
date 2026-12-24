@@ -230,7 +230,7 @@ class Bench:
         began = time.monotonic()
         with tempfile.TemporaryFile() as out:
             process = subprocess.Popen(words, cwd=str(self.folder), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=clean,
-                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # fmt: skip
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)  # fmt: skip
             end = _together(process)
             why = ""
             try:

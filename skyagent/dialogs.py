@@ -132,7 +132,7 @@ class SettingsDialog:
         keys_here = {} if product.ONLINE_AI else {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
         if not product.ONLINE_AI:
             self.pc_keys = {n: tk.BooleanVar(value=n in s.keys_from_this_pc) for n in keys_here}
-        parts: dict[str, list[tk.Widget]] = {}  # what belongs to each service; only the chosen one is shown
+        parts: dict[str, list[Any]] = {}  # what belongs to each service; only the chosen one is shown
         for name in taskbrain.SERVICES:
             there = set(page.winfo_children())
             if name == "own":
