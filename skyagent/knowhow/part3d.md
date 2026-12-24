@@ -11,3 +11,4 @@ tools: openscad
 - Walls at least 2 mm, a gap of 0.3 mm between parts that fit into each other, a flat side down for printing.
 - echo("NAME", value) for every size that was asked for, and assert(...) for each condition, so that openscad itself checks it.
 - Then: openscad -o part.stl part.scad    The answer must say "Simple: yes" or give no error; warnings are faults too.
+- A picture (.png) proves nothing and fails without a screen. Make the .stl first; leave the picture out unless it was asked for.
