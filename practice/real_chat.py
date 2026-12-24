@@ -74,6 +74,8 @@ def say(words, test, wait=0.6):
         print("       page:", {k: v for k, v in state.items() if v and k != "n"}, "| front:", winapi.window_info(winapi.root_window(winapi.foreground_window())).title[:60])
         faults.append(words)
         picture(f"fault{len(faults)}")
+        now = screen.observe(None)
+        print("       seen:", [(e.kind, e.name[:30], e.rect.left, e.rect.top) for e in now.elements][:26], "| texts:", [(t[:30], r.left, r.top) for r, t in now.texts][:14])
 
 
 def answered(seconds=8):

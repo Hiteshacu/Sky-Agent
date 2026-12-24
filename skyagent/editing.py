@@ -687,8 +687,8 @@ class Editing(_Base):
             if self._wait_for_copy(count, control) and (got := inputs.clipboard_text()) and got.strip():
                 return got
         try:
-            page = self._page_text()
-            if answer := last_answer(page.text, {e.name for e in now.elements if e.kind != "document"}):
+            page, controls = self._page_text(), {e.name for e in now.elements if e.kind != "document"}
+            if answer := last_answer(page.text, controls) or answer_below(page.text, str(getattr(self, "_asked", "")), controls):
                 return answer
         except LookupError:
             pass
@@ -998,12 +998,23 @@ def last_answer(text: str, controls: set[str]) -> str:
     return text[begin : _end_of_words(text, begin, controls)].strip()
 
 
+def answer_below(text: str, asked: str, controls: set[str]) -> str:
+    """The answer on a page that does not say who speaks: what stands below the question, if the question is known. An answer may
+    repeat the question in the middle of a sentence; the question itself has its own line."""
+    asked = asked.strip()
+    if not asked:
+        return ""
+    found = list(re.finditer(rf"^[ \t]*{r'\s+'.join(map(re.escape, asked.split()))}[ \t]*$", text, re.MULTILINE))
+    return text[found[-1].end() : _end_of_words(text, found[-1].end(), controls)].strip() if found else ""
+
+
 def _end_of_words(text: str, start: int, controls: set[str]) -> int:
     """Where the text that begins here ends: before the next one who speaks, and before the buttons and notes at the bottom."""
     after = _SPEAKS.search(text, start)
     lines = text[start : after.start() if after else len(text)].split("\n")
     known = {names.plain(c) for c in controls if c}
-    while len(lines) > 1 and (not lines[-1].strip() or names.plain(lines[-1]) in known or len(lines[-1]) < 120 and _FOOT.search(lines[-1])):
+    glued = re.compile("|".join(sorted((re.escape(c.strip()) for c in controls if c.strip()), key=len, reverse=True)) or r"(?!)", re.IGNORECASE)  # "CopyRetry": some pages put no space between their buttons
+    while len(lines) > 1 and (not lines[-1].strip() or names.plain(lines[-1]) in known or not re.search(r"\w", glued.sub(" ", lines[-1])) or len(lines[-1]) < 120 and _FOOT.search(lines[-1])):
         lines.pop()
     return start + len("\n".join(lines).rstrip())
 

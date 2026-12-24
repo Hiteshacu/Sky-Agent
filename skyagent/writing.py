@@ -384,7 +384,7 @@ class Writing(_Base):
         """Who would get it: the open chat, or everybody in the To, Cc and Bcc lines of the draft."""
         lines = skills.address_lines(observation, anchor)
         if not lines:
-            return skills.chat_name(observation)
+            return getattr(self, "_goes_to", "") or skills.chat_name(observation)
         found = []
         for what, line in lines:
             people, unread = skills.people_in(line, observation, {a.shown: a.address for a in self._added if a.window == observation.window.hwnd})

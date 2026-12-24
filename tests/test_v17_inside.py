@@ -1,5 +1,6 @@
 """Working inside a chat with an AI and other programs. The chat here is pretended: no window is touched, no AI is asked."""
 
+import re
 import unittest
 from typing import Any
 from unittest import mock
@@ -7,6 +8,7 @@ from unittest import mock
 from skyagent import agent as agents
 from skyagent import inputs, inside, screen, winapi
 from skyagent.config import Settings
+from skyagent.editing import answer_below
 from skyagent.inputs import Control
 from skyagent.inside import Wish, wish
 from skyagent.winapi import Rect
@@ -169,6 +171,17 @@ class InsideTests(unittest.TestCase):
         c = self.chat()
         c.names = False
         self.assertEqual("Rain is water that falls from clouds.", self.say("ask Claude what is rain and read me the answer").summary)
+
+    def test_an_answer_that_repeats_the_question_and_buttons_without_a_space(self) -> None:
+        page = "New chat\nwhat is rain\nYou asked “what is rain”.\nIt is water.\n\nCopyRetry\nMessage Maple\n+↑"
+        self.assertEqual("You asked “what is rain”.\nIt is water.", answer_below(page, "what is rain", {"Copy", "Retry", "Message Maple", "New chat"}))
+        self.assertEqual("", answer_below(page, "why", {"Copy"}))
+
+    def test_a_list_of_chats_without_a_heading(self) -> None:
+        c = self.chat()
+        with mock.patch.object(inside, "_HISTORY", re.compile("(?!)")):
+            self.say("open the chat about the lake")
+        self.assertEqual(["Trip to the lake"], c.clicked)
 
     # ------------------------------------------------------------ the buttons
 

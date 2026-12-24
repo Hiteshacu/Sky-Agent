@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from . import apps, inputs, instant, names, safety, screen, skills, winapi
-from .editing import _end_of_words, last_answer
+from .editing import answer_below, last_answer
 from .fields import same_words, words_in
 from .inputs import Control
 from .safety import Declined, Instead, Level, Risk, Unverified
@@ -212,6 +212,13 @@ def history(observation: screen.Observation) -> list[screen.Element]:
     return sorted({e.rect.top: e for e in reversed(links)}.values(), key=lambda e: e.rect.top)
 
 
+def at_the_side(observation: screen.Observation) -> list[screen.Element]:
+    """All that can be opened at the left side, for a list of chats that has no heading."""
+    page = skills._page(observation)
+    return [e for e in observation.elements if e.kind in ("link", "listitem", "treeitem", "dataitem", "button") and e.name and not e.editable
+            and e.rect.right < page.left + (page.right - page.left) * 0.45 and not _NOT_A_CHAT.match(" ".join(e.name.split()))]  # fmt: skip
+
+
 def about(words: str, chats: list[screen.Element]) -> list[screen.Element]:
     """The chats whose title has these words."""
     wanted = [w for w in names.plain(words).split() if w not in ("the", "a", "an", "my", "of", "and", "to", "in", "one")]
@@ -393,7 +400,7 @@ class Inside(_Base):
             if len(chats) <= _NTH[w.text]:
                 raise LookupError(f"I see only {len(chats)} chats here")
             chosen = chats[_NTH[w.text]]
-        elif w.do == "chat" and (fitting := about(w.text, chats or [])):
+        elif w.do == "chat" and (fitting := about(w.text, chats or at_the_side(now))):
             if len(fitting) > 1:
                 shown = ", or ".join(f"“{e.name[:50]}”" for e in fitting[:3])
                 answer = self.host.ask(f"Which chat: {shown}?") or ""
@@ -440,16 +447,19 @@ class Inside(_Base):
             if not send:
                 raise Declined(f"There is already something written in {place}: “{draft.strip()[:60]}”. I did not write over it.", final=True)
             raise Declined(f"There is already an unsent text in {place}: “{draft.strip()[:60]}”. I did not write over it.", final=True)
+        already = _count(text, now, box) - bool(draft.strip() and same_words(draft, text))  # what is in the box may be on the page as well
         if not same_words(draft, text):
             self.host.status(f"Writing in {place}…")
             now = self._put(box_of, text, control, f"the box of {place}", bool(draft.strip()))
         if not send:
             return f"wrote it in {place}. It is not sent"
-        already = _count(text, now, box_of(now))
         try:
+            self._goes_to = place
             now = self._approved(Risk(Level.COUNTDOWN, f"sends this to {place}"), now.window.hwnd) or now
         except Declined as no:
             raise Declined(f"Not sent. The words are still in the box of {place}.", final=True) from no
+        finally:
+            self._goes_to = ""
         box = box_of(now)
         there = words_in(box, now)
         if box is None or there is not None and not same_words(there, text):
@@ -493,12 +503,8 @@ class Inside(_Base):
         with contextlib.suppress(LookupError):
             pages.insert(0, self._page_text().text)
         for page in pages:
-            if text := last_answer(page, controls):
+            if text := last_answer(page, controls) or answer_below(page, getattr(self, "_asked", ""), controls):
                 return str(text)
-        asked = " ".join(getattr(self, "_asked", "").split())
-        for page in pages if asked else ():  # nobody is named: what stands below the question that was asked from here
-            if (at := page.rfind(asked)) >= 0 and (text := page[at + len(asked) : _end_of_words(page, at + len(asked), controls)].strip()):
-                return text
         return str(self._last_answer(control))
 
 
