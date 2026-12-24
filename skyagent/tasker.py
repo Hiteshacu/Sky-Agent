@@ -649,6 +649,8 @@ class Tasker(_Base):
                                 return RunResult(coded[:1].upper() + coded[1:] + ".", not self._unsolved, steps)
                             continue
                         ahead = coded
+                        if ahead is None and coder.all_through(goal, wanted, self._coded, now):
+                            return RunResult(f"All {len(self._coded)} questions are solved, and each program ran with the right result.", True, steps)
                 if ahead is None:
                     with control.thinking():
                         choice = mind.decide(messages, _form_without(useless, hard), lambda: control.stopped or control.has_messages, 900, deep=hard)

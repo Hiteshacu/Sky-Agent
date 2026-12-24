@@ -300,6 +300,8 @@ def _ways(new: str, old: Sequence[str], tabs: bool) -> list[list[str]]:
             only_first = [_front(first) + rows[0], *rows[1:]]  # the others have their spaces already
             result += [only_first, moved] if len(rows) > 1 and any(_front(r) for r in rows[1:]) and len(_front(next(r for r in rows[1:] if _front(r)))) >= len(_front(first)) else [moved]
         result.append(rows)
+        if (shift := len(_front(first)) - len(_front(rows[0]))) and _front(rows[0]):  # all of it is a step too far in or out
+            result.append([r[-shift:] if shift < 0 and not r[:-shift].strip() else _front(first)[:shift] + r if shift > 0 and r else r for r in rows])
     return result
 
 
@@ -320,15 +322,15 @@ def mended(code: Sequence[str], changes: Sequence[Any], seen: Sequence[Sequence[
     if any(a[1] >= b[0] for a, b in zip(places, places[1:], strict=False)):
         return "two changes are about the same line; make them one"
     tabs = any(line.startswith("\t") for line in code)
-    python = is_python(code)
+    python = is_python(code) or not re.search(r"[;{]\s*$", "\n".join(code), re.MULTILINE) and any(is_python(new.split("\n")) for _, _, new in places)  # the colon may be what is missing
     before = _fault(code) if python else ""
     best: list[str] | None = None
     fault = ""
-    for turn in range(4):
+    ways = [_ways(new, code[first - 1 : last], tabs) for first, last, new in places]
+    for turn in range(max(map(len, ways), default=0)):
         result = list(code)
-        for first, last, new in reversed(places):
-            ways = _ways(new, code[first - 1 : last], tabs)
-            result[first - 1 : last] = ways[min(turn, len(ways) - 1)]
+        for (first, last, _), meant in zip(reversed(places), reversed(ways), strict=True):
+            result[first - 1 : last] = meant[min(turn, len(meant) - 1)]
         while result and not result[-1]:
             result.pop()
         if result == list(code):
@@ -796,6 +798,24 @@ def is_all(goal: str, parts: Sequence[str]) -> bool:
     from . import tasker
 
     return not tasker._GOES_THROUGH.search(goal) and all(wanted(p) or _RUN_WORD.search(p) or _MEND_WORD.search(p) or ABOUT_LINES.search(p) for p in parts)
+
+
+def all_through(goal: str, parts: Sequence[str], coded: Sequence[Coded], now: Any) -> bool:
+    """Were all questions coding questions, is each solved, and is there nothing left to press or to do? Then the AI is not asked what
+    comes next: a small one goes on looking for a question that is not there."""
+    from . import choices, tasker
+
+    if not coded or (last := coded[-1].number) is None or last[0] != last[1] or not tasker._GOES_THROUGH.search(goal):
+        return False
+    if {c.number[0] for c in coded if c.number and c.right} != set(range(1, last[1] + 1)):
+        return False
+    names = [e.name.strip() for e in now.numbered.values() if e.kind in ("button", "link")]
+    if any(tasker._ONE_ANSWER.fullmatch(n) or choices._NEXT.fullmatch(n) for n in names):
+        return False
+    return all(not _HANDS_IN.search(p) and (wanted(p) or _RUN_WORD.search(p) or _MEND_WORD.search(p) or ABOUT_LINES.search(p) or tasker._GOES_THROUGH.search(p) or tasker._QUESTIONS.search(p)) for p in parts)
+
+
+_HANDS_IN = re.compile(r"\b(?:submit|finish|hand (?:it |them )?in|send|score|marks?|result)\b", re.IGNORECASE)
 
 
 def plain_goal(goal: str) -> str:

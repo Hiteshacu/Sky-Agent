@@ -546,7 +546,8 @@ def answer(s: Solution) -> str:
 
 # Programs built on the same editor as Visual Studio Code, with the same list of commands behind Ctrl+Shift+P.
 EDITORS = frozenset(("code.exe", "code - insiders.exe", "vscodium.exe", "codium.exe", "cursor.exe", "windsurf.exe", "trae.exe", "kiro.exe", "antigravity.exe", "positron.exe"))
-_FROM_TERMINAL = ("Terminal: Copy Last Command and Output",)
+# The last command alone needs a shell that tells the editor where a command begins; all of the terminal can always be taken.
+_FROM_TERMINAL = (("Terminal: Copy Last Command and Output",), ("Terminal: Select All", "Terminal: Copy Selection", "Terminal: Clear Selection"))
 _CHAT_COMMANDS = ("Chat: Focus Chat Input", "Chat: Open Chat")
 _CHAT_BOX = re.compile(r"\bchat input\b|\b(?:ask|message|prompt|chat|reply|type)\b(?!.*\b(?:search|filter|command to run|terminal)\b)", re.IGNORECASE)
 
@@ -619,21 +620,11 @@ class Errors(_Base):
             if chosen and (fault := fault_in(chosen, 1)):
                 return fault
         if now.window.process in EDITORS:
-            for command in _FROM_TERMINAL:
-                with inputs.kept_clipboard():
-                    count = inputs.clipboard_count()
-                    text = ""
-                    if self._editor_command(command, control):
-                        for _ in range(20):
-                            if inputs.clipboard_count() != count:
-                                control.sleep(0.05)
-                                text = inputs.clipboard_text() or ""
-                                break
-                            control.sleep(0.05)
-                if text:
-                    first, _, rest = text.replace("\r\n", "\n").partition("\n")
-                    if fault := fault_in(rest) or fault_in(text):
-                        return replace(fault, command=fault.command or _PROMPT.sub(r"\g<c>", first).strip()[:200] if rest and not fault_in(first) else fault.command)
+            for way in _FROM_TERMINAL:
+                text = self._copied_by(way, control)
+                if fault := fault_in(text.partition("\n")[2]) or fault_in(text):
+                    first = text.partition("\n")[0]
+                    return replace(fault, command=fault.command or (_PROMPT.sub(r"\g<c>", first).strip()[:200] if len(way) == 1 and not fault_in(first) else ""))
             now = self._observe()
         if fault := fault_in(self._error_text(now)):
             return fault
@@ -641,6 +632,22 @@ class Errors(_Base):
             control.sleep(0.5)
             return fault_in(self._error_text(self._observe()), 1)
         return None
+
+    def _copied_by(self, commands: Sequence[str], control: Control) -> str:
+        """What commands of the editor put on the clipboard. The user's own clipboard is as before afterwards."""
+        with inputs.kept_clipboard():
+            count = inputs.clipboard_count()
+            text = ""
+            for command in commands:
+                if not self._editor_command(command, control):
+                    break
+                for _ in range(15 if "Copy" in command else 0):
+                    control.sleep(0.1)
+                    if inputs.clipboard_count() != count:
+                        control.sleep(0.1)
+                        text = (inputs.clipboard_text() or "").replace("\r\n", "\n")
+                        break
+        return text
 
     def _error_text(self, now: screen.Observation) -> str:
         """All the text of a window: of a page also what is scrolled away, of a terminal what was written before."""

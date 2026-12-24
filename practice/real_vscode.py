@@ -74,7 +74,7 @@ def windows(process): return [w for w in winapi.app_windows() if w.process == pr
 def look(title):
     now = screen.observe(None)
     print(f"  -- {title}: {now.window.process} | {now.window.title} | cursor in: {screen.focused_name()[:160]!r}")
-    print("     ", [(e.kind, e.name[:50]) for e in now.elements][:60], flush=True)
+    print("     ", [f"{e.kind} {e.name[:40]}" for e in now.elements if e.name and e.kind not in ("button", "tab", "menuitem", "group")][:30], flush=True)
 
 
 began = time.monotonic()
@@ -114,6 +114,19 @@ picture("error")
 
 agent, good, count = am.Agent(Settings(), Host()), 0, 0
 taskbrain.choose = lambda settings: Fixed()
+for way in (*errors._FROM_TERMINAL, ("Problems: Focus on Problems View",), ("Chat: Focus Chat Input",), ("Chat: Open Chat",)):  # what the editor does with each command
+    winapi.focus_window(editor.hwnd)
+    for title in way:
+        inputs.press("ctrl+shift+p", control)
+        time.sleep(1)
+        where = screen.focused_name()
+        inputs.type_text(title, control)
+        time.sleep(1.2)
+        print(f"  -- {title}: typed in {where[:60]!r}, listed:", [e.name[:90] for e in screen.observe(None).elements if e.kind == "listitem"][:4], flush=True)
+        inputs.press("esc", control)
+    text = agent._copied_by(way, control)
+    time.sleep(1)
+    print(f"     {way[-1]}: {len(text)} letters {json.dumps(text[-500:])}, cursor in {screen.focused_name()[:200]!r}", flush=True)
 CASES = {
     "notes": "just search what is the error and how can I solve it, and write it in the notebook",
     "chat": "search this error in Google, find how it can be solved and send the solution to the AI chat",

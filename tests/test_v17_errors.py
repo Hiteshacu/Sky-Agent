@@ -190,6 +190,17 @@ class OwnCode(unittest.TestCase):
         for code in ([], ["def reverse_integer(n):", "    pass"], ["def reverse_integer(n):", "    # Write your code here", "    return 0"], ["# your code here"]):
             self.assertFalse(coder.begun(code), code)
 
+    def test_a_correction_that_is_a_step_too_far_in(self) -> None:
+        code = ["count = 0", "for word in text.split()", "    count = count + 1", "print(count)"]
+        self.assertEqual(coder.mended(code, [{"first": 2, "last": 2, "new": "    for word in text.split():"}]), [code[0], "for word in text.split():", *code[2:]])
+        code = ["def turned(items):", "    result = []", "    for x in items:", "        result.append(x)", "    return result"]
+        new = "        for x in items[::-1]:\n            result.append(x)"
+        self.assertEqual(coder.mended(code, [{"first": 3, "last": 4, "new": new}]), [*code[:2], "    for x in items[::-1]:", "        result.append(x)", code[4]])
+
+    def test_a_line_may_be_moved_out_of_a_loop(self) -> None:
+        code = ["for x in range(3):", "    y = x", "    print(y)"]
+        self.assertEqual(coder.mended(code, [{"first": 3, "last": 3, "new": "print(y)"}]), [*code[:2], "print(y)"])
+
 
 if __name__ == "__main__":
     unittest.main()
