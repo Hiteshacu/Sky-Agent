@@ -30,11 +30,8 @@ def how(shown):
     assert "C3 is A5" in shown and "AI agents" not in shown and "PROGRAM: Maple Studio" in shown,shown
     return HOW
 STUDIO=[how,ok]  # nothing on the screen is called like that, so it is looked up at once; the steps name each control, so no AI is asked between them
-def other(shown):
-    assert "THE WAY" in shown and "C1 is A3" in shown and "“C3”" not in shown[shown.index("THE WAY"):],shown  # what was chosen for A5 is not told as the way for A3
-    return step("click","C1")(shown)
 FIXED={
-"unknown":STUDIO,"again":[*STUDIO,other,ok],  # the second time only the size is a question for the AI
+"unknown":STUDIO,"again":[*STUDIO,ok],  # the second time the way comes from memory, and A3 is C1 by the list on the page
 "tunes":[],  # no AI is asked here
 "bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
 "follow":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("finished",text="4 buses are shown."),ok,step("click","Price"),step("finished",text="Hill Queen is the cheapest."),ok,

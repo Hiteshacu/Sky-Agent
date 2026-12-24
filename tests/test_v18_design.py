@@ -219,6 +219,20 @@ class Sides(unittest.TestCase):
         self.assertEqual((built.faults, built.bodies["body"].genus()), ([], 2))
         self.assertLess(solid.extent(built.bodies["body"])[0], 41)
 
+    def test_openings_that_another_cut_took_already(self):
+        shell = [Part("shell", size=("78", "156", "15")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]
+        built = solid.build(Plan("Cover", {}, [*shell, Part("camera_opening", "cut", size=("40", "30", "5"), at=("0", "50", "3")), Part("lens_opening", "cut", size=("10", "10", "5"), at=("0", "50", "3"))]))
+        self.assertEqual((built.faults, built.bodies["body"].genus()), ([], 1))
+        self.assertTrue(solid.build(Plan("Cover", {}, [*shell, Part("opening", "cut", size=("5", "5", "5"), at=("0", "200", "0"))])).faults)
+
+    def test_a_rest_for_what_leans(self):
+        rest = Part("stand", shape="rest", on="up", size=("80", "80", "95"), wall="4", top="12", wish=1)
+        built = solid.build(Plan("Stand", {}, [rest, Part("cable opening", "cut", on="back", size=("14", "9", "9"), at=("0", "0", "8"))], ["back to lean on"]))
+        self.assertEqual(built.faults, [])
+        self.assertEqual([round(x) for x in solid.extent(built.bodies["body"])], [80, 80, 95])
+        self.assertEqual(built.bodies["body"].genus(), 1)
+        self.assertIn("deep to lean", solid.build(Plan("Stand", {}, [Part("stand", shape="rest", size=("80", "20", "95"), wall="4", top="12")])).faults[0])
+
     def test_an_opening_in_the_room_goes_through_the_nearest_wall(self):
         parts = [Part("shell", size=("78", "156", "15")), Part("camera_room", "cut", size=("60", "34", "5"), at=("0", "50", "3")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]
         built = solid.build(Plan("Cover", {}, parts))
@@ -233,6 +247,7 @@ class Changes(unittest.TestCase):
         self.assertEqual((new.values["wall"].size, new.values["wall"].what, new.values["w"].size), ("3", "thickness of the walls", "40"))  # a size from a page stays
         self.assertEqual([p.name for p in new.parts], ["block", "room", "hole", "name"])
         self.assertEqual(new.parts[0], self.PLAN.parts[0])
+        self.assertEqual(design.what_changed(self.PLAN, new), "Changed: thickness of the walls 2 → 3 mm; new: hole.")
 
     def test_colours(self):
         red = design.painted(self.PLAN, "it", "#dc2626")

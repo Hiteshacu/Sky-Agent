@@ -198,7 +198,7 @@ _BRIEF = """The user wants something designed. Say what it is, so that it can be
 - object: "yes" if it is a thing one can hold or put somewhere: a case or cover for a device, a holder, a part, a toy, furniture. "no" only for what is flat or on a screen: a book cover, a page, a picture, a document, a program, a circuit.
 - name: what it is, at most 5 words.
 - holds: the real product or thing it has to fit, with its model exactly as the user said it, or "" if there is none.
-- wishes: what must be on it, each in at most 8 words, at most 6. First the parts that do its work: a hook needs "arm that sticks out with its tip up", a mug "room inside" and "handle", a stand "back to lean on". Then openings, letters, feet, with their number ("4 compartments"). What it needs to be of use counts too, also if the user did not say it: a case for a device needs openings for its camera, its sockets and its buttons. No sizes and no colours.
+- wishes: what must be on it, each in at most 8 words, at most 6. First the parts that do its work: a hook needs "arm that sticks out with its tip up", a mug "room inside" and "handle", a stand "back to lean on" (and no more: nothing on it is covered). Then openings, letters, feet, with their number ("4 compartments"). What it needs to be of use counts too, also if the user did not say it: a case for a device needs openings for its camera, its sockets and its buttons. No sizes and no colours.
 - measures: which sizes of the thing in "holds" must be known, such as "height", "width", "thickness", "width of the camera". Nothing the user has said, and nothing about the object itself. Empty if holds is "".
 - search: what to type into a search engine to find those sizes, or "".
 - ask: only if it has to fit a product and the user did not say which model: one short question for the model, such as "Which phone is it for?". Else ""."""
@@ -245,6 +245,7 @@ parts, worked through one after the other:
 - shape: box, cylinder, cone (top = width of its upper end), ball, ring (a handle of a cup, an eye to hang it up), text (words). Only if none of them fits: outline (points = at least 3 corners [x, y] of a flat shape, scaled into its size) or turned (points = at least 3 times [distance from the middle, height], turned once around: vases, knobs).
 - shape for what has a room inside, such as a cup, a box, a tray, a case, a holder: "hollow box" or "hollow cylinder". size is its outer size, wall how thick its walls are, faces the side where it is open. rooms [2, 3]: a hollow box with 2 rooms in x and 3 in y. Do not cut its room yourself.
 - shape "handle": half a ring that sticks out, on "right". shape "arm": a hook that sticks out with its tip up, on "front"; wall is how thick it is. size as they stand in the end.
+- shape "rest": for a stand of any kind, whole and ready: a foot, a back that leans, and an edge in front, for what leans on it (a phone, a tablet, a book, a picture). size [width, depth, height] of the whole, wall how thick its plates are, top = how thick the thing is that leans on it. It is open on all sides, so it needs no room and no openings for what leans on it.
 - on: the side of the object where a part belongs: up, down, front, back, left, right. Then it is put onto that side for you, and a "cut" goes from that side through the wall: write its place along that side in at, and 0 in the direction of the side. Use it for letters, handles, arms, screw holes and openings.
 - size: [x, y, z], how large it is in each direction as it stands in the end.
 - at: [x, y, z]. x and y are its MIDDLE, z is its LOWEST point.
@@ -440,7 +441,7 @@ def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> l
     used = set(re.findall(r"[A-Za-z_]\w*", texts))
     written = {round(float(n), 3) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", " ".join(t for p in built.plan.parts for t in (*p.size, *p.at)))}
     for v in built.plan.values.values():
-        if v.source.startswith("page") and v.name not in used and round(built.numbers.get(v.name, -1), 3) not in written:
+        if v.source.startswith("page") and not v.name.startswith("said_") and v.name not in used and round(built.numbers.get(v.name, -1), 3) not in written:
             faults.append(f"the known value {v.name} ({v.what}) is not used anywhere")
     if _NEEDS_A_SHAPE.search(built.plan.name) and built.bodies and (whole := solid._all(built.bodies.values())).volume() > 0.96 * whole.hull().volume():
         faults.append(f"it is only a block ({solid._where(whole)}). What makes it a {built.plan.name.lower()} is missing: the parts that do its work, that stick out, or the room inside")
@@ -736,7 +737,7 @@ class Designing(_Base):
             return RunResult(f"I could not do this without breaking the design, so it stays as it was. The problem: {new.faults[0]}.", False, steps)
         _by_the_user(design.plan, replace(design, goal=task))
         self._designed = last = design
-        return self._hand_out(last, new, control, steps, f"Changed: {str(answer.get('why') or task).strip(' .')[:200]}.")
+        return self._hand_out(last, new, control, steps, what_changed(before, last.plan))
 
     # ---------------------------------------------------------------- the files
 
@@ -847,6 +848,16 @@ def _by_the_user(plan: Plan, design: Design) -> None:
             if same:
                 best = max(same, key=lambda v: len(around & set(names.plain(f"{v.name.replace('_', ' ')} {v.what}").split())))
                 plan.values[best.name] = replace(best, source="user")
+
+
+def what_changed(before: Plan, after: Plan) -> str:
+    """In the words of the design, not in the thoughts of the AI."""
+    old, new = solid.numbers(before.values)[0], solid.numbers(after.values)[0]
+    said = [f"{v.what or v.name.replace('_', ' ')} {old[n]:g} → {new[n]:g} mm" for n, v in after.values.items() if n in old and n in new and abs(old[n] - new[n]) > 1e-3 and (re.fullmatch(r"[\d.]+", v.size) or re.fullmatch(r"[\d.]+", before.values[n].size))]
+    parts, gone = {p.name: p for p in after.parts}, {p.name for p in before.parts}
+    said += [f"new: {n.replace('_', ' ')}" for n in parts if n not in gone] + [f"taken away: {n.replace('_', ' ')}" for n in gone - set(parts)]
+    said += [f"{p.name.replace('_', ' ')} changed" for p in before.parts if p.name in parts and parts[p.name] != p] if not said else []
+    return f"Changed: {'; '.join(said[:6])}." if said else "Changed."
 
 
 def _further(built: Built) -> float:

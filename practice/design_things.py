@@ -67,7 +67,7 @@ def hook(t, r):
     holes = [[a for a in t.through(x) if 15 < a < 26] for x in "xyz"]; return {"size": [round(x, 1) for x in t.size], "holes": [[round(a, 1) for a in h] for h in holes], "ok": any(abs(x - 40) < 0.05 for x in t.size) and any(len(h) == 2 for h in holes) and t.pieces == 1}
 def mug(t, r):
     room = [a for a in t.rooms(45) if a > 1000]; return {"size": [round(x, 1) for x in t.size], "inside": [round(a) for a in room], "genus": max(m.genus() for _, m in t.parts), "parts": len(t.parts), "ok": abs(t.size[2] - 90) < 1.6 and len(room) == 1 and any(abs(x - 80) < 6 for x in t.size[:2]) and any(m.genus() >= 1 for _, m in t.parts)}
-def stand(t, r): return {"size": [round(x, 1) for x in t.size], "stands": t.stands(), "ok": t.stands() and t.pieces == 1 and 40 < max(t.size) < 260 and t.all.volume() > 8000}
+def stand(t, r): return {"size": [round(x, 1) for x in t.size], "stands": t.stands(), "ok": t.stands() and t.pieces == 1 and 40 < max(t.size) < 260 and 8000 < t.all.volume() < 0.6 * t.all.hull().volume()}  # a closed block holds nothing
 def thick(t, r): rooms = t.rooms(60); return {"size": [round(x, 2) for x in t.size], "rooms": [round(a) for a in rooms], "ok": near(t.size, (80, 80, 100)) and len(rooms) == 4 and abs(solid.thinnest(t.all)[0] - 3) < 0.05}
 def red(t, r): return {"colours": t.colours(), "ok": bool(t.colours()) and t.colours()[0].lower() == "#dc2626" and thick(t, r)["ok"]}
 T = {

@@ -36,8 +36,7 @@ class Fixed:
         return {"seen": "", "action": action, "number": number, "text": "The paper is set." if action == "finished" else "", "at": 0}
 
 
-CLICKS = [[], [  # the first time the steps name every control, so no AI is asked between them
-    ("click", "C1"), *[("finished", "")] * 3]]
+CLICKS = [[], []]  # the steps name every control, and the list on the page says that A3 is C1: no AI is asked between the clicks
 
 
 class Host:

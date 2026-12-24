@@ -142,6 +142,27 @@ class Step:
     checked: bool = True  # do its names stand on a page that was read, or on the screen?
 
 
+_NAMED = r"(?=[\w./-]*[A-Z\d])\w[\w./-]{0,17}"
+_SAME = re.compile(rf"(?<![\w.])({_NAMED})\s*(?:=|is|means|stands for|→|->)\s*({_NAMED})(?=\s*(?:[,;.\n)]|and\b|$))")
+
+
+def tables(text: str) -> list[list[tuple[str, str]]]:
+    """Where a text says what several things are called in the program: "C1 is A3, C2 is A4, C3 is A5"."""
+    found = [[(a.strip("."), b.strip(".")) for a, b in _SAME.findall(line)] for line in re.split(r"\n|(?<=[.!?])\s+(?=[A-Z])", text)]
+    return [pairs for pairs in found if len(pairs) > 1]
+
+
+def named_here(text: str, goal: str) -> list[tuple[str, str, set[str]]]:
+    """(what the task says, what the program calls it, what the other things of that list are called)"""
+    found = []
+    for pairs in tables(text):
+        for way in (pairs, [(b, a) for a, b in pairs]):
+            hits = [(said, name) for name, said in way if _has(said, goal)]
+            if len(hits) == 1 and not any(_has(name, goal) for name, _ in way):
+                found.append((hits[0][0], hits[0][1], {name for name, _ in way} - {hits[0][1]}))
+    return [f for i, f in enumerate(found) if (f[0], f[1]) not in {(g[0], g[1]) for g in found[:i]}]
+
+
 @dataclass
 class Move:
     """One control that a step names. ``name`` is "" if the step can only be understood by the AI."""
@@ -227,6 +248,17 @@ class Guide:
         done = {nr for nr, _ in self.trace}
         return "\n\nWHAT THE NAMES MEAN HERE (information; a step marked “done” was really clicked):\n" + "\n".join([*(f"- {f}" for f in self.facts[:3]), *(f"- {s.do}{' (done)' if i in done else ''}" for i, s in enumerate(self.steps, 1))])
 
+    def names_for(self) -> list[tuple[str, str, set[str]]]:
+        return named_here("\n".join(self.facts), self.goal)
+
+    def contradicts(self) -> str:
+        """A small AI says "A3 is set" after it chose C3. What the pages say about the names decides, not the AI."""
+        for said, name, others in self.names_for():
+            chosen = next((str(p["own"]) for _, p in reversed(self.trace) if names.plain(str(p.get("own", ""))) in {names.plain(x) for x in (name, *others)}), "")
+            if chosen and names.plain(chosen) != names.plain(name):
+                return f"“{said}” is called “{name}” here, but “{chosen}” was chosen. Choose “{name}”"
+        return ""
+
     def moved(self, at: Any) -> None:
         if self.steps and isinstance(at, int) and at > 0:
             self.at = min(at, len(self.steps))
@@ -239,6 +271,8 @@ class Guide:
             return None
         while self.left:
             nr, press = self.left[0]
+            if press.get("m") and len(meant := self.names_for()) == 1:
+                press = {**press, ("n" if press["a"] == "click" else "t"): meant[0][1]}
             if press["a"] == "open":
                 if names.plain(filled(press["n"], self.values)).replace(" ", "") in names.plain(here).replace(" ", ""):
                     self.trace.append(self._filled(self.left.pop(0)))  # it is open already
@@ -342,6 +376,10 @@ class Guide:
                 press["s"] = not element.selected
             if action == "type":
                 press |= {"t": text[:120] if _has(text, self.goal) else "", "e": enter}  # words that are not in the task are never kept
+                if not press["t"]:
+                    press["own"] = text[:60]
+            if press.get("own") and any(names.plain(press["own"]) == names.plain(n) for _, n, _ in self.names_for()):
+                press["m"] = True  # what the program calls a word of the task: with another word it can be worked out again
         elif action == "press":
             press["t"] = text
         elif action == "open":
@@ -517,12 +555,18 @@ def _quoted(do: str, called: Sequence[str], there: str) -> str:
 def steps_from(answer: dict[str, Any], known: str, goal: str) -> list[Step]:
     """The steps of the AI, without what Sky does not do; a name that stands neither on a page nor on the screen is marked."""
     steps, there = [], f" {names.plain(known)} "
+    here = named_here(known, goal)
     called = sorted({n.strip() for n in re.findall(r"“([^”\n]{2,60})”", known) if re.match(r"[A-Z\d]", n.strip())}, key=len, reverse=True)
     for raw in answer.get("steps") or []:
         do = " ".join(str(raw.get("do") if isinstance(raw, dict) else raw or "").split())[:200]
         if len(do) < 4 or _NEVER.search(do) and not _NEVER.search(goal) or _INSTALLS.search(do) and not _INSTALLS.search(goal):
             continue
         do = _quoted(do, called, there)
+        for said, name, others in here:
+            if not re.search(rf"(?<!\w){re.escape(name)}(?!\w)", do) and (wrong := next((o for o in others if re.search(rf"“{re.escape(o)}”", do)), "")):
+                do = do.replace(f"“{wrong}”", f"“{name}”")
+            elif "“" not in re.sub(r"\bunder “[^”]*”", "", do, flags=re.IGNORECASE) and _has(said, do):
+                do = f"{do.rstrip('.')}: choose “{name}”."
         named = [n for n in re.findall(r"“([^”]{2,60})”|\"([^\"]{2,60})\"", do) for n in n if n]
         steps.append(Step(do, " ".join(str(raw.get("see") or "").split())[:90] if isinstance(raw, dict) else "", all(f" {names.plain(n)} " in there or _has(n, goal) for n in named)))
     return steps[:MOST]
@@ -683,7 +727,8 @@ class Knowing(_Base):
         if not steps:
             return False
         guide.steps, guide.at, guide.way, guide.replays, guide.left, guide.todo, guide.missed = steps, 1, 0, False, [], None, 0
-        guide.facts = list(dict.fromkeys([*(f for f in (" ".join(str(x).split())[:140] for x in answer.get("facts") or []) if len(f) > 8 and not _NEVER.search(f) and not errors._ORDERS.search(f)), *guide.facts]))[:3]
+        lists = [", ".join(f"{a} is {b}" for a, b in pairs)[:140] for pairs in tables(known) if named_here(", ".join(f"{a} is {b}" for a, b in pairs), goal)]
+        guide.facts = list(dict.fromkeys([*lists, *(f for f in (" ".join(str(x).split())[:140] for x in answer.get("facts") or []) if len(f) > 8 and not _NEVER.search(f) and not errors._ORDERS.search(f)), *guide.facts]))[:3]
         self.host.status("The way" + (f" (from {guide.source})" if guide.source else "") + ": " + " → ".join(s.do.rstrip(".") for s in steps)[:300])
         return True
 

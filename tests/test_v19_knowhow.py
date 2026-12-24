@@ -151,9 +151,23 @@ class TheGuide(unittest.TestCase):
 
     def test_names_without_quotes(self) -> None:
         page = "Open the menu “Stock” and choose “Leaf…”. Under “Cut” choose the leaf. C1 is A3, C3 is A5. Tick “Across the loom”. Click “Keep”."
-        said = ["Open the menu \"Stock\".", "Choose \"Leaf...\" from the menu.", "Under Cut, choose C1 (which corresponds to A3).", "Tick the option \"Across the loom\".", "Click \"Keep\"."]
+        said = ["Open the menu \"Stock\".", "Choose \"Leaf...\" from the menu.", "Under Cut, choose C3 (which corresponds to A5).", "Tick the option \"Across the loom\".", "Click \"Keep\"."]
         steps = knowhow.steps_from({"steps": [{"do": s, "see": ""} for s in said]}, page, GOAL)
-        self.assertEqual([(m.name, m.does, m.under) for m in knowhow.moves(steps)], [("Stock", "click", ()), ("Leaf...", "click", ()), ("C1", "click", ("Cut",)), ("Across the loom", "on", ()), ("Keep", "click", ())])
+        self.assertEqual([(m.name, m.does, m.under) for m in knowhow.moves(steps)], [("Stock", "click", ()), ("Leaf...", "click", ()), ("C3", "click", ("Cut",)), ("Across the loom", "on", ()), ("Keep", "click", ())])
+
+    def test_what_the_program_calls_it(self) -> None:
+        page = "Under Cut, choose the size: C1 is A3, C2 is A4, C3 is A5, C4 is A6. For landscape, tick Across the loom."
+        self.assertEqual([(a, b) for a, b, _ in knowhow.named_here(page, "change the size to A3")], [("A3", "C1")])
+        self.assertEqual(knowhow.named_here(page, "change the size to A3 or A4"), [])
+        self.assertEqual(knowhow.tables("The sky is Blue. This is Fine."), [])
+        for do in ("Under “Cut” choose “C3”.", "In the Cut list, select the option for A3"):
+            self.assertIn("“C1”", knowhow.steps_from({"steps": [{"do": do, "see": ""}]}, page, "change the size to A3")[0].do)
+        guide = Guide("change the size to A3", [Step("x")], facts=["C1 is A3, C2 is A4, C3 is A5"])
+        guide.did("type", control("combobox", "Cut", editable=True), "C3", False)
+        self.assertIn("“A3” is called “C1” here, but “C3” was chosen", guide.contradicts())
+        guide.did("click", control("listitem", "C1"), "", False)
+        self.assertEqual(guide.contradicts(), "")
+        self.assertTrue(guide.trace[-1][1]["m"])
 
     def test_what_cannot_be_taken_back_is_left_to_the_usual_way(self) -> None:
         guide = Guide(GOAL, [Step("Click “Send”.")])

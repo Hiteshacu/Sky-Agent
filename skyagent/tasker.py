@@ -742,6 +742,8 @@ class Tasker(_Base):
                     checked, still, circles = checked + 1, missing, circles + 1
                     history.append(f"I thought it was finished, but this is missing: {missing}")
                     continue
+                if guide and (wrong := guide.contradicts()):
+                    return RunResult(f"It is not right: {wrong}.", False, steps)
                 return RunResult(_with_advice((result if _cut_off(text) else text) or text or "Done.", advice), True, steps)
             if action == "ask_user" and (there := _on_the_page(text, now)) and there not in asked_about | opened:
                 asked_about.add(there)
@@ -977,6 +979,8 @@ class Tasker(_Base):
 
     def _check(self, mind: taskbrain.TaskBrain, goal: str, wanted: list[str], history: list[str], notes: list[str], now: View, control: Control, said: str = "") -> tuple[str, str]:
         """A second look before saying "done": (the part of the task that is missing, or "", and the result in words)."""
+        if self._guide and (wrong := self._guide.contradicts()):
+            return wrong, ""
         self.host.status("Checking the result…")
         shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history)}{_noted(notes)}{self._guide.meant() if self._guide else ''}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:1600]}" if said else "")
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)

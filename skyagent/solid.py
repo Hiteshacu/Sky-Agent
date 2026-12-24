@@ -67,7 +67,7 @@ class Part:
     copies: str = "1"
     step: tuple[str, str, str] = ("0", "0", "0")  # from one copy to the next
     around: bool = False  # the copies stand in a circle around the z axis
-    top: str = "0"  # only a cone: width of its upper end
+    top: str = "0"  # a cone: width of its upper end; a rest: how thick is what leans on it
     points: tuple[tuple[float, float], ...] = ()  # outline: corners; turned: (distance from the middle, height)
     words: str = ""
     colour: str = ""
@@ -336,14 +336,14 @@ def build(plan: Plan) -> Built:
     hollow = any(p.shape in blocks.HOLLOW for p in plan.parts)
     for part in parts:
         try:
-            part, main = _facing(part, known), None
+            part, main = _facing(replace(part, on="") if part.shape == "rest" else part, known), None
             if part.on and built.bodies:
                 main = max((s.solid for s in built.steps if s.changed > 0), key=lambda s: s.volume(), default=None)
                 if main is not None:
                     part = _facing(blocks.on_a_plate(part, main, known), known)
                 if part.shape == "handle":
                     part = blocks.upright(part, _all(built.bodies.values()), known)
-            solids = blocks.shaped(part, known) if part.shape in ("handle", "arm") else shaped(part, known)
+            solids = blocks.shaped(part, known) if part.shape in blocks.OWN else shaped(part, known)
             if built.bodies and blocks.missed(part, solids, _all(built.bodies.values())):
                 part = replace(part, on=part.faces)  # put_on brings them onto that side
                 main = main or max((s.solid for s in built.steps if s.changed > 0), key=lambda s: s.volume(), default=None)
@@ -416,7 +416,9 @@ def _cut(built: Built, part: Part, whole: Manifold) -> None:
             took += gone
         if new.is_empty():
             built.faults.append(f"“{part.name}” takes all of {body} away")
-    if took < 1e-3:
+    if took < 1e-3 and _OPENING.search(part.name.replace("_", " ")) and (home := next((b for b in into if (whole ^ _all([s.solid for s in built.steps if s.changed > 0 and s.body == b])).volume() > 0.05 * whole.volume()), "")):
+        built.steps.append(Step(part, whole, home, -1e-6))  # another cut took this already; if that was the room, _open_up leads it out
+    elif took < 1e-3:
         there = "; ".join(f"{b} is at {_where(built.bodies[b])}" for b in into) or "nothing is there yet: parts are worked through one after the other"
         built.faults.append(f"“{part.name}” cuts nothing: it is at {_where(whole)}, but {there}")
 
@@ -497,7 +499,7 @@ def _check(built: Built) -> None:
         if (thin := thinnest(body)) and thin[0] < THINNEST:
             built.faults.append(f"{name} has a wall of only {_mm(thin[0])} mm near x {_mm(thin[1][0])}, y {_mm(thin[1][1])}, z {_mm(thin[1][2])}; at least {THINNEST} mm are needed")
     _room(built)
-    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) or p.shape in ("hollow box", "hollow cylinder") and _INSIDE.search(w) for p in built.plan.parts)]
+    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) or p.shape in ("hollow box", "hollow cylinder") and _INSIDE.search(w) or p.shape == "rest" and re.search(r"\b(?:lean\w*|back|rests?|support\w*|upright|slant\w*|lip|edge|foot|base|stands?|holds?)\b", w, re.IGNORECASE) for p in built.plan.parts)]
     _count(built)
     _blind(built)
 

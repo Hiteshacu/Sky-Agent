@@ -3,6 +3,7 @@ working out where in space that is. So it may say "a hollow cylinder", "a handle
 
 - "hollow box", "hollow cylinder": walls of one thickness, open on one side, with as many rooms as wished.
 - "handle": half a ring that stands out of a side. "arm": a hook that stands out of a side, with its tip up.
+- "rest": a foot, a back that leans, and an edge in front, for what leans on it: a phone, a tablet, a book, a picture.
 - on: a part is put onto one side of what is there; a cut goes from that side through the wall.
 """
 
@@ -20,7 +21,8 @@ if TYPE_CHECKING:
     from manifold3d import Manifold
 
 HOLLOW = {"hollow box": "box", "hollow cylinder": "cylinder"}
-SHAPES = (*HOLLOW, "handle", "arm")
+OWN = ("handle", "arm", "rest")  # made in this file
+SHAPES = (*HOLLOW, *OWN)
 SIDES: dict[str, tuple[int, int]] = {"right": (0, 1), "left": (0, -1), "back": (1, 1), "front": (1, -1), "up": (2, 1), "down": (2, -1)}  # axis, direction
 STICKS = 0.6  # mm that a part goes into the one it is put on
 OUT = 1.0  # mm that a cut begins before the surface
@@ -148,6 +150,8 @@ def shaped(part: Part, known: Mapping[str, float]) -> list[Manifold]:
     size: Three = tuple(solid.number(t, known) for t in part.size)  # type: ignore[assignment]
     if min(size) <= 0:
         raise ValueError("each of its sizes must be more than 0")
+    if part.shape == "rest":
+        return [_rest(size, solid.number(part.wall, known), solid.number(part.top, known) or 12.0).translate(tuple(solid.number(t, known) for t in part.at))]
     if part.shape == "arm":
         if axis == 2:  # on a plate that lies: made as if it stood, then laid down; the tip looks to the back
             stands = shaped(replace(part, on="front", size=(part.size[0], part.size[2], part.size[1])), known)
@@ -175,6 +179,22 @@ def shaped(part: Part, known: Mapping[str, float]) -> list[Manifold]:
     elif axis == 2:
         ring = ring.rotate((0, 90, 0)) if others[1] == 1 else ring.rotate((90, 0, 0)).rotate((0, 90, 0))
     return [ring]
+
+
+def _rest(size: Three, wall: float, gap: float) -> Manifold:
+    """Seen from the side: the edge in front, the gap for what stands there, and the back that leans by up to 18 degrees."""
+    from manifold3d import CrossSection, Manifold
+
+    wide, deep, high = size
+    wall = min(wall, deep / 8, high / 8)
+    front, begin = -deep / 2, -deep / 2 + wall + gap * 1.06
+    end = min(begin + 0.325 * high, deep / 2 - wall * 1.06)
+    if end - begin < 0.12 * high:
+        raise ValueError(f"what is {solid._mm(high)} mm high has to be at least {solid._mm(wall * 2.1 + gap * 1.06 + 0.3 * high)} mm deep to lean safely, and it is {solid._mm(deep)} mm deep")
+    edge = wall + min(max(6.0, 0.8 * gap), 0.25 * high)
+    side = [[(front, 0), (deep / 2, 0), (deep / 2, wall), (front, wall)], [(front, 0), (front + wall, 0), (front + wall, edge), (front, edge)], [(begin, 0), (begin + 1.06 * wall, 0), (end + 1.06 * wall, high), (end, high)]]
+    profile = CrossSection([side[0]]) + CrossSection([side[1]]) + CrossSection([side[2]])
+    return Manifold.extrude(profile, wide).translate((0, 0, -wide / 2)).rotate((90, 0, 90))
 
 
 def put_on(part: Part, solids: list[Manifold], there: Manifold, known: Mapping[str, float], main: Manifold | None = None) -> list[Manifold]:
@@ -336,15 +356,16 @@ def opened_up(solid_: Manifold, rooms: Manifold, body: Manifold, whole: Manifold
 
     if ((solid_ ^ whole) - rooms).volume() > 1e-3 * solid_.volume():
         return None
-    box, outer = solid_.bounding_box(), whole.bounding_box()
+    box, outer, walls = solid_.bounding_box(), whole.bounding_box(), whole - rooms  # as they were before any opening
     ways = []
     for axis in range(3):
         for way in (-1, 1):
             far = outer[axis + 3] - box[axis + 3] if way > 0 else box[axis] - outer[axis]
             long = Manifold.batch_hull([solid_, solid_.translate(tuple(way * (far + OUT) if i == axis else 0.0 for i in range(3)))])
-            if far > 0 and (long ^ body).volume() > 1e-3:
+            if far > 0 and (long ^ walls).volume() > 1e-3:
                 ways.append((far, axis, way, long))
-    return min(ways, key=lambda w: w[:3])[3] if ways else None
+    way_out = min(ways, key=lambda w: w[:3])[3] if ways else None
+    return way_out if way_out is not None and (way_out ^ body).volume() > 1e-3 else None
 
 
 # ------------------------------------------------------------- what it holds
