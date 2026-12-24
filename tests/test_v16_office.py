@@ -399,7 +399,7 @@ class SmallTests(unittest.TestCase):
             c = [(0, 0, 0), (10, 0, 0), (0, 20, 0), (0, 0, 30)]
             faces = [(0, 2, 1), (0, 1, 3), (1, 2, 3), (0, 3, 2)]
             p.write_text("solid a\n" + "".join("facet normal 0 0 0\nouter loop\n" + "".join("vertex %g %g %g\n" % c[i] for i in f) + "endloop\nendfacet\n" for f in faces) + "endsolid a")
-            self.assertEqual(bench.measured(p), "10 x 20 x 30 mm (width x depth x height), 1000 cubic mm of material")
+            self.assertEqual(bench.measured(p), "10 mm along x, 20 mm along y, 30 mm along z, 1000 cubic mm of material")
 
     def test_windows_side_by_side(self) -> None:
         from skyagent import instant

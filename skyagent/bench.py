@@ -126,9 +126,9 @@ def measured(part: Path) -> str:
     if not numbers or len(numbers) % 9:
         return ""
     corners = list(zip(numbers[::3], numbers[1::3], numbers[2::3], strict=True))
-    size = " x ".join(f"{max(c[i] for c in corners) - min(c[i] for c in corners):g}" for i in range(3))
+    size = ", ".join(f"{max(c[i] for c in corners) - min(c[i] for c in corners):g} mm along {axis}" for i, axis in enumerate("xyz"))
     volume = sum(a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]) for a, b, c in zip(corners[::3], corners[1::3], corners[2::3], strict=True)) / 6
-    return f"{size} mm (width x depth x height), {abs(volume):.0f} cubic mm of material"
+    return f"{size}, {abs(volume):.0f} cubic mm of material"
 
 
 @dataclass
