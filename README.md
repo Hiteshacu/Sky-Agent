@@ -1,10 +1,12 @@
 # Sky Agent
 
-A voice-and-text desktop agent for Windows, in the spirit of OpenAI's Skydive and the open-source Freefall. You talk; it does the work with your **real mouse and keyboard**, works **in the background** while you keep yours, or **draws on your screen** to show you how. It does **research in your own browser tabs** and writes the notes into Notepad. **Its AI runs on this laptop**: no key, no limit, no cost, and nothing is sent to an AI company. The online AI services are built in but switched off.
+A voice-and-text desktop agent for Windows, in the spirit of OpenAI's Skydive and the open-source Freefall. You talk; it does the work with your **real mouse and keyboard**, works **in the background** while you keep yours, or **draws on your screen** to show you how. It does **research in your own browser tabs** and writes the notes into Notepad. **You choose its AI at the first start**: an open-source model on this laptop (no key, no cost, nothing is sent to an AI company), or your own API key for Claude, ChatGPT, Grok or NVIDIA's Nemotron.
 
 ## Start
 
-Download or clone this folder on a Windows 10 or 11 laptop and double-click **`Start Sky Agent.bat`**. In PowerShell, inside the folder:
+**With the installer:** GitHub builds `SkyAgent-Setup-<version>.exe` after every change and tries it on a real Windows computer: tab **Actions** → **Installer** → newest green run → `SkyAgent-Setup` (you must be signed in to GitHub). Double-click it; it needs no administrator and no Python. It is not signed yet, so Windows shows a blue warning: "More info" → "Run anyway". A PC with *Smart App Control* switched on may refuse it.
+
+**From the code:** download or clone this folder on a Windows 10 or 11 laptop and double-click **`Start Sky Agent.bat`**. In PowerShell, inside the folder:
 
 ```powershell
 & ".\Start Sky Agent.bat"
@@ -13,6 +15,17 @@ Download or clone this folder on a Windows 10 or 11 laptop and double-click **`S
 **Developing it?** Read [HANDOVER.md](HANDOVER.md) first: what is done, what is unfinished and what comes next.
 
 The first time, it sets itself up and downloads the offline AI (560 MB) and the speech recognition (219 MB; 30 to 111 MB on laptops with little memory). You see the progress and can already type commands. After that it starts at once.
+
+**Which AI?** The first window has two buttons. You can open it again under ⋯ → "Choose the AI".
+
+| Button | What happens |
+|---|---|
+| **Run on open source model** | Installs [Ollama](https://ollama.com) and downloads Qwen3.5 (9B with 16 GB of memory, 4B with 8 GB; about 9 or 6 GB in all, once). It goes on where it stopped if the internet is lost. Without a good graphics card a longer task takes several minutes |
+| **Add API key** | Claude, ChatGPT, Grok or Nemotron: paste the key, it is tested, done. While a longer task runs, and when you talk with it, your words and the text on the screen go to that company, which charges you for it. Your voice stays here. The key is locked to your Windows account |
+
+Simple commands ("open Chrome", "scroll down") work without either.
+
+**It keeps running.** A small second process watches the program and starts it again after a crash. Only one copy runs at a time. The keyboard shortcuts, the microphone and Ollama are brought back if they get lost. `logs/crash.log` says where something went wrong, never what you said.
 
 Its symbol appears at the top centre of the screen with a small white pill under it. Answers and questions appear as **speech bubbles**.
 
@@ -56,17 +69,17 @@ Every sentence is sorted first, by rules:
 
 ## What you can say
 
-### Longer tasks (0.15.0, being built)
+### Longer tasks (new in 0.15.0)
 
 "Look for a bottle here and add the best rated one to my basket" needs several steps that depend on what the page shows. Sky looks at the screen, lets an AI choose one step, does it, checks what changed, and goes on. ⋯ → Settings → **Tasks** says who chooses the steps:
 
 - **laptop** (normal): a bigger AI on this laptop through [Ollama](https://ollama.com), tried with `qwen3.5:9b` (6.6 GB, a graphics card with 8 GB, plugged in). Without it, longer tasks are not done and everything else works as before.
-- **online**: only if you switch it on, with a key of your own: NVIDIA, Google Gemini, OpenRouter, Z.ai, or **own** for any service with an address that works like OpenAI's. With NVIDIA: Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
+- **online**: only if you switch it on, with a key of your own: Claude, ChatGPT (`openai`), Grok, NVIDIA, Google Gemini, OpenRouter, Z.ai, or **own** for any service with an address that works like OpenAI's. With NVIDIA: Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
 - **off**.
 
 **Making things** (new): “Design a 4 bit counter in Verilog”, “Write a Python program that counts words”, “Design a low pass filter for 1 kHz”, “Make a csv table of these buses”. Sky says what must be true in the end, writes the files into `Documents\Sky Agent`, and tries them with the free programs you have (Python, Icarus Verilog, Yosys, ngspice, OpenSCAD, KiCad). It asks before each start and calls nothing finished without a test that passed. If a program is missing, it names it and installs nothing. There is no closed-off area: what you allow runs like any other program on your PC, so read the question. A simulated chip is a design, not a chip ready for a factory.
 
-To use Nemotron: get a key at [build.nvidia.com](https://build.nvidia.com/settings/api-keys), open ⋯ → Settings → **Tasks**, choose **online**, paste the key, press **Test the AI**, then **Save**.
+The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same is under Settings → **Tasks**, with all services and models. All of them get the same questions in the same form, so a task runs the same way with each; only NVIDIA was reached for real so far, **no task was done with a real key yet**.
 
 | Say | What happens |
 | --- | --- |
@@ -295,7 +308,7 @@ data/          (not on GitHub) settings.json, notes.json, routines.json, reports
 
 ## Compared with Skydive and Freefall
 
-**Freefall** (github.com/walidboulanouar/freefall, MIT licence) was built for the Mac. As of version 0.3.0 its own Windows preview plans tasks and shows them, but its README says it "does not click or type yet" from the Start menu, and drawing on the screen is Mac only. Its four modes, screen drawing, per-app notes, routines, instant commands and typing-safety rules were studied and rebuilt here for Windows. No code was copied or run from it. The wake word and "click NAME" follow Opensky (github.com/Abhishek764/opensky, MIT licence).
+**Freefall** (github.com/walidboulanouar/freefall, MIT licence) was built for the Mac. Version 0.3.0 (December 2026) also has a Windows preview with an installer (MSI, not signed). It was read, not run. From its code came the ideas of a first window without a wall of text, a test of the key before it is used, saying what is sent to whom, and bringing back lost keyboard hooks. Its four modes, screen drawing, per-app notes, routines, instant commands and typing-safety rules were studied and rebuilt here for Windows. No code was copied or run from it. The wake word and "click NAME" follow Opensky (github.com/Abhishek764/opensky, MIT licence).
 
 **Jarvis projects studied in December 2026** (ideas only, no code copied or run): local command routing before any AI, from oweber3/Jarvis (a fork of isair/jarvis; non-commercial licence, so its code could not be used in a product) and ankitjha67/JARVIS; recognising speech at the first pause, from KoljaB/RealtimeSTT (Apache-2.0). For version 0.12: the order commands, memory, AI from [JoyNcoder/Jarvis](https://github.com/JoyNcoder/Jarvis--An-Offline-Voice-Assistant), remembering facts but not moods or secrets from [KaiAnGi/JARVIS](https://github.com/KaiAnGi/JARVIS) and [parziwal007/jarvis-assistant](https://github.com/parziwal007/jarvis-assistant), a speech detector in front of the recogniser from [AndreyLebedenko/jarvis-local](https://github.com/AndreyLebedenko/jarvis-local) (all MIT). The recogniser is sherpa-onnx (Apache-2.0) with the English Moonshine models (MIT) and NVIDIA's Parakeet 110M (CC-BY-4.0).
 
@@ -325,7 +338,7 @@ Sky Agent also has things these two pages do not mention: background mode, dry r
 **Still different from Skydive:**
 - Skydive listens and acts continuously. Sky Agent acts at a pause: plain commands after about half a second, the rest after 0.8 seconds.
 - Skydive watches the screen live. Sky Agent reads the window's controls and, where there are none, the words in the picture, which keeps it light enough for weak laptops.
-- Skydive's own model can do far more tasks it has never seen. Sky Agent is quick at the jobs it knows (messages, emails, tabs, windows, research) and does not try new ones by itself while the online AI is off. In return it is private, free to run and has no limit.
+- Skydive's own model can do far more tasks it has never seen. Sky Agent is quick at the jobs it knows (messages, emails, tabs, windows, research) and is less sure with new ones, above all with the open-source model. In return it is private, free to run and has no limit.
 
 ## Known limits
 

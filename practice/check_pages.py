@@ -1,6 +1,8 @@
 """The practice pages with fixed answers instead of an AI: do the loop, the rules and the pages work together?
-python practice/check_pages.py [--wait 330]   (an invisible Edge; no mouse, no AI. --wait: pause in the middle, as on a slow laptop)"""
+python practice/check_pages.py [--wait 330]   (an invisible Edge; no mouse, no AI. --wait: pause in the middle, as on a slow laptop)
+--via claude (or openai, grok, nvidia): the same answers, but through the real way to that service: a server on this PC that speaks its language."""
 import sys
+VIA=sys.argv[sys.argv.index("--via")+1] if "--via" in sys.argv else ""
 WAIT=int(sys.argv[sys.argv.index("--wait")+1]) if "--wait" in sys.argv else 0
 from hidden import *
 exec(open(S/"tasks.py",encoding="utf-8").read())
@@ -14,7 +16,7 @@ def step(action,label="",text="",row="",**more):
         return {"seen":"","left":"","action":action,"number":int(found[0]),"text":text,**more}
     return answer
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
-ok={**{f"done_{i}":"yes" for i in range(1,9)},"result":"Everything is chosen."}
+ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the screen" for i in range(1,9)},"result":"Everything is chosen."}
 FIXED={
 "tunes":[],  # no AI is asked here
 "bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
@@ -37,10 +39,26 @@ class Fixed:
     def decide(self,messages,form,stop,most=0,deep=False):
         if WAIT and len(self.answers)==self.half: print(f"     . waiting {WAIT} s",flush=True); time.sleep(WAIT)
         a=self.answers.pop(0); return a(messages[-1]["content"]) if callable(a) else a
+def through(service,mind):
+    """A TaskBrain that asks a server on this PC, which gives the fixed answers as that service would."""
+    import http.server,threading
+    class Service(http.server.BaseHTTPRequestHandler):
+        def log_message(self,*_): pass
+        def do_POST(self):
+            body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))); claude=self.path.endswith("/messages")
+            assert claude==(service=="claude") and (self.headers["x-api-key"]=="k" if claude else self.headers["Authorization"]=="Bearer k")
+            try: words=json.dumps(mind.decide(body["messages"],{},None),ensure_ascii=False); status=200
+            except Exception as e: words,status=f"{type(e).__name__}: {e}",418
+            if status!=200: print("     no fixed answer fits:",words[:300],flush=True)
+            raw=json.dumps({"stop_reason":"end_turn","content":[{"type":"text","text":words}]} if claude else {"choices":[{"finish_reason":"stop","message":{"content":words}}]}).encode()
+            self.send_response(status); self.send_header("Content-Length",str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Service); threading.Thread(target=server.serve_forever,daemon=True).start()
+    taskbrain.TaskBrain._online=real_online
+    return taskbrain.TaskBrain(providers.PROVIDERS[service].models[0],True,"k",service,f"http://127.0.0.1:{server.server_port}/v1")
 html=(S/"sites.html").read_text(encoding="utf-8"); R=[]; only=[n for n in sys.argv[1:] if n in FIXED]
 for name,answers in FIXED.items():
     if only and name not in only: continue
-    page,t,said,check=T[name]; mind=Fixed(answers); taskbrain.choose=lambda s,m=mind: m
+    page,t,said,check=T[name]; mind=Fixed(answers) if not VIA else through(VIA,Fixed(answers)); taskbrain.choose=lambda s,m=mind: m
     try: log,r,dt,asked,conf,opened=job(html,page,t,said,yes=name in YES,limit=110+WAIT,show="--show" in sys.argv); good=bool(check(log,r)) and not opened and len(conf)==(name in YES) and r.success; told=r.summary
     except Exception as e: good,told,log,dt,conf=False,f"{type(e).__name__}: {e}",[],0,[]
     R.append(good); print("OK  " if good else "FAIL",name,"|",told[:400].replace("\n"," / "),"|",log,conf,f"| {dt:.0f}s",flush=True)

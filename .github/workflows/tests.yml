@@ -33,6 +33,11 @@ jobs:
       - name: Whole tasks on practice pages, with fixed answers instead of an AI
         if: always()
         run: python practice/check_pages.py
+      - name: The same pages through each kind of API
+        if: always()
+        run: |
+          python practice/check_pages.py shop seats coder mail --via claude; $bad = $LASTEXITCODE
+          python practice/check_pages.py shop seats coder mail --via openai; exit ($bad -bor $LASTEXITCODE)
       - name: Making things with real programs, with fixed answers instead of an AI
         if: always()
         run: python practice/check_making.py

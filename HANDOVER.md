@@ -5,7 +5,7 @@ Written on 23 December 2026 and brought up to date on 24 December, so that the w
 ## In short
 
 - **Sky Agent** is a voice and text agent for Windows, meant to be like OpenAI's Skydive, to run on ordinary laptops without an online AI, and to be sold by subscription.
-- The last finished version is **0.14.0**. The code here is **0.15.0 in progress**: it starts and all tests pass, but the new part, longer tasks, is not finished and no 0.15.0 installer was made.
+- The code here is **0.15.0**. GitHub builds its installer after every change (workflow **Installer**) and tries it on real Windows. Longer tasks work on the practice pages; **no real site, no real voice and no real key was tried with 0.15.0**, so it is a version to try, not one to sell yet.
 - The code runs **only on Windows**. From a phone you can change the code and let GitHub run the tests; trying it with voice and mouse needs a Windows laptop.
 
 ## Going on from the phone
@@ -13,7 +13,7 @@ Written on 23 December 2026 and brought up to date on 24 December, so that the w
 1. Open the Claude app, go to **Code**, connect GitHub and choose the repository `Sky-Agent`.
 2. Start with, for example: *"Read HANDOVER.md and go on with the first open step."* `CLAUDE.md` gives Claude the rules of this project by itself.
 3. Claude works on a Linux computer in the cloud. The program itself cannot run there, but nearly all tests can, with a stand-in for Windows: `bash practice/on_linux/tests.sh` (half a minute). Every push also starts the workflow **Tests** (tab **Actions** on GitHub), which runs everything on a real Windows computer. Wait for the green tick before merging.
-4. What cannot be done from the phone: hearing tests, tests with the real mouse, real sites, and the installer. Collect these for the next time at a laptop.
+4. What cannot be done from the phone: hearing tests, tests with the real mouse and real sites. The installer can: Actions → Installer → newest green run → `SkyAgent-Setup`. Collect these for the next time at a laptop.
 
 **On another Windows laptop:** clone the repository and double-click `Start Sky Agent.bat`. It installs Python and the packages and downloads the offline AI (about 780 MB). For longer tasks also install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:9b` (6.6 GB).
 
@@ -85,6 +85,23 @@ The owner asked for four things: the bus task faster, all other tasks faster, li
 - Every start shows the command, the folder and the files with code. The Allow counts for this command with this code; one changed letter, and Sky asks again. Settings → Making → **one yes** asks once for each piece of work.
 - Code that deletes, uses the internet, starts other programs, reads passwords or leaves its folder is named in the question and always asked about, also with "one yes". This is found by its words (`_REACHES`), so clever code could hide it. It is a warning, not a wall.
 
+### New on 24 December, night: first window, API keys, going on after a crash, installer
+
+The owner asked for a version for users: it runs without crashing, an .exe that is easy to download, two buttons at the start ("Run on open source model", "Add API key" with Claude, ChatGPT, Grok or Nemotron), and all tasks working the same with both.
+
+| File | What it does |
+|---|---|
+| `skyagent/begin.py` | The first window with the two buttons; again under ⋯ → "Choose the AI". A key is tested before it is kept |
+| `skyagent/localai.py` | Gets Ollama 0.40.25 (address, size and checksum are fixed there; change the three together) and `qwen3.5:9b` or `:4b` by the memory of the laptop. Starts Ollama if it is not running |
+| `skyagent/taskbrain.py`, `providers.py` | Claude (`claude-opus-5-6`, Messages API), ChatGPT (`gpt-6.2-sol`), Grok (`grok-4.7`), next to NVIDIA and the others. All get the same question and the same form. A switch a service does not know is left out; a model that is gone is replaced by one the service lists; "no credit left", "key not accepted" and "declined" are said in plain words. With an online AI chosen, talks and letters go through it too (`brain.online`) |
+| `skyagent/guard.py` | An outer process starts the program again after a crash (not when the user ends it), at most 5 times in ten minutes. One copy at a time; a second start shows the first. `logs/crash.log` holds kinds of faults and lines of code, no words |
+| `skyagent/ui.py` | One fault in the window's loop no longer freezes it; a window that stands still for 2 minutes, or a task that does not end 45 s after "stop", leads to a new start |
+| `skyagent/hooks.py`, `voice.py` | Keyboard hooks that Windows took away are set again; a microphone that was unplugged is looked for again for 15 minutes |
+| `skyagent/config.py`, `lock.py` | Settings are never half written, wrong values are left out, keys are locked to the Windows account (DPAPI) |
+| `practice/keep_going.py` | Starts the real program on GitHub's Windows, starts it twice, makes it crash, watches it for three minutes |
+
+**Decided here, to be changed if the owner wants:** Claude Opus 5.6 is the first Claude (it keeps what is sent for 30 days at Anthropic); the others can be chosen in the same window. Names and prices of the models are from 24 December 2026; the official pages of OpenAI and xAI could not be opened from the cloud session, so their names come from their Python packages and search results.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -145,7 +162,7 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 **The page that stopped answering** (bus task): one fault was found and mended in `practice/hidden.py`, a command to the page could get lost while a new page was loading. With a pause of 400 seconds in the middle the task still works in real Edge, with and without the browser flags against slowing down. So the old failure could not be made to happen again; whether the lost command was its only cause is not proven.
 
-Tests: 543 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 621 (app and server together). On Linux all but four pass; those four need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 
@@ -230,7 +247,8 @@ Need a Windows laptop, plugged in:
 9. Open the Settings page "Tasks" and look at it; choose online, enter the NVIDIA key, press "Test the AI".
 10. Try open real sites with visible steps (a practice quiz, a bus search, film times, a calendar draft). Never book, pay or send in a test.
 11. Repeat the older live tests that were cut short in 0.13.0, because the test browser drew blank pages.
-12. Then: bring README up to date, build the installer (`build_tools\build.ps1`), install it and try it.
+12. Download the installer from GitHub (Actions → Installer), install it and go through both buttons of the first window: the whole way of Ollama and the model (9 GB) was **not** run on Windows, only its parts were tested. Then a real key: which of the four is quick and right enough? `SKY_ONLINE=1` runs all practice tasks with it.
+13. Sign the installer before customers get it: unsigned, Windows warns (SmartScreen) or refuses (Smart App Control). Azure Artifact Signing is about $10 a month but takes single persons only in the USA and Canada; elsewhere a company or an OV certificate is needed. Even signed files must first earn their reputation.
 
 Later ideas: a smaller model that also reads pictures of the screen, for laptops without a big graphics card ([MolmoWeb 2](https://huggingface.co/allenai/molmoweb2_4B) 4B, or [Fara1.5](https://github.com/microsoft/fara)); neither was tried. For selling: see [LAUNCH.md](LAUNCH.md) (name, signing, server, payments, privacy policy).
 
@@ -282,6 +300,6 @@ Way of a sentence: `voice.py` → `ears.py` → `ui.py` → `aware.py` and `sens
 | `python practice/phrases/commands.py setA.txt` | are sentences understood? |
 | `bash practice/on_linux/tests.sh` | tests and mypy in a Linux cloud session |
 | `python practice/run_tasks.py cinema shop` | whole tasks in an invisible Edge; needs Ollama |
-| `SKY_ONLINE=1 python practice/run_tasks.py mail coder seats` | the same with Nemotron; the key is read from NVIDIA_API_KEY, and only the made-up pages are sent |
+| `SKY_ONLINE=claude python practice/run_tasks.py mail coder seats` | the same with Claude (or `openai`, `grok`, `nvidia`); the key is read from ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY, and only the made-up pages are sent |
 | `python practice/check_pages.py` | the same tasks with fixed answers, no AI; finds faults in Sky and in the pages |
 | `build_tools\build.ps1` | make the installer; needs Inno Setup 6 |

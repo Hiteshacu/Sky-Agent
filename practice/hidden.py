@@ -1,15 +1,18 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
 in the page tells what is on it, and Sky's clicks and keys go only to that page.
-SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=1: the online AI, with the key in NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
+SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=claude (or openai, grok, nvidia; 1 = nvidia): the online AI, with the key in ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
 import sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
-from skyagent import apps, aware, agent as am, config, inputs, media, screen, sight, skills, taskbrain, tasker, winapi, ocr
+from skyagent import apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
 inputs._send=refuse; inputs.release_modifiers=lambda: None; winapi.focus_window=lambda *a,**k: True
-ONLINE=bool(os.environ.get("SKY_ONLINE"))
+ONLINE=os.environ.get("SKY_ONLINE","").replace("1","nvidia")
+def go_online(s):  # a cloud session may add the key itself on the way
+    s.task_ai,s.task_service,s.task_model="online",ONLINE,os.environ.get("SKY_MODEL",""); setattr(s,f"{ONLINE}_api_key",os.environ.get(providers.PROVIDERS[ONLINE].key_names[0]) or "kept-by-the-network")
+real_online=taskbrain.TaskBrain._online
 if not ONLINE: taskbrain.TaskBrain._online=refuse
 ocr.lines=lambda *a,**k: []
 W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); tasker.MINUTES*=SLOW
@@ -119,7 +122,7 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
             try: observe(); break
             except RuntimeError: time.sleep(.2)
         a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
-        if ONLINE: a.settings.task_ai="online"; a.settings.task_model=os.environ.get("SKY_MODEL",""); a.settings.nvidia_api_key=os.environ.get("NVIDIA_API_KEY") or "kept-by-the-network"  # a cloud session may add the key itself on the way
+        if ONLINE: go_online(a.settings)
         a.mind.save=lambda: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
         s=time.time(); r=a.run(a.heard([text]).text,c,mode="drive",spoken=True); dt=time.time()-s; t.cancel(); time.sleep(.2)
         return PAGE.state.get("log",[]),r,dt,asked,conf,opened

@@ -69,7 +69,7 @@ class StartDialog:
                     "Without a good graphics card it is slow: a longer task takes several minutes.")
         self.key_button = self._button("Add API key", self.key)
         self._words("Claude, ChatGPT, Grok or Nemotron. Much faster on most laptops. While a longer task runs, the text on your screen goes to the company you choose, "
-                    "and it charges you for it.")
+                    "and most of them charge you for it.")
         self._words("You can change this at any time: ⋯ → Choose the AI.")
 
     def laptop(self) -> None:

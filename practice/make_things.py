@@ -7,7 +7,7 @@ SKY_MODEL, SKY_ONLINE, SKY_TRACE as in hidden.py.
 import json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from skyagent import agent as A, bench, taskbrain, workshop
+from skyagent import agent as A, bench, providers, taskbrain, workshop
 from skyagent.config import Settings
 from skyagent.inputs import Control
 WORK = Path(os.environ.get("SKY_WORK") or tempfile.mkdtemp(prefix="sky-work-"))
@@ -62,7 +62,9 @@ if os.environ.get("SKY_TRACE"):
 good = 0
 for name in sys.argv[1:] or T:
     task, look, right = T[name]; host = Host(); s = Settings(local_model=os.environ.get("SKY_MODEL", ""))
-    if os.environ.get("SKY_ONLINE"): s.task_ai, s.nvidia_api_key = "online", os.environ.get("NVIDIA_API_KEY") or "kept-by-the-network"
+    if os.environ.get("SKY_ONLINE"): 
+        s.task_ai, s.task_service = "online", os.environ["SKY_ONLINE"].replace("1", "nvidia"); s.task_model = os.environ.get("SKY_MODEL", "")
+        setattr(s, f"{s.task_service}_api_key", os.environ.get(providers.PROVIDERS[s.task_service].key_names[0]) or "kept-by-the-network")
     a = A.Agent(s, host); a.mind.save = lambda: None; began = time.time(); r = a._make(task, Control(), []); took = time.time() - began
     folder = max((p for p in WORK.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
     try: judged = look(folder)
