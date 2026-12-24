@@ -155,6 +155,9 @@ def unproven(bench: Bench, points: list[str], proofs: list[Any]) -> str:
     for i, point in enumerate(points):
         if i >= len(shown) or shown[i] is None:
             return f"“{point[:120]}” has no proof: result {numbers[i] if i < len(numbers) else '?'} failed, is older than the last change, or does not exist{_usable(bench)}"
+    if built := next((r for r in shown if bench.only_built(r)), None):
+        start = f"vvp -n {m[1]}" if (m := re.search(r"-o (\S+)", built.what)) and "iverilog" in built.what else "the program that it made"
+        return f"result {built.number} only built the test, it did not run it. Run {start}, and name the number of that result instead of {built.number}"
     if _runs_here(bench) and not any(r and r.ran for r in shown):
         return "nothing was tried out. Run a test"
     return ""
@@ -206,7 +209,7 @@ def _so_far(bench: Bench) -> str:
     if not bench.results:
         return "(none yet)"
     old, new = bench.results[:-2][-14:], bench.results[-2:]
-    return "\n".join([f"[{r.number}] {r.what} -> {'ok' if r.ok else 'FAILED'}{'' if r.change == bench.changes else ' (old)'}" for r in old] + [r.told() for r in new])
+    return "\n".join([f"[{r.number}] {r.what} -> {'ok' if r.ok else 'FAILED'}{'' if not r.ok or bench.fresh(r.number) else ' (old)'}" for r in old] + [r.told() for r in new])
 
 
 class Workshop(_Base):

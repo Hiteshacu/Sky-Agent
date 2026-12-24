@@ -77,6 +77,7 @@ from .skills import Skills
 from .tasker import Tasker
 from .workshop import Workshop
 from .desk import Desk
+from .editing import Editing
 from .teacher import Teacher
 from .media import Media
 from .travel import Travel
@@ -238,7 +239,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -285,6 +286,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._warming = threading.Lock()
         self._last_wish: tuple[str, float] | None = None  # the last instruction, for "try again"
         self._start_browsers()
+        self._start_editing()
         self._wake_up()
 
     # ------------------------------------------------------------------- names
@@ -359,6 +361,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             mode: str | None = None) -> RunResult:
         task = task.strip()
         started = time.monotonic()
+        if not self._in_run:
+            self._run_before, self._run_began, self._in_run = self._run_began, started, True
         steps: list[str] = []
         self.mode = mode if mode in modes.NAMES else self.settings.mode if self.settings.mode in modes.NAMES else modes.DRIVE
         self._changes = []
@@ -447,6 +451,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         except (OSError, RuntimeError, ValueError, LookupError) as error:
             result, code = RunResult(str(error), False, steps), _reason(error)
         finally:
+            self._in_run = False
             try:
                 inputs.release_modifiers()
             except OSError:
@@ -473,11 +478,14 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 return "later", item
         except ValueError as unclear:
             return "unclear", str(unclear)
+        edits = self._text_work(task)
+        if edits and edits[0].do in ("format", "back", "clip"):  # "underline the last sentence" is no drawing on the screen
+            return "text", edits
         if lesson := teacher.wish(task):
             return lesson
         if start := _AT_START.match(task):
             return "start", (start["n"].strip(), bool(start["on"]))
-        return self._desk_work(task)
+        return self._desk_work(task) or (("text", edits) if edits else None)
 
     def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult:
         kind, wish = own
@@ -486,6 +494,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return RunResult(wish, False, steps)
         if kind == "later":
             return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "text":
+            return self._edit_text(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "teach":
             return self._teach(wish, control, steps)  # type: ignore[no-any-return]
         if kind in ("mark", "where"):
@@ -898,6 +908,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _save_result(self, text: str) -> str:
         key = f"R{len(self.results) + 1}"
         self.results[key] = text
+        self._result_at, self._result_time = inputs.clipboard_count(), time.monotonic()
         return key
 
     def research(self, topic: str, depth: str, progress: Callable[[str], object],
@@ -1103,6 +1114,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _in_other_words(self, words: str, control: Control, steps: list[str]) -> RunResult:
         """No rule knows this sentence. The AI on this PC says it in simpler words; the rules check that, and
         what is not clearly in the user's own words is asked first. It never sends, deletes or types this way."""
+        if self.mode == modes.DRIVE and (edits := self._text_work(words)):
+            return self._edit_text(edits, control, steps)  # type: ignore[no-any-return]
         if self.mode == modes.DRIVE and letters.dictated_address(words):
             current = self._observe()
             if line := self._line_with_cursor(current):
@@ -1205,6 +1218,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         context = TurnContext(self._observe())
         there = (context.observation.focused_text or "").strip()
         self._execute("type_text", {"text": f"\n\n{text}" if there and app == "the window in front" else text}, context, control)
+        self._after_typing(text, context, control)  # so that "remove that" knows what I wrote
         steps.append(f"wrote it into {app} ({len(text)} characters)")
         return RunResult(f"It is in {app}. Please read it through before you use it." if app != "the window in front" else "I wrote it there.", True, steps)
 

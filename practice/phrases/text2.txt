@@ -1,0 +1,51 @@
+# Said in other ways, written before they were tried. what Sky must do <- the sentence. "~" = begins with.
+remove:mine <- okay please remove that
+remove:mine <- no no go back and remove it
+remove:mine <- delete what you just typed
+remove:mine <- can you take that back
+remove:mine <- erase it
+remove:sentence-1 <- could you please delete the last sentence
+remove:sentence1 <- get rid of the first sentence
+remove:line-1x3 <- delete the last three lines
+remove:words(everyone) <- delete the word everyone
+remove:words(tomorrow) <- remove tomorrow
+remove:from[words(please come)..end] <- erase everything from please come to the end
+copy:from[words(the first one)..words(in Korea)] <- copy from the first one to in Korea
+copy:from[thissentence..end] <- copy from this sentence till the end
+copy:from[here..end] <- copy everything from here to the end
+copy:answer | paste @notepad <- copy ChatGPT's answer and put it in Notepad
+copy:answer | paste @word <- copy the answer and paste it into Microsoft Word
+copy:paragraph-1 | do=open Notepad | paste <- copy the last paragraph, open Notepad and paste it there
+copy:that | paste @word new <- copy that and paste it in a new Word document
+copy:sentence-1x2 <- copy the last two sentences
+copy:saysparagraph(rain) <- copy the paragraph that talks about rain
+copy:all | paste @notepad <- copy everything on this page to Notepad
+copy:words(rain is water that falls) <- copy "rain is water that falls"
+write=see you at five @word <- write see you at five in Microsoft Word
+write=Hello team, the meeting is at ten @notepad <- type Hello team, the meeting is at ten in Notepad
+write=buy milk and eggs @notepad <- in Notepad write buy milk and eggs
+write=my first note @notepad new <- write my first note in a new Notepad
+write=the plan for Friday @google docs <- write the plan for Friday in Google Docs
+replace:words(everyone)=friends <- replace everyone with friends
+replace:words(tomorrow)=on Friday <- change tomorrow to on Friday
+replace:words(I will come)=we will come <- change I will come to we will come
+replace:words(color)=colour every <- replace color with colour everywhere
+replace:words(everyone)=all <- write all instead of everyone
+reword:mine=make it more formal <- make it more formal
+reword:sentence-1=make it shorter <- make the last sentence shorter
+reword:mine=correct the spelling, the grammar and the punctuation, and change nothing else <- fix the spelling
+reword:paragraph1=translate it into Hindi <- translate the first paragraph to Hindi
+add=Best wishes ^end <- add Best wishes at the end
+add=Dear Sir ^top <- write Dear Sir at the beginning
+add=please ^after:words(I will come) <- add please after I will come
+add=a sentence about the weather ^end every <- add a sentence about the weather at the end
+newline=see you there <- start a new line and write see you there
+newline new <- start a new paragraph
+move:paragraph1 ^end <- move the first paragraph to the end
+cut:sentence-1 <- cut the last sentence
+format:sentence1=ctrl+b <- make the first sentence bold
+format:words(everyone)=ctrl+u <- underline everyone
+select:from[words(good)..words(everyone)] <- select from good to everyone
+clip <- what is on my clipboard
+do:press <- select all
+do:press <- press backspace

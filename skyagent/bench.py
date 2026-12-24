@@ -107,6 +107,7 @@ class Result:
     change: int  # how many times a file had been changed until then
     ran: bool = False
     seconds: float = 0.0
+    files: dict[str, int] = field(default_factory=dict)  # which version of each file was there
 
     def told(self, most: int = SHOWN) -> str:
         text = self.text.strip()
@@ -137,6 +138,7 @@ class Bench:
     tools: dict[str, str] = field(default_factory=lambda: on_this_pc())  # noqa: PLW0108 - looked up when it is needed
     results: list[Result] = field(default_factory=list)
     changes: int = 0
+    versions: dict[str, int] = field(default_factory=dict)  # of each file that was written: the number of the change
 
     # ------------------------------------------------------------------ files
 
@@ -160,9 +162,9 @@ class Bench:
         whole = before + ("" if not before or before.endswith("\n") else "\n") + text
         if len(whole) > MOST_LETTERS:
             raise ValueError("that file would be too large")
+        self._changed(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(whole if whole.endswith("\n") else whole + "\n", encoding="utf-8", newline="\n")
-        self.changes += 1
         return self.note(f"{'added to' if before else 'wrote'} {name} ({whole.count(chr(10)) + 1} lines)", True, "")
 
     def replace(self, name: str, old: str, new: str) -> Result:
@@ -172,9 +174,16 @@ class Bench:
             raise ValueError("old and new text are the same, so nothing would change")
         if not old.strip() or text.count(old) != 1:
             raise ValueError(f"the old text is {'not' if text.count(old) == 0 else f'{text.count(old)} times'} in {name}. Read the file, and copy a longer piece of it exactly")
+        self._changed(self.path(name))
         self.path(name).write_text(text.replace(old, new), encoding="utf-8", newline="\n")
-        self.changes += 1
         return self.note(f"changed {name}", True, "")
+
+    def _changed(self, path: Path) -> None:
+        self.changes += 1
+        if path.is_file() and str(path) not in self.versions:  # a program made it: any earlier result may have used it
+            for r in self.results:
+                r.files[str(path)] = 0
+        self.versions[str(path)] = self.changes
 
     def read(self, name: str) -> Result:
         return self.note(f"read {name}", True, self.path(name).read_text(encoding="utf-8", errors="replace"))
@@ -184,7 +193,7 @@ class Bench:
         return [f"{p.relative_to(self.folder).as_posix()} ({p.stat().st_size} bytes)" for p in found[:KEPT_FILES]]
 
     def note(self, what: str, ok: bool, text: str, ran: bool = False, seconds: float = 0.0) -> Result:
-        self.results.append(Result(len(self.results) + 1, what, ok, text, self.changes, ran, seconds))
+        self.results.append(Result(len(self.results) + 1, what, ok, text, self.changes, ran, seconds, dict(self.versions)))
         return self.results[-1]
 
     # --------------------------------------------------------------- programs
@@ -297,9 +306,14 @@ class Bench:
         return {p.relative_to(self.folder).as_posix(): ((s := p.stat()).st_size, s.st_mtime_ns) for p in self.folder.rglob("*") if p.is_file()}
 
     def fresh(self, number: int) -> Result | None:
-        """The result with this number, if it can still prove something: it went well, and no file was changed after it."""
+        """The result with this number, if it can still prove something: it went well, and no file that was there then was
+        changed after it. A file that was made later cannot have been a part of it."""
         found = self.results[number - 1] if 0 < number <= len(self.results) else None
-        return found if found and found.ok and found.change == self.changes else None
+        return found if found and found.ok and all(self.versions.get(name) == version for name, version in found.files.items()) else None
+
+    def only_built(self, result: Result | None) -> bool:
+        """A program that turns code into another program shows that the code can be read, not that it works."""
+        return bool(result and result.ran and re.match(r"ran (?:iverilog|gcc)\b", result.what))
 
 
 def _together(process: subprocess.Popen[bytes]) -> Callable[[], None]:

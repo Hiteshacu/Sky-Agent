@@ -179,7 +179,7 @@ class ListeningTests(unittest.TestCase):
     def app(self, here: str, online: Any, **settings: Any) -> Any:
         agent = mock.Mock()
         agent.groq.transcribe.side_effect = online
-        agent.hints.return_value, agent.doubts.return_value, agent.whole_name.return_value = "", False, False
+        agent.hints.return_value, agent.doubts.return_value, agent.about_text.return_value, agent.whole_name.return_value = "", False, False, False
         agent.knows.side_effect = lambda c: "claude" in str(c.args.get("name")).lower()
         app = mock.Mock(agent=agent, busy=False, pending=None)
         app.settings = mock.Mock(local_speech=True, voice_language="", wake_word=False, **settings)

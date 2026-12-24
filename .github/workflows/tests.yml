@@ -31,6 +31,10 @@ jobs:
           foreach ($f in "kinds1","kinds2") { python practice/phrases/kinds.py "$f.txt" }
           python practice/phrases/jobs.py jobs.txt
           python practice/phrases/skydive.py skydive.txt skydive2.txt
+          python practice/phrases/text.py text.txt text2.txt
+      - name: Text in the real Notepad and a real browser, without an AI
+        if: always()
+        run: python -u practice/real_text.py pictures
       - name: Office work on real files of Windows, without an AI
         if: always()
         run: python -u practice/office.py fast

@@ -1,0 +1,62 @@
+# Sentences for working with text, December 2026: what Sky must do <- the sentence. Sky wrote “Good morning everyone. I will come tomorrow.” just before.
+write=I will come tomorrow @notepad <- write I will come tomorrow in Notepad
+write <- write a sentence about rain in Word
+do:type <- type good morning everyone
+remove:mine <- go back
+remove:mine <- just go back or remove
+remove:mine <- remove it
+remove:mine <- remove that
+remove:thissentence <- remove that sentence
+remove:sentence-1 <- remove the last sentence
+remove:mine <- remove the sentence you just wrote
+remove:line-1 <- delete the last line
+remove:sentence-1x2 <- delete the last two sentences
+remove:word-1x3 <- delete the last three words
+remove:mine <- take that out
+remove:mine <- take back what you wrote
+remove:mine <- scratch that
+do:press <- undo that
+remove:mine <- no, remove what you typed
+unknown <- put it back
+unknown <- bring it back
+remove:sayssentence(I will) <- delete the sentence that starts with I will
+remove:words(tomorrow) <- remove the word tomorrow
+remove:from[words(good morning)..end] <- delete everything after good morning
+remove:from[words(the meeting)..end] <- delete from the meeting to the end
+replace:words(tomorrow)=on Monday <- replace tomorrow with on Monday
+replace:words(good morning)=good evening <- change good morning to good evening
+reword:sentence-1=rewrite it more politely <- rewrite the last sentence more politely
+copy:that <- copy that
+copy:sentence-1 <- copy the last sentence
+copy:paragraph1 <- copy the first paragraph
+copy:paragraph2 <- copy the second paragraph
+copy:all <- copy everything
+copy:answer <- copy the whole answer
+copy:answer <- copy the answer from ChatGPT
+copy:answer <- copy the last answer
+copy:from[words(Rain is water)..end] <- copy from Rain is water to the end
+copy:from[thissentence..end] <- copy starting from this sentence to the end
+copy:from[words(Rain is water)..end] | paste @notepad <- copy starting from Rain is water till the end and paste it in Notepad
+copy:from[paragraph1..paragraph3] <- copy from the first paragraph to the third paragraph
+copy:saysparagraph(history) <- copy the paragraph about history
+copy:that | paste @notepad <- copy that and paste it in Notepad
+copy:all | paste @word <- copy this page into Word
+copy:code <- copy the code
+job <- copy the address and paste it into the search box
+paste @notepad <- paste it in Notepad
+do:press <- paste it here
+paste @word | do=save it <- paste it in Word and save it
+paste @notepad new <- paste that into a new document
+put <- put that in Notepad
+copy:answer | paste @notepad <- copy the last answer and paste it in Notepad
+select:sentence-1 <- select the last sentence
+select:from[words(Rain)..words(water)] <- select from Rain to water
+select:paragraph2 <- select the second paragraph
+select:sentence-1 | do=make it bold <- select the last sentence and make it bold
+cut:paragraph-1 | paste ^top <- cut the last paragraph and paste it at the top
+move:sentence-1 ^top <- move the last sentence to the beginning
+newline=thank you <- add a new line and write thank you
+add=thank you ^end <- write thank you at the end
+add=Dear team ^top <- write Dear team at the top
+clip <- what did I copy
+clip <- read what I copied

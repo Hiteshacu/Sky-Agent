@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import ctypes
 import io
 import re
 import threading
 import time
 from collections.abc import Sequence
+from ctypes import wintypes
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -431,6 +434,113 @@ def whole_text(hwnd: int, element: Element) -> str | None:
             return str(pattern.QueryInterface(uia.core.IUIAutomationTextPattern).DocumentRange.GetText(200_000) or "")
         pattern = found.GetCurrentPattern(10002)  # ValuePattern
         return str(pattern.QueryInterface(uia.core.IUIAutomationValuePattern).CurrentValue or "") if pattern else None
+    except (OSError, AttributeError, ValueError, LookupError, RuntimeError):
+        return None
+
+
+def _lines(raw: object) -> str:
+    """A text with one sign for each line end, letter for letter as long as the original counts them."""
+    return str(raw or "").replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n").replace("\ufffc", " ").replace("\xa0", " ")
+
+
+class Passage:
+    """The text of one box or page, with ways to select a part of it. Every selection is read back."""
+
+    def __init__(self, pattern: Any, limit: int = 400_000) -> None:
+        self._pattern, self._all = pattern, pattern.DocumentRange
+        self.text = _lines(self._all.GetText(limit))
+
+    def _offset(self, place: Any, end: int = 0) -> int:
+        """How many letters stand before a place."""
+        before = self._all.Clone()
+        before.MoveEndpointByRange(1, place, end)
+        return len(_lines(before.GetText(-1)))
+
+    def selection(self) -> tuple[int, int] | None:
+        """What is selected; twice the same number is only the cursor."""
+        try:
+            chosen = self._pattern.GetSelection()
+            if not chosen or not chosen.Length:
+                return None
+            one = chosen.GetElement(0)
+            return self._offset(one), self._offset(one, 1)
+        except (OSError, AttributeError, ValueError):
+            return None
+
+    def at(self, x: int, y: int) -> int | None:
+        """The place of the text under a point of the screen."""
+        try:
+            return self._offset(self._pattern.RangeFromPoint(wintypes.POINT(x, y)))
+        except (OSError, AttributeError, ValueError, TypeError, ctypes.ArgumentError):
+            return None
+
+    def _nth(self, piece: str, at: int) -> Any:
+        """The place of ``piece`` that begins at this letter, found by the program's own search."""
+        count, begin = 0, self.text.find(piece)
+        while 0 <= begin < at:
+            count, begin = count + 1, self.text.find(piece, begin + len(piece))
+        if begin != at or count > 60:
+            return None
+        rest = self._all.Clone()
+        for _ in range(count + 1):
+            found = rest.FindText(piece, False, False)
+            if not found:
+                return None
+            rest.MoveEndpointByRange(0, found, 1)
+        return found
+
+    def _by_search(self, start: int, end: int) -> Any:
+        want = self.text[start:end]
+        head = want.split("\n")[0][:60]
+        tail = want.split("\n")[-1][-60:]
+        if not head.strip() or not tail.strip():
+            return None
+        first, last = self._nth(head, start), self._nth(tail, end - len(tail))
+        if not first or not last:
+            return None
+        both = first.Clone()
+        both.MoveEndpointByRange(1, last, 1)
+        return both
+
+    def _by_steps(self, start: int, end: int) -> Any:
+        there = self._all.Clone()
+        there.MoveEndpointByRange(1, self._all, 0)
+        there.MoveEndpointByUnit(1, 0, end)
+        there.MoveEndpointByUnit(0, 0, start)
+        return there
+
+    def select(self, start: int, end: int) -> bool:
+        """Select these letters. True only if exactly these words are selected afterwards."""
+        want = " ".join(self.text[start:end].split())
+        for way in (self._by_steps, self._by_search):
+            try:
+                there = way(start, end)
+                if there is None or " ".join(_lines(there.GetText(-1)).split()) != want:
+                    continue
+                there.Select()
+                with contextlib.suppress(OSError):
+                    there.ScrollIntoView(True)
+                for _ in range(4):
+                    now = self.selection()
+                    if now and " ".join(self.text[slice(*now)].split()) == want:
+                        return True
+                    time.sleep(0.06)
+            except (OSError, AttributeError, ValueError):
+                continue
+        return False
+
+
+def passage(hwnd: int, element: Element | None) -> Passage | None:
+    """The text of a box, or of the web page or document in this window; None if the program does not give it."""
+    try:
+        uia = _uia()
+        if element is None:
+            page = web_page(hwnd, 10)
+            found = page.element if page else None
+        else:
+            found = uia.client.GetFocusedElement() if element.focused else live(hwnd, element)
+        pattern = found.GetCurrentPattern(10014) if found else None  # TextPattern
+        return Passage(pattern.QueryInterface(uia.core.IUIAutomationTextPattern)) if pattern else None
     except (OSError, AttributeError, ValueError, LookupError, RuntimeError):
         return None
 

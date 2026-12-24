@@ -496,6 +496,32 @@ def _set_clipboard(text: str) -> bool:
         winapi.user32.CloseClipboard()
 
 
+def clipboard_text() -> str | None:
+    """The text on the clipboard, also if it is there with colours and pictures; None if there is none."""
+    if not _open_clipboard():
+        return None
+    try:
+        handle = winapi.user32.GetClipboardData(_CF_UNICODETEXT)
+        pointer = _kernel32.GlobalLock(handle) if handle else None
+        if not pointer:
+            return None
+        try:
+            return ctypes.wstring_at(pointer).replace("\r\n", "\n").replace("\r", "\n")
+        finally:
+            _kernel32.GlobalUnlock(handle)
+    finally:
+        winapi.user32.CloseClipboard()
+
+
+def to_clipboard(text: str) -> bool:
+    return _set_clipboard(text.replace("\r\n", "\n").replace("\n", "\r\n"))
+
+
+def clipboard_count() -> int:
+    """A number that Windows changes each time something is copied, in any program."""
+    return int(winapi.user32.GetClipboardSequenceNumber())
+
+
 def enter_long_text(text: str, control: Control, soft_breaks: bool = False) -> None:
     """Paste long text, then put the user's clipboard back.
 

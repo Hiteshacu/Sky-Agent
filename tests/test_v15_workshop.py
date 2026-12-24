@@ -131,13 +131,20 @@ class TheBench(unittest.TestCase):
         self.assertNotEqual(seal, self.bench.seal(words))
 
     def test_a_result_is_old_after_a_change(self) -> None:
-        self.bench.note("ran x", True, "PASS", ran=True)
-        self.bench.note("ran y", False, "FAIL", ran=True)
-        self.assertIsNotNone(self.bench.fresh(1))
-        self.assertIsNone(self.bench.fresh(2), "it failed")
-        self.bench.write("a.py", CODE)
-        self.assertIsNone(self.bench.fresh(1))
-        self.assertIsNone(self.bench.fresh(9))
+        self.bench.write("a.py", "x")
+        self.bench.note("ran x", True, "PASS", True)
+        self.assertIsNotNone(self.bench.fresh(2))
+        self.bench.write("later.ys", "stat")  # a new file cannot have been a part of what ran before it
+        self.assertIsNotNone(self.bench.fresh(2))
+        self.bench.replace("a.py", "x", "y")
+        self.assertIsNone(self.bench.fresh(2))
+        self.assertIsNone(self.bench.fresh(99))
+
+    def test_a_built_test_is_no_test(self) -> None:
+        self.bench.note("ran iverilog -g2012 -o sim.vvp design.v test.v", True, "", True)
+        self.assertIn("vvp -n sim.vvp", workshop.unproven(self.bench, ["it counts"], [1]))
+        self.bench.note("ran vvp -n sim.vvp", True, "PASS", True)
+        self.assertEqual("", workshop.unproven(self.bench, ["it counts"], [2]))
 
     def test_a_long_answer_keeps_its_beginning_and_its_end(self) -> None:
         told = self.bench.note("ran x", True, "BEGIN" + "x" * 9000 + "END").told()

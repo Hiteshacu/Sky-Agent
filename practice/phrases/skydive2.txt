@@ -19,7 +19,7 @@ research|research|look into electric scooters, compare five of them and put it i
 documents|table|create a PowerPoint about healthy food, six slides
 documents|table|write a two page Word document about the history of Mysore
 documents|table|save your last answer as a Word document
-documents|job|replace the word winter with summer everywhere in this document
+documents|text,job|replace the word winter with summer everywhere in this document
 mail|job|look for the email with the invoice, download the attachment and reply thanks
 planning|watch|wake me at half past six
 planning|watch|in an hour remind me to drink water

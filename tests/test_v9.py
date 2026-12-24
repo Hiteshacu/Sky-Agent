@@ -446,7 +446,7 @@ class ListeningTests(unittest.TestCase):
 
     def waits(self, words: str, certain: str = "") -> float:
         app = mock.Mock(busy=False, pending=None, open_jobs=0)
-        app.agent.doubts.return_value = False
+        app.agent.doubts.return_value = app.agent.about_text.return_value = False
         app.agent.whole_name.return_value = False
         app.settings.wake_word = False
         app._special.return_value = ""
