@@ -428,7 +428,27 @@ def _check(built: Built) -> None:
             built.faults.append(f"{name} has a wall of only {_mm(thin[0])} mm near x {_mm(thin[1][0])}, y {_mm(thin[1][1])}, z {_mm(thin[1][2])}; at least {THINNEST} mm are needed")
     _room(built)
     built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) for p in built.plan.parts)]
+    _count(built)
     _blind(built)
+
+
+_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8}
+
+
+def _count(built: Built) -> None:
+    """"4 compartments" are four rooms, not three because two of them run into each other."""
+    from manifold3d import Manifold, OpType
+
+    for i, wish in enumerate(built.plan.wishes, 1):
+        said = re.match(r"\W*(?:\w+ )?(\d{1,2}|two|three|four|five|six|eight)\b(?!\s*(?:mm|cm|x|×|\.))", wish.lower())
+        n = (_NUMBERS.get(said[1]) or int(said[1])) if said else 0
+        cuts = [s for s in built.steps if s.changed < 0 and (s.part.wish == i or not s.part.wish and _means(s.part.name, wish))]
+        if n < 2 or not cuts or any(s.part.shape == "text" for s in cuts):
+            continue
+        apart = len([p for p in Manifold.batch_boolean([s.solid for s in cuts], OpType.Add).decompose() if p.volume() > 1e-3])
+        if apart != n:
+            rooms = "; ".join(dict.fromkeys(f"{s.part.name} at {_where(s.solid)}" for s in cuts))
+            built.faults.append(f"wish {i} is “{wish}”, but there are {apart} separate ones" + (" because some run into each other" if len(cuts) >= n > apart else "") + f": {rooms}. Between two of them a wall has to stay")
 
 
 _NO_PART = {"with", "that", "this", "from", "four", "three", "five", "hold", "part", "body", "main", "side", "into", "for", "the", "and", "two", "one", "its"}
@@ -446,7 +466,12 @@ def _blind(built: Built) -> None:
         part, body = step.part, built.bodies.get(step.body)
         if step.changed >= 0 or part.shape not in ("cylinder", "box") or body is None or body.is_empty() or not re.search(r"\bholes?\b|\bscrews?\b", part.name.replace("_", " "), re.IGNORECASE) or re.search(r"blind|pilot|recess|sink|head", part.name, re.IGNORECASE):
             continue
-        axis = FACES.get(part.faces, FACES["up"])[1][2]
+        one_way, other, axis = FACES.get(part.faces, FACES["up"])[1]
+        whole = step.solid.decompose()[0].bounding_box()
+        across = sorted((whole[one_way + 3] - whole[one_way], whole[other + 3] - whole[other]))
+        if part.shape == "cylinder" and across[1] > 1.6 * across[0] and part.turn == ("0", "0", "0"):
+            built.faults.append(f"“{part.name}” is not round: it is {_mm(across[0])} mm one way and {_mm(across[1])} mm the other way. It faces {part.faces}, so its two other sizes are both the width of the hole")
+            continue
         for one in step.solid.decompose():
             low, high = one.bounding_box()[axis], one.bounding_box()[axis + 3]
             past = [one.translate(tuple(way if i == axis else 0.0 for i in range(3))) ^ body for way in (-0.5, 0.5)]  # what is right behind its ends

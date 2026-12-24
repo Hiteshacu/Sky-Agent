@@ -194,7 +194,7 @@ _BRIEF = """The user wants something designed. Say what it is, so that it can be
 - object: "yes" if it is a thing one can hold or put somewhere: a case or cover for a device, a holder, a part, a toy, furniture. "no" only for what is flat or on a screen: a book cover, a page, a picture, a document, a program, a circuit.
 - name: what it is, at most 5 words.
 - holds: the real product or thing it has to fit, with its model exactly as the user said it, or "" if there is none.
-- wishes: what must be on it, each in at most 8 words, at most 6: openings, hooks, letters, feet. What it needs to be of use counts too, also if the user did not say it: a case for a device needs openings for its camera, its sockets and its buttons. No sizes and no colours.
+- wishes: what must be on it, each in at most 8 words, at most 6. First the parts that do its work: a hook needs "arm that sticks out with its tip up", a mug "room inside" and "handle", a stand "back to lean on". Then openings, letters, feet, with their number ("4 compartments"). What it needs to be of use counts too, also if the user did not say it: a case for a device needs openings for its camera, its sockets and its buttons. No sizes and no colours.
 - measures: which sizes of the thing in "holds" must be known, such as "height", "width", "thickness", "width of the camera". Nothing the user has said, and nothing about the object itself. Empty if holds is "".
 - search: what to type into a search engine to find those sizes, or "".
 - ask: only if it has to fit a product and the user did not say which model: one short question for the model, such as "Which phone is it for?". Else ""."""
@@ -354,7 +354,7 @@ def changed(plan: Plan, answer: dict[str, Any]) -> Plan:
     for p, before in new:
         if was := old.get(p.name.lower()):
             said = written.get(p.name.lower(), {})
-            p = replace(p, **{f: getattr(was, f) for f in ("body", "colour", "material", "wish", "words", "points", "faces", "around") if not said.get(f)})
+            p = replace(p, **{f: getattr(was, f) for f in ("body", "colour", "material", "wish", "words", "points", "faces", "around", "round", "soft", "top", "turn", "copies", "step") if not said.get(f)})
         parts.append((p, before))
     return solid.renamed(plan, values_of(answer.get("values"), plan.values.values()), parts, [str(g) for g in answer.get("remove") or []])
 
@@ -393,9 +393,26 @@ def missing(built: Built, said: Sequence[Said], holds: str) -> list[str]:
     for v in built.plan.values.values():
         if v.source.startswith("page") and v.name not in used and round(built.numbers.get(v.name, -1), 3) not in written:
             faults.append(f"the known value {v.name} ({v.what}) is not used anywhere")
+    if _NEEDS_A_SHAPE.search(built.plan.name) and built.bodies and (whole := solid._all(built.bodies.values())).volume() > 0.96 * whole.hull().volume():
+        faults.append(f"it is only a block ({solid._where(whole)}). What makes it a {built.plan.name.lower()} is missing: the parts that do its work, that stick out, or the room inside")
     if holds and built.bodies and not built.held:
         faults.append(f"no part shows where “{holds}” is. Add it as a part that does “holds”, with its real sizes")
     return faults
+
+
+_NEEDS_A_SHAPE = re.compile(r"\b(?:hook|hanger|holder|stand|mount|bracket|case|cover|enclosure|housing|tray|organi[sz]er|rack|mug|cup|vase|bowl|bottle|pot|planter|box|chair|stool|bench|desk|table|shel(?:f|ves)|clip|clamp)s?\b", re.IGNORECASE)
+_ABOUT_SIZE = re.compile(r"\b(?:sizes?|big(?:ger)?|larger?|small(?:er)?|high(?:er)?|low(?:er)?|tall(?:er)?|wide(?:r)?|narrow(?:er)?|deep(?:er)?|long(?:er)?|short(?:er)?|height|width|depth|length|scale|double|half|times|percent|%)\b", re.IGNORECASE)
+
+
+def _still_as_large(before: Built, after: Built, task: str) -> list[str]:
+    """What the user did not speak about stays: here the outer size."""
+    if _ABOUT_SIZE.search(task) or not after.bodies or not before.bodies:
+        return []
+    old, new = (solid.extent(solid._all(b.bodies.values())) for b in (before, after))
+    now = [n for s in said_sizes(task) for n in s.mm]
+    if all(abs(a - b) < 0.05 or any(abs(b - n) < 0.05 for n in now) for a, b in zip(old, new, strict=True)):
+        return []
+    return [f"the whole was {' × '.join(map(solid._mm, old))} mm and is {' × '.join(map(solid._mm, new))} mm now, but the user did not ask for another outer size. Keep it"]
 
 
 def measured(built: Built) -> list[str]:
@@ -608,14 +625,15 @@ class Designing(_Base):
         _by_the_user(plan, design)
         return self._until_right(design, mind, control)
 
-    def _look_over(self, plan: Plan, design: Design) -> Built:
+    def _look_over(self, plan: Plan, design: Design, was: Built | None = None, task: str = "") -> Built:
         built = solid.build(plan)
         built.faults += [f for f in missing(built, design.said, design.holds) if f not in built.faults]
+        built.faults += _still_as_large(was, built, task) if was else []
         return built
 
-    def _until_right(self, design: Design, mind: TaskBrain, control: Control, want: str = "") -> Built:
+    def _until_right(self, design: Design, mind: TaskBrain, control: Control, want: str = "", was: Built | None = None) -> Built:
         """What was measured to be wrong goes to the AI. A change counts only if less is wrong after it."""
-        built = self._look_over(design.plan, design)
+        built = self._look_over(design.plan, design, was, want)
         told_before, in_vain = "", 0
         for n in range(1, TRIES + 1):
             if not built.faults or in_vain >= IN_VAIN:
@@ -630,7 +648,7 @@ class Designing(_Base):
                 if control.stopped or "no usable answer" not in str(error):
                     raise
                 continue
-            new = self._look_over(changed(design.plan, answer), design)
+            new = self._look_over(changed(design.plan, answer), design, was, want)
             if len(new.faults) < len(built.faults) or len(new.faults) == len(built.faults) and new.faults != built.faults and _further(new) >= _further(built):
                 design.plan, built, told_before, in_vain = new.plan, new, "", 0
             else:
@@ -657,7 +675,7 @@ class Designing(_Base):
             answer = mind.decide([{"role": "system", "content": _RULES + _CHANGE_RULES}, {"role": "user", "content": told}], _CHANGE_FORM, lambda: control.stopped, 1800, deep=mind.online)
             # What the user says now counts more than what they said before.
             design = replace(last, plan=changed(before, answer), said=said + [s for s in last.said if not said], time=time.monotonic())
-            new = self._until_right(design, mind, control, task)
+            new = self._until_right(design, mind, control, task, built)
         if design.plan.values == before.values and design.plan.parts == before.parts:
             return RunResult("I found no way to change that. The design is as it was.", False, steps)
         if new.faults and len(new.faults) > len(built.faults):

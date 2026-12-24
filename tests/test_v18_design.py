@@ -113,6 +113,27 @@ class Solids(unittest.TestCase):
         for w, size in (("Width of 40 mm", True), ("height 90 mm", True), ("two screw holes of 5 mm", False), ("4 compartments", False), ("80 x 80 x 100 mm", True)):
             self.assertEqual(bool(design._ONLY_SIZE.match(w)), size, w)
 
+    def test_the_number_that_was_wished_is_counted(self):
+        block = Part("block", size=("80", "80", "100"))
+        rooms = [Part(f"room_{i}", "cut", size=("16", "70", "100"), at=(x, "0", "3"), wish=1) for i, x in enumerate(("-30", "-13", "4", "20"), 1)]
+        self.assertIn("there are 3 separate ones because some run into each other", self.faults(block, *rooms, wishes=["four separate compartments"]))
+        self.assertEqual(self.faults(block, Part("rooms", "cut", size=("16", "70", "100"), at=("-29", "0", "3"), copies="4", step=("19", "0", "0"), wish=1), wishes=["four separate compartments"]), "")
+
+    def test_a_hole_is_round(self):
+        self.assertIn("is not round: it is 5 mm one way and 60 mm", self.faults(Part("plate", size=("40", "60", "8")), Part("hole_1", "cut", shape="cylinder", size=("5", "60", "20"), at=("0", "0", "-5"))))
+
+    def test_a_block_is_no_hook(self):
+        plate, arm = Part("plate", size=("40", "5", "60")), Part("arm", size=("40", "30", "6"), at=("0", "-15", "5"))
+        self.assertIn("it is only a block", design.missing(solid.build(Plan("Wall Hook", {}, [plate])), [], "")[0])
+        self.assertEqual(design.missing(solid.build(Plan("Wall Hook", {}, [plate, arm])), [], ""), [])
+        self.assertEqual(design.missing(solid.build(Plan("Name plate", {}, [plate])), [], ""), [])
+
+    def test_the_outer_size_stays_unless_it_was_meant(self):
+        a, b = (solid.build(Plan("t", {}, [Part("block", size=("80", "80", h))])) for h in ("100", "86"))
+        self.assertIn("Keep it", design._still_as_large(a, b, "make the walls 3 mm thick")[0])
+        for task in ("make it less high, height 86 mm", "make it 86 mm", "make it smaller"):
+            self.assertEqual(design._still_as_large(a, b, task), [], task)
+
     def test_what_it_holds_needs_room_and_a_way_in(self):
         block, thing = Part("block", size=("40", "40", "20")), Part("card", "holds", size=("30", "20", "5"), at=("0", "0", "5"))
         self.assertIn("has no room", self.faults(block, thing))
