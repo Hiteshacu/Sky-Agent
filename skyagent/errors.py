@@ -549,7 +549,6 @@ EDITORS = frozenset(("code.exe", "code - insiders.exe", "vscodium.exe", "codium.
 _CHAT_COMMANDS = ("Chat: Open Chat", "Chat: Focus Chat Input")
 _CHAT_BOX = re.compile(r"\bchat input\b|\b(?:ask|message|prompt|chat|reply|type)\b(?!.*\b(?:search|filter|command to run|terminal)\b)", re.IGNORECASE)
 
-_PLAIN_VIEW = re.compile(r"accessible-(?:buffer|view)", re.IGNORECASE)
 _SIGN_IN = re.compile(r"^(?:continue|sign in|log ?in) (?:with|to|using)\b|^sign in$|^log ?in$", re.IGNORECASE)
 _CHAT_AROUND = re.compile(r"(?<![a-z])(?:chat|interactive-(?:session|input)|composer)(?![a-z])", re.IGNORECASE)  # how editors call the part of the window
 
@@ -628,8 +627,6 @@ class Errors(_Base):
                 rest = rest.partition("\n")[2]
             if fault := fault_in(rest) or fault_in(text):
                 return replace(fault, command=fault.command or ("" if fault_in(first) else _PROMPT.sub(r"\g<c>", first).strip()[:200]))
-            if fault := fault_in(self._whole_terminal(control)):
-                return fault
             now = self._observe()
         if fault := fault_in(self._error_text(now)):
             return fault
@@ -650,24 +647,6 @@ class Errors(_Base):
                         control.sleep(0.1)
                         return (inputs.clipboard_text() or "").replace("\r\n", "\n")
         return ""
-
-    def _whole_terminal(self, control: Control) -> str:
-        """All that stands in the terminal of an editor. Its own view for people who cannot see the screen is plain text: that is opened,
-        copied and closed again. Keys go there only when this view is really open: Ctrl+C in the terminal itself would stop a program."""
-        window, text = winapi.root_window(winapi.foreground_window()), ""
-        if not self._editor_command("Terminal: Focus Accessible Terminal View", control):
-            if not screen.box_with_cursor(window).lower().startswith("terminal"):
-                return ""
-            inputs.press("alt+f2", control)  # the key for it, which these editors have in the terminal only
-        for _ in range(15):
-            if _PLAIN_VIEW.search(screen.around_cursor(window)):
-                with inputs.kept_clipboard():
-                    inputs.press("ctrl+a", control)
-                    text = (inputs.copied(control) or "").replace("\r\n", "\n").replace("\xa0", " ")
-                inputs.press("esc", control)
-                break
-            control.sleep(0.1)
-        return text
 
     def _error_text(self, now: screen.Observation) -> str:
         """All the text of a window: of a page also what is scrolled away, of a terminal what was written before."""

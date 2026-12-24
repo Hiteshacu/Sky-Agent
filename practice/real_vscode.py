@@ -123,15 +123,9 @@ chrome = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Google" / "Chrome" / "User 
 chrome.mkdir(parents=True, exist_ok=True)
 (chrome / "First Run").touch()
 winapi.focus_window(editor.hwnd)
-for what in (agent._last_run_in_editor, agent._whole_terminal):
+for what in (agent._last_run_in_editor,):
     text = what(control)
     print(f"  -- {what.__name__}: {len(text)} letters {json.dumps(text[-400:])}, cursor in {screen.box_with_cursor(editor.hwnd)[:60]!r}", flush=True)
-inputs.press("alt+f2", control)
-time.sleep(1.5)
-print("  -- after Alt+F2:", repr(screen.box_with_cursor(editor.hwnd)[:200]), "| around:", screen.around_cursor(editor.hwnd)[:400], flush=True)
-picture("plain-view")
-inputs.press("esc", control)
-time.sleep(0.5)
 opened = agent._editor_command("Chat: Open Chat", control)
 time.sleep(3)
 print("     around:", screen.around_cursor(editor.hwnd)[:300])

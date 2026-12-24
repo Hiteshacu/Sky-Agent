@@ -687,18 +687,6 @@ def around_cursor(hwnd: int) -> str:
     return " | ".join(f for f in found if f)
 
 
-def selected_in_box(hwnd: int) -> int:
-    """How many letters are selected in the box of this window that has the cursor."""
-    try:
-        uia = _uia()
-        if (e := _cursor_box(hwnd)) is None or not (pattern := e.GetCurrentPattern(10014)):  # TextPattern
-            return 0
-        ranges = pattern.QueryInterface(uia.core.IUIAutomationTextPattern).GetSelection()
-        return sum(len(ranges.GetElement(i).GetText(-1) or "") for i in range(ranges.Length))
-    except (OSError, AttributeError, ValueError):
-        return 0
-
-
 def focus_left(box: Element | None) -> bool:
     """Has the cursor gone from this box to somewhere else? A quick look for while something is typed."""
     try:
