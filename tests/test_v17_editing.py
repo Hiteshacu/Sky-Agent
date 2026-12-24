@@ -143,7 +143,7 @@ class EditingTests(unittest.TestCase):
         for target, attribute, new in (
             (inputs, "press", d.press), (inputs, "type_text", d.type), (inputs, "enter_long_text", d.type), (inputs, "click", lambda *a, **k: None), (inputs, "to_clipboard", d.copy),
             (inputs, "clipboard_text", lambda: d.clip or None), (inputs, "clipboard_count", lambda: d.count), (inputs, "release_modifiers", lambda: None), (screen, "observe", d.observe),
-            (screen, "passage", d.passage), (screen, "selected_text_length", lambda: d.front.chosen()[1] - d.front.chosen()[0]), (winapi, "foreground_window", lambda: d.front.window.hwnd),
+            (screen, "passage", d.passage), (screen, "whole_text", lambda h, e: d.front.text if not d.front.page else d.front.composer), (screen, "selected_text_length", lambda: d.front.chosen()[1] - d.front.chosen()[0]), (winapi, "foreground_window", lambda: d.front.window.hwnd),
             (winapi, "root_window", lambda h: h), (winapi, "app_windows", lambda *a, **k: [x.window for x in d.documents]), (winapi, "focus_window", self.go), (Control, "sleep", lambda s, n: None),
         ):  # fmt: skip
             patch = mock.patch.object(target, attribute, new)
@@ -178,6 +178,17 @@ class EditingTests(unittest.TestCase):
         for s in sentences:
             result = self.a.run(s, Control())
         return result
+
+    def test_a_box_that_tells_its_words_in_one_line(self) -> None:
+        """The older Notepad: the lines must not get lost when a part is moved."""
+        d = self.desk(Document(1, "notepad.exe", "Notes", "One.\nTwo.\nThree.", plain=True))
+        d.box = lambda doc: replace(Desktop.box(d, doc), value=" ".join(doc.text.split()))  # type: ignore[method-assign]
+        self.say("move the last line to the top")
+        self.assertEqual("Three.\nOne.\nTwo.", d.front.text)
+
+    def test_a_lost_line_is_noticed(self) -> None:
+        self.assertFalse(editing._same_lines("One. Two.", "One.\nTwo."))
+        self.assertTrue(editing._same_lines("One. \n\nTwo.\n", "One.\nTwo."))
 
     # ------------------------------------------------------------ taking away
 

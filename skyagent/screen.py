@@ -427,9 +427,10 @@ def _focused_text(limit: int = FOCUS_LIMIT) -> str | None:
 def whole_text(hwnd: int, element: Element) -> str | None:
     """Everything that stands in a box, however long it is."""
     try:
-        if element.focused:
-            return _focused_text(200_000)
-        uia, found = _uia(), live(hwnd, element)
+        if element.focused and (text := _focused_text(200_000)) is not None:
+            return text
+        uia = _uia()
+        found = uia.client.GetFocusedElement() if element.focused else live(hwnd, element)
         if pattern := found.GetCurrentPattern(10014):  # TextPattern
             return str(pattern.QueryInterface(uia.core.IUIAutomationTextPattern).DocumentRange.GetText(200_000) or "")
         pattern = found.GetCurrentPattern(10002)  # ValuePattern
@@ -530,7 +531,53 @@ class Passage:
         return False
 
 
-def passage(hwnd: int, element: Element | None) -> Passage | None:
+class EditControl:
+    """The same for the plain text box of Windows (class "Edit": the older Notepad and many small programs), which tells
+    its words but offers no ranges. It takes and gives the selection by messages of its own."""
+
+    def __init__(self, hwnd: int) -> None:
+        self._hwnd = hwnd
+        size = self._tell(0x0E, 0, 0)  # WM_GETTEXTLENGTH
+        buffer = ctypes.create_unicode_buffer(size + 1)
+        self._tell(0x0D, size + 1, ctypes.addressof(buffer))  # WM_GETTEXT
+        self._raw = buffer.value
+        self.text = _lines(self._raw)
+
+    def _tell(self, message: int, first: int, second: int) -> int:
+        answer = ctypes.c_size_t()
+        if not winapi.user32.SendMessageTimeoutW(self._hwnd, message, first, second, 2, 2000, ctypes.byref(answer)):  # not if it hangs
+            raise RuntimeError("the program does not answer")
+        return answer.value
+
+    def selection(self) -> tuple[int, int] | None:
+        start, end = wintypes.DWORD(), wintypes.DWORD()
+        self._tell(0xB0, ctypes.addressof(start), ctypes.addressof(end))  # EM_GETSEL
+        return len(_lines(self._raw[: start.value])), len(_lines(self._raw[: end.value]))
+
+    def at(self, x: int, y: int) -> int | None:
+        point = wintypes.POINT(x, y)
+        winapi.user32.ScreenToClient(self._hwnd, ctypes.byref(point))
+        if len(self._raw) > 0xFFFF:  # the answer has room for no more
+            return None
+        place = self._tell(0xD7, 0, (point.y & 0xFFFF) << 16 | point.x & 0xFFFF) & 0xFFFF  # EM_CHARFROMPOS
+        return len(_lines(self._raw[:place]))
+
+    def _counted(self, place: int) -> int:
+        """Where it is for Windows, which counts two signs for each end of a line."""
+        seen = 0
+        for index in range(len(self._raw)):
+            if seen == place:
+                return index
+            seen += self._raw[index : index + 2] != "\r\n"
+        return len(self._raw)
+
+    def select(self, start: int, end: int) -> bool:
+        self._tell(0xB1, self._counted(start), self._counted(end))  # EM_SETSEL
+        self._tell(0xB7, 0, 0)  # EM_SCROLLCARET
+        return self.selection() == (start, end)
+
+
+def passage(hwnd: int, element: Element | None) -> Passage | EditControl | None:
     """The text of a box, or of the web page or document in this window; None if the program does not give it."""
     try:
         uia = _uia()
@@ -540,7 +587,10 @@ def passage(hwnd: int, element: Element | None) -> Passage | None:
         else:
             found = uia.client.GetFocusedElement() if element.focused else live(hwnd, element)
         pattern = found.GetCurrentPattern(10014) if found else None  # TextPattern
-        return Passage(pattern.QueryInterface(uia.core.IUIAutomationTextPattern)) if pattern else None
+        if pattern:
+            return Passage(pattern.QueryInterface(uia.core.IUIAutomationTextPattern))
+        box = int(found.CurrentNativeWindowHandle or 0) if found and element is not None and not element.password else 0
+        return EditControl(box) if box and winapi.window_info(box).class_name == "Edit" else None
     except (OSError, AttributeError, ValueError, LookupError, RuntimeError):
         return None
 

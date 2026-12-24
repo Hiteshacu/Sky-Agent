@@ -366,6 +366,8 @@ class Editing(_Base):
             if box is not None and (words or "").strip() or tries == 3:
                 break
             control.sleep(0.2)
+        if box is not None and _only_read(box, now):
+            box = None
         if safety.runs_commands(now):
             raise LookupError("this window takes commands. I do not change its text")
         if box is None or box.password or safety.is_secret(box, now):
@@ -375,7 +377,7 @@ class Editing(_Base):
         elif not box.focused and now.focused_text is None:
             box = self._into(box, control)
         there = screen.passage(now.window.hwnd, box)
-        text = there.text if there and (there.text.strip() or not (words or "").strip()) else words or ""
+        text = there.text if there and (there.text.strip() or not (words or "").strip()) else screen.whole_text(now.window.hwnd, box) or words or ""
         return _Text(now.window.hwnd, text.replace("\r\n", "\n").replace("\r", "\n"), box, there, now)
 
     def _page_text(self) -> _Text:
@@ -491,8 +493,8 @@ class Editing(_Base):
             box = next((e for e in now.elements if there.box is not None and same_box(e, there.box)), None)
             box = box or now.focused
             fresh = screen.passage(there.window, box) if box is not None else None
-            text = (fresh.text if fresh else words_in(box, now) or "").replace("\r\n", "\n").replace("\r", "\n")
-            if same_words(text, want):
+            text = ("" if box is not None and words_in(box, now) == "" else fresh.text if fresh else box is not None and screen.whole_text(there.window, box) or words_in(box, now) or "").replace("\r\n", "\n").replace("\r", "\n")
+            if _same_lines(text, want):
                 return None
         return text
 
@@ -581,7 +583,7 @@ class Editing(_Base):
         if not box.focused:
             box = self._into(box, control)
         there = screen.passage(now.window.hwnd, box)
-        text = there.text if there else words_in(box, now) or ""
+        text = there.text if there else screen.whole_text(now.window.hwnd, box) or words_in(box, now) or ""
         return _Text(now.window.hwnd, text.replace("\r\n", "\n").replace("\r", "\n"), box, there, now)
 
     def _text_copy(self, edit: Edit, control: Control) -> str:
@@ -642,7 +644,7 @@ class Editing(_Base):
         now = self._observe()
         problem: LookupError | None = None
         focused = now.focused
-        if focused is not None and not is_address(focused, now) and (words_in(focused, now) or "").strip() and not safety.is_search_field(focused) or focused is None and now.focused_text and not in_browser(now):
+        if focused is not None and not is_address(focused, now) and not _only_read(focused, now) and (words_in(focused, now) or "").strip() and not safety.is_search_field(focused) or focused is None and now.focused_text and not in_browser(now):
             there = self._own_box(control)
             try:
                 return there, self._find_part(p, there)
@@ -938,6 +940,17 @@ class Editing(_Base):
     def _text_clip(self, _: Edit, control: Control) -> str:
         text = inputs.clipboard_text()
         return f"on the clipboard is: “{spans.shown(text, 300)}”" if text and text.strip() else "there is no text on the clipboard"
+
+
+def _only_read(box: screen.Element, now: Any) -> bool:
+    """A web page that has the focus is no box to write in."""
+    return box.kind == "document" and not box.editable and in_browser(now)
+
+
+def _same_lines(a: str, b: str) -> bool:
+    """The same words in the same lines; empty lines and spaces do not matter, programs show them in their own way."""
+    one, two = ([" ".join(line.split()) for line in t.split("\n") if line.strip()] for t in (a, b))
+    return one == two
 
 
 @dataclass

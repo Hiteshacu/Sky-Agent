@@ -36,11 +36,12 @@ def front(): return winapi.root_window(winapi.foreground_window())
 def picture(name):
     try: screen.grab(winapi.Rect(0,0,winapi.user32.GetSystemMetrics(0),winapi.user32.GetSystemMetrics(1))).save(OUT/f"text-{name}.png")
     except Exception as e: print("no picture:",e)
+def lines(t): return [" ".join(l.split()) for l in (t or "").replace("\r","\n").split("\n") if l.strip()]
 def say(words,want=None,clip=None,process="",get=notepad_text):
     global n; n+=1; t=time.monotonic(); r=a.run(words,Control()); took=time.monotonic()-t; time.sleep(.3)
     got=get(front()) if want is not None else None; bad=[]
-    if want is not None and " ".join((got or "").split())!=" ".join(want.split()): bad.append(f"text is {got!r}, not {want!r}")
-    if clip is not None and " ".join((inputs.clipboard_text() or "").split())!=" ".join(clip.split()): bad.append(f"clipboard is {inputs.clipboard_text()!r}, not {clip!r}")
+    if want is not None and lines(got)!=lines(want): bad.append(f"text is {got!r}, not {want!r}")
+    if clip is not None and lines(inputs.clipboard_text())!=lines(clip): bad.append(f"clipboard is {inputs.clipboard_text()!r}, not {clip!r}")
     if process and winapi.window_info(front()).process!=process: bad.append(f"in front is {winapi.window_info(front()).process}")
     print("FAIL" if bad else "OK  ",f"{took:4.1f} s  {words}  ->  {r.summary[:170]}"); [print("      ",b) for b in bad]
     if bad: faults.append(words); picture(f"fault{len(faults)}")
@@ -52,6 +53,7 @@ def edge():
     return False
 say("write I will come tomorrow in Notepad","I will come tomorrow",process="notepad.exe")
 if "I will come" not in (notepad_text(front()) or ""): picture("start")
+o=screen.observe(front()); f=o.focused; print("      box:",f and (f.kind,f.name,f.value,f.rect,f.editable),"| text:",repr(o.focused_text),"| ranges:",type(screen.passage(front(),f)).__name__ if f else None)
 say("write see you soon in Notepad","I will come tomorrow\nsee you soon")
 say("remove it","I will come tomorrow")
 say("put it back","I will come tomorrow\nsee you soon")
