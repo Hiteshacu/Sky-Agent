@@ -60,7 +60,7 @@ The biggest difference: Skydive sorts files and fills spreadsheets by clicking i
 | **Programs** (Python, a web page, SQL) | 17 | ✅ | ✅ | writes, runs, reads the result, mends |
 | **Handing work to coding agents** | 32 | ❌ | 🟡 | "every …" and "wait until … then" help; no own link to them |
 | **Engineering:** chips, circuits | 22 | 🟡 | 🟡 | see the results in [HANDOVER.md](HANDOVER.md) |
-| **3D parts** | 27 | 🟡 | 🟡 | from a description with sizes (OpenSCAD); not by eye in Blender |
+| **3D parts and objects** | 27 | 🟡 | 🟡 | sizes from the web, built and measured, shown in Blender (`design.py`); no freely formed things such as animals. See [RESEARCH.md](RESEARCH.md) |
 | **Accessibility:** using the PC without hands | 12 | ✅ | ✅ | voice only, numbers on the controls, works without internet |
 | **Dictation** | 21 (voice) | ✅ | ✅ | English |
 | **Text by voice:** take back, remove a sentence, copy from … to …, paste elsewhere, replace | – | ❌ | ✅ | reads the whole text, selects the part, checks it; tried in the real Notepad and Edge on GitHub's Windows. Word and Google Docs not tried |
@@ -68,7 +68,7 @@ The biggest difference: Skydive sorts files and fills spreadsheets by clicking i
 | **Business:** leads and prices into a table | 20 + 11 | ❌ | 🟡 | research → table |
 | **Finance:** bills, statements, comparing | 40 | ❌ | ✅ | tables; Sky does not trade and does not pay |
 | **Pictures and video editing** | 79 + 19 | ❌ | ❌ | needs eyes. Sky presses menus you name, or shows where to click |
-| **Design** (Figma, Canva), drawing | 87 | ❌ | ❌ | the same |
+| **Design** (Figma, Canva), drawing | 87 | 🟡 | 🟡 | simple pictures drawn with the cursor in Paint or a drawing page (`sketch.py`); no layouts in Figma or Canva |
 | **Games** | 124 | ❌ | ❌ | needs live video. People report that Skydive loses fast games too |
 | **Reacting to live video or the camera** | 69 + 18 + 9 | ❌ | ❌ | Sky has no video |
 | **Board games, chess by eye** | 49 | ❌ | ❌ | the same |

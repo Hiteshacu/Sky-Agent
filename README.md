@@ -94,6 +94,10 @@ While the PC plays music or a video, Sky makes it quieter for a moment when you 
 - **online**: only if you switch it on, with a key of your own: Claude, ChatGPT (`openai`), Grok, NVIDIA, Google Gemini, OpenRouter, Z.ai, or **own** for any service with an address that works like OpenAI's. With NVIDIA: Normally **Nemotron 3.5 Super VL** (`nvidia/nemotron-3.5-super-vl-120b-a12b`); another model of the list can be chosen. The text on your screen is then sent to NVIDIA while a task runs, also what you say an email should contain. Free NVIDIA keys are for trying things out, not for business use.
 - **off**.
 
+**Designing objects** (new): “Design the back cover of my phone”, “Make a pen holder 80 x 80 x 100 mm with 4 compartments”, “Open Blender and design a mug with a handle”. If the device is not named, Sky asks which one. It looks up the real sizes in your browser and uses a size only if a page really says it. The task AI plans the object, a program builds it and measures it: is it in one piece, is a wall too thin, does the phone fit and can it be put in? What is wrong goes back to the AI. Blender (free, blender.org) then shows how it is put together; without Blender Sky draws a picture itself. In `Documents\Sky Agent` you find the Blender file, files for a 3D printer (.3mf, .stl), pictures, and a sheet with every size and where it comes from. Go on with “make it red” or “make the walls 3 mm thick”. **Measure the real thing before you print:** a wrong web page gives a wrong cover. Only shapes made of simple solids; no faces or animals.
+
+**Drawing** (new): “Draw a house with a red roof in Paint”, “draw a sun here”, then “add a tree”. Sky moves the real cursor, takes the pencil and the colours, and looks after each stroke whether it is there.
+
 **Making things** (new): “Design a 4 bit counter in Verilog”, “Write a Python program that counts words”, “Design a low pass filter for 1 kHz”, “Make a csv table of these buses”. Sky says what must be true in the end, writes the files into `Documents\Sky Agent`, and tries them with the free programs you have (Python, Icarus Verilog, Yosys, ngspice, OpenSCAD, KiCad). It asks before each start and calls nothing finished without a test that passed. If a program is missing, it names it and installs nothing. There is no closed-off area: what you allow runs like any other program on your PC, so read the question. A simulated chip is a design, not a chip ready for a factory.
 
 The quick way to a key: ⋯ → **Choose the AI** → **Add API key**. The same is under Settings → **Tasks**, with all services and models. All of them get the same questions in the same form, so a task runs the same way with each; only NVIDIA was reached for real so far, **no task was done with a real key yet**.
@@ -314,6 +318,8 @@ skyagent/
   tasker.py    longer tasks: look, decide, act, check
   rounds.py    one row of a list after the other, days in a calendar
   workshop.py  making things with files and programs
+  design.py    real objects: sizes from the web, plan, corrections; solid.py builds and measures, blender/ shows it
+  sketch.py    drawing with the cursor
   files.py     sorting, moving, renaming, finding files; the diary for undo
   tables.py    Excel and CSV: read, compute, chart, compare, write
   reading.py   the text of PDF, Word, Excel, PowerPoint, pictures
