@@ -92,6 +92,33 @@ The numbers are the cases of that kind in the collection; they say what people l
 
 The better model for text by voice was Voice Access of Windows (“select from … to …”, “scratch that”). It needs the exact words and does not know an answer, a paragraph “about” something, or another program to paste into.
 
+## What people complain about, and what Sky does there
+
+Looked up on 24 December 2026. These are single reports of users, a few days after the start, not measurements.
+
+| Complaint about Skydive | Sky |
+|---|---|
+| It eats the weekly limit, also while it only listens: [84 % → 72 % left in about 30 minutes; 25 points gone in a 95-minute task](https://github.com/openai/codex/issues/69512) | no limit with the model on the laptop; listening costs nothing. With your own key you pay your service only for what the AI is asked |
+| [Acts before one has finished speaking, and pressed "update" by mistake](https://community.openai.com/t/skydive-feels-magical-but-it-still-has-problems/1442215) | waits for the pause, and goes on listening if the sentence is not finished; buttons that change something for good ask first |
+| [Whole screen and microphone go to the cloud, other voices can start it](https://www.digitaltrends.com/computing/chatgpt-skydive-is-watching-your-whole-screen-live-leaving-zero-room-for-private-tabs/) | words are written down on the laptop, the screen is read there. Another voice in the room can start Sky too: not solved |
+| [A draft was published before it was looked over](https://www.digitaltrends.com/computing/chatgpt-skydive-is-watching-your-whole-screen-live-leaving-zero-room-for-private-tabs/) | shows it and asks first |
+| [Nothing it did can be kept and repeated](https://networked.substack.com/p/early-impressions-of-openais-skydive) | keeps a way that worked, and does it again with other values; routines by voice |
+| [Could not connect](https://smartscope.blog/en/blog/chatgpt-skydive-couldnt-connect-skydive-reports-windows-mac-2026/) | works without the internet, apart from looking things up |
+| Only in the expensive plans, not in Free and Plus | free with the model on the laptop |
+
+Where Skydive is far ahead: how fast it is, how well it understands unclear speech, pictures and 3D on the screen, long tasks, Mac.
+
+## Freefall and NOCA
+
+| | Freefall | NOCA | Sky |
+|---|---|---|---|
+| Is | free (MIT), a rebuilt Skydive | free (Apache 2.0), by NVIDIA, for researchers | – |
+| Runs on | Mac with an Apple chip; Windows and Linux only as a preview | a virtual machine, started from a terminal | Windows |
+| Talks | both can speak at the same time | no voice | hears while it speaks, one after the other |
+| Brains | many | many, one for planning and one for doing | on the laptop, or your key for one of many |
+| Its best idea | works in the background while you go on | "done" needs a piece of evidence for each requirement | – |
+| Sky has that | only for files, searches and music, not for clicks | yes | |
+
 ## Which way does a sentence go?
 
 | Sentences | Before | Now |

@@ -175,5 +175,19 @@ class AsTheUserSaid(unittest.TestCase):
         self.assertIn("no part “door”", sketch.as_said(plan, "a green door")[1][0])
         self.assertEqual(sketch.as_said(plan, "a house")[1], [])
 
+    def test_what_lies_beside_the_sheet_is_moved_onto_it(self):
+        house = sketch.strokes_of([self.line("wall", (20, 60), (80, 100), shape="box"), self.line("roof", (20, 60), (50, 30), (80, 60), closed="yes")])
+        sheet = Rect(0, 0, 900, 520)
+        d = sketch.Drawing(1, sketch.frame_in(sheet, house), sheet, house, sheet)
+        left, top, right, bottom = d.range()
+        self.assertGreater(top, 20)  # the house fills the height, so the sky above it is gone
+        sun = sketch.strokes_of([self.line("sun", (50, 5), (70, 25), shape="circle"), self.line("ray", (40, 15), (45, 15))])
+        moved = sketch.on_the_sheet(sun, house, d.range())
+        xs, ys = [p[0] for s in moved for p in s.points], [p[1] for s in moved for p in s.points]
+        self.assertTrue(left < min(xs) and max(xs) < right and top < min(ys) and max(ys) < bottom)
+        self.assertTrue(max(xs) < 21 or min(xs) > 79, (min(xs), max(xs)))  # beside the house
+        self.assertEqual(sketch.on_the_sheet(moved, house, d.range()), moved)
+
+
 if __name__ == "__main__":
     unittest.main()

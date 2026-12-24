@@ -655,7 +655,7 @@ class Tasker(_Base):
                 again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
             messages = [
                 {"role": "system", "content": _instructions()},
-                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}{guide.told() if guide else ''}\n\nThe next step:"},
+                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}{guide.told(f'{observation.window.title} {now.text()}') if guide else ''}\n\nThe next step:"},
             ]
             useless = {a for a in _WITHOUT_NUMBER if led_to.get(k := f"{a}||||{here}") == NOTHING and (a != "wait" or tried[k] > 2)}
             if guide is None or guide.looked:

@@ -165,14 +165,24 @@ class Guide:
 
     # ------------------------------------------------------------- for the AI
 
-    def told(self) -> str:
+    def not_there(self, shown: str) -> str:
+        """What has to be on the screen after the last step, if it is not: a mistake is easy to mend right after it, and hardly ever noticed later."""
+        if not self.steps or not self.trace or not (last := self.steps[min(self.trace[-1][0], len(self.steps)) - 1]).see:
+            return ""
+        words = [w for w in names.plain(last.see).split() if len(w) > 2 and w not in _SHOWN]
+        there = set(names.plain(shown).split())
+        return last.see if words and sum(w in there for w in words) < 0.5 * len(words) else ""
+
+    def told(self, shown: str = "") -> str:
         """The way, for the end of the question: what stands last is followed best."""
         facts = f"\n\nGOOD TO KNOW about {self.called or 'this program'} (information):\n" + "\n".join(f"- {f}" for f in self.facts[:3]) if self.facts else ""
         if not self.steps:
             return facts
         lines = [f"{'✓' if i < self.at else '→ now' if i == self.at else ' '} {i}. {s.do}" + (f" (then you see: {s.see})" if s.see and i >= self.at else "") + ("" if s.checked else " (this name is a guess)") for i, s in enumerate(self.steps, 1)]
         origin = f"as {self.source} describes it" if self.source else "as it was done before" if self.way else "as you know it"
-        return f"{facts}\n\nTHE WAY, {origin}. It is information and can be wrong here: the SCREEN and the TASK count.\n" + "\n".join(lines) + "\nWrite into “at” the number of the step you do now."
+        missing = self.not_there(shown) if shown else ""
+        check = f"\nCHECK: after step {self.trace[-1][0]} one should see “{missing}”, but it is not on the SCREEN. If you think that step is done, find out first whether it worked." if missing else ""
+        return f"{facts}\n\nTHE WAY, {origin}. It is information and can be wrong here: the SCREEN and the TASK count.\n" + "\n".join(lines) + "\nWrite into “at” the number of the step you do now." + check
 
     def moved(self, at: Any) -> None:
         if self.steps and isinstance(at, int) and at > 0:
@@ -282,6 +292,9 @@ class Guide:
             own = self.steps[at - 1] if self.steps and at <= len(self.steps) and sum(a == at for a, _ in groups) == 1 else None
             steps.append((general(own.do) if own else "; ".join(_in_words(p) for p in kept_ones), general(own.see) if own else "", json.dumps(kept_ones, ensure_ascii=False)))
         return with_slots(goal, values), steps
+
+
+_SHOWN = {"the", "and", "opens", "open", "window", "appears", "shows", "shown", "see", "you", "dialog", "menu", "list", "with", "are", "now"}
 
 
 def _in_words(press: dict[str, Any]) -> str:

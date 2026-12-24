@@ -731,7 +731,7 @@ class Designing(_Base):
                 winapi.focus_window(new.hwnd, timeout=1.5)
                 self._opened = new.hwnd
                 return True
-            if started.poll() not in (None, 0):  # it could not start, for example with a graphics card that is too old
+            if started.poll() is not None:  # it could not start, for example with a graphics card that is too old, or the user closed it
                 return False
             time.sleep(0.3)
         return False

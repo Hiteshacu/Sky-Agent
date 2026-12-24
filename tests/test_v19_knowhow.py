@@ -139,6 +139,13 @@ class TheGuide(unittest.TestCase):
     def again(self, *presses: dict[str, Any], values: tuple[str, ...] = ("A3",)) -> Guide:
         return Guide(GOAL, [Step("x")], values=list(values), left=[(1, p) for p in presses], replays=True, way=1)
 
+    def test_a_step_without_its_effect_is_told_at_once(self) -> None:
+        guide = Guide(GOAL, [Step("Open the menu “Stock”.", "the menu with “Leaf…” opens"), Step("Choose “Leaf…”.")])
+        self.assertNotIn("CHECK", guide.told("[1] button Stock"))  # nothing was done yet
+        guide.did("click", control("menuitem", "Stock"), "", False)
+        self.assertIn("CHECK: after step 1", guide.told("[1] button Stock"))
+        self.assertNotIn("CHECK", guide.told("[1] button Stock [2] menuitem Leaf…"))
+
     def test_a_remembered_press_needs_its_control_once(self) -> None:
         never = lambda _: False  # noqa: E731
         press = {"a": "click", "n": "Paper {1}", "k": "button"}

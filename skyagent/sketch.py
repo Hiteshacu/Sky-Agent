@@ -109,6 +109,12 @@ class Drawing:
     frame: Rect
     around: Rect  # the window at that time
     strokes: list[Stroke] = field(default_factory=list)
+    sheet: Rect | None = None
+
+    def range(self) -> tuple[float, float, float, float]:
+        """The part of the grid that lies on the sheet: left, top, right, bottom."""
+        f, s = self.frame, self.sheet or self.frame
+        return ((s.left - f.left) / f.width * GRID, (s.top - f.top) / f.height * GRID, (s.right - f.left) / f.width * GRID, (s.bottom - f.top) / f.height * GRID)
 
 
 def wish(text: str) -> Wish | None:
@@ -306,6 +312,36 @@ def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
     return Rect(round(left), round(top), round(left + GRID * unit), round(top + GRID * unit))
 
 
+def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float]) -> list[Stroke]:
+    """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes."""
+
+    def bounds(strokes: Sequence[Stroke]) -> tuple[float, float, float, float]:
+        xs, ys = [p[0] for s in strokes for p in s.points], [p[1] for s in strokes for p in s.points]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    x1, y1, x2, y2 = bounds(new)
+    left, top, right, bottom = room[0] + 2, room[1] + 2, room[2] - 2, room[3] - 2
+    if x1 >= left and y1 >= top and x2 <= right and y2 <= bottom:
+        return list(new)
+    there = [bounds([s]) for s in old]
+    best: tuple[float, float, float, float] | None = None
+    for size in (1.0, 0.8, 0.6, 0.45, 0.3):
+        wide, tall = max(x2 - x1, 1) * size, max(y2 - y1, 1) * size
+        if wide > right - left or tall > bottom - top:
+            continue
+        for i in range(13):
+            for j in range(13):
+                x, y = left + (right - left - wide) * i / 12, top + (bottom - top - tall) * j / 12
+                over = sum(max(0.0, min(x + wide, b[2]) - max(x, b[0])) * max(0.0, min(y + tall, b[3]) - max(y, b[1])) for b in there) / (wide * tall)
+                bad = 300 * over + math.dist((x + wide / 2, y + tall / 2), ((x1 + x2) / 2, (y1 + y2) / 2)) + 60 * (1 - size)
+                if best is None or bad < best[0]:
+                    best = (bad, x, y, size)
+    if best is None:
+        return list(new)
+    _, x, y, size = best
+    return [replace(s, points=tuple((x + (p[0] - x1) * size, y + (p[1] - y1) * size) for p in s.points)) for s in new]
+
+
 def changed(before: Image.Image, after: Image.Image) -> np.ndarray[Any, Any]:
     return np.asarray(ImageChops.difference(before.convert("RGB"), after.convert("RGB"))).max(axis=2) > INK  # type: ignore[no-any-return]
 
@@ -370,7 +406,7 @@ class Sketching(_Base):
         now = self._to_a_sheet(w, control)
         old = self._drawing if w.more and self._drawing and self._drawing.around == now.window_rect else None
         self.host.status(f"{mind.title} plans the drawing…")
-        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) if old else ""
+        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) if old else ""
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
             strokes, wrong = as_said(strokes_of(answer["parts"]), w.what)
@@ -383,11 +419,13 @@ class Sketching(_Base):
         if old:  # a small AI plans the whole picture once more: what is there stays as it is
             there_already = {s.name.lower() for s in old.strokes}
             strokes = [s for s in strokes if s.name.lower() not in there_already or names.plain(s.name) in names.plain(w.what)]
+            strokes = on_the_sheet(strokes, old.strokes, old.range()) if strokes else strokes
         if not strokes:
             return RunResult("The task AI planned no drawing that I can use.", False, steps)
         self._expected = now.window.hwnd
         self._ensure_target()
         now = self._observe()
+        space = None
         if old:
             frame = old.frame
         else:
@@ -395,7 +433,7 @@ class Sketching(_Base):
             if space is None:
                 return RunResult(f"I see no empty sheet to draw on in “{now.window.title[:50]}”. Open a new one and say it again.", False, steps)
             frame = frame_in(space, strokes)
-        drawing = old or Drawing(now.window.hwnd, frame, now.window_rect)
+        drawing = old or Drawing(now.window.hwnd, frame, now.window_rect, sheet=space)
         missing, plain, unfilled = self._draw_all(strokes, frame, now, control)
         if missing is None:
             return RunResult(f"The mouse leaves no line in “{now.window.title[:50]}”, so nothing is drawn. Take a pencil or brush there and say it again.", False, steps)

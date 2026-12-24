@@ -57,11 +57,13 @@ def decide(self, messages, *a, **k):
         with open(os.environ["SKY_TRACE"], "a", encoding="utf-8") as f: f.write(json.dumps({"shown": messages[-1]["content"], "answer": answer}, ensure_ascii=False) + "\n")
     return answer
 taskbrain.TaskBrain.decide = decide
-program = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "practice" / "studio.ps1"), str(state)], creationflags=subprocess.CREATE_NO_WINDOW)
-for _ in range(80):
+program = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "practice" / "studio.ps1"), str(state)], stdin=subprocess.DEVNULL, stdout=open(state.with_name("said.txt"), "w"), stderr=subprocess.STDOUT)
+for _ in range(240):
     time.sleep(0.5)
     if w := next((w for w in winapi.app_windows() if "Maple Studio" in w.title), None): break
-else: sys.exit("FAIL the program did not start")
+else:
+    screen.grab(winapi.window_rect(winapi.foreground_window())).save(OUT / "no-studio.png")
+    print("it said:", state.with_name("said.txt").read_text(errors="replace")[:1500], "| state:", state.exists() and state.read_text(encoding="utf-8-sig"), "| ended:", program.poll(), "| windows:", [(x.process, x.title) for x in winapi.app_windows()]); sys.exit("FAIL the program did not start")
 winapi.focus_window(w.hwnd); time.sleep(1)
 agent, good = am.Agent(Settings(local_model=MODEL), Host()), 0
 agent.graph.close(); agent.graph = graph.Graph(None); agent.mind.save = lambda: None  # nothing of the practice is kept

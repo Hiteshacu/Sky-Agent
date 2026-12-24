@@ -45,6 +45,49 @@ Read in December 2026 for "design the back cover of this phone" and for drawing 
 | [SketchAgent](https://arxiv.org/html/2411.17673v1) | a language model can draw on a grid with numbers, in strokes that are made smooth | `sketch.py`: grid of 100, smooth curves |
 | [One Part at a Time](https://arxiv.org/html/2603.19500v2), [GenClaw](https://arxiv.org/html/2605.30248.pdf) | draw part by part, look in between | after each stroke it looks whether ink is there |
 
+## Tasks the AI does not know
+
+Read on 24 December 2026, these from the full texts. It is the base of `knowhow.py`.
+
+| Paper | What it found | In Sky |
+|---|---|---|
+| [TutorialGUI](https://arxiv.org/html/2611.41263v1) | written tutorials turned into checked steps: +20.6 points on average in six science programs. Steps that were only read and never tried made three programs WORSE than no help | a way is kept and repeated only after it worked and the result was checked |
+| [Tutorials or a world model](https://arxiv.org/html/2611.04073) | a tutorial adds 3 to 12 % on office tasks and 15 to 21 % on science programs; guessing what will happen adds almost nothing on top | looks it up instead of guessing |
+| [R-WoM](https://arxiv.org/html/2510.11892) | an AI knows the next screen well, but plans the whole way badly; pages help up to 23 % | the page's steps stand in front of the AI at every step |
+| [GUIDE](https://arxiv.org/html/2603.26266) | how-to videos help with unknown programs | not done, only text |
+| [Reuse, Rewrite or Reject](https://arxiv.org/html/2610.31712) | a remembered way with places for the values, checked before and after each step: about 80 % less AI work, 1.2 to 1.9 times as fast | the same: {1}, {2} for what the user filled in, and a look before each press |
+| [EchoPath](https://arxiv.org/html/2609.16635) | only checked ways are replayed: over 90 % less AI work, about 60 % less time | the same |
+| [Subgoal memory graph](https://arxiv.org/html/2610.31307) | a graph of screens and steps with successes and failures: +11 % for a small model | ways share their steps in the graph; a way that fails is forgotten |
+| [DeltaReplay](https://arxiv.org/html/2610.11707) | memory that does not fit misleads the AI | nothing is replayed unless the task is the same but for its values |
+| [CUA-Skill](https://arxiv.org/html/2601.21123), [OSExpert](https://arxiv.org/html/2603.07978) | libraries of skills for programs: 57.5 % on WindowsAgentArena; learning by exploring: about +20 % | Sky's skills come from its own work; it does not explore programs by itself |
+
+## Mistakes in long tasks
+
+| Paper | What it found | In Sky |
+|---|---|---|
+| [Latent Failure](https://arxiv.org/html/2610.27645) | six agents noticed at most 44 % of the mistakes they were already in, and finished at most 25.5 % of those tasks | what one should see after a step is looked for at once, and told to the AI if it is missing |
+| [Lost in Recovery](https://arxiv.org/html/2610.27954) | even the best agents rarely find back to the state before a mistake; the best open model under 1 % | the last step is mended while it is the last step; memory drops wrong turns |
+| [Hidden failures](https://arxiv.org/html/2609.17930) | 2,518 runs: an agent recovers in 30.5 % after its first mistake; some "solved" runs had deleted data | deleting always asks first |
+| [AgentRewind](https://arxiv.org/html/2608.14380) | saved points to go back to help | not done: Windows programs have no common undo |
+| [openJiuwen](https://arxiv.org/html/2611.36988) | 93.5 % on OSWorld-Verified. Without repeating the task at the end of the question: −5.5 points on tasks over several programs | task, checklist and way are told again at every step |
+| [CARE](https://arxiv.org/html/2610.30587) | a small AI works, a strong one takes over when it goes wrong: +6 to 18 points | not done: Sky never replaces the model that the user chose |
+| [OSWorld 2.0](https://arxiv.org/html/2606.29537v1) | the best agents finish about a fifth of its tasks. Main reasons: loses track, waits wrongly, does not know the program, does not check | see above; long tasks stay the weakest point of all of these tools |
+| [Tampering attacks](https://arxiv.org/html/2611.07640) | the dangerous page is not the one that shouts orders, but the one that states a false rule | pages that give orders to an AI are dropped, advice that weakens the computer too. A quiet false rule can still get through |
+
+## NOCA by NVIDIA
+
+Read from its [description](https://github.com/NVIDIA/NOCA) and [paper](https://arxiv.org/abs/2612.29645). Free (Apache 2.0), version 0.0.1 of 16 December 2026, a tool for researchers: started from a terminal, works in a virtual machine. By its own numbers: 88.1 % of OSWorld 1.0, 44.4 % of OSWorld 2.1, 76.4 % of the WebArena tasks it ran, all with a paid model. No voice.
+
+| NOCA | Sky |
+|---|---|
+| "Done" counts only with a piece of evidence for every requirement | the same: a proof for each instruction |
+| A click is refused if the window changed since the AI saw it | the control is looked for again before the click |
+| A step whose outcome is unknown is never simply repeated | the same: "Unverified" |
+| Allow counts for exactly one action with exactly its values | the same |
+| Goes on after a crash from its saved record | the same, and asks first |
+| Plans steps ahead, and may work on several machines at once | one screen; only background work runs beside it |
+| Has examples for KiCad, Overleaf, SolveSpace, photo grading | not tried |
+
 ## How Skydive did in the same kind of work
 
 People show [a wolf in Blender in 3 min 22 s](https://www.mindstudio.ai/blog/skydive-creative-use-cases). Others report [mixed results, and half of a week's Pro limit used in 90 minutes](https://x.com/Stefan_3D_AI/status/2132965291277873291), or [silly errors and a second round for a cabin](https://damex.digital/blog/openai-skydive-review/). Two leading models [failed at 3D prints in opposite ways](https://www.xda-developers.com/asked-claude-gpt-design-3d-prints-failed-opposite-ways/). The reel with the phone cover itself was not found, so nothing is claimed about it.

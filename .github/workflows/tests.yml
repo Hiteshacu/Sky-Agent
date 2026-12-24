@@ -178,6 +178,15 @@ jobs:
           C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa || pacman -Ss mesa" | Select-Object -Last 8
           Copy-Item C:\msys64\ucrt64\bin\opengl32.dll,C:\msys64\ucrt64\bin\libgallium_wgl.dll $b.Directory
           "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+      - name: Does its window open here at all?
+        run: |
+          $b = Get-ChildItem "$env:ProgramFiles\Blender Foundation\*\blender.exe" | Select-Object -Last 1
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $p = Start-Process $b.FullName -ArgumentList "--factory-startup","--gpu-backend","opengl","--debug-gpu" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Start-Sleep 25; "ended: $($p.HasExited) code: $($p.ExitCode) window: $((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)"
+          Get-Content out.txt,err.txt | Select-Object -First 40; Get-ChildItem $b.Directory -Filter *.dll | Select-Object -ExpandProperty Name
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          exit 0
       - name: Design, change, show
         run: '& "$env:pythonLocation\python.exe" -u practice/design_things.py --fixed --blender'
       - uses: actions/upload-artifact@v4
