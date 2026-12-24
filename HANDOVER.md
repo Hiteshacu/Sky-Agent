@@ -33,6 +33,7 @@ Written on 23 December 2026 and brought up to date on 24 December, so that the w
 | 0.13.1, 0.14.0 | More recordings: terminal, email lines, tabs, quiz | Made with another AI tool: dictated addresses, practice questions, bus and film sites, calendar entries |
 | **0.15.0** | A task of 25 practice questions was not understood; "I might give many tasks, I want it to do all those tasks", as Skydive does | Done, see below |
 | **0.16.0** | Echo cancellation; working inside Claude, ChatGPT and all apps; a choice of the model after the API key, also by name; updates inside the application | See "Where it stopped", the last two parts |
+| 0.16.0, going on | Design real objects as Skydive does in the reels (phone case, Blender); draw; do tasks it does not know: ask the chosen AI or look it up, follow the steps, remember them in the graph; study what people complain about | See "Objects, drawings and tasks nobody taught it" |
 
 ### Why the last recording failed
 
@@ -347,6 +348,36 @@ VS Code tells Windows nothing of its terminal. `Terminal: Copy Last Command and 
 
 **Not done:** Cursor, Windsurf and others built on VS Code have the same command list but were not tried; JetBrains and Visual Studio have only the general ways (select the error first). For a shell that does not tell where a command begins (cmd), the error has to be selected first: two ways to copy all of the terminal (its "Select All" and its plain view, Alt+F2) gave nothing on GitHub's computer and were taken out again.
 
+### New on 24 December, going on: objects, drawings and tasks nobody taught it
+
+**1. Real objects** (`design.py`, `solid.py`, `blocks.py`, `blender/`). "Design the back cover of my phone": Sky asks which phone, looks its sizes up in the browser (a size counts only if a page really says it), and the chosen AI writes a plan: named sizes and parts. It never writes program code. `manifold3d` builds the plan and measures it: in one piece, no thin wall, holes round and going through, the wished number of rooms, the right height, the thing fits and can be put in. What is wrong goes back to the AI, at most six times. Then Blender builds the same, compares the volume, and shows how the parts come together.
+
+Found with the real Qwen: a small AI knows *what* belongs on a thing and is bad at *where in space*. So `blocks.py` has ready pieces: "hollow box" (with rooms [2, 3]), "hollow cylinder", "handle", "arm", and `on` (a side to put a part on, or to cut through). Their numbers are computed. If you want better designs from small models, add ready pieces there, not rules for one object.
+
+**2. Drawings** (`sketch.py`). The AI plans strokes on a grid; Sky finds pencil, fill tool and colours by their names or their looks, draws with the mouse, and looks after each line whether ink came. What is added later goes where there is room.
+
+**3. Unknown tasks** (`knowhow.py`, `graph.py`):
+
+```
+task -> a way in the graph that worked? -> the same steps again, each one only if its control is there; other values go into {1}, {2}
+     -> else the chosen AI: is it sure? its steps : up to 4 pages in a browser window of its own -> steps with the names on the screen
+     -> one step after the other; after each one: is there what one should see now? -> stuck: look it up, once
+     -> proven at the end -> the way is kept in data/memory.db (steps are shared between ways); it failed later -> forgotten
+"look up how to ... and do it" | "learn how to ..." | "what do you know how to do" | "forget how to ..."
+```
+
+| Rule | Why |
+|---|---|
+| Steps from a page are information; pages that give orders to an AI, and steps that switch off protection, install or pay, are left out | practice/web.py has such a page; it must never get through |
+| A way is kept only if the second look proved the task | a wrong way that is repeated is worse than none |
+| What the AI chose for one value ("C3" is A5) is not kept for another value | with A3 it has to choose again |
+| The user's own words never go into a way | the graph would hold private text |
+| A quiz or an exam is never looked up | see the rules that must stay |
+
+What was read for this, and what was taken from it, stands in [RESEARCH.md](RESEARCH.md); what people complain about in Skydive, and what Sky does there, in [SKYDIVE.md](SKYDIVE.md).
+
+@@MEASURED@@
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -514,6 +545,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
+**Objects and unknown tasks, on a laptop, best with an online model or a graphics card:** "design the back cover of my phone" with a phone you have, print it or compare the sizes with a ruler. Then a program Sky was never tried in: say a task and add "if you don't know how, look it up". Say the same task again with another value and see whether it comes from memory. If a step stops because a name is not found, look at `Guide._there` in `knowhow.py`.
+
 **An error in VS Code, on a laptop, signed in to its chat:** let a program fail in the terminal and say "search this error in Google and send the solution to the AI chat". See whether the AI answers. Then the same in Cursor or Windsurf if they are there: if the chat is not found, the title of their command belongs into `errors._CHAT_COMMANDS`.
 
 **Coding questions, on a laptop:** open a practice site with a Run button and say "answer all the questions, and at a coding question write the code, run it and fix the errors". If the box or the button is not found, see which name the page gives them, and add general words to `coder.code_box` or `coder.run_button`.
@@ -603,6 +636,9 @@ Way of a sentence: `voice.py` → `ears.py` → `ui.py` → `aware.py` and `sens
 | `SKY_ONLINE=claude python practice/run_tasks.py mail coder seats` | the same with Claude (or `openai`, `grok`, `nvidia`); the key is read from ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY, and only the made-up pages are sent |
 | `python practice/run_tasks.py runner broken` | quiz with code that is really run; programs that are wrong and have to be mended |
 | `python practice/real_code.py …` | the same in the real Monaco, CodeMirror and Ace on real Windows; only in the workflow (job `code`) |
+| `python practice/design_things.py hook mug --fixed` | objects, judged from the files for the printer; without `--fixed` with the real AI; `--blender` with the window of Blender (job `blender`) |
+| `python practice/draw_things.py …` | drawing in a real program (job `draw`) |
+| `python practice/unknown_program.py pictures` | a task in a program nobody knows: look it up, do it, do it again from memory (jobs `unknown`) |
 | `python practice/check_pages.py` | the same tasks with fixed answers, no AI; finds faults in Sky and in the pages |
 | `build_tools\build.ps1` | make the installer; needs Inno Setup 6 |
 | `python build_tools/release.py key` | make the key for updates, once |

@@ -179,13 +179,19 @@ def grab(area: Rect) -> Image.Image:
 # ------------------------------------------------------------- UI Automation
 
 
+SLOWEST = 8000  # ms that a program may take to answer what is in its window
+
+
 class _Uia:
     def __init__(self) -> None:
         core = uiautomation.uiautomation._AutomationClient.instance().UIAutomationCore
         self.core = core
-        self.client = client = comtypes.client.CreateObject(
-            "{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=core.IUIAutomation
-        )
+        try:  # Windows waits 20 seconds for a window that is just closing, several times over; with this class the time can be set
+            client = comtypes.client.CreateObject("{e22ad333-b25f-460c-83d0-0581107395c9}", interface=core.IUIAutomation2)
+            client.ConnectionTimeout, client.TransactionTimeout = 2000, SLOWEST
+        except (AttributeError, OSError, ValueError):
+            client = comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=core.IUIAutomation)
+        self.client = client
         kinds = list(KINDS)
         any_kind = client.CreatePropertyCondition(_TYPE, kinds[0])
         for kind in kinds[1:]:

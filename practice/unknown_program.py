@@ -1,7 +1,7 @@
 """A task in a real Windows program that no AI knows (studio.ps1), with the real mouse. Its help stands on the pages in web.py, next to a trap.
     python practice/unknown_program.py <folder for pictures>      (SKY_MODEL set: that AI works; else fixed answers)
 First Sky has to find out how it is done. Then the same with another size, from its memory. Only for a computer that nobody works on, such as GitHub's."""
-import json, os, pathlib, re, subprocess, sys, tempfile, time
+import faulthandler, json, os, pathlib, re, subprocess, sys, tempfile, time
 root = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(root), str(root / "practice")]
 if sys.platform != "win32" or not (os.environ.get("GITHUB_ACTIONS") or os.environ.get("SKY_REAL")):
@@ -69,11 +69,12 @@ agent, good = am.Agent(Settings(local_model=MODEL), Host()), 0
 agent.graph.close(); agent.graph = graph.Graph(None); agent.mind.save = lambda: None  # nothing of the practice is kept
 for i, (words, wanted) in enumerate(SAY):
     if not MODEL: taskbrain.choose = lambda settings, mind=Fixed(CLICKS[i]): mind
+    faulthandler.dump_traceback_later(5, repeat=True) if not MODEL else None  # where does it wait?
     winapi.focus_window(w.hwnd); time.sleep(0.5); print(f"\n== {words}", flush=True); began = time.monotonic(); looked = len(searched); answers = 0
     try: result = agent.run(words, Control())
     except Exception as error:
         import traceback; traceback.print_exc(); result = am.RunResult(f"{type(error).__name__}: {error}", False, [])
-    took = time.monotonic() - began; screen.grab(winapi.window_rect(w.hwnd)).save(OUT / f"studio-{i}.png")
+    faulthandler.cancel_dump_traceback_later(); took = time.monotonic() - began; screen.grab(winapi.window_rect(w.hwnd)).save(OUT / f"studio-{i}.png")
     told = state.read_text(encoding="utf-8-sig").splitlines(); last = ([x for x in told if x.startswith("leaf ")] or [""])[-1]
     ok = last == wanted and result.success and (len(searched) > looked) == (i == 0); good += ok
     print("OK  " if ok else "FAIL", f"unknown {i + 1}", "|", words, "|", result.summary[:300].replace("\n", " / "), "|", told, "| looked it up:", len(searched) > looked, f"| {took:.0f} s", flush=True)
