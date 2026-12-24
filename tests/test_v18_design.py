@@ -17,6 +17,10 @@ class Wishes(unittest.TestCase):
         for text in ("please design the back cover of Maple Phone 8", "make a 3D model of a chess piece in Blender", "design a phone stand for my tablet", "make a pen holder 80 x 80 x 100 mm", "open Blender and design a mug with my name"):
             self.assertIsNotNone(design.wish(text), text)
 
+    def test_when_the_ai_is_asked_whether_it_is_an_object(self):
+        for text, sure in (("design the back cover of Maple Phone 8", True), ("design a cover for my report", False), ("design a cover for my book", False), ("design a laptop stand", True), ("design something nice for my desk", False), ("design a cover for my Maple Pad", True)):
+            self.assertEqual(design.wish(text).sure, sure, text)
+
     def test_everything_else(self):
         for text in ("design a website", "create a table of buses", "make a box in the form", "design a 4 bit counter in Verilog", "design a 3D part in OpenSCAD, a plate 60 mm long", "design a logo for my shop", "make a call to Mum",
                      "write a program for reversing a list", "create a 3d chart of the sales", "design a landing page for a phone case shop", "make it bold", "make the text red", "create a folder called cases"):
@@ -34,7 +38,7 @@ class NotSolid(unittest.TestCase):
         a = design.Designing()
         a.mode, a.settings = modes.DRIVE, type("S", (), {"workshop": "ask"})()
         a.host = type("H", (), {"status": lambda *_: None})()
-        a._task_brain = lambda: type("M", (), {"decide": lambda *_: {"object": "no", "name": "", "holds": "", "wishes": [], "measures": [], "search": ""}})()
+        a._task_brain = lambda: type("M", (), {"decide": lambda *_: {"object": "no", "name": "", "holds": "", "wishes": [], "measures": [], "search": "", "ask": ""}})()
         text = "design a cover for my report"
         self.assertIsNone(a._design(a._design_wish(text), type("C", (), {"stopped": False})(), []))
         self.assertIsNone(a._design_wish(text))

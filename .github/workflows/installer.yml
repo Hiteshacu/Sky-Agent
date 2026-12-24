@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: ["case", "holder", "hook", "mug", "stand"]
+        task: ["case", "ask", "holder", "hook", "mug", "stand"]
     env:
       PYTHONUTF8: "1"
     steps:

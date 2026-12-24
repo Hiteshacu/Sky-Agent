@@ -72,6 +72,7 @@ def thick(t, r): rooms = t.rooms(60); return {"size": [round(x, 2) for x in t.si
 def red(t, r): return {"colours": t.colours(), "ok": bool(t.colours()) and t.colours()[0].lower() == "#dc2626" and thick(t, r)["ok"]}
 T = {
     "case": [("please design the back cover of Maple Phone 8 Pro", case)],
+    "ask": [("please design the phone case", case)],
     "holder": [("make a pen holder 80 x 80 x 100 mm with 4 compartments", holder), ("make the walls 3 mm thick", thick), ("make it red", red)],
     "hook": [("design a wall hook 40 mm wide with two screw holes of 5 mm to hang up a bag", hook)],
     "mug": [("open Blender and design a mug 90 mm high and 80 mm wide with a handle and the name Maple on it", mug)],
@@ -81,7 +82,7 @@ T = {
 
 class Host:
     def confirm(self, *a): return True
-    def ask(self, q): print("     ? " + q[:200], flush=True); return "the Pro"
+    def ask(self, q): print("     ? " + q[:200], flush=True); return "Maple Phone 8 Pro"
     def status(self, text, *_): print(f"     . {time.time() - began:5.0f} s " + str(text)[:330].replace("\n", " / "), flush=True)
     def own_window(self, h): return False
     def target_window(self): return 0

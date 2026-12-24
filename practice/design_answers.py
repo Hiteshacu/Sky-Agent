@@ -3,7 +3,7 @@ the room is cut before the shell is there, and the socket opening misses the wal
 def part(name, does, shape, size, at, **more): return {"name": name, "does": does, "shape": shape, "size": size.split("; "), "at": at.split("; "), **more}
 def value(name, size, what=""): return {"name": name, "size": size, "what": what}
 def size(name, what, number, page, unit="mm"): return {"name": name, "what": what, "number": number, "unit": unit, "page": page}
-def brief(name, wishes, holds="", measures=(), search=""): return {"object": "yes", "name": name, "holds": holds, "wishes": list(wishes), "measures": list(measures), "search": search}
+def brief(name, wishes, holds="", measures=(), search=""): return {"object": "yes", "name": name, "holds": holds, "wishes": list(wishes), "measures": list(measures), "search": search, "ask": ""}
 SHELL = part("shell", "add", "box", "out_w; out_h; back + phone_t + gap + lip", "0; 0; 0", round="corner + wall", soft="1.2", colour="#1d4ed8", material="rubber")
 ROOM = part("room for the phone", "cut", "box", "phone_w + 2*gap; phone_h + 2*gap; phone_t + gap", "0; 0; back", round="corner")
 FIXED = {
@@ -21,6 +21,7 @@ FIXED = {
                    part("phone", "holds", "box", "phone_w; phone_h; phone_t", "0; 0; back + 0.1", round="corner", body="phone")]},
         {"why": "the room has to come after the shell, and the socket is in the lower wall", "values": [], "remove": ["room for the phone"], "parts": [{**ROOM, "name": "room", "before": "opening for the screen"}, {**part("socket opening", "cut", "box", "13; 12; 6.5", "0; -out_h/2; back + 1", faces="front", round="3.2", wish=2), "before": ""}]},
     ],
+    "ask": [],
     "holder": [
         brief("Pen holder", ["4 compartments"]),
         {"values": [value("w", "80", "width"), value("h", "100", "height"), value("wall", "2", "thickness of the walls"), value("room", "(w - 3*wall)/2", "width of one compartment")],
@@ -45,3 +46,4 @@ FIXED = {
          "parts": [part("foot", "add", "box", "pw + 10; 90; t", "0; 0; 0", round="8", colour="#1d4ed8"), part("back", "add", "box", "pw + 10; t; 100", "0; 22; 1", turn=["-15", "0", "0"]), part("edge in front", "add", "box", "pw + 10; t; 16", "0; -13; 1", wish=1)]},
     ],
 }
+FIXED["ask"] = [{**brief("Phone case", ["opening for the camera"]), "ask": "Which phone is it for?"}, *FIXED["case"]]
