@@ -151,6 +151,8 @@ class Bench:
     def replace(self, name: str, old: str, new: str) -> Result:
         """Change one place. It must be there exactly once, so that nothing else is changed by mistake."""
         text = self.path(name).read_text(encoding="utf-8")
+        if old == new:
+            raise ValueError("old and new text are the same, so nothing would change")
         if not old.strip() or text.count(old) != 1:
             raise ValueError(f"the old text is {'not' if text.count(old) == 0 else f'{text.count(old)} times'} in {name}. Read the file, and copy a longer piece of it exactly")
         self.path(name).write_text(text.replace(old, new), encoding="utf-8", newline="\n")
@@ -251,10 +253,25 @@ class Bench:
             text = out.read(400_000).decode("utf-8", errors="replace").replace("\r\n", "\n")
         now = self._look()
         made = [n for n, seen in now.items() if before.get(n) != seen]
-        text = text.strip() or "(it wrote nothing)"
+        text = self._with_lines(text.strip()) or "(it wrote nothing)"
         if made:
             text += f"\nnew or changed files: {', '.join(made[:12])}"
         return self.note(f"ran {shown}", not why and process.returncode == 0, f"{text}\n{why or f'exit code {process.returncode}'}", True, time.monotonic() - began)
+
+    def _with_lines(self, text: str) -> str:
+        """"test.v:7: error" says little to somebody who cannot count lines: the line itself is put under it."""
+        told: list[str] = []
+        seen: set[tuple[str, ...]] = set()
+        for line in text.split("\n"):
+            told.append(line)
+            m = re.match(r"\s*(?:File \")?([\w./ -]+\.\w+)(?::|\", line )(\d+)", line)
+            if m is None or m.groups() in seen or len(seen) >= 8 or not (self.folder / m[1]).is_file():
+                continue
+            seen.add(m.groups())
+            lines = (self.folder / m[1]).read_text(encoding="utf-8", errors="replace").split("\n")
+            if 0 < int(m[2]) <= len(lines) and (there := lines[int(m[2]) - 1].strip()):
+                told.append(f"    that line is: {there[:140]}")
+        return "\n".join(told)
 
     def _look(self) -> dict[str, tuple[int, int]]:
         return {p.relative_to(self.folder).as_posix(): ((s := p.stat()).st_size, s.st_mtime_ns) for p in self.folder.rglob("*") if p.is_file()}

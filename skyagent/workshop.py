@@ -161,6 +161,23 @@ def unproven(bench: Bench, points: list[str], proofs: list[Any]) -> str:
     return ""
 
 
+def _in_turn(line: str) -> list[str]:
+    """"a && b" is two programs, one after the other. Each is looked at and allowed by itself."""
+    return [part.strip() for part in re.split(r"&&(?=(?:[^\"']|\"[^\"]*\"|'[^']*')*$)", line) if part.strip()]
+
+
+def _same_fault(bench: Bench) -> int:
+    """How often the last fault has come, whatever was changed in between."""
+    def fault(r: Result) -> str:
+        found = next((line for line in r.text.split("\n") if re.search(r"error|fail|exception|warning", line, re.IGNORECASE)), "")
+        return re.sub(r"\d+", "", found)
+
+    ran = [r for r in bench.results if r.ran]
+    if not ran or ran[-1].ok or not (last := fault(ran[-1])):
+        return 0
+    return sum(fault(r) == last for r in ran if not r.ok)
+
+
 def _files(bench: Bench) -> str:
     """The texts of the files, the newest first, as far as there is room."""
     paths = sorted((p for p in bench.folder.rglob("*") if p.is_file()), key=lambda p: -p.stat().st_mtime) if bench.folder.is_dir() else []
@@ -297,7 +314,13 @@ class Workshop(_Base):
                     if fault := faulty(name, bench.path(name).read_text(encoding="utf-8")):
                         bench.results[-1].ok, bench.results[-1].text, line = False, f"the file has a fault: {fault}", ""
                 if line and action != "read_file":
-                    self._start(bench, line, allowed, control, goal)
+                    for one in _in_turn(line):
+                        if not self._start(bench, one, allowed, control, goal).ok:
+                            break
+                    if (times := _same_fault(bench)) > 2:
+                        note = f"the same fault came {times} times, so your idea of its cause is wrong. Look at the line that is named, and write that file anew in another way, as KNOW-HOW shows."
+                        if times > 6:
+                            break
             except Declined as no:
                 if no.final:
                     return RunResult(f"{no}. The files so far are in {bench.folder}.", False, steps)

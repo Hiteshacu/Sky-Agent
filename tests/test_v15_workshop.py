@@ -71,6 +71,13 @@ class TheBench(unittest.TestCase):
                 self.bench.command(f"python add.py {word}")
         self.assertEqual(self.bench.command("python add.py src/a.csv -o out/b.csv --size=3")[2:], ["src/a.csv", "-o", "out/b.csv", "--size=3"])
 
+    def test_the_line_with_the_fault_is_shown(self) -> None:
+        self.bench.write("test.v", "module test;\nwire q;\ninitial q = 0;\nendmodule")
+        self.assertIn("test.v:3: error: bad\n    that line is: initial q = 0;", self.bench._with_lines("test.v:3: error: bad\ntest.v:99: error\nother.v:1: error"))
+        self.assertIn("that line is: wire q;", self.bench._with_lines('  File "test.v", line 2, in x'))
+        with self.assertRaisesRegex(ValueError, "nothing would change"):
+            self.bench.replace("test.v", "wire q;", "wire q;")
+
     def test_a_missing_program_is_named_with_its_page(self) -> None:
         with self.assertRaisesRegex(LookupError, "openscad is not on this PC. It is free: https://openscad.org"):
             self.bench.command("openscad -o a.stl a.scad")
@@ -234,6 +241,22 @@ class Making(unittest.TestCase):
         self.make(self.TASK, POINTS, do("write_file", "add.py", "def add(a, b:\n    return a", "python add.py"), *self.WRITE[1:], do("finished", text="Done.", proofs=[4]), {"point_1": "yes"})
         self.assertEqual(self.ran, ["python test_add.py"])
         self.assertIn("the file has a fault: line 1", self.ai.steps[1])
+
+    def test_two_programs_in_one_line(self) -> None:
+        self.assertEqual(workshop._in_turn("iverilog -o a b.v && vvp a"), ["iverilog -o a b.v", "vvp a"])
+        self.assertEqual(workshop._in_turn('python a.py "x && y"'), ['python a.py "x && y"'])
+        self.came = [(False, "a.v:3: error"), (True, "never reached")]
+        self.make(self.TASK, POINTS, do("write_file", "add.py", CODE), do("write_file", "test_add.py", TEST, "python test_add.py && python add.py"), do("impossible", text="No."))
+        self.assertEqual(self.ran, ["python test_add.py"], "the second only if the first went well")
+
+    def test_the_same_fault_again_and_again(self) -> None:
+        self.came = [(False, f"add.py:{i}: error: bad\nexit code 1") for i in range(9)]
+        tries = [do("write_file", "test_add.py", f"{TEST}  # {i}", "python test_add.py") for i in range(9)]
+        result = self.make(self.TASK, *self.WRITE[:2], *tries)
+        self.assertIn("the same fault came 3 times", self.ai.steps[4])
+        self.assertEqual(len(self.ran), 7)
+        self.assertFalse(result.success)
+        self.assertIn("It is not finished", result.summary)
 
     def test_code_in_the_command_goes_into_a_file(self) -> None:
         self.make(self.TASK, POINTS, do("write_file", "add.py", CODE, "python -c \"from add import add; assert add(2, 3) == 5; print('PASS')\""), do("finished", text="Done.", proofs=[3]), {"point_1": "yes"})
