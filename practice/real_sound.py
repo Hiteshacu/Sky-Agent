@@ -98,6 +98,20 @@ def main() -> int:
         return got
 
     cancel.Cleaner.block = block  # type: ignore[method-assign]
+    pieces: list[tuple[float, float, np.ndarray]] = []
+    blocks: list[tuple[float, float, np.ndarray]] = []
+    put, take = cancel.Tape.put, clean
+
+    def noted(self: cancel.Tape, piece: Any, when: float) -> None:
+        pieces.append((when, time.perf_counter(), np.asarray(piece, np.float32)))
+        put(self, piece, when)
+
+    def seen(self: cancel.Cleaner, near: array, arrived: float) -> Any:
+        blocks.append((arrived, float(self.tape.at or 0), np.frombuffer(near, np.int16).copy()))
+        return take(self, near, arrived)
+
+    cancel.Tape.put = noted  # type: ignore[method-assign]
+    clean = seen
     heard: list[tuple[float, bytes]] = []
     listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played())
     listener.start()
@@ -117,6 +131,9 @@ def main() -> int:
         print("right" if fits else "WRONG", "|", text, "|", texts)
     listener.stop()
     sd.stop()
+    if len(sys.argv) > 1:  # what really came in, for looking at it elsewhere: a made-up voice, nobody's words
+        np.savez_compressed(sys.argv[1], when=[p[0] for p in pieces], put=[p[1] for p in pieces], sizes=[len(p[2]) for p in pieces], out=np.concatenate([p[2] for p in pieces]),
+                            arrived=[b[0] for b in blocks], at=[b[1] for b in blocks], mic=np.concatenate([b[2] for b in blocks]))
     if not levels:
         print("WRONG: nothing was cleaned:", listener.played.why)
         return 1
