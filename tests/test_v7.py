@@ -268,7 +268,7 @@ class FirstStartTests(unittest.TestCase):
             self.wait(app)
         speech.assert_called_once()
         ai.assert_called_once()
-        self.assertIn("Everything is ready", app.write.call_args[0][0])
+        self.assertIn("talking are ready", app.write.call_args[0][0])
 
     def test_without_internet_it_tries_again(self) -> None:
         app = self.app()
@@ -279,7 +279,7 @@ class FirstStartTests(unittest.TestCase):
             self.wait(app)
         said = [c[0][0] for c in app.write.call_args_list]
         self.assertEqual(sum("keep trying" in s for s in said), 1)
-        self.assertIn("Everything is ready", said[-1])
+        self.assertIn("talking are ready", said[-1])
 
     def test_speech_stays_here(self) -> None:
         app = mock.Mock(settings=Settings())

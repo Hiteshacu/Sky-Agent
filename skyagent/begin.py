@@ -24,6 +24,7 @@ OFFERED = {  # what the button "Add API key" offers, by the name of the service 
 class StartDialog:
     def __init__(self, app: App) -> None:
         self.app = app
+        self.size = (0, 0)
         window = self.window = tk.Toplevel(app.root)
         window.title(f"{product.NAME}: which AI?")
         window.attributes("-topmost", True)
@@ -34,9 +35,17 @@ class StartDialog:
         self.page = ttk.Frame(window)
         self.page.pack(fill="both", expand=True)
         self.first()
-        window.update_idletasks()
-        x = (window.winfo_screenwidth() - window.winfo_reqwidth()) // 2
-        window.geometry(f"+{x}+{max(20, (window.winfo_screenheight() - window.winfo_reqheight()) // 5)}")
+        window.bind("<Configure>", self._stay_on_screen)
+        self._stay_on_screen()
+
+    def _stay_on_screen(self, _: object = None) -> None:
+        """In the middle, below Sky's own symbol and speech bubble, and never lower than the screen; the pages differ in height."""
+        size = (self.window.winfo_reqwidth(), self.window.winfo_reqheight())
+        if size == self.size or size[1] < 50:
+            return
+        self.size = size
+        low = self.window.winfo_screenheight() - size[1] - self.app.px(90)  # its title and the taskbar
+        self.window.geometry(f"+{(self.window.winfo_screenwidth() - size[0]) // 2}+{max(10, min(self.app.px(215), low))}")
 
     # -------------------------------------------------------------------- parts
 

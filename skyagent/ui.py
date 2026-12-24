@@ -363,7 +363,7 @@ class App:
                     self.ui_queue.put(functools.partial(self.write, line or "✓ The open source model is ready.", "bad" if line.startswith("✗") else ""))
                 except Closing:
                     break
-                except (OSError, ValueError) as error:
+                except Exception as error:  # noqa: BLE001 - no internet, full disk, a broken file...
                     if str(error) != told:
                         told = str(error)
                         self.ui_queue.put(functools.partial(self.write, f"The open source model is not ready yet: {error}. I will try again; simple commands work meanwhile.", "bad"))
@@ -395,7 +395,7 @@ class App:
                         ears.download(speech, functools.partial(show, "voice"), self.closing.is_set)
                     self.ears.load() if self.ears.ready else None  # the second one may have come just now
                     brain.download(functools.partial(show, "the AI"), self.closing.is_set)
-                    self.ui_queue.put(functools.partial(self.write, "Everything is ready. From now on it works without any online AI."))
+                    self.ui_queue.put(functools.partial(self.write, "Speech recognition and the small AI for talking are ready."))
                     self.ui_queue.put(lambda: None if self.busy else self.ready())
                     break
                 except Closing:
