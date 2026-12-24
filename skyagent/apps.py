@@ -178,7 +178,9 @@ class AppIndex:
             # Prefer the shortest name: "Google Chrome" over "Chrome Remote Desktop".
             if matches:
                 return min(matches, key=lambda a: (len(a.name), a.name))
-        close = difflib.get_close_matches(wanted, list(names.values()), n=1, cutoff=0.8)
+        # A slip in a word, not a word that is missing: "Visual Studio" is not "Visual Studio Code".
+        alike = [n for n in names.values() if not set(n.split()) < set(wanted.split())]
+        close = difflib.get_close_matches(wanted, alike, n=1, cutoff=0.8)
         if close:
             return next(a for a in apps if names[a] == close[0])
         return None

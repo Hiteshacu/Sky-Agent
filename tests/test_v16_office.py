@@ -69,6 +69,17 @@ class FolderThenOpen(Folder):
         self.assertIsNone(files.wish("make a folder named maple and make a python file in it called reverse"))
 
 
+class ProgramNames(unittest.TestCase):
+    def test_a_missing_word_is_another_program(self) -> None:
+        index = apps.AppIndex(Path("never-written.json"))
+        index._apps = [apps.App("Visual Studio", "a"), apps.App("Notepad", "b")]
+        self.assertIsNone(index.find("vs code"))
+        self.assertEqual(getattr(index.find("note pad"), "name", ""), "Notepad")  # said a little differently
+        self.assertEqual(getattr(index.find("visual studo"), "name", ""), "Visual Studio")
+        index._apps.append(apps.App("Visual Studio Code", "c"))
+        self.assertEqual(getattr(index.find("vs code"), "target", ""), "c")
+
+
 class FilesTests(Folder):
     def test_sorting_shows_the_plan_first_and_can_be_taken_back(self) -> None:
         self.put("a.pdf", "b.PDF", "c.jpg", "d.xlsx", "Screenshot 1.png", "link.lnk", "half.zip.crdownload", "~$open.docx")

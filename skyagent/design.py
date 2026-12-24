@@ -453,7 +453,7 @@ def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "", used
         faults.append(f"it is only a block ({solid._where(whole)}). What makes it a {built.plan.name.lower()} is missing: the parts that do its work, that stick out, or the room inside")
     if built.bodies and any(re.search(r"\blean", w, re.IGNORECASE) for w in built.plan.wishes) and not any(p.shape == "rest" for p in built.plan.parts) and (size := solid.extent(solid._all(built.bodies.values())))[2] < 0.7 * max(size[:2]):
         faults.append(f"nothing can lean on it: it lies flat, {solid._mm(size[2])} mm high. Take away what is there and add one part with shape \"rest\": size [width, depth, height] as it stands, height at least half of what leans on it, depth about 0.8 times its height, wall 4, top = thickness of what leans on it")
-    if holds and built.bodies and not built.held:
+    if holds and built.bodies and not built.held and not any(p.shape == "rest" for p in built.plan.parts):  # on a stand it leans; its size is in the stand
         faults.append(f"no part shows where “{holds}” is. Add it as a part that does “holds”, with its real sizes")
     return faults
 
@@ -826,7 +826,8 @@ class Designing(_Base):
             sites = list(dict.fromkeys(browse._host(design.pages[int(v.source[5:]) - 1].url) for v in webbed if int(v.source[5:]) <= len(design.pages)))
             lines.append(f"From the web ({', '.join(sites)}): " + ", ".join(f"{v.what} {v.size} mm" for v in webbed) + ".")
         elif design.holds:
-            lines.append(f"I found no page with the sizes of {design.holds}, so ALL its sizes are my guess. Measure it, and tell me the sizes.")
+            told = any(v.source == "user" for v in plan.values.values())
+            lines.append(f"I found no page with the sizes of {design.holds}, so {'only the sizes you told me are sure, all others are' if told else 'ALL its sizes are'} my guess. Measure it, and tell me the sizes.")
         if chosen:
             lines.append("My choice, please check before you print: " + ", ".join(f"{v.what} {v.size} mm" for v in chosen[:10]) + ".")
         if design.guessed:

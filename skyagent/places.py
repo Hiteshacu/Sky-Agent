@@ -20,6 +20,8 @@ _LEAN = re.compile(r"\blean", re.IGNORECASE)
 _WHAT_LEANS = {"wide": re.compile(r"\b(?:width|wide)\b", re.IGNORECASE), "high": re.compile(r"\b(?:height|high|tall|length|long)\b", re.IGNORECASE), "thick": re.compile(r"\b(?:thickness|thick)\b", re.IGNORECASE)}
 _OF_THE_STAND = re.compile(r"\b(?:stand|base|foot|back|rest|wall|walls|plate|plates|surface|gap|air|clearance|edge|lip|total|outer|slot|angle|support|cable|camera|button|hole)s?\b", re.IGNORECASE)
 _OWN_PART = re.compile(r"\b(?:cables?|charg\w+|usb|speakers?|buttons?|holes?|text|name|letters|logo|pens?|pencils?|cards?|drawer|box)\b", re.IGNORECASE)  # more than a stand has by itself
+_PLUG = re.compile(r"\b(?:cables?|charg\w+|usb|ports?|sockets?|plugs?|speakers?)\b", re.IGNORECASE)  # at the lower end of what stands there
+_FREE = re.compile(r"\b(?:cameras?|lens\w*|buttons?|flash|keys?|screens?|display|sensors?)\b", re.IGNORECASE)  # nothing of a stand is in front of these
 _AT = re.compile(r"\b(?:in|on|at|along)\s+(?:the\s+)?(?:(?:middle|centre|center)\s+of\s+(?:the\s+)?)?(?P<end>top|upper|bottom|lower)\s+(?:edge|end|side)\b", re.IGNORECASE)
 _NO_NAME = set("top upper bottom lower edge edges end side distance from to below above under the its of and for with page says how far height width high wide mm opening openings cutout cutouts room hole holes left right back front phone body case cover part middle centre center".split())
 SLACK = 1.5  # mm; nearer than that is right
@@ -58,7 +60,8 @@ def _into_the_edge(plan: Plan, i: int, thing: tuple[float, ...], body: tuple[flo
 
 def to_lean(plan: Plan) -> bool:
     """What leans on a stand has a size, and out of it come the sizes of the stand: high enough, deep enough, with an edge in front.
-    Small AIs put flat boxes there, so a stand that lies flat is made anew. What it has besides (a name, a hole for a cable) stays."""
+    Small AIs put flat boxes there, so a stand that lies flat is made anew. What it has besides (a name) stays; a hole for a cable goes
+    through the edge in front, where the lower end stands. Its old place means nothing any more."""
     known, _ = solid.numbers(plan.values)
     lean = next((i for i, w in enumerate(plan.wishes, 1) if _LEAN.search(w)), 0)
     whole = _around([p for p in plan.parts if p.does == "add"], known)
@@ -74,12 +77,21 @@ def to_lean(plan: Plan) -> bool:
     up = min(max(0.62 * tall, 60.0), 220.0)
     look = next((p for p in plan.parts if p.does == "add"), Part("stand"))
     rest = Part("stand", shape="rest", size=(f"{max(wide + 6, 0.6 * wide):.1f}", f"{0.85 * up:.1f}", f"{up:.1f}"), wall="4", top=f"{sizes['thick'] or 12:g}", wish=lean, body=look.body, colour=look.colour, material=look.material)
-    plan.parts[:] = [rest] + [p for p in plan.parts if p.shape == "text" or p.does != "holds" and p.shape != "rest" and _OWN_PART.search(p.name.replace("_", " "))]
-    plan.wishes[:] = [w for i, w in enumerate(plan.wishes, 1) if i == lean or _OWN_PART.search(w)]
+    plan.parts[:] = [rest] + [p for p in plan.parts if p.shape == "text" or p.does != "holds" and p.shape != "rest" and _OWN_PART.search(p.name.replace("_", " ")) and not (p.does == "cut" and _FREE.search(p.name.replace("_", " ")))]
+    plan.wishes[:] = [w for i, w in enumerate(plan.wishes, 1) if i == lean or _OWN_PART.search(w) and not _FREE.search(w)]
     kept = {w: i for i, w in enumerate(plan.wishes, 1)}
     rest_at = next(i for w, i in kept.items() if _LEAN.search(w))
     plan.parts[0] = replace(rest, wish=rest_at)
     plan.parts[1:] = [replace(p, wish=0) for p in plan.parts[1:]]
+    deep, thick = 0.85 * up, float(plan.parts[0].top)
+    slot, done = (-deep / 2 - 1, -deep / 2 + 4 + thick), False
+    for i, p in enumerate(plan.parts[:]):
+        if p.does == "cut" and p.shape != "text" and _PLUG.search(p.name.replace("_", " ")):
+            box = _box(p, known)
+            across = min(max(box[3] - box[0], 12.0), 0.4 * wide) if box else 12.0
+            plan.parts[i] = Part(p.name, "cut", size=(f"{across:.1f}", f"{slot[1] - slot[0]:.2f}", f"{up:.1f}"), at=("0", f"{sum(slot) / 2:.2f}", "-1"), faces="up", body=p.body) if not done else replace(p, does="")
+            done = True
+    plan.parts[:] = [p for p in plan.parts if p.does]
     return True
 
 

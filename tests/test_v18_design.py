@@ -310,6 +310,18 @@ class Sides(unittest.TestCase):
         self.assertGreater(solid.extent(built.bodies["body"])[2], 90)
         self.assertFalse(places.to_lean(plan))  # what is right stays
 
+    def test_a_stand_made_anew_keeps_only_openings_it_needs(self):
+        values = {n: solid.Value(n, s, w, "user") for n, s, w in (("pw", "75", "width of the phone"), ("pt", "12", "thickness of the phone"))}
+        cuts = [Part(n, "cut", size=("8", "14", "12"), at=("0", y, "8"), wish=i) for i, (n, y) in enumerate((("camera_opening", "-20"), ("charging_port_opening", "0"), ("usb_cutout", "3"), ("volume_buttons_opening", "200")), 2)]
+        plan = Plan("Stand", values, [Part("base", size=("85", "60", "45"), wish=1), *cuts], ["back to lean on", "opening for the camera", "opening for the charging port", "opening for the cable", "opening for volume buttons"])
+        self.assertTrue(places.to_lean(plan))
+        self.assertEqual([p.name for p in plan.parts], ["stand", "charging_port_opening"])
+        built = solid.build(plan)
+        self.assertEqual((built.faults, design.missing(built, [], "phone", "")), ([], []))
+        x0, y0, z0, *_ = built.bodies["body"].bounding_box()
+        front = built.bodies["body"].trim_by_plane((0, -1, 0), -y0 - 3)  # the edge in front, cut through in the middle
+        self.assertEqual(len(front.decompose()), 2)
+
     def test_openings_that_another_cut_took_already(self):
         shell = [Part("shell", size=("78", "156", "15")), Part("room", "cut", size=("73", "151", "20"), at=("0", "0", "2.5"))]
         built = solid.build(Plan("Cover", {}, [*shell, Part("camera_opening", "cut", size=("40", "30", "5"), at=("0", "50", "3")), Part("lens_opening", "cut", size=("10", "10", "5"), at=("0", "50", "3"))]))
