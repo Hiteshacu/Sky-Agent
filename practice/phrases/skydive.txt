@@ -1,0 +1,86 @@
+# area|way|sentence. What people have Skydive do (1,288 cases collected at github.com/Wanli-Lee/awesome-skydive, December 2026), one sentence for each kind, in own words.
+# way = the part of Sky that must take it: files, table, find, research, watch, job, do (single commands), write, talk, make
+files|files|sort the files in my Downloads folder into folders by type
+files|files|clean up my desktop, tell me the plan first
+files|files|put the loose files on my desktop into a new folder called December
+files|files|rename the invoices in my Downloads folder to date and company name
+files|files|move all screenshots from Downloads to a folder called Review
+files|files|move the PDF files from my Downloads to Documents
+files|files|undo the last sorting of files
+files|files|zip the folder called Holiday
+files|files|find duplicate files in my Downloads folder
+files|files|which files in Downloads are the biggest
+files|find|find the PDF about the electricity bill
+files|find|open the latest file in my Downloads
+files|do|open my Downloads folder
+data|table|put the receipts in my Downloads folder into a spreadsheet with date, shop and total
+data|table|read the invoices in the folder Invoices and make an Excel table with number, date and amount
+data|table|copy this table from the page into Excel
+data|table|make a spreadsheet of the videos on this page with title and views
+data|table|collect the names and prices of the first five laptops on this page into an Excel file
+data|table|export the search results on this page to a CSV file
+data|table|open sales.csv and show the total by region
+data|table|add a total row to the expenses table in my Documents
+data|table|make a bar chart from sales.csv by region
+data|table|which product sold best in sales.xlsx
+data|table|compare the two files budget.xlsx and expenses.xlsx and tell me what is different
+data|table|find the duplicates in expenses.csv
+research|research|research electric cars for a family and write a report with the sources
+research|research|research our three biggest competitors and put their prices into a table
+research|research|do a deep research on solar panels for homes and save it as a Word file
+research|research|find news about the G20 summit in three newspapers and sum it up
+research|do|search for the weather in Mysore
+research|write|summarize this page
+research|write|what does this page say about the usage limit
+research|write|read the PDF in front and tell me the important points
+documents|write|write a letter to my landlord about the broken heater
+documents|table|make a presentation with five slides about electric cars
+documents|table|make a Word document from these notes
+documents|job|change the title of this slide to Winter plan and make it blue
+documents|job|fill in this form with my name Maple Leaf and town Mysore, I am 25 years old
+mail|do|write an email to maple@example.com that I will come tomorrow
+mail|job|read my latest email and reply that I will come
+mail|job|go through my unread emails and tell me which ones need an answer
+mail|job|read the meeting email, check my calendar for conflicts and add the meeting with the place
+mail|do|open Gmail and find the email from Maple Leaf
+mail|do|send Maple a message on WhatsApp that I am late
+planning|do|add dentist to my calendar tomorrow at 3 pm
+planning|job|look at my calendar for the next week and tell me which afternoons are free
+planning|watch|remind me at 5 pm to call Maple
+planning|watch|remind me in 20 minutes to check the oven
+planning|watch|set a timer for 10 minutes
+planning|watch|every Monday at 9 am open the sales page and tell me the numbers
+planning|watch|tell me when the download is finished
+planning|watch|let me know when the build is done
+planning|watch|wait until the page shows Ready and then click Download
+shopping|job|find the cheapest USB-C charger with good reviews on this page and add it to my basket
+shopping|job|compare the first three phones here and tell me which one is best
+shopping|job|book two seats for the evening show and stop before paying
+travel|job|find the cheapest flight from Delhi to Goa next Friday
+travel|do|open Google Maps and show the route from Udupi to Mangalore
+travel|job|find a hotel near the station under 3000 rupees for two nights
+settings|do|turn on dark mode
+settings|do|open the Bluetooth settings
+settings|do|turn the volume down to 30 percent
+settings|do|take a screenshot
+settings|do|put Chrome on the left side of the screen
+settings|do|minimize all windows
+settings|job|stop Spotify from opening when the computer starts
+guidance|guide|show me where to click to remove the background
+guidance|guide|teach me step by step how to make a pivot table here
+guidance|guide|circle the send button
+guidance|write|explain this error message
+guidance|write|what is on my screen
+media|do|open YouTube and play a funny comedy song
+media|do|pause the video
+media|do|play it at double speed
+media|do|next song
+social|do|write a post here: we open on Monday
+social|job|scroll through the comments and tell me what people complain about
+developing|make|write a Python program that sorts a list of names
+developing|job|test the sign up form of this page and tell me what does not work
+developing|job|go through every page of this app and list the spelling mistakes
+together|job|go to the first tab, copy the order number and paste it into the search box of the other tab
+together|do|scroll down slowly until I say stop
+together|watch|whenever I say start my day open Gmail, the calendar and Slack
+together|do|undo that
