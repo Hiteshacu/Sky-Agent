@@ -7,7 +7,7 @@ from unittest import mock
 from skyagent import proof, tasker
 from skyagent.inputs import Control
 
-from . import test_v16_office
+from . import test_v15, test_v16_office
 
 
 class Proof(unittest.TestCase):
@@ -27,10 +27,38 @@ class Proof(unittest.TestCase):
         self.assertFalse(proof.left_unsaved(["Ash Farm"], "Fruit", "Ash Farm", "Ash Farm"))
         self.assertFalse(proof.left_unsaved([], "All farms", "", ""))
 
+    def test_there_is_nothing_after_the_last_one(self) -> None:
+        self.assertEqual(proof.the_last("Quiz\nQuestion 3 of 3\nRun"), "Question 3 of 3")
+        for shown in ("Question 2 of 3", "Page 3 of 3 | Question 1 of 5", "3 of 3 stars", ""):
+            self.assertEqual(proof.the_last(shown), "", shown)
+        self.assertTrue(proof.nothing_next("go to the next question until all are done", "Question 3 of 3"))
+        self.assertFalse(proof.nothing_next("go to the next question until all are done", "Question 2 of 3"))
+        self.assertFalse(proof.nothing_next("answer the next question", "Question 3 of 3"))
+
+    def test_a_rule_that_nobody_can_have_broken(self) -> None:
+        steps = ['typed "bottle" into edit \'Search\' and pressed Enter', "clicked “Find”"]
+        self.assertTrue(proof.surely_kept("do not add anything to the basket", steps))
+        self.assertTrue(proof.surely_kept("don't send it", ["clicked “Drafts”"]))
+        self.assertFalse(proof.surely_kept("do not add anything to the basket", [*steps, "clicked “Add to basket” (beside Steel bottle)"]))
+        self.assertFalse(proof.surely_kept("do not submit it", ["clicked “Finish”"]))
+        self.assertFalse(proof.surely_kept("do not send it", steps))  # Enter sends in many programs
+        self.assertFalse(proof.surely_kept("do not choose a seat at the back", steps))  # what that means is for the AI
+
     def test_prices_for_different_amounts(self) -> None:
         for said, told in (("Apples ₹55 per 500 g, 4 days", "Apples ₹55 per 500 g (= ₹110 per kg), 4 days"), ("$1.50 / 100ml", "$1.50 / 100ml (= $15 per l)"), ("₹120 per kg", "₹120 per kg"), ("90 rupees for 2 kg", "90 rupees for 2 kg (= 45 rupees per kg)"), ("at 5 for 3 people", "at 5 for 3 people")):
             self.assertEqual(proof.per_unit(said), told)
             self.assertEqual(proof.per_unit(told), told)  # once is enough
+
+
+class LastOne(unittest.TestCase):
+    patches, setUp = test_v15.base.AgentLoopTests.setUp, test_v15.LongerTasks.setUp
+    page, click, write, run_task = test_v15.LongerTasks.page, test_v15.LongerTasks.click, test_v15.LongerTasks.write, test_v15.LongerTasks.run_task
+
+    def test_the_last_question_needs_no_next_one(self) -> None:
+        self.rows.append(("text", "Page 3 of 3"))
+        answers = {"proof_1": "it was clicked", "done_1": "yes", "proof_2": "there is no such button", "done_2": "no", "result": "All three are answered."}
+        r = self.run_task("choose the 6 pm show and go to the next page until all are done", test_v15.step("click", 1), test_v15.step("finished", text="All three are answered."), answers)
+        self.assertTrue(r.success, r)
 
 
 class Pupil(test_v16_office.Folder):

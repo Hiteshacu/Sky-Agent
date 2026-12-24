@@ -1073,10 +1073,15 @@ class Tasker(_Base):
         self.host.status("Checking the result…")
         shown = f"TASK: {goal}{_listed(wanted, 1)}{_never(self._forbidden)}\n\nSTEPS:\n{_numbered(history, kept=40 if mind.online else 14)}{_noted(notes, 30 if mind.online else 12)}{self._guide.meant() if self._guide else ''}\n\nSCREEN:\n{now.text()}" + (f"\n\nANSWER to check: {said[:4000 if mind.online else 1600]}" if said else "")
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
+        kept = [r for r in self._forbidden if proof.surely_kept(r, history)]
+        facts = [f"“{r}” was kept: no step did it" for r in kept] + ([f"“{last}” is the last one, there is no next one"] if (last := proof.the_last(now.text())) else [])
+        shown += "\n\nSURE (checked by the program):\n" + "\n".join(f"- {f}" for f in facts) if facts else ""
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": _CHECK + (_MORE_CHECK if mind.online else "")}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
         self._proofs, answer = {}, dict(answer)
         for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
+            if proof.nothing_next(part, now.text()) and all(str(answer.get(f"done_{j}")).lower() == "yes" for j, p in enumerate(wanted, 1) if not proof.nothing_next(p, now.text())):
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "yes", f"“{last}” is the last one"
             words = str(answer.get(f"proof_{i}") or "").strip()
             if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(words, shown)):
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", f"“{odd}” is not on the screen and not in the steps"
@@ -1087,7 +1092,7 @@ class Tasker(_Base):
                 self._untrue = ""
             self._proofs[part] = (str(answer.get(f"done_{i}")).lower() == "yes", str(answer.get(f"proof_{i}") or "").strip()[:110])
         for i, rule in enumerate(self._forbidden, 1):
-            if str(answer.get(f"kept_{i}") or "yes").lower() != "no":
+            if rule in kept or str(answer.get(f"kept_{i}") or "yes").lower() != "no":
                 self._proofs[rule] = (True, "")
             else:
                 self._proofs[rule] = (False, "please look at it yourself")

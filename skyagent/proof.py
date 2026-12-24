@@ -25,6 +25,33 @@ _NOT_A_STEP = ("NOT ", "I thought", "I came back", "the user said")
 _PER = re.compile(r"(?P<money>(?:₹|\$|€|£|rs\.? ?|inr |usd |eur )?)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<after> ?(?:₹|€|rupees|dollars|euros?|rs))? ?(?:per|/|for|a) ?(?P<much>\d+(?:\.\d+)?) ?(?P<unit>kg|g|grams?|ml|cl|l|lit(?:er|re)s?)\b(?! ?\(=)", re.IGNORECASE)
 _WHOLE = {"g": ("kg", 1000.0), "gram": ("kg", 1000.0), "grams": ("kg", 1000.0), "kg": ("kg", 1.0), "ml": ("l", 1000.0), "cl": ("l", 100.0), "l": ("l", 1.0)}
 
+_RULE = re.compile(r"^\W*(?:please )?(?:do not|don['’]?t|dont|never|without|not)(?: ever| yet)? (?P<verb>\w+)", re.IGNORECASE)
+_COMMITS = re.compile(r"\b(?:add|buy|order|pay|book|purchase|checkout|check out|proceed|submit|hand|finish|send|post|publish|share|reply|forward|delete|remove|erase|empty|save|sign|subscribe|confirm|apply|ok|yes|allow|continue|next|done|accept)", re.IGNORECASE)
+_COUNTED = re.compile(r"\b(?:question|q|page|step|part|slide|item|task|exercise|problem|lesson|section|record|image|photo)\W{0,2}(\d{1,4}) ?(?:of|/) ?(\d{1,4})\b", re.IGNORECASE)
+_ONWARD = re.compile(r"^\W*(?:(?:and|then|also|please|now)\W+)*(?:(?:go|move|continue|proceed|get|advance|click|press)(?: on)?(?: to)?(?: the)? next|next)\b", re.IGNORECASE)
+
+
+def the_last(shown: str) -> str:
+    """"Question 3 of 3" if the screen says so and names no other place: there is no next one."""
+    found = {m[0].strip(): (int(m[1]), int(m[2])) for m in _COUNTED.finditer(shown)}
+    return next(iter(found)) if found and len(set(found.values())) == 1 and next(iter(found.values()))[0] == next(iter(found.values()))[1] else ""
+
+
+def nothing_next(part: str, shown: str) -> bool:
+    """Is this part only "go on to the next one", at the last one?"""
+    return bool(_ONWARD.match(part) and the_last(shown))
+
+
+def surely_kept(rule: str, steps: Sequence[str]) -> bool:
+    """"Do not add anything to the basket", and no button was pressed that adds, buys, sends or confirms anything: then nobody has to judge it."""
+    m = _RULE.match(rule)
+    if m is None or not _COMMITS.match(m["verb"]):
+        return False
+    done = [s for s in steps if not s.startswith(_NOT_A_STEP)]
+    pressed = [label for s in done for label in (*_CLICKED.findall(s), *_PRESSED.findall(s))]
+    enter_does_it = re.match(r"send|post|publish|share|reply|submit|hand", m["verb"], re.IGNORECASE)  # it puts nothing into a basket
+    return not any(_COMMITS.search(label) or any(ord(c) > 0x24F and c.isalpha() for c in label) or enter_does_it and "enter" in label.lower().split() for label in pressed)
+
 
 def never_done(part: str, steps: Sequence[str], shown: str) -> str:
     """What is missing for "save it as a draft" if nothing was pressed that could save it and nothing says that it is saved; else ""."""

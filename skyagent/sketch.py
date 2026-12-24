@@ -313,11 +313,14 @@ def swatch(image: Image.Image, colour: tuple[int, int, int], leave: tuple[int, i
     return best[1:] if best else None
 
 
+FILLS = 0.74  # this much of the sheet, along its tighter side
+
+
 def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
-    """Where the grid lies, so that the picture fills the sheet, keeps its shape, and leaves a margin."""
+    """Where the grid lies, so that the picture is large, keeps its shape, and leaves room for what the user wants beside it later."""
     xs, ys = [p[0] for s in strokes for p in s.points], [p[1] for s in strokes for p in s.points]
     wide, tall = max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1)
-    unit = min(space.width * 0.88 / wide, space.height * 0.88 / tall)
+    unit = min(space.width * FILLS / wide, space.height * FILLS / tall)
     left = space.left + space.width / 2 - (min(xs) + wide / 2) * unit
     top = space.top + space.height / 2 - (min(ys) + tall / 2) * unit
     return Rect(round(left), round(top), round(left + GRID * unit), round(top + GRID * unit))
@@ -337,6 +340,10 @@ def _bounds(s: Stroke) -> tuple[float, float, float, float]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _first(s: Stroke) -> str:
+    return (names.plain(s.name.replace("_", " ")).split() or [""])[0]
+
+
 def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[Stroke]:
     """"Add a sun" is a sun. What is drawn in the same place already goes, and so does a tree that nobody asked for and that touches nothing of the sun."""
     there = [_bounds(s) for s in old]
@@ -350,7 +357,7 @@ def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[
         grows = False
         for s in fresh:
             a = _bounds(s)
-            if s not in kept and any(a[0] <= b[2] + 1 and b[0] <= a[2] + 1 and a[1] <= b[3] + 1 and b[1] <= a[3] + 1 for b in map(_bounds, kept)):
+            if s not in kept and (_first(s) in {_first(k) for k in kept} or any(a[0] <= b[2] + 1 and b[0] <= a[2] + 1 and a[1] <= b[3] + 1 and b[1] <= a[3] + 1 for b in map(_bounds, kept))):  # it touches it, or is one more of the same: a ray
                 kept.append(s)
                 grows = True
     return [s for s in fresh if s in kept]
@@ -370,7 +377,7 @@ def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float
     if x1 >= left and y1 >= top and x2 <= right and y2 <= bottom and not (apart and covers):
         return list(new)
     best: tuple[float, float, float, float] | None = None
-    for size in (1.0, 0.8, 0.6, 0.45, 0.3):
+    for size in (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.14) if apart else (1.0, 0.8, 0.6, 0.45, 0.3):
         wide, tall = max(x2 - x1, 1) * size, max(y2 - y1, 1) * size
         if wide > right - left or tall > bottom - top:
             continue
@@ -378,7 +385,7 @@ def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float
             for j in range(13):
                 x, y = left + (right - left - wide) * i / 12, top + (bottom - top - tall) * j / 12
                 over = sum(max(0.0, min(x + wide, b[2]) - max(x, b[0])) * max(0.0, min(y + tall, b[3]) - max(y, b[1])) for b in there) / (wide * tall)
-                bad = 300 * over + math.dist((x + wide / 2, y + tall / 2), ((x1 + x2) / 2, (y1 + y2) / 2)) + 60 * (1 - size)
+                bad = (1500 if apart else 300) * over + math.dist((x + wide / 2, y + tall / 2), ((x1 + x2) / 2, (y1 + y2) / 2)) + 60 * (1 - size)
                 if best is None or bad < best[0]:
                     best = (bad, x, y, size)
     if best is None:

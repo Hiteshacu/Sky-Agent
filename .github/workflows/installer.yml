@@ -218,9 +218,13 @@ jobs:
 
   # The way that ChatGPT, Grok, NVIDIA and own services are asked, with a real model: Ollama answers under an address like theirs.
   online:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[online]')
     runs-on: windows-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:  # one task needs up to 50 minutes without a graphics card
+        tasks: [farms, shop follow, strict gadgets, lockers]
     env:
       PYTHONUTF8: "1"
       OLLAMA_CONTEXT_LENGTH: "16384"
@@ -238,4 +242,4 @@ jobs:
           SKY_MODEL: qwen3.5:9b
           SKY_ONLINE: own
           SKY_SLOW: "30"
-        run: python -u practice/run_tasks.py farms shop follow strict gadgets lockers
+        run: python -u practice/run_tasks.py ${{ matrix.tasks }}
