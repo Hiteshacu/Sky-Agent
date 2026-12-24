@@ -153,6 +153,8 @@ def spread(text: str) -> str:
     m = _LISTED.fullmatch(" ".join(text.split()).strip(" .,!?"))
     if m is None:
         return ""
+    if named := re.fullmatch(r"(?:open|go to|visit) (?:the |a )?(?:website|web ?site|site|web ?page|page) (?:of |called |named )?(?P<n>[\w.-]+\.[a-z]{2,8}|[\w .&+-]{2,30})", m[0], re.IGNORECASE):
+        return f"open {named['n']}" if re.search(r"\w\.[a-z]{2,8}$", named["n"], re.IGNORECASE) or _known(named["n"]) else ""  # "open the website example.com"
     if site := re.fullmatch(r"(?:open|go to|start|launch) (?:the |my )?(?P<n>[\w .+-]{2,30}?) (?:website|web ?site|site|web ?page|page|app|application|program|homepage)", m[0], re.IGNORECASE):
         return f"open {site['n']}" if _known(site["n"]) else ""  # "open the Wikipedia website"
     names = [n for n in _BETWEEN.split(m["rest"]) if n]

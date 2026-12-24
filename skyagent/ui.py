@@ -159,6 +159,8 @@ class App:
         self.busy = False
         self.listening: Listener | None = None
         self.speaker = Speaker()
+        self.hush = sound.Hush(product.data_dir() / "quiet.json")  # other programs lower while the user speaks
+        threading.Thread(target=self.hush.after_a_crash, name="sky-sound", daemon=True).start()
         self.pending: _Request | None = None
         self.last_target = 0
         self.state = "idle"
@@ -808,6 +810,8 @@ class App:
             early=self._early,
             partly=self._partly,
             speech=ears.speech_detector(),
+            playing=sound.level,
+            quiet=lambda low: self.hush.quiet() if low else self.hush.back(),
             on_lost=lambda: self.ui_queue.put(functools.partial(self.write, "The microphone is gone. I listen again as soon as there is one.", "bad")),
             on_dead=lambda: self.ui_queue.put(functools.partial(self.write, "Your microphone gives no sound at all. Is it muted, or switched off in the Windows settings under Privacy → Microphone?", "bad")),
         )
@@ -1467,6 +1471,7 @@ class App:
         if self.listening:
             self.listening.stop()
         self.stop()
+        self.hush.back()
         if self.agent:
             self.agent.brain.stop()
         self.hooks.stop()
