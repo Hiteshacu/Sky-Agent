@@ -25,6 +25,7 @@ class StartDialog:
     def __init__(self, app: App) -> None:
         self.app = app
         self.size = (0, 0)
+        self.typed: dict[str, str] = {}  # the keys, while this window is open
         window = self.window = tk.Toplevel(app.root)
         window.title(f"{product.NAME}: which AI?")
         window.attributes("-topmost", True)
@@ -122,7 +123,8 @@ class StartDialog:
     def key(self) -> None:
         self._clear("Add an API key")
         px, s = self.app.px, self.app.settings
-        self.service = tk.StringVar(value=s.task_service if s.task_service in OFFERED else "claude")
+        if not hasattr(self, "service"):
+            self.service = tk.StringVar(value=s.task_service if s.task_service in OFFERED else "claude")
         choices = ttk.Frame(self.page)
         choices.pack(fill="x", pady=(0, px(8)))
         for i, (name, title) in enumerate(OFFERED.items()):
@@ -134,33 +136,154 @@ class StartDialog:
         self.entry = ttk.Entry(line, show="•")
         self.entry.pack(side="left", fill="x", expand=True)
         ttk.Button(line, text="Paste", command=self._paste).pack(side="left", padx=(px(6), 0))
-        ttk.Label(self.page, text="Model").pack(anchor="w")
-        self.which = ttk.Combobox(self.page, state="readonly")
-        self.which.pack(fill="x", pady=(px(2), px(8)))
         self.sent = self._words("")
-        self.go = self._button("Test and use it", self.use_key)
+        self.go = self._button("Next: choose the model", self.ask_models)
         self.result = self._words("")
         bottom = ttk.Frame(self.page)
         bottom.pack(fill="x")
         ttk.Button(bottom, text="Back", command=self.first).pack(side="left")
-        self.anyway = ttk.Button(bottom, text="Save without a test", command=lambda: self._keep(self._chosen()))
-        self.entry.bind("<Return>", lambda _: self.use_key())
+        self.anyway = ttk.Button(bottom, text="Go on without asking", command=lambda: self.models([], "line"))
+        self.entry.bind("<Return>", lambda _: self.ask_models())
         self._other_service()
         self.entry.focus_set()
 
     def _other_service(self) -> None:
         name = self.service.get()
-        service, s = providers.PROVIDERS[name], self.app.settings
+        service = providers.PROVIDERS[name]
         self.where.configure(text=f"Get a key: {service.key_page.removeprefix('https://')}")
         self.where.bind("<Button-1>", lambda _: webbrowser.open(service.key_page))
         self.entry.delete(0, "end")
-        self.entry.insert(0, getattr(s, f"{name}_api_key"))
-        self.which.configure(values=list(service.models))
-        self.which.set(s.task_model if s.task_model in service.models else service.models[0])
+        self.entry.insert(0, self.typed.get(name) or getattr(self.app.settings, f"{name}_api_key"))
         self.sent.configure(text=f"{service.terms}\nDuring longer tasks and when you talk with me, your words, the text on your screen and what I remember about you go to {taskbrain.place(name)}. "
                                  "Your voice does not. The key is locked to your Windows account and goes only there.")
         self.result.configure(text="")
         self.anyway.pack_forget()
+
+    def ask_models(self) -> None:
+        """Is the key right, and which models does it open?"""
+        name, key = self.service.get(), "".join(self.entry.get().split())
+        if not key:
+            self.tell("Please paste your key first.", bad=True)
+            return
+        if not key.isascii() or not key.isprintable():
+            self.tell("This is not a key: it has letters in it that no key has. Please copy it once more.", bad=True)
+            return
+        self.typed[name] = key
+        self.go.configure(state="disabled")
+        self.result.configure(text=f"Asking {taskbrain.place(name)} for its models…", foreground="#555")
+
+        def work() -> None:
+            names, fault = taskbrain.TaskBrain("", True, key, name).look()
+            self.app.ui_queue.put(functools.partial(self._answered, name, names, fault))
+
+        threading.Thread(target=work, name="sky-models", daemon=True).start()
+
+    def _answered(self, name: str, names: list[str], fault: str) -> None:
+        if not self.window.winfo_exists() or not self.go.winfo_exists() or self.go.cget("text") != "Next: choose the model":
+            return
+        if name != self.service.get():  # another one was chosen meanwhile
+            self.go.configure(state="normal")
+            return
+        if fault == "key":
+            self.tell(f"{taskbrain.place(name)} did not accept this key. Is all of it there, and is it a key for {OFFERED[name]}?", bad=True)
+        elif fault == "line":
+            self.tell(f"I cannot reach {taskbrain.place(name)}. Is this laptop online?", bad=True)
+            self.anyway.pack(side="right")
+        else:
+            self.models(names, fault)
+
+    def models(self, names: list[str], fault: str = "") -> None:
+        """The second page of a key: which model? One from the list, or any other by its name."""
+        name, px, s = self.service.get(), self.app.px, self.app.settings
+        self.there, self.fault = names, fault
+        self._clear("Choose the model")
+        at = taskbrain.place(name)
+        self._words(f"{at} offers {len(names)} models for this key. “Automatic” is a good choice: it takes the best one I know, and another one if that is gone." if names else
+                    f"{at} did not tell me its models, so these are the ones I know. “Automatic” is a good choice.")
+        self.search = tk.StringVar()
+        if len(names) > 12:
+            line = ttk.Frame(self.page)
+            line.pack(fill="x", pady=(0, px(4)))
+            ttk.Label(line, text="Search").pack(side="left", padx=(0, px(6)))
+            ttk.Entry(line, textvariable=self.search).pack(side="left", fill="x", expand=True)
+            self.search.trace_add("write", lambda *_: self._fill())
+        frame = ttk.Frame(self.page)
+        frame.pack(fill="x", pady=(0, px(8)))
+        self.which = tk.Listbox(frame, height=8, exportselection=False, activestyle="none", font=("Segoe UI", 10), relief="solid", borderwidth=1, highlightthickness=0, selectbackground="#2f6fed", selectforeground="white")
+        bar = ttk.Scrollbar(frame, command=self.which.yview)
+        self.which.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.which.pack(side="left", fill="x", expand=True)
+        self.which.bind("<<ListboxSelect>>", lambda _: self._picked())
+        self.which.bind("<Double-Button-1>", lambda _: self.use_key())
+        ttk.Label(self.page, text="Not in the list? Type the name of any model and press Add").pack(anchor="w")
+        line = ttk.Frame(self.page)
+        line.pack(fill="x", pady=(px(2), px(8)))
+        self.custom = ttk.Entry(line)
+        self.custom.pack(side="left", fill="x", expand=True)
+        self.custom.bind("<Return>", lambda _: self.add_model())
+        ttk.Button(line, text="Add", command=self.add_model).pack(side="left", padx=(px(6), 0))
+        self.take_away = ttk.Button(line, text="Remove", command=self.remove_model, state="disabled")
+        self.take_away.pack(side="left", padx=(px(6), 0))
+        self.go = self._button("Test and use it", self.use_key)
+        self.result = self._words("")
+        bottom = ttk.Frame(self.page)
+        bottom.pack(fill="x")
+        ttk.Button(bottom, text="Back", command=self.key).pack(side="left")
+        self.anyway = ttk.Button(bottom, text="Save without a test", command=lambda: self._keep(self._chosen()))
+        self.model_name = s.task_model if s.task_service == name else ""
+        self._fill()
+
+    def _fill(self) -> None:
+        """The list: automatic, those the user added, those I know, and all others the service has."""
+        name = self.service.get()
+        own, known = self.app.settings.own_models(name), providers.PROVIDERS[name].models
+        rest = [m for m in dict.fromkeys((*(k for k in known if k in self.there or not self.there), *self.there)) if m not in own]
+        best = next((k for k in known if k in self.there), known[0])
+        wanted = self.search.get().lower().split()
+        rows = [("", f"Automatic: {best}"), *((m, f"{m}   (added by you)") for m in own), *((m, m) for m in rest)]
+        self.rows = [r for r in rows if not r[0] or all(w in r[0].lower() for w in wanted)]
+        self.which.delete(0, "end")
+        for _, shown in self.rows:
+            self.which.insert("end", shown)
+        self._select(self.model_name if any(m == self.model_name for m, _ in self.rows) else "")
+
+    def _select(self, model: str) -> None:
+        at = next(i for i, (m, _) in enumerate(self.rows) if m == model)
+        self.which.selection_clear(0, "end")
+        self.which.selection_set(at)
+        self.which.see(at)
+        self._picked()
+
+    def _picked(self) -> None:
+        if at := self.which.curselection():  # type: ignore[no-untyped-call]
+            self.model_name = self.rows[at[0]][0]
+        self.take_away.configure(state="normal" if self.model_name in self.app.settings.own_models(self.service.get()) else "disabled")
+
+    def add_model(self) -> bool:
+        """The typed name goes into the list and is chosen. It is kept, also for the next time."""
+        model, name, s = taskbrain.model_name(self.custom.get()), self.service.get(), self.app.settings
+        if not model:
+            self.tell("Please type the name exactly as the service writes it, without spaces, for example claude-opus-5-6.", bad=True)
+            return False
+        if model not in s.own_models(name) and model not in self.there:
+            s.custom_models = {**s.custom_models, name: [model, *s.own_models(name)][:30]}
+            s.save()
+        self.custom.delete(0, "end")
+        self.search.set("")
+        self.model_name = model
+        self._fill()
+        self.tell("Added. Press “Test and use it” to see whether it works.")
+        return True
+
+    def remove_model(self) -> None:
+        name, s = self.service.get(), self.app.settings
+        s.custom_models = {**s.custom_models, name: [m for m in s.own_models(name) if m != self.model_name]}
+        if s.task_service == name and s.task_model == self.model_name:
+            s.task_model = ""
+        s.save()
+        self.model_name = ""
+        self._fill()
 
     def _paste(self) -> None:
         try:
@@ -172,15 +295,14 @@ class StartDialog:
 
     def _chosen(self) -> dict[str, object]:
         name = self.service.get()
-        return {"task_ai": "online", "task_service": name, "task_model": self.which.get(), f"{name}_api_key": "".join(self.entry.get().split()), "chosen": True}
+        return {"task_ai": "online", "task_service": name, "task_model": self.model_name, f"{name}_api_key": self.typed.get(name, ""), "chosen": True}
 
     def use_key(self) -> None:
-        new = self._chosen()
-        if not new[f"{new['task_service']}_api_key"]:
-            self.tell("Please paste your key first.", bad=True)
+        if self.custom.get().strip() and not self.add_model():  # typed, but "Add" was not pressed
             return
+        new = self._chosen()
         self.go.configure(state="disabled")
-        self.result.configure(text="Testing the key…", foreground="#555")
+        self.result.configure(text="Testing it with one small question…", foreground="#555")
         settings = replace(self.app.settings, **new)  # type: ignore[arg-type]
 
         def work() -> None:
@@ -190,7 +312,7 @@ class StartDialog:
         threading.Thread(target=work, name="sky-test-key", daemon=True).start()
 
     def _tested(self, new: dict[str, object], line: str) -> None:
-        if not self.window.winfo_exists() or not self.go.winfo_exists():
+        if not self.window.winfo_exists() or not self.go.winfo_exists() or self.go.cget("text") != "Test and use it":
             return
         if line.startswith("✓"):
             self._keep(new)

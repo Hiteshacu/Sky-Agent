@@ -12,7 +12,7 @@ from dataclasses import fields, replace
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from . import account, apps, bench, brain, ears, inputs, modes, names, product, providers, taskbrain
+from . import account, apps, bench, brain, ears, inputs, modes, names, product, providers, taskbrain, updates
 from .config import DATA_DIR, Settings, clear_history, keys_on_this_pc
 from .drawing import COLORS
 from .groq import check_services
@@ -60,7 +60,7 @@ class SettingsDialog:
                 var = tk.StringVar(value=value)
                 models = ttk.Combobox(page, textvariable=var)
                 service = self.vars["task_service"]
-                models.configure(postcommand=lambda: models.configure(values=["", *(providers.PROVIDERS[service.get()].models if service.get() in providers.PROVIDERS else ())]))
+                models.configure(postcommand=lambda: models.configure(values=["", *s.own_models(service.get()), *(providers.PROVIDERS[service.get()].models if service.get() in providers.PROVIDERS else ())]))
                 widget = models
             else:
                 var = tk.StringVar(value=value)
@@ -127,7 +127,7 @@ class SettingsDialog:
             note("No fitting AI was found on this laptop. After installing Ollama, type in a terminal: ollama pull qwen3.5:9b (6.6 GB).")
         note("online: works on every laptop and needs an API key, but the text on your screen is sent to the service you choose while a task runs.")
         add("Service for online", "task_service", "choice", values=list(taskbrain.SERVICES))
-        note("own: any other service that works like OpenAI's, with an address like https://api.example.com/v1. Otherwise the model may stay empty.")
+        note("own: any other service that works like OpenAI's, with an address like https://api.example.com/v1. Model: choose one, or type the name of any other. Empty: automatic.")
         add("Model", "task_model", "models")
         keys_here = {} if product.ONLINE_AI else {n: k for n, k in keys_on_this_pc().items() if n in taskbrain.SERVICES}
         if not product.ONLINE_AI:
@@ -189,6 +189,15 @@ class SettingsDialog:
             add("Conversation", "remember_talk", "check", text="remember what we talked about and did for 30 days")
             note("What you tell me to remember, and our conversation, are kept in one file on this laptop. Passwords, codes and card numbers are never kept.")
         ttk.Button(page, text="Clear the history now", command=self._clear_history).grid(row=page.grid_size()[1], column=1, sticky="w")
+
+        page = new_page("Updates")
+        note(f"You have {product.NAME} {product.VERSION}.")
+        add("New versions", "updates", "choice", values=list(updates.CHOICES))
+        note("auto: I look twice a day, download a new version quietly, and install it when you quit me or start me the next time. Never in the middle of your work.")
+        note("ask: I tell you and wait for your yes. off: I only look when you say so.")
+        ttk.Button(page, text="Look for updates now", command=app.look_for_update).grid(row=page.grid_size()[1], column=1, sticky="w", pady=app.px(4))
+        note("To look, I ask for one small file from the place where new versions are published. Nothing about you is sent. I install only what is signed by the makers of this program.")
+        note("Your settings, keys and what I remember stay as they are.")
 
         page = new_page("About me")
         self.about = box("Standing instructions", s.about_me, 6)
@@ -328,6 +337,9 @@ class SettingsDialog:
             except tk.TclError:
                 continue
             setattr(s, name, value.strip() if isinstance(value, str) else value)
+        s.task_model = taskbrain.model_name(s.task_model)
+        if s.task_model and s.task_service in providers.PROVIDERS and not any(s.task_model in (*p.models, *s.own_models(n)) for n, p in providers.PROVIDERS.items()):
+            s.custom_models = {**s.custom_models, s.task_service: [s.task_model, *s.own_models(s.task_service)][:30]}  # offered again the next time
         s.about_me = self.about.get("1.0", "end").strip()
         s.keys_from_this_pc = [n for n in s.keys_from_this_pc if n not in self.pc_keys] + [
             n for n, tick in self.pc_keys.items() if tick.get()
@@ -386,6 +398,65 @@ class SettingsDialog:
             self.app.ui_queue.put(lambda: show(text))
 
         threading.Thread(target=work, daemon=True).start()
+
+
+class UpdateDialog:
+    """There is a newer version: what is new, and "Update now" or "Later"."""
+
+    def __init__(self, app: App, update: updates.Update) -> None:
+        self.app, self.update = app, update
+        window = self.window = tk.Toplevel(app.root)
+        window.title(f"{product.NAME}: update")
+        window.attributes("-topmost", True)
+        window.resizable(False, False)
+        window.configure(padx=app.px(20), pady=app.px(16))
+        window.bind("<Escape>", lambda _: window.destroy())
+        wide = app.px(430)
+        ttk.Label(window, text=f"Version {update.version} is here", font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        ttk.Label(window, text=f"You have {product.VERSION}. Your settings, keys and what I remember stay. I close, update and start again; that takes about a minute.", wraplength=wide, foreground="#555").pack(anchor="w", pady=app.px(8))
+        if update.notes:
+            notes = tk.Text(window, width=10, height=min(10, max(3, update.notes.count("\n") + 2)), wrap="word", font=("Segoe UI", 10), relief="flat", padx=app.px(8), pady=app.px(6))
+            notes.insert("1.0", update.notes)
+            notes.configure(state="disabled")
+            notes.pack(fill="x", pady=(0, app.px(8)))
+        self.result = ttk.Label(window, text="", wraplength=wide, foreground="#555")
+        self.result.pack(anchor="w")
+        buttons = ttk.Frame(window)
+        buttons.pack(fill="x", pady=(app.px(8), 0))
+        self.go = ttk.Button(buttons, text="Update now", command=self.start)
+        self.go.pack(side="right")
+        ttk.Button(buttons, text="Later", command=window.destroy).pack(side="right", padx=app.px(6))
+        self.shown = -1
+
+    def _say(self, text: str, bad: bool = False) -> None:
+        if self.window.winfo_exists():
+            self.result.configure(text=text, foreground="#c2334d" if bad else "#555")
+            if bad:
+                self.go.configure(state="normal")
+
+    def start(self) -> None:
+        app = self.app
+        self.go.configure(state="disabled")
+        self._say("Getting it…")
+        app.update_wanted = True
+
+        def progress(percent: int) -> None:
+            if percent != self.shown:
+                self.shown = percent
+                app.ui_queue.put(functools.partial(self._say, f"Getting it: {percent}% of {self.update.size / 1e6:.0f} MB"))
+
+        def done() -> None:
+            self._say("I close now and am back in about a minute.")
+            app.update_now()
+
+        def work() -> None:
+            if app.get_update(self.update, progress):
+                app.ui_queue.put(done)
+            else:
+                app.update_wanted = False
+                app.ui_queue.put(functools.partial(self._say, "It could not be downloaded. Is this laptop online, and is there room on the disk? Please try again.", True))
+
+        threading.Thread(target=work, name="sky-update", daemon=True).start()
 
 
 class WelcomeDialog:

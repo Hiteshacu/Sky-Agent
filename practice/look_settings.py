@@ -57,9 +57,27 @@ if (app.settings.task_ai,app.settings.local_model,app.settings.chosen,said)!=("l
 d.first(); d.key_button.invoke()
 for service in begin.OFFERED:
     d.service.set(service); d._other_service(); look(d,f"Start-5-{service}")
-d.service.set("openai"); d._other_service(); d.entry.insert(0,"test-key"); taskbrain.check=lambda s: ["✗ Longer tasks: ChatGPT did not accept the key."]
-d.use_key(); app.ui_queue.get(timeout=5)(); look(d,"Start-6-wrong-key")
+class Asked:  # the service's own list, without asking one
+    answer=([],"list")
+    def __init__(self,*a,**k): pass
+    def look(self): return Asked.answer
+real,taskbrain.TaskBrain=taskbrain.TaskBrain,Asked
+def ask(answer,name):
+    Asked.answer=answer; d.key(); d.service.set("openai"); d._other_service(); d.entry.delete(0,"end"); d.entry.insert(0,"test-key"); d.ask_models(); app.ui_queue.get(timeout=5)(); look(d,name)
+def rows(): return list(d.which.get(0,"end"))
+def want(good,what): faults.append(what) if not good else None
+ask(([],"key"),"Start-6-wrong-key"); want(d.go.cget("text").startswith("Next"),"a wrong key leads to the models")
+ask(([],"line"),"Start-6-no-internet"); want(d.anyway.winfo_viewable(),"no way on without internet")
+ask(([],"list"),"Start-7-no-list"); want(rows()[0].startswith("Automatic") and len(rows())>3,f"no list: {rows()}")
+ask((["gpt-6.2-sol","gpt-9-maple",*(f"gpt-old-{i}" for i in range(30))],""),"Start-7-models"); want("gpt-9-maple" in rows() and len(rows())==33,f"models: {rows()}")
+d.search.set("maple"); want(rows()==["Automatic: gpt-6.2-sol","gpt-9-maple"],f"search: {rows()}"); d.search.set("")
+d.custom.insert(0,"two words"); d.add_model(); want(not app.settings.own_models("openai"),"a name with a space was taken"); d.custom.delete(0,"end")
+d.custom.insert(0,'model="my-own-model"'); d.add_model(); look(d,"Start-8-own-model"); want(d._chosen()["task_model"]=="my-own-model" and rows()[1].startswith("my-own-model"),f"own model: {rows()}")
+d.remove_model(); want(not app.settings.own_models("openai") and d.model_name=="","an own model cannot be removed")
+d.custom.insert(0,"my-own-model"); taskbrain.TaskBrain=real  # typed, and "Test" pressed without "Add"
+taskbrain.check=lambda s: ["✗ Longer tasks: ChatGPT has no model “my-own-model” that I can use with your key. Is the name spelled right? You can choose another one: ⋯ → Choose the AI."]
+d.use_key(); app.ui_queue.get(timeout=5)(); look(d,"Start-9-wrong-model")
 if app.settings.task_ai!="laptop": faults.append("a key that does not work was kept")
 taskbrain.check=lambda s: ["✓ works"]; d.use_key(); app.ui_queue.get(timeout=5)()
-if (app.settings.task_ai,app.settings.task_service,app.settings.openai_api_key)!=("online","openai","test-key"): faults.append("the key is not taken over")
+if (app.settings.task_ai,app.settings.task_service,app.settings.openai_api_key,app.settings.task_model,app.settings.own_models("openai"))!=("online","openai","test-key","my-own-model",["my-own-model"]): faults.append("the key is not taken over")
 print("faults:",faults or "none"); sys.exit(bool(faults))

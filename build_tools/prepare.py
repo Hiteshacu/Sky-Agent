@@ -49,11 +49,56 @@ Source: "..\\dist\\app\\*"; DestDir: "{{app}}"; Flags: recursesubdirs ignorevers
 Name: "{{autoprograms}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"
 Name: "{{autodesktop}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"; Tasks: desktop
 Name: "{{userstartup}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"; Tasks: startup
+[InstallDelete]
+; only the notes about the versions of parts; two of them for one part would be confusing
+Type: filesandordirs; Name: "{{app}}\\_internal\\*.dist-info"
 [UninstallDelete]
 ; the downloaded AI and speech recognition; settings, notes and reports stay
 Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\ai"
 Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\speech"
+Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\updates"
 [Run]
+Filename: "{{app}}\\{exe}.exe"; Flags: nowait; Check: StartsAgain
 Filename: "{{app}}\\{exe}.exe"; Description: "Start {product.NAME}"; Flags: nowait postinstall skipifsilent
+[Code]
+// An update that the program started itself (skyagent/updates.py): /UPDATE=1, and /AGAIN=<its path> if it shall be started again.
+var
+  Done: Boolean;
+
+function StartsAgain: Boolean;
+begin
+  Result := ExpandConstant('{{param:AGAIN|}}') <> '';
+end;
+
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  if ExpandConstant('{{param:UPDATE|0}}') = '1' then
+  begin
+    for I := 1 to 300 do  // the program is just ending: up to a minute
+    begin
+      if not CheckForMutexes('Local\\{exe}-runs') then
+        break;
+      Sleep(200);
+    end;
+    Sleep(500);
+  end;
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    Done := True;
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if StartsAgain and not Done then  // it did not work: go on with the old one
+    Exec(ExpandConstant('{{param:AGAIN|}}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
 """, encoding="utf-8")
 print(exe)

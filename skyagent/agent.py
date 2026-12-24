@@ -651,7 +651,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _manage(self, task: str) -> str | None:
         """App notes and the list of routines: no screen and no model needed."""
         try:
-            reply = self.notes.command(task) or self.routines.command(task) or self._wish(task) or (self._remember_about_me(task) if product.ONLINE_AI else self._past(task) or self.mind.command(task) or self._what_i_see(task) or offline.about_sky(task) or None)
+            reply = self._update(task) or self.notes.command(task) or self.routines.command(task) or self._wish(task) or (self._remember_about_me(task) if product.ONLINE_AI else self._past(task) or self.mind.command(task) or self._what_i_see(task) or offline.about_sky(task) or None)
             name = self.routines.to_save(task)
             if reply is None and name:
                 if self.last_task is None:
@@ -663,6 +663,13 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         except ValueError as error:
             return str(error)
         return reply
+
+    def _update(self, task: str) -> str | None:
+        """"Update yourself", "is there a new version of you". Updates of Windows and of other programs are not meant."""
+        if not _UPDATES.fullmatch(" ".join(task.split()).strip(" .!?")) or not (host := getattr(self.host, "update", None)):
+            return None
+        host()
+        return "I look for a new version of myself."
 
     def _wish(self, task: str) -> str | None:
         """'Always ask which profile' changes a setting and holds from now on."""
@@ -2501,6 +2508,8 @@ def _research_summary(outcome: browse.Outcome) -> str:
 _LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number", "find_on_page"})
 _NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
+_YOU = r"(?:yourself|you|sky(?: agent)?|this (?:agent|assistant)|your ?self)"
+_UPDATES = re.compile(rf"(?:please |can you |could you )*(?:update {_YOU}(?: now)?|(?:look|check|search) for (?:an? |any |new )*(?:updates?|versions?) (?:of|for|to) {_YOU}|(?:is|are) there (?:an? |any |new |newer )*(?:updates?|versions?) (?:of|for) {_YOU}|(?:install|get) (?:the |your )?(?:new|newest|latest) version of {_YOU}|check for sky(?: agent)? updates?)(?: please)?", re.IGNORECASE)
 _MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
 _HANDED_ON = {"answer_choices", "play", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
 _SEARCHES = {"bus_search", "visit_site", "web_search", "open_app", "play"}  # may be done again without harm

@@ -64,6 +64,30 @@ jobs:
           Start-Sleep 5
           if (Test-Path $env:SKY_BUILT) { throw "the program is still there" }
 
+  update:
+    name: An installed copy updates itself
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -q -r requirements.txt
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Two versions, signed with a key made here
+        shell: pwsh
+        run: |
+          python practice/update_itself.py key; build_tools/build.ps1
+          python practice/update_itself.py next; build_tools/build.ps1
+      - name: Old one, new one
+        run: python -u practice/update_itself.py run dist/SkyAgent-Setup-0.16.0.exe dist/SkyAgent-Setup-0.16.1.exe
+
   # The real thing takes a while: only when asked for, or when the message of the commit says [model].
   model:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')

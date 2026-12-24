@@ -107,8 +107,9 @@ class Fell(GroqError):
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
-    def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "") -> None:
+    def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
         self.model, self.online, self._key, self._service = model, online, key, service
+        self.exact = exact  # the user chose this very model: no other one, which may cost more, takes its place
         self._base = address or providers.PROVIDERS[service].base
         self._at = place(service, address)
         self.title = f"{model.split('/')[-1]} at {self._at} (online)" if online else f"{model} on this laptop"
@@ -194,7 +195,7 @@ class TaskBrain:
     def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool) -> str:
         """The chosen model; if it is gone or too busy, the other ones of the same service."""
         why = "no answer"
-        others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS else ()
+        others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS and not self.exact else ()
         waiting = list(dict.fromkeys((self.model, *others)))
         gone = 0  # models this service does not know (any more)
         tried: set[str] = set()
@@ -238,6 +239,10 @@ class TaskBrain:
                     raise GroqError(f"I cannot reach {self._at}. Is this laptop online?")
                 else:
                     gone += status == 404
+                    if status == 404 and self.exact:
+                        raise GroqError(f"{self._at} has no model “{model}” that I can use with your key{_told(reply, self._key)}. Is the name spelled right? You can choose another one: ⋯ → Choose the AI.")
+                    if status in (400, 422) and self.exact:
+                        raise GroqError(f"{self._at} does not take my questions for the model “{model}”{_told(reply, self._key)}. Please choose another one: ⋯ → Choose the AI.")
                     why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
                 break
             if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
@@ -246,11 +251,16 @@ class TaskBrain:
 
     def offered(self, stop: Callable[[], bool] = lambda: False) -> list[str]:
         """The models this service has for this key, the newest first; empty if it does not say."""
+        return self.look(stop)[0]
+
+    def look(self, stop: Callable[[], bool] = lambda: False) -> tuple[list[str], str]:
+        """The models, and what is wrong: "key" (not accepted), "line" (not reached), "list" (it tells no list) or ""."""
         status, reply, _ = self._post(None, stop, 20.0)
         found = reply.get("data") if status == 200 and isinstance(reply, dict) else None
         rows = [r for r in found or [] if isinstance(r, dict) and r.get("id") and not _NOT_FOR_WORDS.search(str(r["id"]))]
         rows.sort(key=lambda r: str(r.get("created_at") or r.get("created") or ""), reverse=True)
-        return [str(r["id"]) for r in rows]
+        names = list(dict.fromkeys(str(r["id"]) for r in rows))
+        return names, "" if names else "key" if status in (401, 403) else "line" if not status else "list"
 
     def _body(self, model: str, messages: Sequence[Mapping[str, Any]], refused: int, deep: bool, most: int) -> dict[str, Any]:
         """The question as this service wants it. ``refused``: how much of what is special was not taken."""
@@ -279,7 +289,7 @@ class TaskBrain:
         else:
             path, who = "/chat/completions", {"Authorization": f"Bearer {self._key}"}
         request = urllib.request.Request(
-            self._base.rstrip("/") + (path if body else "/models"), json.dumps(body).encode() if body else None,
+            self._base.rstrip("/") + (path if body else "/models?limit=1000" if self._service == "claude" else "/models"), json.dumps(body).encode() if body else None,
             {**who, "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
         )  # fmt: skip
         got: list[tuple[int, Any, float]] = []
@@ -312,6 +322,24 @@ class TaskBrain:
         if on_text:
             on_text(text)
         return ChatReply(self.model, text, [], {}, {})
+
+
+def _told(reply: Any, key: str) -> str:
+    """What the service itself says about a fault, in one line; never with the key in it."""
+    try:
+        said = json.loads(reply) if isinstance(reply, str) else reply
+        said = said.get("error") or said.get("detail") or said.get("message") or ""
+        said = said.get("message") or "" if isinstance(said, dict) else said
+    except (ValueError, AttributeError):
+        return ""
+    line = " ".join(str(said).split())[:160].strip(" .")
+    return f" (it says: {line})" if line and (not key or key not in line) else ""
+
+
+def model_name(typed: str) -> str:
+    """The name of a model as it was typed or copied, such as model="gpt-6.2-sol"; "" if that cannot be one."""
+    name = re.sub(r"^[\"']?model(?:[ _]?(?:id|name))?[\"']?\s*[:=]\s*", "", typed.strip(), flags=re.IGNORECASE).strip(" \t\r\n\"'`,;")
+    return name if re.fullmatch(r"[\w.:/@+~\-]{2,200}", name) else ""
 
 
 def _extras(service: str, refused: int, deep: bool, most: int) -> dict[str, Any]:
@@ -407,9 +435,9 @@ def choose(settings: Settings) -> TaskBrain | None:
             address, key = settings.own_api_address.strip().rstrip("/").removesuffix("/chat/completions"), settings.own_api_key.strip()
             return TaskBrain(model, True, key, "own", address) if model and key and not address_fault(address) else None
         key = settings.other_keys().get(service, "")
-        if any(model in p.models for name, p in providers.PROVIDERS.items() if name != service) and model not in providers.PROVIDERS[service].models:
+        if model not in (*providers.PROVIDERS[service].models, *settings.own_models(service)) and any(model in (*p.models, *settings.own_models(name)) for name, p in providers.PROVIDERS.items() if name != service):
             model = ""  # it was chosen for another service
-        return TaskBrain(model or providers.PROVIDERS[service].models[0], True, key, service) if key else None
+        return TaskBrain(model or providers.PROVIDERS[service].models[0], True, key, service, exact=bool(model)) if key else None
     if settings.task_ai == "laptop":
         here = on_this_pc()
         wanted = settings.local_model.strip()

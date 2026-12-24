@@ -17,6 +17,7 @@
 | Pillow, comtypes, uiautomation, mss, sounddevice (PortAudio) | pictures, reading the screen, microphone | MIT-CMU, MIT, Apache-2.0, MIT, MIT |
 | [NumPy](https://numpy.org), © NumPy Developers, with [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) | takes the PC's own sound out of the microphone | BSD-3-Clause |
 | [openpyxl](https://foss.heptapod.net/openpyxl/openpyxl) with et_xmlfile; [python-docx](https://github.com/python-openxml/python-docx) and [python-pptx](https://github.com/scanny/python-pptx), © Steve Canny | read and write Excel, Word and PowerPoint files | MIT |
+| [cryptography](https://github.com/pyca/cryptography), © its contributors, with [OpenSSL](https://www.openssl.org) and cffi | checks the signature of updates | Apache-2.0 or BSD-3-Clause, Apache-2.0, MIT |
 | [lxml](https://lxml.de), [XlsxWriter](https://github.com/jmcnamara/XlsxWriter), © John McNamara | used by the two above | BSD-3-Clause, BSD-2-Clause |
 | [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) with [PDFium](https://pdfium.googlesource.com/pdfium/), © The PDFium Authors | reads PDF files | BSD-3-Clause, Apache-2.0; all licence texts lie in the program's folder `pypdfium2-*.dist-info` |
 | Microsoft Visual C++ runtime | used by llama.cpp | Microsoft, redistributable |

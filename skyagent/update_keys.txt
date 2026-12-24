@@ -1,0 +1,2 @@
+# The public keys that may sign new versions, one in a line. Made by: python build_tools/release.py key
+# While there is none, the program only tells that there is a new version and does not install it.

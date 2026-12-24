@@ -45,7 +45,8 @@ class Settings:
     chosen: bool = False  # the user has answered the first window: AI on this laptop, or an API key
     setting_up: str = ""  # the model that is being loaded for this laptop, so that it goes on after a restart
     task_service: str = "nvidia"  # which online service: one of taskbrain.SERVICES
-    task_model: str = ""  # which of its models; empty: the first one in providers.py
+    task_model: str = ""  # which of its models; empty: automatic, the first one in providers.py that works
+    custom_models: dict[str, list[str]] = field(default_factory=dict)  # names of models the user typed in, by service
     own_api_address: str = ""  # any other service that speaks the same protocol as OpenAI: https://.../v1
     own_api_key: str = ""
     workshop: str = "each start"  # making things with files and programs: each start | one yes | off (see workshop.py)
@@ -90,12 +91,18 @@ class Settings:
     speed: str = "balanced"  # deliberate | balanced | fast
     mark_color: str = "violet"  # drawings on the screen
     detailed_log: bool = False  # also keep what was said and done, for finding faults; deleted after a week
+    updates: str = "auto"  # new versions of this program: auto (download, install at the next quit or start) | ask | off
     remember_talk: bool = True  # keep the conversation for 30 days, on this PC only (data/memory.json)
     about_me: str = ""  # standing instructions, e.g. "My name is ...; save files to D:\\Work"
 
     @property
     def api_key(self) -> str:
         return self.groq_api_key.strip() or os.environ.get("GROQ_API_KEY", "").strip()
+
+    def own_models(self, service: str) -> list[str]:
+        """The models of this service that the user added by name."""
+        names = self.custom_models.get(service)
+        return [n for n in names if isinstance(n, str) and n] if isinstance(names, list) else []
 
     def other_keys(self) -> dict[str, str]:
         """Keys of the other services that may be used."""

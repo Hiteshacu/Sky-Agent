@@ -1,0 +1,77 @@
+# Publishes a new version. Installed copies find it by themselves (skyagent/updates.py). Only by hand: Actions, Release, Run workflow.
+# Before: raise VERSION in skyagent/product.py. It makes a draft unless "publish" is ticked; a draft reaches nobody until you publish it.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What is new? Users read this."
+        required: true
+      publish:
+        description: "Publish at once (otherwise a draft to try first)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+      NOTES: ${{ inputs.notes }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Is this version new?
+        shell: pwsh
+        run: |
+          $v = python -c "from skyagent import product; print(product.VERSION)"
+          gh release view "v$v" *> $null
+          if (-not $LASTEXITCODE) { throw "Version $v is there already. Raise VERSION in skyagent/product.py first." }
+          $last = gh release view --json tagName -q .tagName 2> $null
+          if ($last) { python -c "import sys; from skyagent import updates; sys.exit(not updates.newer('$v', '$last'.lstrip('v')))"; if ($LASTEXITCODE) { throw "$v is not newer than $last" } }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          exit 0
+      - name: Tests
+        run: python -m unittest discover -t . -s tests
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build
+        shell: pwsh
+        env:
+          PRODUCT_JSON: ${{ secrets.PRODUCT_JSON }}  # the version for customers, see LAUNCH.md; empty: the version without accounts
+        run: |
+          if ($env:PRODUCT_JSON) { Set-Content skyagent/product.json $env:PRODUCT_JSON -Encoding utf8NoBOM }
+          build_tools/build.ps1
+      - name: Does it install and start?
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*-Setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($p.ExitCode) { throw "the installer ended with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs\*\*.exe" -Exclude "unins*" | Where-Object { $setup.Name -like "$($_.BaseName)-Setup-*" } | Select-Object -First 1
+          $p = Start-Process $exe -ArgumentList "--doctor" -Wait -PassThru
+          if ($p.ExitCode) { throw "the check of the installed program ended with $($p.ExitCode)" }
+          "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
+          "SETUP_NAME=$($setup.Name)" >> $env:GITHUB_ENV
+      - name: Sign
+        shell: pwsh
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          Set-Content notes.txt $env:NOTES -Encoding utf8NoBOM
+          python build_tools/release.py sign "$env:SETUP" "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/$env:SETUP_NAME" notes.txt dist/update.json
+      - name: Put it on GitHub
+        shell: pwsh
+        run: |
+          $more = if ($env:PUBLISH -eq "true") { @("--latest") } else { @("--draft") }
+          gh release create "v$env:VERSION" "$env:SETUP" dist/update.json --title "$env:VERSION" --notes-file notes.txt --target $env:GITHUB_SHA @more

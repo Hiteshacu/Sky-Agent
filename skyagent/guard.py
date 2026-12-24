@@ -92,6 +92,11 @@ def watch(run: Callable[[list[str]], int] | None = None, pause: float = 1.5) -> 
         if not _only_one():
             call_the_other()
             return 0
+        if (product.data_dir() / "updates" / "state.json").is_file():  # only then is there something to look at
+            from . import updates
+
+            if updates.at_start():
+                return 0
         run = lambda command: subprocess.Popen(command).wait()  # noqa: E731
     falls: list[float] = []
     while True:

@@ -40,12 +40,14 @@ from . import (
     sense,
     sound,
     taskbrain,
+    updates,
     voice,
     winapi,
     workshop,
 )
 from .agent import Agent, RunResult
 from .begin import StartDialog
+from .dialogs import UpdateDialog
 from .config import Settings, write_log
 from .dialogs import SettingsDialog, WelcomeDialog
 from .fetch import Stopped as Closing
@@ -170,6 +172,10 @@ class App:
         self.drawn_on: tuple[int, str] | None = None  # the window the drawings belong to
         self.drawing_number = 0
         self.quota_told = False
+        self.update: updates.Update | None = None  # a newer version of this program
+        self.update_ready = self.update_wanted = self.updating = False  # downloaded | the user said now | the installer was started
+        self.update_line = threading.Lock()
+        self.update_dialog: UpdateDialog | None = None
         self.agent: Agent | None = None
         self.dialog: SettingsDialog | WelcomeDialog | None = None
         self._build()
@@ -193,6 +199,8 @@ class App:
         self.root.after(40, self._pump)
         self.root.after(250, self._track_foreground)
         threading.Thread(target=self._remind, name="sky-later", daemon=True).start()
+        if updates.possible():
+            threading.Thread(target=self._watch_updates, name="sky-updates", daemon=True).start()
 
     # ------------------------------------------------------------------ layout
 
@@ -212,6 +220,8 @@ class App:
         menu.add_command(label="What I remember", command=self.show_memory)
         menu.add_command(label="Choose the AI", command=self.choose_ai)
         menu.add_command(label="Settings", command=self.open_settings)
+        menu.add_command(label="Look for updates", command=self.look_for_update)
+        self.menu, self.update_entry = menu, menu.index("end") or 0
         menu.add_command(label="Show only the symbol", command=lambda: self.panel.fold(True))
         menu.add_separator()
         menu.add_command(label="Quit", command=self.quit)
@@ -325,6 +335,110 @@ class App:
             if self.settings.activation_key and self.settings.accepted_terms:
                 self.plan_ended = account.may_run(self.settings)
             self.closing.wait(60 if self.plan_ended or not self.settings.activation_key else 6 * 3600)
+
+    # ------------------------------------------------------------ new versions
+
+    def _watch_updates(self) -> None:
+        """A minute after the start and twice a day: is there a newer version? Without internet it is tried again in an hour."""
+        self.closing.wait(updates.FIRST)
+        while not self.closing.is_set():
+            fine = self.settings.updates == "off" or guard.safely("updates", self._find_update)
+            self.closing.wait(updates.EVERY if fine else 3600)
+
+    def _find_update(self, asked: bool = False) -> bool:
+        """In the background. ``asked``: by the user, who then always gets an answer. False if it should be tried again soon."""
+        answer = (lambda text, tag="": self.ui_queue.put(functools.partial(self.write, text, tag))) if asked else (lambda *_: None)
+        with self.update_line:  # one after the other
+            try:
+                found = updates.look()
+            except OSError:
+                answer("I cannot look for updates now. Is this laptop online?", "bad")
+                return False
+            except ValueError as error:
+                guard.note(f"updates: {error}")
+                answer(f"I do not install anything: {error}.", "bad")
+                return False
+            if found is None:
+                answer(f"You have the newest version, {product.VERSION}.")
+                return True
+            new, self.update = self.update is None or self.update.version != found.version, found
+            if not found.url or not updates.possible():  # it can only be told
+                if new or asked:
+                    self.ui_queue.put(functools.partial(self.write, f"Version {found.version} is out; you have {product.VERSION}. Get it here: {updates.PAGE}", "" if asked else "muted"))
+                return True
+            self.ui_queue.put(self._show_update_entry)
+            if self.settings.updates != "auto" or asked:
+                if new or asked:
+                    self.ui_queue.put(functools.partial(self._offer_update, asked))
+                return True
+            return self.get_update(found)
+
+    def get_update(self, found: updates.Update, progress: Callable[[int], object] = lambda _: None) -> bool:
+        """In the background: download it, and say so once."""
+        before = updates.waiting()
+        if self.update_ready and before and before.version == found.version:
+            return True
+        try:
+            updates.get(found, progress, self.closing.is_set)
+        except Closing:
+            return False
+        except (OSError, ValueError) as error:
+            guard.note(f"update not loaded: {type(error).__name__}")
+            return False
+        self.update_ready = True
+        self.ui_queue.put(self._show_update_entry)
+        if self.settings.updates == "auto" and not self.update_wanted:
+            self.ui_queue.put(functools.partial(self.write, f"Version {found.version} is ready. I install it when you quit me or start me the next time, or now: ⋯ → Update to {found.version}.", "muted"))
+        return True
+
+    def _show_update_entry(self) -> None:
+        if self.update:
+            self.menu.entryconfigure(self.update_entry, label=f"Update to {self.update.version}")
+
+    def look_for_update(self) -> None:
+        """The menu entry, the button in Settings, or "update yourself"."""
+        if not product.INSTALLED:
+            self.write(f"This is the version for developers, {product.VERSION}: it is updated with git. An installed copy updates itself.")
+        elif not updates.possible():
+            self.write("The Microsoft Store updates this copy.")
+        elif self.update and self.update.url:
+            self._offer_update(True)
+        else:
+            self.panel.status("Looking for updates…")
+            threading.Thread(target=self._find_update, args=(True,), name="sky-update", daemon=True).start()
+
+    def _offer_update(self, asked: bool = False) -> None:
+        if not self.update or self.updating or self.update_dialog and self.update_dialog.window.winfo_exists():
+            return
+        if not asked and (self.busy or self.open_jobs or self.pending or self.listening):  # not in the middle of something
+            self.root.after(60_000, self._offer_update)
+            return
+        self.update_dialog = UpdateDialog(self, self.update)
+
+    def update_now(self) -> None:
+        """It is downloaded and the user said yes. A task that runs is not cut off."""
+        self.update_wanted = True
+        if self.busy or self.open_jobs or self.together.sides or self.research or self.pending or self.getting_brain or self.getting_local:
+            self.panel.status("I update as soon as this is done")
+            self.root.after(3000, lambda: self.update_now() if self.update_wanted else None)
+            return
+        self._install(again=True)
+        if self.updating:
+            self.quit()
+
+    def _install(self, again: bool) -> None:
+        self.update_wanted = False
+        found = guard.safely("updates", updates.waiting)
+        if self.updating or found is None:
+            return
+        try:
+            updates.install(found, again)
+            self.updating = True
+        except (OSError, ValueError) as error:  # Windows may refuse a program that is not signed
+            self.update_ready = False
+            guard.note(f"update not started: {type(error).__name__} {getattr(error, 'winerror', '')}")
+            if not self.closing.is_set():
+                self.write(f"The update could not be started: {error if isinstance(error, ValueError) else 'Windows did not allow it'}." + (f" You can get it by hand: {updates.PAGE}" if updates.PAGE else ""), "bad")
 
     def choose_ai(self) -> None:
         """The window with the two buttons: open source model, or API key."""
@@ -1479,6 +1593,10 @@ class App:
         if self.agent:
             self.agent.brain.stop()
         self.hooks.stop()
+        if updates.possible() and not self.updating and self.settings.updates == "auto" and not updates.shutting_down():
+            waits = guard.safely("updates", updates.waiting)
+            if waits and not updates.tired(waits):
+                self._install(again=False)
         self.root.destroy()
 
     def run(self) -> None:
@@ -1486,6 +1604,8 @@ class App:
             self.panel.say("Something went wrong inside me, so I started again. If you were in the middle of something, please say it once more.", bad=True)
         elif self.agent:
             self.panel.say("Hi! What shall I do?", said="Press Ctrl+Space and talk, or click here and type.", seconds=9)
+        if updates.possible() and (told := guard.safely("updates", updates.news)):
+            self.write(told, "" if told.startswith("✓") else "bad")
         self.root.mainloop()
 
 
@@ -1497,6 +1617,10 @@ class _Host:
 
     def control(self) -> Control | None:
         return self.app.control
+
+    def update(self) -> None:
+        """"Update yourself"."""
+        self.app.ui_queue.put(self.app.look_for_update)
 
     def running(self) -> str:
         """For "what are you doing"."""
