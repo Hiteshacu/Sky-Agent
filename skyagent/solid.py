@@ -73,6 +73,9 @@ class Part:
     colour: str = ""
     material: str = ""
     wish: int = 0  # number of the wish this part is there for
+    on: str = ""  # the side of what is there that it is put on (blocks.py); its place along that side is ``at``
+    wall: str = "2"  # hollow shapes and arms: how thick
+    rooms: tuple[str, str] = ("1", "1")  # hollow boxes: how many next to each other, and one behind the other
 
 
 @dataclass(slots=True)
@@ -202,30 +205,31 @@ def _letters(words: str) -> Any:
     from fontTools.ttLib import TTFont
     from manifold3d import CrossSection
 
-    font = TTFont(font_file(), fontNumber=0, lazy=True)
-    glyphs, names, x, contours = font.getGlyphSet(), font.getBestCmap(), 0.0, []
-    for letter in words:
-        name = names.get(ord(letter)) or names.get(ord("?"))
-        if name is None:
-            continue
-        pen = DecomposingRecordingPen(glyphs)
-        glyphs[name].draw(pen)
-        line: list[tuple[float, float]] = []
-        for what, at in pen.value:
-            if what in ("moveTo", "lineTo"):
-                line = [at[0]] if what == "moveTo" else [*line, at[0]]
-            elif what == "qCurveTo" and at[-1] is not None:
-                corners = [line[-1], *at]
-                for i in range(1, len(corners) - 1):
-                    a, c = line[-1], corners[i]
-                    b = corners[i + 1] if i == len(corners) - 2 else ((c[0] + corners[i + 1][0]) / 2, (c[1] + corners[i + 1][1]) / 2)
-                    line += [((1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * b[1]) for t in (0.25, 0.5, 0.75, 1.0)]
-            elif what == "curveTo":
-                a, (c, e, b) = line[-1], at
-                line += [tuple((1 - t) ** 3 * a[k] + 3 * t * (1 - t) ** 2 * c[k] + 3 * t * t * (1 - t) * e[k] + t**3 * b[k] for k in (0, 1)) for t in (0.17, 0.33, 0.5, 0.67, 0.83, 1.0)]  # type: ignore[misc]
-            elif what in ("closePath", "endPath") and len(line) > 2:
-                contours.append(np.array([(p[0] + x, p[1]) for p in line], dtype=float))
-        x += glyphs[name].width
+    x, contours = 0.0, []
+    with TTFont(font_file(), fontNumber=0, lazy=True) as font:
+        glyphs, names = font.getGlyphSet(), font.getBestCmap()
+        for letter in words:
+            name = names.get(ord(letter)) or names.get(ord("?"))
+            if name is None:
+                continue
+            pen = DecomposingRecordingPen(glyphs)
+            glyphs[name].draw(pen)
+            line: list[tuple[float, float]] = []
+            for what, at in pen.value:
+                if what in ("moveTo", "lineTo"):
+                    line = [at[0]] if what == "moveTo" else [*line, at[0]]
+                elif what == "qCurveTo" and at[-1] is not None:
+                    corners = [line[-1], *at]
+                    for i in range(1, len(corners) - 1):
+                        a, c = line[-1], corners[i]
+                        b = corners[i + 1] if i == len(corners) - 2 else ((c[0] + corners[i + 1][0]) / 2, (c[1] + corners[i + 1][1]) / 2)
+                        line += [((1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * b[1]) for t in (0.25, 0.5, 0.75, 1.0)]
+                elif what == "curveTo":
+                    a, (c, e, b) = line[-1], at
+                    line += [tuple((1 - t) ** 3 * a[k] + 3 * t * (1 - t) ** 2 * c[k] + 3 * t * t * (1 - t) * e[k] + t**3 * b[k] for k in (0, 1)) for t in (0.17, 0.33, 0.5, 0.67, 0.83, 1.0)]  # type: ignore[misc]
+                elif what in ("closePath", "endPath") and len(line) > 2:
+                    contours.append(np.array([(p[0] + x, p[1]) for p in line], dtype=float))
+            x += glyphs[name].width
     if not contours:
         raise ValueError("there are no letters to show")
     return CrossSection.non_zero(contours)
@@ -321,18 +325,29 @@ def build(plan: Plan) -> Built:
     """Put it together, and find what is wrong with it."""
     from manifold3d import Manifold, OpType
 
+    from . import blocks
+
     known, faults = numbers(plan.values)
     built = Built(plan, known, faults=faults)
     if not any(p.does == "add" for p in plan.parts):
         built.faults.append("no part adds anything")
-    for part in plan.parts:
+    parts, wrong = blocks.ordered(plan.parts, known)
+    built.faults += wrong
+    hollow = any(p.shape in blocks.HOLLOW for p in plan.parts)
+    for part in parts:
         try:
-            solids = shaped(part, known)
+            part = _facing(part, known)
+            solids = blocks.shaped(part, known) if part.shape in ("handle", "arm") else shaped(part, known)
+            if part.does != "holds" and (part.on in blocks.SIDES or part.shape in ("handle", "arm")) and built.bodies:
+                solids = blocks.put_on(part, solids, _all(built.bodies.values()), known)
         except ValueError as error:
             built.faults.append(f"“{part.name}”: {error}")
             continue
         whole = Manifold.batch_boolean(solids, OpType.Add) if len(solids) > 1 else solids[0]
         if part.does == "holds":
+            whole, solids, room = blocks.give_room(built, part.name, whole, solids, hollow)
+            if room is not None:
+                _cut(built, Part(f"room for {part.name}", "cut", part.body if part.body in built.bodies else "body", wish=part.wish), room)
             built.held[part.body if part.body != "body" else part.name] = built.held.get(part.body if part.body != "body" else part.name, Manifold()) + whole
             built.convex.setdefault(part.body if part.body != "body" else part.name, []).extend(s.hull() for s in solids)
         elif part.does == "cut":
@@ -351,6 +366,27 @@ def build(plan: Plan) -> Built:
     _check(built)
     built.faults = list(dict.fromkeys(built.faults))
     return built
+
+
+def _facing(part: Part, known: Mapping[str, float]) -> Part:
+    """What is put on a side looks the way that side does. A round hole is as wide as it is high, whatever the order its sizes were written in."""
+    if not part.on or part.shape not in ("cylinder", "text", "cone"):
+        return part
+    part = replace(part, faces=part.on)
+    one, two, deep = FACES.get(part.on, FACES["up"])[1]
+    try:
+        size = [number(t, known) for t in part.size]
+    except ValueError:
+        return part
+    if part.shape == "cylinder" and abs(size[one] - size[two]) > 1e-6 and (same := next((k for k in (one, two) if abs(size[k] - size[deep]) < 1e-6), None)) is not None:
+        long, texts = part.size[one if same == two else two], [part.size[same]] * 3
+        texts[deep] = long
+        part = replace(part, size=(texts[0], texts[1], texts[2]))
+    elif part.shape == "text" and part.does == "add" and size[deep] > size[two] >= THINNEST / 2:  # the depth was written as the height
+        texts = list(part.size)
+        texts[two], texts[deep] = texts[deep], texts[two]
+        part = replace(part, size=(texts[0], texts[1], texts[2]))
+    return part
 
 
 def _cut(built: Built, part: Part, whole: Manifold) -> None:
@@ -427,7 +463,7 @@ def _check(built: Built) -> None:
         if (thin := thinnest(body)) and thin[0] < THINNEST:
             built.faults.append(f"{name} has a wall of only {_mm(thin[0])} mm near x {_mm(thin[1][0])}, y {_mm(thin[1][1])}, z {_mm(thin[1][2])}; at least {THINNEST} mm are needed")
     _room(built)
-    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) for p in built.plan.parts)]
+    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) or p.shape in ("hollow box", "hollow cylinder") and _INSIDE.search(w) for p in built.plan.parts)]
     _count(built)
     _blind(built)
 
@@ -442,7 +478,7 @@ def _count(built: Built) -> None:
     for i, wish in enumerate(built.plan.wishes, 1):
         said = re.match(r"\W*(?:\w+ )?(\d{1,2}|two|three|four|five|six|eight)\b(?!\s*(?:mm|cm|x|×|\.))", wish.lower())
         n = (_NUMBERS.get(said[1]) or int(said[1])) if said else 0
-        cuts = [s for s in built.steps if s.changed < 0 and (s.part.wish == i or not s.part.wish and _means(s.part.name, wish))]
+        cuts = [s for s in built.steps if s.changed < 0 and (s.part.wish == i and not _INSIDE.search(s.part.name) or _means(s.part.name, wish))]
         if n < 2 or not cuts or any(s.part.shape == "text" for s in cuts):
             continue
         apart = len([p for p in Manifold.batch_boolean([s.solid for s in cuts], OpType.Add).decompose() if p.volume() > 1e-3])
@@ -451,6 +487,7 @@ def _count(built: Built) -> None:
             built.faults.append(f"wish {i} is “{wish}”, but there are {apart} separate ones" + (" because some run into each other" if len(cuts) >= n > apart else "") + f": {rooms}. Between two of them a wall has to stay")
 
 
+_INSIDE = re.compile(r"\b(?:rooms?|insides?|hollow|compartments?|sections?|cells?|walls?|open(?:ing)? (?:for (?:the )?(?:liquid|drinks?|pens?|things)|at the top|top))\b", re.IGNORECASE)
 _NO_PART = {"with", "that", "this", "from", "four", "three", "five", "hold", "part", "body", "main", "side", "into", "for", "the", "and", "two", "one", "its"}
 
 
@@ -461,7 +498,9 @@ def _means(name: str, wish: str) -> bool:
 
 
 def _blind(built: Built) -> None:
-    """A hole for a screw or a ring that ends inside."""
+    """A hole for a screw or a ring that ends inside, or that nobody can reach."""
+    from . import blocks
+
     for step in built.steps:
         part, body = step.part, built.bodies.get(step.body)
         if step.changed >= 0 or part.shape not in ("cylinder", "box") or body is None or body.is_empty() or not re.search(r"\bholes?\b|\bscrews?\b", part.name.replace("_", " "), re.IGNORECASE) or re.search(r"blind|pilot|recess|sink|head", part.name, re.IGNORECASE):
@@ -472,6 +511,14 @@ def _blind(built: Built) -> None:
         if part.shape == "cylinder" and across[1] > 1.6 * across[0] and part.turn == ("0", "0", "0"):
             built.faults.append(f"“{part.name}” is not round: it is {_mm(across[0])} mm one way and {_mm(across[1])} mm the other way. It faces {part.faces}, so its two other sizes are both the width of the hole")
             continue
+        if part.on and "screw" in part.name.lower():
+            k, way = blocks.SIDES[part.on]
+            for one in step.solid.decompose():
+                b = one.bounding_box()
+                free = one.translate(tuple(way * (b[i + 3] - b[i]) if i == k else 0.0 for i in range(3)))
+                if (stops := _all([free, free.translate(tuple(way * 25.0 if i == k else 0.0 for i in range(3)))]).hull() ^ body).volume() > 0.02 * one.volume():
+                    built.faults.append(f"no screwdriver reaches “{part.name}” at {_where(one)}: {step.body} is in front of it at {_where(stops)}. Move the hole or what stands in front of it")
+                    break
         for one in step.solid.decompose():
             low, high = one.bounding_box()[axis], one.bounding_box()[axis + 3]
             past = [one.translate(tuple(way if i == axis else 0.0 for i in range(3))) ^ body for way in (-0.5, 0.5)]  # what is right behind its ends

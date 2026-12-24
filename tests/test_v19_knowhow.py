@@ -119,6 +119,25 @@ class TheGuide(unittest.TestCase):
         self.assertEqual([do for do, _, _ in steps], ["Open the menu “Stock”.", "Choose “…”, which is {1}.", "Click “Keep”."])
         self.assertNotIn("C3", json.dumps(steps))
 
+    def test_where_it_is_is_found_by_the_names(self) -> None:
+        guide = Guide(GOAL, [Step("Open the menu “Stock”."), Step("Choose “Leaf…”."), Step("Under “Cut” choose “C3”, which is A5."), Step("Click “Keep”.")])
+        for kind, name in (("menu item", "Stock"), ("menu item", "Leaf..."), ("combo box", "Cut"), ("list item", "C3"), ("button", "Keep")):
+            guide.did("click", control(kind, name), "", False)  # the AI never said at which step it is
+        self.assertEqual([at for at, _ in guide.trace], [1, 2, 3, 3, 4])
+
+    def test_a_list_that_counts_as_a_field_is_opened_again(self) -> None:
+        guide = self.again({"a": "click", "n": "Cut", "k": "combo box"})
+        self.assertEqual((guide.ahead({2: control("combo box", "Cut", editable=True)}, "", [], lambda e: False) or {}).get("number"), 2)
+
+    def test_its_dialog_box_is_no_other_program(self) -> None:
+        guide, pids = Guide(GOAL), {1: 70, 2: 70, 3: 71}
+        with mock.patch.object(knowhow.winapi, "window_pid", pids.get):
+            for hwnd, title in ((1, "Untitled - Maple Studio"), (2, "Leaf")):
+                guide.now_in(WindowInfo(hwnd, title, "", "powershell.exe", 70), "")
+                self.assertEqual(guide.place, "maple studio")
+            guide.now_in(WindowInfo(3, "Notes - Leaf Pad", "", "powershell.exe", 71), "")
+            self.assertEqual(guide.place, "leaf pad")
+
     def test_a_wrong_turn_is_forgotten(self) -> None:
         guide = Guide(GOAL)
         guide.look(1)

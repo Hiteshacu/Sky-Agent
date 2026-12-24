@@ -312,6 +312,15 @@ def frame_in(space: Rect, strokes: Sequence[Stroke]) -> Rect:
     return Rect(round(left), round(top), round(left + GRID * unit), round(top + GRID * unit))
 
 
+def _free(old: Drawing) -> str:
+    """Where nothing is drawn yet, in words."""
+    left, top, right, bottom = old.range()
+    xs, ys = [p[0] for s in old.strokes for p in s.points], [p[1] for s in old.strokes for p in s.points]
+    places = [("on the left", left, min(xs), top, bottom), ("on the right", max(xs), right, top, bottom), ("above", left, right, top, min(ys)), ("below", left, right, max(ys), bottom)]
+    said = [f"{name}: x {a + 2:.0f} to {b - 2:.0f}, y {c + 2:.0f} to {d - 2:.0f}" for name, a, b, c, d in places if b - a > 14 and d - c > 14]
+    return "\nStill empty: " + "; ".join(said) + ". What is not a part of the things that are there, such as the sun, a tree or a cloud, goes into an empty place." if said else ""
+
+
 def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float]) -> list[Stroke]:
     """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes."""
 
@@ -406,7 +415,7 @@ class Sketching(_Base):
         now = self._to_a_sheet(w, control)
         old = self._drawing if w.more and self._drawing and self._drawing.around == now.window_rect else None
         self.host.status(f"{mind.title} plans the drawing…")
-        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) if old else ""
+        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) + _free(old) if old else ""
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
             strokes, wrong = as_said(strokes_of(answer["parts"]), w.what)
@@ -418,7 +427,8 @@ class Sketching(_Base):
                     strokes, wrong = better, still
         if old:  # a small AI plans the whole picture once more: what is there stays as it is
             there_already = {s.name.lower() for s in old.strokes}
-            strokes = [s for s in strokes if s.name.lower() not in there_already or names.plain(s.name) in names.plain(w.what)]
+            own = {n.split()[0] for x in there_already if (n := names.plain(x))}  # "roof left" belongs to the roof that is there
+            strokes = [s for s in strokes if (s.name.lower() not in there_already and (names.plain(s.name).split() or [""])[0] not in own) or names.plain(s.name).split()[0] in names.plain(w.what).split()]
             strokes = on_the_sheet(strokes, old.strokes, old.range()) if strokes else strokes
         if not strokes:
             return RunResult("The task AI planned no drawing that I can use.", False, steps)

@@ -2,6 +2,7 @@
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from skyagent import design, solid
@@ -38,7 +39,7 @@ class NotSolid(unittest.TestCase):
         a = design.Designing()
         a.mode, a.settings = modes.DRIVE, type("S", (), {"workshop": "ask"})()
         a.host = type("H", (), {"status": lambda *_: None})()
-        a._task_brain = lambda: type("M", (), {"decide": lambda *_: {"object": "no", "name": "", "holds": "", "wishes": [], "measures": [], "search": "", "ask": ""}})()
+        a._task_brain = lambda: type("M", (), {"online": False, "decide": lambda *_: {"object": "no", "name": "", "holds": "", "wishes": [], "measures": [], "search": "", "ask": ""}})()
         text = "design a cover for my report"
         self.assertIsNone(a._design(a._design_wish(text), type("C", (), {"stopped": False})(), []))
         self.assertIsNone(a._design_wish(text))
@@ -128,6 +129,30 @@ class Solids(unittest.TestCase):
         self.assertEqual(design.missing(solid.build(Plan("Wall Hook", {}, [plate, arm])), [], ""), [])
         self.assertEqual(design.missing(solid.build(Plan("Name plate", {}, [plate])), [], ""), [])
 
+    def test_ready_pieces_find_their_place(self):
+        def built(rows, wishes=(), goal="", holds="", known=()):
+            plan = Plan("Thing", {v.name: v for v in known}, [design.with_words(p, goal) for p, _ in design.parts_of(rows)], list(wishes))
+            if holds:
+                plan.parts.append(design.held(holds, known))
+            b = solid.build(plan)
+            self.assertEqual(b.faults + design.missing(b, design.said_sizes(goal), holds, goal), [])
+            return b
+
+        box = built(design.EXAMPLE_READY["parts"], ["three compartments", "arm for the keys", "the word POST on it", "two screw holes"], "", known=design.values_of(design.EXAMPLE_READY["values"]))
+        self.assertEqual(box.bodies["body"].genus(), 2)  # two holes, each through its own wall and not through the other one
+        mug = built([{"name": "mug", "does": "add", "shape": "hollow cylinder", "size": ["80", "80", "90"], "at": ["0", "0", "0"], "wall": "3"}, {"name": "handle", "does": "add", "shape": "handle", "on": "right", "size": ["28", "10", "60"], "at": ["0", "0", "0"]},
+                     {"name": "text_1", "does": "add", "shape": "text", "on": "front", "size": ["45", "1.5", "16"], "at": ["0", "0", "0"]}], ["opening for liquid", "handle", "text 'Maple'"], "a mug 90 mm high and 80 mm wide with the name Maple on it")  # fmt: skip
+        self.assertEqual((mug.bodies["body"].genus(), mug.plan.parts[2].words), (1, "Maple"))
+        inside = [abs(solid._all([mug.bodies["body"]]).slice(z).area()) for z in (20, 45)]
+        self.assertLess(inside[1] - inside[0], 500)  # neither the handle nor the letters stand into the room
+        phone = [Value(n, s, w, "page 1") for n, s, w in (("h", "149.7", "height of the phone"), ("w", "71.9", "width of the phone"), ("t", "8.7", "thickness of the phone"), ("cam", "34", "height of the camera bump"))]
+        case = built([{"name": "case", "does": "add", "shape": "hollow box", "size": ["w + 4.2", "h + 4.2", "t + 2.8"], "at": ["0", "0", "0"], "wall": "1.8", "round": "10"}, {"name": "opening for the camera", "does": "cut", "shape": "box", "on": "down", "size": ["60", "cam", "5"], "at": ["0", "50", "0"]}], ["opening for the camera"], "", "Maple Phone 8", phone)
+        self.assertEqual(case.bodies["body"].genus(), 1)
+
+    def test_the_height_goes_up(self):
+        lying = solid.build(Plan("Vase", {}, [Part("vase", size=("80", "90", "20"))]))
+        self.assertIn("That size stands in y", " ".join(design.missing(lying, design.said_sizes("a vase 90 mm high"), "", "a vase 90 mm high")))
+
     def test_the_outer_size_stays_unless_it_was_meant(self):
         a, b = (solid.build(Plan("t", {}, [Part("block", size=("80", "80", h))])) for h in ("100", "86"))
         self.assertIn("Keep it", design._still_as_large(a, b, "make the walls 3 mm thick")[0])
@@ -136,7 +161,8 @@ class Solids(unittest.TestCase):
 
     def test_what_it_holds_needs_room_and_a_way_in(self):
         block, thing = Part("block", size=("40", "40", "20")), Part("card", "holds", size=("30", "20", "5"), at=("0", "0", "5"))
-        self.assertIn("has no room", self.faults(block, thing))
+        self.assertIn("has no room", self.faults(block, replace(thing, size=("50", "20", "5"))))
+        self.assertEqual(self.faults(block, thing), "")  # the room is cut for it, open above
         room = Part("room", "cut", size=("31", "21", "6"), at=("0", "0", "4.5"))
         self.assertIn("cannot be put in", self.faults(block, room, thing))
         self.assertEqual(self.faults(block, Part("room", "cut", size=("31", "21", "30"), at=("0", "0", "4.5")), thing), "")

@@ -152,6 +152,7 @@ class Guide:
     at: int = 1
     place: str = ""  # the program or site, as it is kept
     called: str = ""  # and as people call it
+    process: int = -1  # the program it began in
     way: int = 0  # its number in the graph, if it was remembered
     values: list[str] = field(default_factory=list)
     left: list[tuple[int, dict[str, Any]]] = field(default_factory=list)  # remembered presses that are still to come
@@ -226,14 +227,30 @@ class Guide:
 
     def _there(self, press: dict[str, Any], numbered: dict[int, screen.Element]) -> int | None:
         name = names.plain(filled(press["n"], self.values))
-        same = [n for n, e in numbered.items() if name and name in (names.plain(e.name), names.plain(e.near)) and e.kind not in ("text", "ocr") and e.editable == (press["a"] == "type")]
+        same = [n for n, e in numbered.items() if name and name in (names.plain(e.name), names.plain(e.near)) and e.kind not in ("text", "ocr") and (e.editable == (press["a"] == "type") or press["a"] == "click" and e.kind == press.get("k"))]  # a list to choose from can count as a field
         found = [n for n in same if numbered[n].kind == press.get("k")] or same
         return found[0] if len(found) == 1 else None
 
     # ------------------------------------------------------ what really was done
 
+    def now_in(self, window: winapi.WindowInfo, site: str) -> None:
+        """The program it ends in is where the way belongs. A dialog box is no other program, although its title says nothing of it."""
+        shared = bool(site) or window.process.lower() == "applicationframehost.exe"  # one process, many places
+        if shared or (process := winapi.window_pid(window.hwnd)) != self.process:
+            self.place, self.called = program_of(window, site)
+            self.process = -1 if shared else process
+
+    def _step_of(self, name: str) -> int:
+        """The step that speaks of this control, the nearest one from here on. A small AI often leaves out where it is."""
+        said = names.plain(name)
+        if len(said) < 2 or not self.steps or (0 < self.at <= len(self.steps) and f" {said} " in f" {names.plain(self.steps[self.at - 1].do)} " and not (self.trace and self.trace[-1][0] == self.at and self.trace[-1][1].get("n") == name)):
+            return self.at
+        return next((i for i, s in enumerate(self.steps, 1) if i >= self.at and f" {said} " in f" {names.plain(s.do)} "), self.at)
+
     def did(self, action: str, element: screen.Element | None, text: str, enter: bool) -> None:
         press: dict[str, Any] = {"a": action}
+        if element is not None and not self.replays:
+            self.at = self._step_of(element.name or element.near)
         if action in ("click", "type") and element is not None:
             name = " ".join((element.name or element.near).split())[:80]
             press |= {"n": name, "k": element.kind}
@@ -459,6 +476,9 @@ class Knowing(_Base):
 
     def _the_way(self, guide: Guide, mind: TaskBrain, goal: str, shown: str, now: screen.Observation, history: list[str], control: Control) -> bool:
         """What is known about this task, or found out before the first click. True: pages were read, so look at the screen again."""
+        from .tasker import _site
+
+        guide.now_in(now.window, _site(now))
         guide.place, guide.called = self._its_program(guide.goal, now)
         try:
             self._remembered(guide)

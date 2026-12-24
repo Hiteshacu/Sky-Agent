@@ -188,6 +188,13 @@ class AsTheUserSaid(unittest.TestCase):
         self.assertTrue(max(xs) < 21 or min(xs) > 79, (min(xs), max(xs)))  # beside the house
         self.assertEqual(sketch.on_the_sheet(moved, house, d.range()), moved)
 
+    def test_the_ai_is_told_where_there_is_room(self):
+        house = sketch.strokes_of([self.line("wall", (20, 60), (80, 100), shape="box"), self.line("roof", (20, 60), (50, 30), (80, 60), closed="yes")])
+        sheet = Rect(0, 0, 900, 520)
+        told = sketch._free(sketch.Drawing(1, sketch.frame_in(sheet, house), sheet, house, sheet))
+        self.assertIn("on the left", told)
+        self.assertNotIn("above", told)
+
 
 if __name__ == "__main__":
     unittest.main()

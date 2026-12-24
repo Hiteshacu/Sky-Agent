@@ -639,7 +639,7 @@ class Tasker(_Base):
                     if looked:
                         continue
                 elif not guide.way and guide.place:
-                    guide.place, guide.called = knowhow.program_of(observation.window, _site(observation))  # the program it ends in is where it belongs
+                    guide.now_in(observation.window, _site(observation))
             learned, known_at[here] = notes != known_at.get(here, notes), list(notes)
             again = ""
             if visits[here] > 2 and checked < 2 and notes and not learned:  # round and round without anything new: perhaps everything is known

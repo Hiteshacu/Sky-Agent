@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import bench, browse, errors, modes, names, solid, taskbrain, winapi, workshop
+from . import bench, blocks, browse, errors, modes, names, solid, taskbrain, winapi, workshop
 from .groq import GroqError
 from .inputs import Control
 from .solid import Built, Part, Plan, Value
@@ -238,7 +238,9 @@ parts, worked through one after the other:
 - does: "add" puts the solid to the body. "cut" takes it away from what is there by then. "holds" is the real thing that the object holds, such as the phone in its case: it is not made, it only shows whether it fits.
 - body: "body"; pieces of another colour, or that come off, get a name of their own.
 - shape: box, cylinder, cone (top = width of its upper end), ball, ring (a handle of a cup, an eye to hang it up), text (words). Only if none of them fits: outline (points = at least 3 corners [x, y] of a flat shape, scaled into its size) or turned (points = at least 3 times [distance from the middle, height], turned once around: vases, knobs).
-- A cup is a cylinder, and a smaller cylinder that is cut out of it from above its floor.
+- shape for what has a room inside, such as a cup, a box, a tray, a case, a holder: "hollow box" or "hollow cylinder". size is its outer size, wall how thick its walls are, faces the side where it is open. rooms [2, 3]: a hollow box with 2 rooms in x and 3 in y. Do not cut its room yourself.
+- shape "handle": half a ring that sticks out, on "right". shape "arm": a hook that sticks out with its tip up, on "front"; wall is how thick it is. size as they stand in the end.
+- on: the side of the object where a part belongs: up, down, front, back, left, right. Then it is put onto that side for you, and a "cut" goes from that side through the wall: write its place along that side in at, and 0 in the direction of the side. Use it for letters, handles, arms, screw holes and openings.
 - size: [x, y, z], how large it is in each direction as it stands in the end.
 - at: [x, y, z]. x and y are its MIDDLE, z is its LOWEST point.
 - faces: up, down, front, back, left, right: where the round side of a cylinder or the front of letters looks. A hole through the front wall is a cylinder that faces front.
@@ -255,6 +257,16 @@ RULES
 - Walls are 1.5 to 3 mm thick. What is added overlaps what is there by at least 0.5 mm, else it falls off.
 - A soft case holds a phone with an edge 1 mm high that stands 1 mm over its rim. What stands needs a foot wide enough not to tip over.
 - Every WISH gets a part, and every KNOWN value is used."""
+
+EXAMPLE_READY: dict[str, Any] = {
+    "values": [{"name": "wide", "size": "120", "what": "width"}, {"name": "deep", "size": "60", "what": "depth"}, {"name": "high", "size": "70", "what": "height"}, {"name": "wall", "size": "2.5", "what": "thickness of the walls"}],
+    "parts": [
+        {"name": "box", "wish": 1, "does": "add", "shape": "hollow box", "size": ["wide", "deep", "high"], "at": ["0", "0", "0"], "wall": "wall", "rooms": ["3", "1"], "round": "5", "colour": "#1d4ed8", "material": "plastic"},
+        {"name": "arm for the keys", "wish": 2, "does": "add", "shape": "arm", "on": "front", "size": ["15", "20", "18"], "at": ["40", "0", "5"], "wall": "4"},
+        {"name": "word", "wish": 3, "does": "add", "body": "letters", "shape": "text", "on": "front", "words": "POST", "size": ["45", "1.2", "14"], "at": ["-15", "0", "0"], "colour": "#f8fafc"},
+        {"name": "screw holes", "wish": 4, "does": "cut", "shape": "cylinder", "on": "back", "size": ["5", "10", "5"], "at": ["0", "0", "55"], "copies": "2", "step": ["80", "0", "0"]},
+    ],
+}  # fmt: skip
 
 EXAMPLE_KNOWN = (Value("card_w", "85.6", "width of the card", "page 1"), Value("card_h", "54", "height of the card", "page 1"), Value("card_t", "0.8", "thickness of the card", "page 1"))
 EXAMPLE_WISHES = ("opening to push the card out", "hole for a key ring")
@@ -283,8 +295,9 @@ _TEXTS = ("size", "at", "turn", "step")
 _PART_FORM: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "name": {"type": "string", "maxLength": 50}, "wish": {"type": "integer"}, "does": {"type": "string", "enum": list(solid.DOES)}, "body": {"type": "string", "maxLength": 30}, "shape": {"type": "string", "enum": list(solid.SHAPES)},
+        "name": {"type": "string", "maxLength": 50}, "wish": {"type": "integer"}, "does": {"type": "string", "enum": list(solid.DOES)}, "body": {"type": "string", "maxLength": 30}, "shape": {"type": "string", "enum": [*solid.SHAPES, *blocks.SHAPES]},
         "size": {"type": "array", "items": {"type": "string", "maxLength": 90}, "minItems": 3, "maxItems": 3}, "at": {"type": "array", "items": {"type": "string", "maxLength": 90}, "minItems": 3, "maxItems": 3},
+        "on": {"type": "string", "enum": ["", *solid.FACES]}, "wall": {"type": "string", "maxLength": 60}, "rooms": {"type": "array", "items": {"type": "string", "maxLength": 20}, "minItems": 2, "maxItems": 2},
         "faces": {"type": "string", "enum": list(solid.FACES)}, "round": {"type": "string", "maxLength": 60}, "soft": {"type": "string", "maxLength": 60}, "top": {"type": "string", "maxLength": 60},
         "turn": {"type": "array", "items": {"type": "string", "maxLength": 20}, "minItems": 3, "maxItems": 3}, "copies": {"type": "string", "maxLength": 20}, "step": {"type": "array", "items": {"type": "string", "maxLength": 60}, "minItems": 3, "maxItems": 3},
         "around": {"type": "string", "enum": ["yes", "no"]}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "maxItems": 40},
@@ -341,8 +354,33 @@ def parts_of(rows: Any) -> list[tuple[Part, str]]:
             name, does if (does := str(r.get("does") or "add")) in solid.DOES else "add", str(r.get("body") or "body").strip()[:40] or "body", str(r.get("shape") or "box"), three("size"), three("at"),
             faces=str(r.get("faces") or "up"), round=str(r.get("round") or "0"), soft=str(r.get("soft") or "0"), turn=three("turn"), copies=str(r.get("copies") or "1"), step=three("step"), around=str(r.get("around") or "").lower() in ("yes", "true"),
             top=str(r.get("top") or "0"), points=points, words=str(r.get("words") or ""), colour=str(r.get("colour") or ""), material=str(r.get("material") or ""), wish=int(w) if (w := str(r.get("wish") or 0)).isdigit() else 0,
+            on=on if (on := str(r.get("on") or "").lower()) in blocks.SIDES else "", wall=str(r.get("wall") or "2"), rooms=(str(many[0]), str(many[1])) if isinstance(many := r.get("rooms"), list) and len(many) == 2 else ("1", "1"),
         ), str(r.get("before") or "")))  # fmt: skip
     return found
+
+
+_WORDS_IN = re.compile(r"[“\"'‘](?P<q>[^”\"’]{1,40})[”\"'’]|\b(?:name|words?|text|letters?|saying|says?|writing|write|initials?|logo)\s+(?:is\s+)?(?P<n>[A-Z0-9][\w&.'-]*(?:\s+(?:[A-Z0-9&][\w&.'-]*|and|of))*)")
+
+
+def with_words(part: Part, goal: str) -> Part:
+    """Letters whose words the AI forgot to write down: they stand in the task."""
+    if part.shape != "text" or part.words.strip():
+        return part
+    if found := _WORDS_IN.search(goal):
+        return replace(part, words=(found["q"] or found["n"]).strip())
+    left = [w for w in re.split(r"[\s_]+", part.name) if w.lower() not in ("text", "letters", "letter", "word", "words", "name", "the", "label", "logo", "raised", "engraved", "engraving")]
+    return replace(part, words=" ".join(left))
+
+
+_ITS_OWN = (re.compile(r"^(?:the )?(?:(?:total|overall|outer|body) )*(?:width)\b"), re.compile(r"^(?:the )?(?:(?:total|overall|outer|body) )*(?:height|length)\b"), re.compile(r"^(?:the )?(?:(?:total|overall|outer|body) )*(?:thickness|depth)\b"))
+_OF_A_PIECE = re.compile(r"\b(?:camera|bump|button|socket|port|plug|screen|display|lens|bezel|key|handle|strap|cable)", re.IGNORECASE)
+
+
+def held(name: str, values: Iterable[Value]) -> Part | None:
+    """The real thing as a block, out of its known sizes, if the AI left it out."""
+    known = [v for v in values if v.source.startswith("page") and not _OF_A_PIECE.search(f"{v.name} {v.what}")]
+    sizes = [next((v.name for v in known if which.match(v.what.lower())), "") for which in _ITS_OWN]
+    return Part(name, "holds", size=(sizes[0], sizes[1], sizes[2])) if all(sizes) else None
 
 
 def changed(plan: Plan, answer: dict[str, Any]) -> Plan:
@@ -354,7 +392,9 @@ def changed(plan: Plan, answer: dict[str, Any]) -> Plan:
     for p, before in new:
         if was := old.get(p.name.lower()):
             said = written.get(p.name.lower(), {})
-            p = replace(p, **{f: getattr(was, f) for f in ("body", "colour", "material", "wish", "words", "points", "faces", "around", "round", "soft", "top", "turn", "copies", "step") if not said.get(f)})
+            p = replace(p, **{f: getattr(was, f) for f in ("body", "colour", "material", "wish", "words", "points", "faces", "around", "round", "soft", "top", "turn", "copies", "step", "on", "wall", "rooms") if not said.get(f)})
+        if was and was.does == "holds" and p.does == "cut":
+            p = replace(p, name=f"room for {p.name}")  # what it holds stays, the cut is the room for it
         parts.append((p, before))
     return solid.renamed(plan, values_of(answer.get("values"), plan.values.values()), parts, [str(g) for g in answer.get("remove") or []])
 
@@ -368,7 +408,7 @@ def described(built: Built) -> str:
     lines.append("PARTS")
     done = {(s.part.name, s.body): s for s in built.steps}
     for i, p in enumerate(built.plan.parts, 1):
-        extra = "".join(f", {k} {v}" for k, v in (("faces", p.faces if p.faces != "up" else ""), ("round", p.round if p.round != "0" else ""), ("soft", p.soft if p.soft != "0" else ""), ("copies", p.copies if p.copies != "1" else ""), ("words", p.words), ("wish", p.wish or "")) if v)
+        extra = "".join(f", {k} {v}" for k, v in (("faces", p.faces if p.faces != "up" else ""), ("round", p.round if p.round != "0" else ""), ("soft", p.soft if p.soft != "0" else ""), ("copies", p.copies if p.copies != "1" else ""), ("on", p.on), ("wall", p.wall if p.shape in (*blocks.HOLLOW, "arm") else ""), ("rooms", f"[{', '.join(p.rooms)}]" if p.shape in blocks.HOLLOW else ""), ("words", p.words), ("wish", p.wish or "")) if v)
         extra += f", turn [{', '.join(p.turn)}]" if any(t not in ("0", "0.0") for t in p.turn) else ""
         there = next((solid._where(s.solid) for (n, _), s in done.items() if n == p.name), "") or (solid._where(built.held[p.body if p.body != "body" else p.name]) if p.does == "holds" and (p.body if p.body != "body" else p.name) in built.held else "")
         lines.append(f"{i}. {p.name}: {p.does} {p.shape} to {p.body}, size [{', '.join(p.size)}], at [{', '.join(p.at)}]{extra}" + (f"  -> is at {there}" if there else ""))
@@ -376,7 +416,7 @@ def described(built: Built) -> str:
     return "\n".join(lines)
 
 
-def missing(built: Built, said: Sequence[Said], holds: str) -> list[str]:
+def missing(built: Built, said: Sequence[Said], holds: str, goal: str = "") -> list[str]:
     """What the user or the web said and the design does not follow."""
     faults = []
     there = [abs(n) for n in built.numbers.values()]
@@ -387,6 +427,10 @@ def missing(built: Built, said: Sequence[Said], holds: str) -> list[str]:
         lost = [n for n in s.mm if not any(abs(n - t) < 0.02 for t in there)]
         if lost:
             faults.append(f"the user said “{s.words}”, but nothing measures {' or '.join(f'{n:g}' for n in lost)} mm")
+    if built.bodies and (up := next((s for s in said if len(s.mm) == 1 and re.search(rf"{re.escape(s.words)}\s+(?:high|tall|in height)\b|\bheight (?:of |is )?{re.escape(s.words)}", goal, re.IGNORECASE)), None)):
+        size = solid.extent(solid._all(built.bodies.values()))
+        if abs(size[2] - up.mm[0]) > 0.05:
+            faults.append(f"it has to be {solid._mm(up.mm[0])} mm high, but from its lowest to its highest point (z) it is {solid._mm(size[2])} mm" + (". That size stands in y: z is up, so size is [width, depth, HEIGHT]" if abs(size[1] - up.mm[0]) < 0.05 else ""))
     texts = " ".join([*(v.size for v in built.plan.values.values()), *(t for p in built.plan.parts for t in (*p.size, *p.at, p.round, p.soft, p.top, *p.step))])
     used = set(re.findall(r"[A-Za-z_]\w*", texts))
     written = {round(float(n), 3) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", " ".join(t for p in built.plan.parts for t in (*p.size, *p.at)))}
@@ -514,7 +558,7 @@ class Designing(_Base):
             seen = winapi.window_info(front).process.lower() if front else ""
         except OSError:
             seen = ""
-        return seen.startswith("blender") or self._design_was_last and front == last.window
+        return seen.startswith("blender") or self._design_was_last and (front == last.window or not winapi.window_open(last.window))
 
     def _design(self, w: Any, control: Control, steps: list[str]) -> Any:
         from .agent import RunResult
@@ -527,7 +571,7 @@ class Designing(_Base):
             return RunResult(f"For designing I need a capable AI. {taskbrain.about(self.settings)} See Settings, Tasks.", False, steps) if w.sure else None
         self.host.status("Thinking about what it needs…")
         stop = lambda: control.stopped  # noqa: E731
-        form = {**_BRIEF_FORM, "properties": {**_BRIEF_FORM["properties"], "object": {"type": "string", "enum": ["yes"]}}} if w.sure else _BRIEF_FORM
+        form = {**_BRIEF_FORM, "properties": {**_BRIEF_FORM["properties"], **({"object": {"type": "string", "enum": ["yes"]}} if w.sure else {}), **({} if mind.online else {"wishes": {**_BRIEF_FORM["properties"]["wishes"], "maxItems": 4}})}}  # a small AI thinks of more than it can make
         solid_one = "\nIt is a solid object, to be made in 3D." if w.sure else ""
         text = w.text
         brief = mind.decide([{"role": "system", "content": _BRIEF}, {"role": "user", "content": f"TASK: {text}{solid_one}"}], form, stop, 500)
@@ -615,19 +659,21 @@ class Designing(_Base):
         plan = design.plan
         wishes = "\n".join(f"{i}. {w}" for i, w in enumerate(plan.wishes, 1)) or "(none)"
         known = "\n".join(f"{v.name} = {v.size}  ({v.what})" for v in plan.values.values()) or "(none)"
-        example = f"EXAMPLE, for a sleeve for a bank card with KNOWN {', '.join(f'{v.name} = {v.size}' for v in EXAMPLE_KNOWN)} and the WISHES {'; '.join(f'{i}. {x}' for i, x in enumerate(EXAMPLE_WISHES, 1))}:\n{json.dumps(EXAMPLE)}"
+        example = f"EXAMPLE, for a sleeve for a bank card with KNOWN {', '.join(f'{v.name} = {v.size}' for v in EXAMPLE_KNOWN)} and the WISHES {'; '.join(f'{i}. {x}' for i, x in enumerate(EXAMPLE_WISHES, 1))}:\n{json.dumps(EXAMPLE)}\n\nEXAMPLE with ready shapes, for \"a box for letters, 120 x 60 x 70 mm\" with the WISHES 1. three compartments; 2. arm for the keys; 3. the word POST on it; 4. two screw holes:\n{json.dumps(EXAMPLE_READY)}"
         self.host.status(f"{mind.title} plans the shape…")
         told = f"TASK: {design.goal}" + (f"\nIt has to hold: {design.holds}" if design.holds else "") + f"\n\nWISHES:\n{wishes}\n\nKNOWN:\n{known}\n\nPlan it now, in as few parts as it needs."
         answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\n{example}"}, {"role": "user", "content": told}], _PLAN_FORM, lambda: control.stopped, LONGEST_PLAN, deep=mind.online)
         for v in values_of(answer["values"], plan.values.values()):
             plan.values[v.name] = v
-        plan.parts = [p for p, _ in parts_of(answer["parts"]) if p.does != "holds" or design.holds]
+        plan.parts = [with_words(p, design.goal) for p, _ in parts_of(answer["parts"]) if p.does != "holds" or design.holds]
         _by_the_user(plan, design)
         return self._until_right(design, mind, control)
 
     def _look_over(self, plan: Plan, design: Design, was: Built | None = None, task: str = "") -> Built:
+        if design.holds and plan.parts and not any(p.does == "holds" for p in plan.parts) and (thing := held(design.holds, plan.values.values())):
+            plan.parts.append(thing)
         built = solid.build(plan)
-        built.faults += [f for f in missing(built, design.said, design.holds) if f not in built.faults]
+        built.faults += [f for f in missing(built, design.said, design.holds, design.goal) if f not in built.faults]
         built.faults += _still_as_large(was, built, task) if was else []
         return built
 
@@ -743,7 +789,7 @@ class Designing(_Base):
                 started = subprocess.Popen([program, str(folder / "design.blend"), "--python", str(_scripts() / "show.py")], cwd=str(folder), stdin=subprocess.DEVNULL, stdout=told, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except OSError:
             return False
-        ends = time.monotonic() + 40
+        ends = time.monotonic() + 90  # the first start on a PC takes long: Blender prepares its graphics
         while time.monotonic() < ends:
             if new := next((w for w in self._windows() if w.hwnd not in before and "blender" in w.process.lower() and "design" in w.title.lower()), None):
                 winapi.focus_window(new.hwnd, timeout=1.5)
