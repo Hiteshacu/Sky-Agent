@@ -13,7 +13,7 @@ a = Analysis(
     binaries=[(str(Path(sys.prefix) / "Scripts" / f"{n}.dll"), "runtime") for n in ("msvcp140", "vcruntime140", "vcruntime140_1")] + collect_dynamic_libs("pypdfium2_raw"),  # for the offline AI (brain.py)
     datas=[(str(root / "THIRD-PARTY.md"), "."), (str(root / "skyagent" / "knowhow"), "skyagent/knowhow"), *(d for n in ("pypdfium2", "openpyxl", "et_xmlfile", "python-docx", "python-pptx", "lxml", "XlsxWriter") for d in copy_metadata(n)), *collect_data_files("docx"), *collect_data_files("pptx"), *collect_data_files("pypdfium2_raw"), *collect_data_files("pypdfium2"), (str(root / "skyagent" / "silero_vad.int8.onnx"), "skyagent"), *([(str(info), "skyagent")] if info.exists() else [])],
     hiddenimports=["comtypes.stream", "comtypes.gen", "sherpa_onnx", "winrt.windows.foundation", "winrt.windows.foundation.collections", "winrt.windows.globalization", "winrt.windows.graphics.imaging", "winrt.windows.media", "winrt.windows.media.control", "winrt.windows.media.ocr", "winrt.windows.storage.streams"],
-    excludes=["numpy", "unittest", "pydoc", "test", "mypy", "PIL.AvifImagePlugin", "PIL._avif", "PIL._webp", "PIL.ImageQt", "lib2to3"],
+    excludes=["unittest", "pydoc", "test", "mypy", "PIL.AvifImagePlugin", "PIL._avif", "PIL._webp", "PIL.ImageQt", "lib2to3"],
 )
 # Time zones and Tcl's own tests and message files are not used.
 a.datas = [d for d in a.datas if not d[0].replace("\\", "/").startswith(("_tcl_data/tzdata", "_tcl_data/msgs", "_tk_data/demos", "_tk_data/msgs", "_tk_data/images"))]

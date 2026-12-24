@@ -14,7 +14,8 @@ from collections.abc import Callable, Iterator
 from operator import mul
 from typing import Any
 
-from .echo import SETTLE, TEST, Echo
+from .cancel import Cleaner
+from .echo import SETTLE, SURE, TEST, Echo
 
 SAMPLE_RATE = 16_000
 BLOCK = 800  # 50 ms
@@ -83,8 +84,9 @@ class Segmenter:
         """Somebody is speaking, and it is not only being found out."""
         return self.active and not self.testing
 
-    def feed(self, block: array[int], out: float = 0.0) -> array[int] | None:
-        """Add a block; returns the whole utterance when one has just ended. ``out``: how loud this PC plays now, 0 to 1."""
+    def feed(self, block: array[int], out: float = 0.0, itself: bool = False) -> array[int] | None:
+        """Add a block; returns the whole utterance when one has just ended. ``out``: how loud this PC plays now, 0 to 1.
+        ``itself``: that is Sky's own voice; only somebody who is clearly there may interrupt it."""
         level = (sum(map(mul, block, block)) / max(len(block), 1)) ** 0.5
         self.level = level
         echo = self.echo
@@ -92,7 +94,7 @@ class Segmenter:
         talks = self.speech(block) if self.speech else None
         loud = level > self.threshold if talks is None else talks and level > max(FAINT, 0.1 * self._top)
         if echo.playing:
-            loud = loud and (echo.still(level) if self.active else echo.clear(level) or echo.maybe)
+            loud = loud and (echo.still(level) if self.active else echo.clear(level, SURE) if itself else echo.clear(level) or echo.maybe)
         self._top = max(self._top * 0.99, level) if self.active else 0.0
         if not self.active:
             self._keep = max(0, self._keep - 1)
@@ -221,6 +223,7 @@ class Listener:
         on_lost: Callable[[], object] = lambda: None,
         playing: Callable[[], float] = lambda: 0.0,
         quiet: Callable[[bool], object] = lambda _: None,
+        played: Any = None,
     ) -> None:
         self.on_utterance, self.on_end, self.on_speaking = on_utterance, on_end, on_speaking
         self.hands_free, self.timeout, self.muted = hands_free, timeout, muted
@@ -230,6 +233,7 @@ class Listener:
         self.on_dead = on_dead  # called once if the microphone gives no sound at all: it is switched off
         self.on_lost = on_lost  # the microphone was unplugged; it is looked for again
         self.playing, self.quiet = playing, quiet  # how loud this PC plays now, 0 to 1; make the music low, or as before
+        self.played = played  # gives the sound itself that this PC plays (skyagent/played.py); then it is taken out of the microphone
         self._played: deque[float] = deque(maxlen=100)
         self._last_out = 0.0
         self.echo = Echo()  # what was learnt about this room stays
@@ -273,12 +277,13 @@ class Listener:
     def _listen(self) -> str:
         import sounddevice as sd  # Imported here so the app runs without a microphone.
 
-        blocks: queue.Queue[array[int]] = queue.Queue()
+        blocks: queue.Queue[tuple[array[int], float]] = queue.Queue()
 
         def callback(data: object, _frames: int, _time: object, _status: object) -> None:
-            blocks.put(array("h", bytes(data)))  # type: ignore[call-overload]
+            blocks.put((array("h", bytes(data)), time.perf_counter()))  # type: ignore[call-overload]
 
         segmenter = Segmenter(self.speech, self.echo)
+        clean = self._cleaned()
         low = False
         dead = 0  # blocks without any sound; a working microphone always has a little
         last_speech = last_block = time.monotonic()
@@ -288,14 +293,17 @@ class Listener:
         ), self._as_before():
             while not self._stop.is_set():
                 try:
-                    block = blocks.get(timeout=0.2)
+                    block, arrived = blocks.get(timeout=0.2)
                 except queue.Empty:
                     if time.monotonic() - last_block > SILENT:  # Windows does not always say that it was unplugged
                         raise OSError("it stopped giving sound") from None
                     continue
                 last_block = time.monotonic()
                 self._heard_any = True
-                if self.muted():  # Do not listen to our own voice.
+                got = clean(block, arrived)
+                block, plays = got or (block, self._plays())
+                itself = self.muted()
+                if itself and not (got and self.echo.known):  # Do not listen to our own voice, unless it can be told from the user's.
                     segmenter.forget()
                     last_speech = time.monotonic()
                     low = self._low(segmenter, low)
@@ -304,7 +312,7 @@ class Listener:
                     self._forget.clear()
                     segmenter.forget()
                 was_active = segmenter.heard
-                utterance = segmenter.feed(block, self._plays())
+                utterance = segmenter.feed(block, plays, itself)
                 low = self._low(segmenter, low)
                 self.level = segmenter.shown_level
                 dead = dead + 1 if dead >= 0 and segmenter.level < 1.5 else -1  # -1: it has given a sound
@@ -340,6 +348,26 @@ class Listener:
         return ""
 
 
+    def _cleaned(self) -> Callable[[array[int], float], tuple[array[int], float] | None]:
+        """What takes the PC's own sound out of a block; None if that is not possible here."""
+        played = self.played
+        try:
+            cleaner = Cleaner(played.tape) if played else None
+        except ImportError:
+            cleaner = None
+        if cleaner is None:
+            return lambda _block, _arrived: None
+        known = played.changed
+
+        def clean(block: array[int], arrived: float) -> tuple[array[int], float] | None:
+            nonlocal known
+            if played.changed != known:  # another loudspeaker sounds different
+                known = played.changed
+                cleaner.canceller.reset()
+            return _safely(cleaner.block, None, block, arrived)  # type: ignore[no-any-return]
+
+        return clean
+
     def _meter(self, ended: threading.Event) -> None:
         """How loud the PC plays, asked often: one moment says little about a twentieth of a second."""
         while not ended.wait(0.01):
@@ -361,12 +389,16 @@ class Listener:
     def _as_before(self) -> Iterator[None]:
         """Whatever happens, the music is not left quiet."""
         ended = threading.Event()
+        if self.played:
+            self.played.start()
         threading.Thread(target=self._meter, args=(ended,), name="sky-meter", daemon=True).start()
         try:
             yield
         finally:
             ended.set()
             _safely(self.quiet, None, False)
+            if self.played:
+                self.played.stop()
 
 
 class Speaker:

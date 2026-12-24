@@ -1,0 +1,208 @@
+"""Takes what this PC plays itself out of the microphone, and leaves the user's voice as it is.
+
+The programs for phone calls also turn the user down while both speak, which is bad for recognising words. Here nothing is turned down: it is
+learnt how the loudspeaker sounds at the microphone (the way through the room), and exactly that is taken off. A Kalman filter in pieces of the
+spectrum, after G. Enzner and P. Vary (2006) and F. Kuech et al. (2014): it learns fast, and hardly at all while the user speaks."""
+
+from __future__ import annotations
+
+import threading
+import time
+from array import array
+from collections import deque
+from collections.abc import Callable
+from typing import Any
+
+RATE = 16_000
+HOP = 400  # samples; 25 ms
+PARTS = 20  # pieces of HOP: half a second for the way through the programs, the air and the room
+KEEPS = 0.9995  # how little the room changes from one step to the next
+NEAR = 16  # samples on each side that a sound between two samples is worked out from
+TRUST = 0.985  # how long it is remembered whether the guesses were good: 2 s
+OTHER = 2.0  # how much what is no echo slows the learning down
+LOOK = 40  # steps (1 s) after which it is looked at whether the two sound devices run equally fast
+WAIT = 0.06  # seconds
+GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
+MOST = 400e-6  # two clocks are never further apart than this
+
+
+def between(np: Any, sound: Any, spots: Any) -> Any:
+    """The sound at spots between its samples."""
+    whole = np.floor(spots).astype(int)
+    reach = np.arange(1 - NEAR, NEAR + 1)
+    away = (spots - whole)[:, None] - reach
+    return (sound[whole[:, None] + reach] * np.sinc(away) * np.cos(np.pi * away / (2 * NEAR)) ** 2).sum(1)
+
+
+class Tape:
+    """What was played, put on at the loudspeaker's clock and read at the microphone's: two sound devices never count quite equally fast.
+    Places on the tape are numbers of samples since it was begun."""
+
+    def __init__(self) -> None:
+        import numpy
+
+        self.np: Any = numpy
+        self.sound = numpy.zeros(2 * NEAR)
+        self.base = -2 * NEAR  # the place of the first sample that is kept
+        self.at: float | None = None  # where the next piece begins, between two samples too
+        self.until = 0.0  # the moment when its end was played
+        self.lock = threading.Lock()
+
+    @property
+    def end(self) -> int:
+        return self.base + len(self.sound)
+
+    def put(self, sound: Any, when: float) -> None:
+        """``when``: the moment of its first sample. Windows gives nothing while nothing plays; that gap is silence."""
+        np = self.np
+        with self.lock:
+            gap = int((when - self.until) * RATE) if self.until else 0
+            if gap > GAP:
+                self.sound = np.concatenate([self.sound, np.zeros(min(gap, LONG))])
+                self.base += max(0, gap - LONG)
+            self.sound = np.concatenate([self.sound, sound])
+            if len(self.sound) > 2 * LONG:
+                self.base += len(self.sound) - LONG
+                self.sound = self.sound[-LONG:].copy()
+            self.until = when + len(sound) / RATE
+
+    def place(self, when: float) -> float:
+        """The place that was played at this moment."""
+        return self.end + (when - self.until) * RATE
+
+    def take(self, count: int, apart: float = 0.0) -> Any:
+        """The next piece. What is not there is silence."""
+        np = self.np
+        with self.lock:
+            at = float(self.at or 0.0)
+            spots = at + np.arange(count) * (1 + apart)
+            self.at = at + count * (1 + apart)
+            first = int(at) - NEAR
+            last = int(self.at) + NEAR + 2
+            a, b = min(max(first, self.base), last), max(min(last, self.end), first)
+            part = self.sound[a - self.base : b - self.base] if b > a else np.zeros(0)
+        if not part.any():
+            return np.zeros(count)
+        return between(np, np.concatenate([np.zeros(a - first), part, np.zeros(last - b)]), spots - first)
+
+
+class Canceller:
+    """Gets the microphone and what was played in the same moment, in pieces of any length that is a multiple of HOP."""
+
+    gain = 0.6
+
+    def __init__(self, parts: int = PARTS, hop: int = HOP) -> None:
+        import numpy
+
+        self.np: Any = numpy
+        self.hop, self.parts = hop, parts
+        self.reset()
+
+    def reset(self) -> None:
+        np, bins = self.np, self.hop + 1
+        self.way = np.zeros((self.parts, bins), complex)
+        self.doubt = np.ones((self.parts, bins))
+        self.played = np.zeros((self.parts, bins), complex)
+        self.other = np.zeros(bins)
+        self.fits = self.weighs = 0.0
+        self.last = np.zeros(self.hop)
+        self.steps = 0
+        self.before = self.way.copy()
+        self.apart = 0.0  # how much faster the loudspeaker's clock runs than the microphone's
+
+    def clean(self, near: array[int], far: Any) -> array[int]:
+        """``far``: what was played, -1 to 1."""
+        np = self.np
+        mic = np.frombuffer(near, np.int16).astype(float) / 32768
+        got = [self._step(mic[i : i + self.hop], far[i : i + self.hop]) for i in range(0, len(mic), self.hop)]
+        return array("h", np.clip(np.concatenate(got) * 32768, -32768, 32767).astype(np.int16).tobytes())
+
+    def _compare(self) -> None:
+        """If what was learnt slides along by itself, it is the clocks and not the room."""
+        np = self.np
+        both = (self.way * np.conj(self.before)).sum(0)
+        self.before = self.way.copy()
+        turn = 2 * np.pi * np.arange(self.hop + 1) / (2 * self.hop)
+        size, low = np.abs(both), turn < 1.6
+        if size.sum() < 1e-9:
+            return
+        weight = size * low
+        slid = -float((weight * turn * np.angle(both)).sum() / ((weight * turn**2).sum() + 1e-12))  # samples later than a second ago
+        if abs(slid) > 0.02:
+            self.doubt += (abs(slid) * turn) ** 2 * np.abs(self.way) ** 2  # what slid away has to be learnt again
+        self.apart = float(np.clip(self.apart - self.gain * slid / (LOOK * self.hop), -MOST, MOST))
+
+    def _step(self, mic: Any, out: Any) -> Any:
+        np, hop = self.np, self.hop
+        self.played = np.roll(self.played, 1, axis=0)
+        self.played[0] = np.fft.rfft(np.concatenate([self.last, out]))
+        self.last = out
+        power = np.abs(self.played) ** 2
+        guess = np.fft.irfft((self.way * self.played).sum(0))[hop:]
+        rest = mic - guess
+        error = np.fft.rfft(np.concatenate([np.zeros(hop), rest]))
+        self.other = 0.8 * self.other + 0.2 * np.abs(error) ** 2  # the user, the fan, and what is not learnt yet
+        gain = self.doubt / ((power * self.doubt).sum(0) + OTHER * self.other + 1e-6)
+        step = np.fft.irfft(gain * np.conj(self.played) * error, axis=1)
+        step[:, hop:] = 0
+        self.way = KEEPS * (self.way + np.fft.rfft(step, axis=1))
+        self.doubt = KEEPS**2 * np.maximum(1 - 0.5 * gain * power, 0.0) * self.doubt + (1 - KEEPS**2) * np.abs(self.way) ** 2 + 1e-9
+        self.steps += 1
+        if self.steps % LOOK == 0 and self.steps > 2 * LOOK:
+            self._compare()
+        # Was the guess, made before this moment was known, really in the microphone? With headphones it is not, and nothing is taken off.
+        self.fits = TRUST * self.fits + float(mic @ guess) / (float(mic @ mic) + 1e-9)
+        self.weighs = TRUST * self.weighs + float(guess @ guess) / (float(mic @ mic) + 1e-9)
+        return mic - min(1.0, max(0.0, self.fits / (self.weighs + 1e-3))) * guess
+
+
+class Cleaner:
+    """The microphone without the loudspeaker, block by block as it comes in."""
+
+    def __init__(self, tape: Tape, now: Callable[[], float] = time.perf_counter, sleep: Callable[[float], object] = time.sleep) -> None:
+        self.tape, self.now, self.sleep = tape, now, sleep
+        self.canceller = Canceller()
+        self._off: deque[float] = deque(maxlen=40)
+        self._still = 0
+        self._behind = 0.0
+
+    def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
+        """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
+        np, tape = self.canceller.np, self.tape
+        if not tape.until:
+            return None
+        for _ in range(int(WAIT / 0.005)):  # what plays now comes a few thousandths of a second later on the tape
+            now = self.now()
+            if tape.until >= arrived or now > arrived + WAIT or now - tape.until > 3 * WAIT:
+                break
+            self.sleep(0.005)
+        self._in_time(len(near), arrived)
+        short = float(tape.at or 0.0) + len(near) + NEAR + 2 - tape.end
+        if short > 0 and self.now() - tape.until < 3 * WAIT:  # Windows gives what it plays later than the microphone gives it
+            self._behind += short
+            tape.at = float(tape.at or 0.0) - short
+        far = tape.take(len(near), self.canceller.apart)
+        self._still = 0 if far.any() else self._still + 1
+        tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
+        loud = float(np.sqrt(np.mean(tens**2)))
+        if self._still > 20:
+            return near, loud
+        return self.canceller.clean(near, far), loud
+
+    def _in_time(self, count: int, arrived: float) -> None:
+        """A block is as old as the newest that ever came in just in time; the others were only held up."""
+        tape = self.tape
+        want = tape.place(arrived) - count - self._behind
+        if tape.at is None:
+            tape.at = want
+        self._off.append(tape.at - want)
+        off = max(self._off)
+        if len(self._off) == 10 and off > 0.001 * RATE and not self.canceller.steps:
+            tape.at -= off
+        elif len(self._off) == 40 and (abs(off) > 0.1 * RATE or (abs(off) > 0.005 * RATE and self._still > 20)):
+            if abs(off) > 0.1 * RATE:  # blocks were lost, or the PC slept
+                self.canceller.reset()
+            tape.at -= off
+        else:
+            return
+        self._off.clear()

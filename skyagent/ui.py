@@ -34,6 +34,7 @@ from . import (
     modes,
     names,
     offline,
+    played,
     product,
     providers,
     sense,
@@ -811,6 +812,7 @@ class App:
             partly=self._partly,
             speech=ears.speech_detector(),
             playing=sound.level,
+            played=played.Played(),
             quiet=lambda low: self.hush.quiet() if low else self.hush.back(),
             on_lost=lambda: self.ui_queue.put(functools.partial(self.write, "The microphone is gone. I listen again as soon as there is one.", "bad")),
             on_dead=lambda: self.ui_queue.put(functools.partial(self.write, "Your microphone gives no sound at all. Is it muted, or switched off in the Windows settings under Privacy → Microphone?", "bad")),
@@ -1063,6 +1065,8 @@ class App:
 
     def _speaking(self, on: bool) -> None:
         if on:
+            if self.speaker.speaking:  # interrupted: let the user speak
+                self.speaker.silence()
             self._look_ahead()
         # While speaking, and then long enough to transcribe and understand it.
         self.hold_until = time.monotonic() + (60 if on else 8)

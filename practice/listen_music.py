@@ -12,6 +12,7 @@ import sys
 import threading
 from array import array
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import numpy as np
@@ -19,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import practice.listen as L  # noqa: E402
 from skyagent import agent as agent_module  # noqa: E402
-from skyagent import ears, instant, sound, spelling, taskbrain, voice  # noqa: E402
+from skyagent import cancel, ears, instant, sound, spelling, taskbrain, voice  # noqa: E402
 from skyagent import echo as echo_module  # noqa: E402
 from skyagent.config import Settings  # noqa: E402
 
@@ -48,6 +49,65 @@ def played(kind: str, seconds: float, chance: random.Random) -> np.ndarray:
     return talk * 0.8 + chords * 0.12 + drums * 0.2
 
 
+class Way:
+    """From the loudspeaker to the microphone. "near": a good loudspeaker in a dry room. "laptop": a small one that distorts, a room with
+    0.4 seconds of echo, and 100 thousandths of a second on the way through the programs and the air."""
+
+    def __init__(self, room: str) -> None:
+        self.hard = room == "laptop"
+        long, fade, late = (0.4, 15, 0.1) if self.hard else (0.12, 35, 0.06)
+        tail = np.exp(-np.arange(int(long * RATE)) / RATE * fade) * np.random.default_rng(2).standard_normal(int(long * RATE))
+        tail[0] = np.sqrt((tail[1:] ** 2).sum()) * 1.5
+        self.tail = np.concatenate([np.zeros(int(late * RATE)), tail / np.sqrt((tail**2).sum())])
+        self.rest = np.zeros(len(self.tail) + BLOCK)
+
+    def loud(self, out: np.ndarray) -> float:
+        return rms(np.convolve(self.speaker(out, float(np.abs(out).max())), self.tail)[: len(out)])
+
+    def speaker(self, far: np.ndarray, top: float) -> np.ndarray:
+        return np.tanh(far / top * 1.5 + 0.1 * (far / top) ** 2) / 1.5 * top if self.hard else far
+
+    def through(self, far: np.ndarray, top: float) -> np.ndarray:
+        whole = np.convolve(self.speaker(far, top), self.tail)
+        self.rest[: len(whole)] += whole
+        now, self.rest = self.rest[:BLOCK].copy(), np.concatenate([self.rest[BLOCK:], np.zeros(BLOCK)])
+        return now
+
+
+class Own:
+    """Sky's canceller, as it runs with real sound devices: pieces of 10 ms come from the loudspeaker in between, the microphone's
+    blocks come late by a changing time, and the two clocks run apart."""
+
+    def __init__(self, drift: float) -> None:
+        self.tape, self.drift, self.done, self.clock = cancel.Tape(), drift, 0.0, 0.0
+        self.cleaner = cancel.Cleaner(self.tape, lambda: self.clock, lambda s: setattr(self, "clock", self.clock + s))
+        self.near = array("h", bytes(2 * BLOCK))
+        self.past, self.chance = np.zeros(2 * cancel.NEAR + BLOCK), random.Random(1)
+
+    def __call__(self, near: array, far: np.ndarray, n: int) -> tuple[array, float | None]:
+        self.past = np.concatenate([self.past, far])[-RATE:]
+        spots = np.arange(self.done, (n + 1) * BLOCK - cancel.NEAR - 1, 1 + self.drift / 1e6)  # places in what was played so far
+        self.done = spots[-1] + 1 + self.drift / 1e6
+        sound = cancel.between(np, self.past, spots - (n + 1) * BLOCK + len(self.past))
+        if sound.any() or self.tape.until:
+            self.tape.put(sound, 100 + spots[0] / RATE)
+        near, self.near = self.near, near  # the block before: this one is still on its way through the programs
+        self.clock = 100 + n * BLOCK / RATE + 0.03 + self.chance.choice([0.0, 0.002, 0.004, 0.012])
+        got = self.cleaner.block(near, self.clock)
+        return got if got else (near, None)
+
+
+def _strands(_: float) -> Any:
+    """The canceller of the browsers (WebRTC), for comparing. It needs pywebrtc-audio, which Sky itself does not."""
+    from pywebrtc_audio import AudioProcessor
+
+    one = AudioProcessor(sample_rate=RATE, echo_cancellation=True)
+    return lambda near, far, _n: (array("h", one.process(np.frombuffer(near, np.int16), (far * 32000).astype(np.int16)).tobytes()), None)
+
+
+cancellers = {"none": lambda _: None, "own": Own, "webrtc": _strands}
+
+
 def meaning(text: str) -> str:
     return repr(instant.parse(text.replace("thirty percent", "30 percent"))).lower().replace("%", " percent")
 
@@ -59,6 +119,10 @@ def main() -> None:
     ask.add_argument("--before", action="store_true")
     ask.add_argument("--alone", action="store_true", help="nobody says anything")
     ask.add_argument("--twice", action="store_true", help="every command is said again a second later, as people do")
+    ask.add_argument("--cancel", default="own", choices=list(cancellers))
+    ask.add_argument("--itself", action="store_true", help="it is Sky that speaks: it stops when it is interrupted")
+    ask.add_argument("--room", default="near", choices=["near", "laptop"])
+    ask.add_argument("--drift", type=float, default=0, help="the clocks of loudspeaker and microphone, in millionths")
     ask.add_argument("--seed", type=int, default=5, help="another talk or song")
     ask.add_argument("-v", action="store_true")
     options = ask.parse_args()
@@ -78,11 +142,9 @@ def main() -> None:
     chance = random.Random(options.seed)
     seconds = 12 + 9 * len(SAY)
     out = played(options.sound, seconds, chance)
-    tail = np.exp(-np.arange(int(0.12 * RATE)) / RATE * 35) * np.random.default_rng(2).standard_normal(int(0.12 * RATE))
-    tail[0] = np.sqrt((tail[1:] ** 2).sum()) * 1.5
-    echo = np.convolve(out, tail / np.sqrt((tail**2).sum()))[: len(out)]
-    echo = np.concatenate([np.zeros(int(0.06 * RATE)), echo])[: len(out)]  # sixty thousandths of a second on the way
-    echo *= 1200 / rms(echo)
+    way = Way(options.room)
+    out = out / way.loud(out) * 1200  # so that it arrives as loud at the microphone
+    top = float(np.abs(out).max())
     user = np.zeros(len(out))
     wanted: list[tuple[float, float, str]] = []
     for i, text in enumerate([] if options.alone else SAY):
@@ -96,20 +158,26 @@ def main() -> None:
         wanted.append((at / RATE, (at + len(wave)) / RATE, text))
     fan = np.random.default_rng(3).standard_normal(len(out)) * 25
 
+    canceller = cancellers[options.cancel](options.drift)
     cutter = voice.Segmenter(ears.speech_detector())
     low, change, dips, got = 1.0, [1.0, 1.0], 0, []
     for n in range(len(out) // BLOCK):
         part = slice(n * BLOCK, (n + 1) * BLOCK)
         change = [change[-1], low]
         ramp = np.linspace(change[0], change[1], BLOCK)
-        mic = user[part] + fan[part] + echo[part] * ramp
+        far = out[part] * ramp
+        mic = user[part] + fan[part] + way.through(far, top)
         late = chance.randrange(-160, 160)  # Windows tells the loudest value of each hundredth of a second, not quite in step
         tens = [np.abs(out[max(0, n * BLOCK + late + 160 * k) :][:160]) for k in range(5)]
-        level = 0.0 if options.before else float(np.sqrt(np.mean([t.max() ** 2 if len(t) else 0 for t in tens])) * change[1])
-        took = cutter.feed(array("h", np.clip(mic, -32000, 32000).astype(np.int16).tobytes()), level)
+        level = 0.0 if options.before else float(np.sqrt(np.mean([t.max() ** 2 / top**2 / 4 if len(t) else 0 for t in tens])) * change[1])
+        near = array("h", np.clip(mic, -32000, 32000).astype(np.int16).tobytes())
+        if canceller is not None:
+            near, heard = canceller(near, far / top / 2, n)
+            level = heard if heard is not None else level
+        took = cutter.feed(near, level, options.itself)
         if cutter.wants_quiet and low == 1.0:
             dips += 1
-        low = sound.LOW if cutter.wants_quiet else 1.0
+        low = (0.0 if cutter.heard else 1.0) if options.itself else sound.LOW if cutter.wants_quiet else 1.0
         if took is not None:
             got.append(((n + 1) * BLOCK / RATE - len(took) / RATE, (n + 1) * BLOCK / RATE, took))
     good, asked, wrong, nothing, false, acted = 0, 0, 0, 0, 0, 0

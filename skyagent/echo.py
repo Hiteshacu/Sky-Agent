@@ -11,6 +11,7 @@ from collections import deque
 HEARD = 0.004  # quieter than this the PC plays nothing
 CLEAR = 2.6  # times as loud as the loudspeaker alone: that is somebody in the room
 DOUBT = 1.2  # so much louder may be somebody
+SURE = 4.0  # times as loud while Sky itself speaks: nothing can be made low then to find out
 STILL = 2.0  # so much louder than the low music, while somebody speaks
 SETTLE = 3  # blocks until the music has become low
 TEST = 8  # blocks in which the voice has to go on then
@@ -65,8 +66,8 @@ class Echo:
         """How loud the microphone would be now with the loudspeaker alone."""
         return self.ratio * max(self._out, default=0.0) if self.playing else 0.0
 
-    def clear(self, level: float) -> bool:
-        return self.known and min(level, sum(self._in) / max(1, len(self._in))) > CLEAR * self.expected
+    def clear(self, level: float, times: float = CLEAR) -> bool:
+        return self.known and min(level, sum(self._in) / max(1, len(self._in))) > times * self.expected
 
     @property
     def maybe(self) -> bool:

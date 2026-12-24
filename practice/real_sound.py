@@ -1,0 +1,136 @@
+"""The PC's own sound taken out of a real microphone stream, on real Windows with a real (or virtual) sound card:
+
+    python practice/real_sound.py
+
+A Windows voice talks out of the loudspeaker all the time, and the microphone hears it: here through a virtual cable, on a desk through the
+air. Another Windows voice gives commands; they are added to the microphone's blocks, because nobody sits in front of this PC. Everything else is
+real: what Windows plays, both clocks, the timing, the listener, the recognition. Needs a loudspeaker and a microphone that hears it."""
+
+import sys
+import tempfile
+import threading
+import time
+import wave
+from array import array
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from skyagent import cancel, ears, instant, played, sound, voice  # noqa: E402
+
+SAY = ["open the calculator", "what time is it", "take a screenshot", "scroll down", "open the settings", "next song", "make it louder", "open my downloads folder"]
+TALK = "The first people who came to this valley built their houses near the river. In the morning they went down to the water. " \
+       "You can open the door and close the window when the summer is over. My father used to say that every new day is a gift. "
+
+
+def said(text: str, which: int) -> np.ndarray:
+    """What one of the voices of Windows says, 16,000 samples a second."""
+    import comtypes.client
+
+    path = Path(tempfile.gettempdir()) / f"sky-said-{which}.wav"
+    stream, speaker = comtypes.client.CreateObject("SAPI.SpFileStream"), comtypes.client.CreateObject("SAPI.SpVoice")
+    stream.Format.Type = 18  # 16 kHz, 16 bit, mono
+    stream.Open(str(path), 3)
+    voices = speaker.GetVoices()
+    speaker.Voice = voices.Item(which % voices.Count)
+    speaker.AudioOutputStream = stream
+    speaker.Speak(text)
+    stream.Close()
+    with wave.open(str(path)) as file:
+        return np.frombuffer(file.readframes(file.getnframes()), np.int16).astype(float)
+
+
+def rms(x: Any) -> float:
+    return float(np.sqrt(np.mean(np.square(np.asarray(x, float)))) + 1e-9)
+
+
+def main() -> int:
+    import comtypes
+    import sounddevice as sd
+
+    comtypes.CoInitialize()
+    print("sound card:", sound.volume(), "%;", [d["name"] for d in sd.query_devices()][:12])
+    if sound.volume() is None:
+        print("There is no sound card here: nothing to test.")
+        return 0
+    ears.download(ears.best_model())
+    hearing = ears.Ears()
+    hearing.load()
+    talk = np.tile(said(TALK, 0), 12)
+    talk *= 6000 / rms(talk)
+    commands = [said(text, 1) for text in SAY]
+    sound.set_volume(100)
+
+    # 1. Is the tape what was played?
+    record = played.Played().start()
+    time.sleep(1.0)
+    print("loopback:", record.why or "open")
+    loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 170]
+    threading.Thread(target=lambda: sd.play(loud, 48000), daemon=True).start()
+    time.sleep(3.0)
+    tape = record.tape
+    print(f"on the tape after 3 s: {len(tape.sound) / cancel.RATE:.1f} s, loudness {rms(tape.sound[-cancel.RATE:]):.4f}; its end is {1000 * (time.perf_counter() - tape.until):.0f} ms old")
+    if rms(tape.sound[-cancel.RATE:]) < 1e-4:
+        print("NOTHING arrived on the tape.")
+        return 1
+    record.stop()
+
+    # 2. The listener with it.
+    levels: list[tuple[float, float, float]] = []
+    clean = cancel.Cleaner.block
+    queue: list[np.ndarray] = []
+    state = {"user": 0.0, "blocks": 0, "ears": []}
+
+    def block(self: cancel.Cleaner, near: array, arrived: float) -> Any:
+        state["ears"].append(rms(near))
+        state["blocks"] += 1
+        user = queue.pop(0) if queue else None
+        if user is not None:
+            level = np.median(state["ears"][-100:]) / 1200 * 1.0
+            near = array("h", np.clip(np.frombuffer(near, np.int16) + user * level, -32768, 32767).astype(np.int16).tobytes())
+        t = time.perf_counter()
+        got = clean(self, near, arrived)
+        if got and user is None:
+            levels.append((rms(near), rms(got[0]), time.perf_counter() - t))
+        state["cleaner"] = self
+        return got
+
+    cancel.Cleaner.block = block  # type: ignore[method-assign]
+    heard: list[tuple[float, bytes]] = []
+    listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played())
+    listener.start()
+    time.sleep(12)
+    right = 0
+    alone = len(heard)
+    for text, wave_ in zip(SAY, commands, strict=True):
+        before = len(heard)
+        wave_ = wave_ * 1200 / rms(wave_[np.abs(wave_) > 300])
+        wave_ = np.concatenate([wave_, np.zeros(-len(wave_) % voice.BLOCK)])
+        queue.extend(wave_.reshape(-1, voice.BLOCK))
+        time.sleep(len(wave_) / voice.SAMPLE_RATE + 4)
+        texts = [t for _, data in heard[before:] for t in hearing.readings(array("h", data[44:]))]
+        wants = instant.parse(text)
+        fits = any(instant.parse(t) == wants or t.lower().strip(".!? ") == text for t in texts)
+        right += fits
+        print("right" if fits else "WRONG", "|", text, "|", texts)
+    listener.stop()
+    sd.stop()
+    if not levels:
+        print("WRONG: nothing was cleaned:", listener.played.why)
+        return 1
+    half = levels[len(levels) // 3 :]
+    gone = 20 * np.log10(np.median([a for a, _, _ in half]) / np.median([b for _, b, _ in half]))
+    cleaner = state["cleaner"]
+    print(f"heard while only the PC spoke: {alone}; commands right {right}/{len(SAY)}; echo {np.median([a for a, _, _ in half]):.0f} -> {np.median([b for _, b, _ in half]):.0f}, {gone:.0f} dB less; "
+          f"clocks apart {cleaner.canceller.apart * 1e6:.0f} millionths; {1000 * np.median([c for _, _, c in half]):.1f} ms for each 50 ms, waiting included")
+    return 0 if right >= len(SAY) - 1 and gone > 10 else 1
+
+
+if __name__ == "__main__":
+    code = main()
+    sys.stdout.flush()
+    import os
+
+    os._exit(code)
