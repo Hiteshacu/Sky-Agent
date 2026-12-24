@@ -24,7 +24,7 @@ LOOK = 40  # steps (1 s) after which it is looked at whether the two sound devic
 WAIT, STILL = 0.15, 0.2  # seconds: so long is waited for what was played; Windows gives nothing for longer than this only if nothing plays
 GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
 HISS = 3e-4  # what is less loud than this says nothing (1 is the loudest)
-SLIP = 160  # samples; the time that Windows tells is not wrong by more
+SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
 MOST = 400e-6  # two clocks are never further apart than this
 
 
@@ -68,7 +68,8 @@ class Tape:
             if len(self.sound) > 2 * LONG:
                 self.base += len(self.sound) - LONG
                 self.sound = self.sound[-LONG:].copy()
-            self.until = when + len(sound) / RATE
+            told, counted = when + len(sound) / RATE, self.until + len(sound) / RATE  # the first is right in the long run, the second is even
+            self.until = told if gap > GAP or not self.until or abs(told - counted) > GAP / RATE else counted + 0.05 * (told - counted)
 
     def place(self, when: float) -> float:
         """The place that was played at this moment."""
@@ -130,11 +131,14 @@ class Canceller:
         until the end of this piece and SLIP samples more, beginning so early that the whole way through the room is in it."""
         np, size = self.np, 1 << 15
         way = np.fft.irfft(self.way, axis=1)[:, : self.hop].reshape(-1)
-        guess = np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) - 2 * SLIP : len(before)]
+        guess = np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) - 2 * SLIP - 1 : len(before)]
+        loud = float(mic @ mic)
+        guess, mic = guess[1:] - 0.9 * guess[:-1], np.append(mic[0], mic[1:] - 0.9 * mic[:-1])  # the high tones tell places better than the deep ones
         like = np.fft.irfft(np.fft.rfft(guess, size) * np.conj(np.fft.rfft(mic, size)), size)[: 2 * SLIP + 1]
+        power = np.concatenate([[0.0], np.cumsum(guess**2)])
+        like = like / np.sqrt((power[len(mic) :][: len(like)] - power[: len(like)]) * float(mic @ mic) + 1e-12)
         best = int(like.argmax())
-        there = guess[best : best + len(mic)]
-        if not 0 < best < 2 * SLIP or float(mic @ mic) < len(mic) * HISS**2 or like[best] < 0.5 * float(np.sqrt((mic @ mic) * (there @ there))):
+        if not 0 < best < 2 * SLIP or loud < len(mic) * HISS**2 or like[best] < 0.5:
             return None
         a, b, c = like[best - 1 : best + 2]
         return SLIP - best - float((a - c) / (2 * (a - 2 * b + c)))
@@ -241,7 +245,7 @@ class Cleaner:
         off = max(self._off)
         if len(self._off) == 10 and off > 0.001 * RATE and not self.canceller.steps:
             tape.at -= off
-        elif len(self._off) == 40 and (abs(off) > 0.1 * RATE or (abs(off) > 0.005 * RATE and self._still > 20)):
+        elif len(self._off) == 40 and (abs(off) > 0.1 * RATE or (off < -0.005 * RATE and self._still > 20)):  # a little ahead does no harm
             if abs(off) > 0.1 * RATE:  # blocks were lost, or the PC slept
                 self.canceller.reset()
             tape.at -= off
