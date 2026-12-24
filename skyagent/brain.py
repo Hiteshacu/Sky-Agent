@@ -10,6 +10,7 @@ For visible MCQs the model can suggest one option letter. Only the screen reader
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import http.client
 import json
@@ -131,6 +132,7 @@ class Brain:
     def __init__(self, on_wait: Callable[[str], object] = lambda _: None) -> None:
         self.on_wait = on_wait
         self.usage = Usage()  # nothing is ever used up
+        self.online: Callable[[], Any] = lambda: None  # the online AI, if the user chose one: it talks and writes too
         self._process: subprocess.Popen[bytes] | None = None
         self._job = self._port = 0
         self._key = ""
@@ -193,7 +195,8 @@ class Brain:
         process, self._process = self._process, None
         if process:
             process.terminate()
-            process.wait(5)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(5)
         if self._job:
             winapi.kernel32.CloseHandle(wintypes.HANDLE(self._job))
             self._job = 0
@@ -215,6 +218,13 @@ class Brain:
         if tools:
             raise GroqError("The offline AI cannot work inside other programs by itself.")
         stop = cancelled or (lambda: False)
+        if (other := self.online()) is not None:
+            try:
+                answer: ChatReply = other.chat((), messages, max_tokens=max_tokens, cancelled=stop, on_text=on_text)
+                return answer
+            except GroqError:
+                if stop() or not installed():
+                    raise  # else the small AI here helps out
         while not self._lock.acquire(timeout=0.1):
             if stop():
                 raise GroqError("Cancelled")

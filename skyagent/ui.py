@@ -23,9 +23,11 @@ from . import (
     brain,
     drawing,
     ears,
+    guard,
     inputs,
     instant,
     jobs,
+    localai,
     look,
     modes,
     names,
@@ -33,11 +35,13 @@ from . import (
     product,
     providers,
     sense,
+    taskbrain,
     voice,
     winapi,
     workshop,
 )
 from .agent import Agent, RunResult
+from .begin import StartDialog
 from .config import Settings, write_log
 from .dialogs import SettingsDialog, WelcomeDialog
 from .fetch import Stopped as Closing
@@ -76,6 +80,9 @@ _COLOR_WORDS = re.compile(
 SLOWER = {"slower", "go slower", "work slower", "slow down", "move slower", "slow down please"}
 FASTER = {"faster", "go faster", "work faster", "speed up", "move faster", "hurry up"}
 _SPEED = re.compile(r"(?:set |change |make )?(?:the |your )?(?:action |mouse )?speed (?:to )?(deliberate|balanced|fast|slow|careful|normal|quick)")
+STUCK = 45  # seconds after "stop" in which a task has to end
+FROZEN = 120  # seconds the window may stand still
+LINES = 1500  # in the window with the conversation
 LOW_QUOTA = 25  # requests left on all of Groq's models together
 
 
@@ -109,9 +116,16 @@ def _plain(text: str) -> str:
 
 
 class App:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, guarded: bool = False, again: bool = False) -> None:
         self.settings = settings
+        self.choosing: StartDialog | None = None
+        self.getting_local = False  # the open source model is being set up
+        self.tell_setup: Callable[..., object] = lambda *_, **__: None
+        self.guarded, self.again = guarded, again  # guard.watch() starts it again if it falls; and it has just done so
         self.root = tk.Tk()
+        self.root.report_callback_exception = lambda _kind, error, _trace: guard.fault("window", error)  # type: ignore[method-assign,assignment]
+        self.root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.turns = 0  # of the window's own loop: it stands still if they do not grow
         self.scale = self.root.winfo_fpixels("1i") / 96
         self.ui_queue: queue.Queue[Callable[[], object]] = queue.Queue()
         self.tasks: queue.Queue[Job] = queue.Queue()
@@ -164,7 +178,9 @@ class App:
         if product.SERVER:
             threading.Thread(target=self._watch_plan, name="sky-plan", daemon=True).start()
         for target in (self._worker, self._router, self._transcriber):
-            threading.Thread(target=target, name=target.__name__, daemon=True).start()
+            threading.Thread(target=guard.forever, args=(target.__name__, target, self.closing.is_set), name=target.__name__, daemon=True).start()
+        threading.Thread(target=self._look_after, name="sky-care", daemon=True).start()
+        guard.when_called(lambda: self.ui_queue.put(self.show_up))
         self.root.after(40, self._pump)
         self.root.after(250, self._track_foreground)
 
@@ -183,6 +199,7 @@ class App:
             menu.add_radiobutton(label=f"{name}: {modes.EXPLAIN[mode]}", variable=self.mode_choice, value=mode, command=functools.partial(self.set_mode, mode))
         menu.add_separator()
         menu.add_command(label="Conversation", command=self.open_conversation)
+        menu.add_command(label="Choose the AI", command=self.choose_ai)
         menu.add_command(label="Settings", command=self.open_settings)
         menu.add_command(label="Show only the symbol", command=lambda: self.panel.fold(True))
         menu.add_separator()
@@ -251,6 +268,8 @@ class App:
         text = text.strip()
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
+        if (lines := int(self.log.index("end-1c").split(".")[0])) > LINES:  # it may run for weeks
+            self.log.delete("1.0", f"{lines - LINES}.0")
         self.log.see("end")
         self.log.configure(state="disabled")
         if self.pending:
@@ -282,6 +301,12 @@ class App:
         if not product.ONLINE_AI:
             self._prepare_offline()
             self.better_hearing()
+            if self.settings.setting_up:
+                self.set_up_local_ai()
+            elif self.settings.task_ai == "laptop":
+                threading.Thread(target=localai.wake, name="sky-ollama", daemon=True).start()
+            if not self.settings.chosen:
+                self.root.after(600, self.choose_ai)
 
     def _watch_plan(self) -> None:
         """A customer's plan is looked up now and then; without internet it goes on for some days."""
@@ -289,6 +314,64 @@ class App:
             if self.settings.activation_key and self.settings.accepted_terms:
                 self.plan_ended = account.may_run(self.settings)
             self.closing.wait(60 if self.plan_ended or not self.settings.activation_key else 6 * 3600)
+
+    def choose_ai(self) -> None:
+        """The window with the two buttons: open source model, or API key."""
+        if self.choosing is not None and self.choosing.window.winfo_exists():
+            self.choosing.window.lift()
+            return
+        self.choosing = StartDialog(self)
+
+    def set_up_local_ai(self, tell: Callable[..., object] = lambda *_, **__: None) -> None:
+        """Get Ollama and the model that the user chose. A lost connection is tried again; ``tell``: the window that shows it."""
+        self.tell_setup = tell
+        if self.getting_local:
+            return
+        self.getting_local = True
+
+        def say(text: str, bad: bool = False) -> None:
+            def show() -> None:
+                self.tell_setup(text, bad=bad)
+                if not (self.busy or self.open_jobs or self.listening):
+                    self.panel.status(text if len(text) < 60 else "Setting up the open source model")
+
+            self.ui_queue.put(show)
+
+        def over() -> bool:
+            return self.closing.is_set() or not self.settings.setting_up
+
+        def work() -> None:
+            last = ""
+
+            def progress(what: str, percent: int) -> None:
+                nonlocal last
+                text = f"{what}…" if percent < 0 else f"Getting {what}: {percent}%"
+                if text != last:
+                    last = text
+                    say(text)
+
+            told = ""
+            while not over():
+                model = self.settings.setting_up
+                try:
+                    localai.set_up(model, progress, over)
+                    say("Trying it out…")
+                    line = "\n".join(taskbrain.check(self.settings))
+                    self.settings.setting_up = ""
+                    self.settings.save()
+                    say(line or "✓ Ready", bad=line.startswith("✗"))
+                    self.ui_queue.put(functools.partial(self.write, line or "✓ The open source model is ready.", "bad" if line.startswith("✗") else ""))
+                except Closing:
+                    break
+                except (OSError, ValueError) as error:
+                    if str(error) != told:
+                        told = str(error)
+                        self.ui_queue.put(functools.partial(self.write, f"The open source model is not ready yet: {error}. I will try again; simple commands work meanwhile.", "bad"))
+                    say(f"Not ready yet: {error}", bad=True)
+                    self.closing.wait(60)
+            self.getting_local = False
+
+        threading.Thread(target=work, name="sky-local-ai", daemon=True).start()
 
     def _prepare_offline(self) -> None:
         """Get the speech recognition and the AI at the first start. Typed commands work meanwhile; a lost connection is tried again."""
@@ -531,6 +614,7 @@ class App:
                     else:
                         result = agent.run(job.text, control, job.plan, job.spoken, job.mode)
                 except Exception as error:  # noqa: BLE001 - keep the app alive on a bug.
+                    guard.fault("task", error)
                     result = RunResult(f"Unexpected error: {error!r}", False)
                 self.busy = False
                 self.control = None
@@ -638,8 +722,9 @@ class App:
         for request in self.waiting:
             request.done.set()
         self.waiting.clear()
-        if self.control:
-            self.control.stop()
+        if control := self.control:
+            control.stop()
+            self.root.after(STUCK * 1000, lambda: self._really_stopped(control))
         if self.pending:
             self._answer(None if self.pending.kind == "ask" else False)
 
@@ -663,6 +748,7 @@ class App:
             early=self._early,
             partly=self._partly,
             speech=ears.speech_detector(),
+            on_lost=lambda: self.ui_queue.put(functools.partial(self.write, "The microphone is gone. I listen again as soon as there is one.", "bad")),
             on_dead=lambda: self.ui_queue.put(functools.partial(self.write, "Your microphone gives no sound at all. Is it muted, or switched off in the Windows settings under Privacy → Microphone?", "bad")),
         )
         self._prepare_ears()
@@ -1207,25 +1293,66 @@ class App:
         return bool(hwnd) and winapi.window_pid(hwnd) == winapi.own_process_id()
 
     def _track_foreground(self) -> None:
+        try:
+            self._see_foreground()
+        except Exception as error:  # noqa: BLE001 - looked at again in a moment
+            guard.fault("foreground", error)
+        finally:
+            self.root.after(250, self._track_foreground)
+
+    def _see_foreground(self) -> None:
         hwnd = winapi.root_window(winapi.foreground_window())
         if hwnd and not self.owns(hwnd) and not winapi.recording_toolbar(hwnd) and (winapi.is_app_window(hwnd) or winapi.is_desktop(hwnd)):
             self.last_target = hwnd
         if self.drawn_on and self.drawn_on != self._where():
             self.clear_drawings()  # they belong to another window or page
-        self.root.after(250, self._track_foreground)
 
     def _pump(self) -> None:
-        while True:
-            try:
-                job = self.ui_queue.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                job()
-            except tk.TclError:
-                pass
-        self._give_back()
-        self.root.after(40, self._pump)
+        """What the other threads want to show. One fault in it must not make the window stand still."""
+        self.turns += 1
+        try:
+            while True:
+                try:
+                    job = self.ui_queue.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    job()
+                except tk.TclError:
+                    pass
+                except Exception as error:  # noqa: BLE001
+                    guard.fault("window", error)
+            self._give_back()
+        except Exception as error:  # noqa: BLE001
+            guard.fault("window", error)
+        finally:
+            if not self.closing.is_set():
+                self.root.after(40, self._pump)
+
+    # ------------------------------------------------------------ staying alive
+
+    def _look_after(self) -> None:
+        """Every few seconds: are the window and the keyboard shortcuts still there?"""
+        last, still = -1, 0
+        while not self.closing.wait(5):
+            guard.safely("hooks", self.hooks.check)
+            still = still + 1 if self.turns == last else 0
+            last = self.turns
+            if still * 5 >= FROZEN:
+                still = 0
+                if self.guarded:
+                    guard.start_again("the window stood still")
+                guard.note("the window stands still")
+
+    def _really_stopped(self, control: Control) -> None:
+        """The user said stop, but another program may hold the task in a call that never returns."""
+        if self.busy and self.control is control and self.guarded:
+            guard.start_again("a task did not stop")
+
+    def show_up(self) -> None:
+        """The user started the program again although it runs: here it is."""
+        self.panel.fold(False)
+        self.panel.say("I am here already. Press Ctrl+Space and talk, or click here and type.", seconds=6)
 
     def open_settings(self) -> None:
         if self.dialog and self.dialog.window.winfo_exists():
@@ -1246,7 +1373,9 @@ class App:
         self.root.destroy()
 
     def run(self) -> None:
-        if self.agent:
+        if self.again:
+            self.panel.say("Something went wrong inside me, so I started again. If you were in the middle of something, please say it once more.", bad=True)
+        elif self.agent:
             self.panel.say("Hi! What shall I do?", said="Press Ctrl+Space and talk, or click here and type.", seconds=9)
         self.root.mainloop()
 
@@ -1285,15 +1414,28 @@ class _Host:
     def confirm(self, description: str, level: Level, countdown: int) -> bool:
         request = _Request("confirm", description, level, countdown)
         request.control = self.app.control
-        self.app.ui_queue.put(lambda: self.app.show_confirm(request))
-        request.done.wait()
+        self._ask_there(self.app.show_confirm, request)
         return bool(request.answer)
+
+    def _ask_there(self, show: Callable[[_Request], None], request: _Request) -> None:
+        """Wait for the answer. If the question cannot be shown, that is a "no", not a wait without an end."""
+
+        def present() -> None:
+            try:
+                show(request)
+            except Exception:
+                request.done.set()
+                raise
+
+        self.app.ui_queue.put(present)
+        while not request.done.wait(1):
+            if self.app.closing.is_set():
+                return
 
     def ask(self, question: str) -> str | None:
         request = _Request("ask", question)
         request.control = self.app.control
-        self.app.ui_queue.put(lambda: self.app.show_question(request))
-        request.done.wait()
+        self._ask_there(self.app.show_question, request)
         return request.answer if isinstance(request.answer, str) else None
 
     def point(self, x: int, y: int, note: str = "") -> None:

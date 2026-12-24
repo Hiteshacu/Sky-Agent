@@ -8,12 +8,19 @@
 
 from __future__ import annotations
 
+import sys
+
+if __name__ == "__main__" and len(sys.argv) == 1:  # the normal start: before anything large is loaded
+    from . import guard
+
+    sys.exit(guard.watch())
+
 import argparse
 import io
-import sys
+import os
 import time
 
-from . import drawing, modes, product, providers, winapi
+from . import drawing, guard, modes, product, providers, winapi
 from .agent import Agent
 from .config import DATA_DIR, Settings
 
@@ -120,6 +127,8 @@ def main() -> int:
     parser.add_argument("--mode", choices=list(modes.NAMES), help="how --task works (default: the mode in Settings)")
     parser.add_argument("--delay", type=float, default=3.0, help="seconds to switch windows before --task starts")
     parser.add_argument("--doctor", action="store_true", help="check the setup")
+    parser.add_argument(guard.INSIDE, action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(guard.AGAIN, action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -165,9 +174,20 @@ def main() -> int:
             print(f"  {index}. {step}")
         return 0 if result.success else 1
 
-    from .ui import App
+    guard.begin()
+    guard.catch_all()
+    guard.hold()
+    try:
+        from .ui import App
 
-    App(settings).run()
+        App(settings, guarded=options.inside, again=options.again).run()
+    except Exception as error:  # noqa: BLE001 - written down, and the outer process starts it again
+        guard.fault("start", error)
+        if not options.inside:
+            raise
+        os._exit(guard.FAULT)
+    if options.inside:
+        os._exit(0)  # the parts of Windows that are still loaded may fall while Python tidies up; that is no crash
     return 0
 
 

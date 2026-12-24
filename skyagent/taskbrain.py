@@ -7,6 +7,7 @@ picked the right control 15 times, which is not enough for a task of ten steps.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import re
@@ -21,7 +22,7 @@ from typing import Any
 
 from . import groq, providers
 from .config import Settings
-from .groq import GroqError
+from .groq import ChatReply, GroqError
 
 CHOICES = ("laptop", "online", "off")  # Settings: which AI does longer tasks
 HOST, PORT = "127.0.0.1", 11434
@@ -29,12 +30,14 @@ CONTEXT = 8192
 KEEP = "30m"  # how long the model stays in memory after a task
 _last_warm = [-1e9]  # when the model was last loaded ahead
 ONLINE = "nvidia"  # the online service for tasks, unless the user chose another one
-SERVICES = ("nvidia", "gemini", "openrouter", "zai", "own")  # own: an address the user typed in
+SERVICES = ("claude", "openai", "grok", "nvidia", "gemini", "openrouter", "zai", "own")  # own: an address the user typed in
 _says_no: dict[str, int] = {}  # how many of the extras a model refused, so that each is offered only once
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
+_NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
+_NOT_FOR_WORDS = re.compile(r"image|imagine|audio|realtime|video|voice|embed|transcri|tts|moderation|search|instruct|build|codex", re.IGNORECASE)
 _MAY_BE_MISSING = ("seen", "note", "enter", "then", "proof", "result")  # it can go on without these
 _found: tuple[float, list[str]] = (-1e9, [])
 
@@ -188,17 +191,24 @@ class TaskBrain:
         """The chosen model; if it is gone or too busy, the other ones of the same service."""
         why = "no answer"
         others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS else ()
-        for model in dict.fromkeys((self.model, *others)):
+        waiting = list(dict.fromkeys((self.model, *others)))
+        gone = 0  # models this service does not know (any more)
+        tried: set[str] = set()
+        while waiting:
+            model = waiting.pop(0)
+            tried.add(model)
             known = f"{self._base} {model}"
             refused = _says_no.get(known, 0)
             waited = 0
             while True:
                 if stop():
                     raise GroqError("Cancelled")
-                body = {"model": model, "messages": list(messages), **_extras(refused, deep, most)}
-                status, reply, pause = self._post(body, stop, SLOWEST if deep else QUICKEST)
+                began = time.monotonic()
+                status, reply, pause = self._post(self._body(model, messages, refused, deep, most), stop, SLOWEST if deep else QUICKEST)
                 if status == 200:
                     _says_no[known] = refused
+                    if isinstance(reply, dict) and reply.get("stop_reason") == "refusal":
+                        raise GroqError(f"{self._at} declined to help with this.")
                     text, cut = _words_of(reply)
                     if text.strip():
                         return text
@@ -206,27 +216,65 @@ class TaskBrain:
                         deep = False
                         continue
                     why = "an empty answer"
+                elif status and _NO_MONEY.search(str(reply)):
+                    page = providers.PROVIDERS[self._service].key_page if self._service in providers.PROVIDERS else ""
+                    raise GroqError(f"There is no credit left at {self._at}. Please add some there" + (f" ({urllib.parse.urlsplit(page).hostname})" if page else "") + ", or choose another AI in Settings, Tasks.")
                 elif status in (401, 403):
                     raise GroqError(f"{self._at} did not accept the key. Please check it in Settings, Tasks.")
                 elif status in (400, 422) and refused < 2:  # this model does not know the switch for thinking, or only the newer names
                     refused += 1
                     continue
-                elif status == 429 and waited < 3:
-                    waited += 1
-                    ends = time.monotonic() + min(pause or 5.0 * waited, 30)
+                elif (status == 429 and waited < 3) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
+                    waited += 1  # busy, or the line was gone for a moment
+                    ends = time.monotonic() + min(pause or (5.0 if status == 429 else 2.0) * waited, 30)
                     while time.monotonic() < ends and not stop():
                         time.sleep(0.1)
                     continue
                 else:
-                    why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
+                    gone += status == 404
+                    why = "too many requests a minute" if status == 429 else f"error {status}" if status else "no connection to it" if "URLError" in str(reply) else str(reply)
                 break
+            if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
+                waiting = [m for m in self.offered(stop) if m not in tried and m[:4] == others[0][:4]][:2]
         raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.")
 
-    def _post(self, body: Mapping[str, Any], stop: Callable[[], bool], patience: float) -> tuple[int, Any, float]:
-        """(status, answer, seconds to wait) from the service; status 0 if it could not be reached. Esc does not wait for it."""
+    def offered(self, stop: Callable[[], bool] = lambda: False) -> list[str]:
+        """The models this service has for this key, the newest first; empty if it does not say."""
+        status, reply, _ = self._post(None, stop, 20.0)
+        found = reply.get("data") if status == 200 and isinstance(reply, dict) else None
+        rows = [r for r in found or [] if isinstance(r, dict) and r.get("id") and not _NOT_FOR_WORDS.search(str(r["id"]))]
+        rows.sort(key=lambda r: str(r.get("created_at") or r.get("created") or ""), reverse=True)
+        return [str(r["id"]) for r in rows]
+
+    def _body(self, model: str, messages: Sequence[Mapping[str, Any]], refused: int, deep: bool, most: int) -> dict[str, Any]:
+        """The question as this service wants it. ``refused``: how much of what is special was not taken."""
+        if self._service != "claude":
+            return {"model": model, "messages": list(messages), **_extras(self._service, refused, deep, most)}
+        told = "\n\n".join(str(m["content"]) for m in messages if m["role"] == "system")
+        body: dict[str, Any] = {
+            "model": model, "max_tokens": most + THOUGHTS,  # its thoughts count too
+            # The same instructions begin every step: Claude keeps them for a few minutes, which is quicker and cheaper.
+            "system": [{"type": "text", "text": told, "cache_control": {"type": "ephemeral"}}],
+            "messages": [dict(m) for m in messages if m["role"] != "system"] or [{"role": "user", "content": "Go on."}],
+        }  # fmt: skip
+        if refused < 2:
+            body["output_config"] = {"effort": "medium" if deep else "low"}
+        if refused < 1 and "haiku" not in model:
+            body["fallbacks"] = "default"  # another Claude answers if this one declines something harmless
+        return body
+
+    def _post(self, body: Mapping[str, Any] | None, stop: Callable[[], bool], patience: float) -> tuple[int, Any, float]:
+        """(status, answer, seconds to wait) from the service; status 0 if it could not be reached. Esc does not wait for it.
+        Without a body: the list of its models."""
+        if self._service == "claude":
+            path, who = "/messages", {"x-api-key": self._key, "anthropic-version": "2026-10-21"}
+            if body and "fallbacks" in body:
+                who["anthropic-beta"] = "server-side-fallback-2026-07-01"
+        else:
+            path, who = "/chat/completions", {"Authorization": f"Bearer {self._key}"}
         request = urllib.request.Request(
-            self._base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
-            {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
+            self._base.rstrip("/") + (path if body else "/models"), json.dumps(body).encode() if body else None,
+            {**who, "Content-Type": "application/json", "Accept": "application/json", "User-Agent": groq.USER_AGENT},
         )  # fmt: skip
         got: list[tuple[int, Any, float]] = []
 
@@ -236,7 +284,10 @@ class TaskBrain:
                     got.append((200, json.loads(reply.read()), 0.0))
             except urllib.error.HTTPError as error:
                 pause = str(error.headers.get("Retry-After") or "") if error.headers else ""
-                got.append((error.code, None, float(pause) if pause.replace(".", "", 1).isdigit() else 0.0))
+                told = ""
+                with contextlib.suppress(OSError, ValueError, AttributeError, KeyError, http.client.HTTPException):
+                    told = error.read(2000).decode(errors="replace")
+                got.append((error.code, told, float(pause) if pause.replace(".", "", 1).isdigit() else 0.0))
             except (OSError, ValueError, http.client.HTTPException) as error:
                 got.append((0, type(error).__name__, 0.0))
 
@@ -248,9 +299,19 @@ class TaskBrain:
                 raise GroqError("Cancelled")
         return got[0] if got else (0, "no answer", 0.0)
 
+    def chat(self, models: Sequence[str], messages: Sequence[Mapping[str, Any]], tools: Any = None, max_tokens: int = 700, temperature: float = 0.2,
+             cancelled: Callable[[], bool] | None = None, on_text: Callable[[str], object] | None = None, **_: Any) -> ChatReply:
+        """Free words instead of a form: a talk, a letter, a summary. The same call as brain.Brain.chat, online only."""
+        text = self._online(messages, cancelled or (lambda: False), max_tokens, False).strip()
+        if on_text:
+            on_text(text)
+        return ChatReply(self.model, text, [], {}, {})
 
-def _extras(refused: int, deep: bool, most: int) -> dict[str, Any]:
+
+def _extras(service: str, refused: int, deep: bool, most: int) -> dict[str, Any]:
     """What goes with a question, from all to nothing special: services know different switches."""
+    if service in ("openai", "grok"):  # they think first unless they are told how much
+        return {"max_completion_tokens": most + THOUGHTS, **({"reasoning_effort": "medium" if deep else "low"} if refused == 0 else {})} if refused < 2 else {"max_tokens": most + THOUGHTS}
     if refused == 0:
         return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}}
     if refused == 1:
@@ -262,7 +323,7 @@ def place(service: str, address: str = "") -> str:
     """Where the text of the screen goes, in words for the user."""
     if service == "own":
         return urllib.parse.urlsplit(address).hostname or "your own service"
-    return "NVIDIA" if service == "nvidia" else providers.PROVIDERS[service].title
+    return "NVIDIA" if service == "nvidia" else providers.PROVIDERS[service].title.partition(" (")[0]
 
 
 def address_fault(address: str) -> str:
@@ -281,6 +342,8 @@ def address_fault(address: str) -> str:
 
 def _words_of(reply: Any) -> tuple[str, bool]:
     """(the answer without the thoughts before it, whether it was cut off)."""
+    if isinstance(reply, dict) and isinstance(reply.get("content"), list):  # Claude: a row of parts, thoughts among them
+        return "".join(str(p.get("text") or "") for p in reply["content"] if isinstance(p, dict) and p.get("type") == "text"), reply.get("stop_reason") == "max_tokens"
     try:
         choice = reply["choices"][0]
         text = str(choice["message"].get("content") or "")
@@ -323,7 +386,7 @@ def fitted(answer: Mapping[str, Any], form: Mapping[str, Any]) -> dict[str, Any]
         elif part["type"] == "string" and not isinstance(value, str):
             value = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
         if "enum" in part and value not in part["enum"]:
-            value = next((e for e in part["enum"] if e.lower() == str(value).strip(" .").lower().replace(" ", "_")), None)
+            value = next((e for e in part["enum"] if str(e).lower() in (plain := str(value).strip(" .").lower(), plain.replace(" ", "_"))), None)
             if value is None:
                 return None
         result[name] = value
@@ -347,6 +410,11 @@ def choose(settings: Settings) -> TaskBrain | None:
         model = wanted if wanted in here else here[0] if here else ""
         return TaskBrain(model, False) if model else None
     return None
+
+
+def talker(settings: Settings) -> TaskBrain | None:
+    """The AI for talks and letters, if the user chose an online one; else the small one on this PC does them (brain.py)."""
+    return choose(settings) if settings.task_ai == "online" else None
 
 
 def check(settings: Settings) -> list[str]:
@@ -373,5 +441,5 @@ def about(settings: Settings) -> str:
         if settings.task_service == "own":
             fault = address_fault(settings.own_api_address)
             return "Online tasks with your own service need its address, a model and a key." + (f" The address does not fit: {fault}." if fault and settings.own_api_address else "")
-        return f"Online tasks need {'an NVIDIA key' if settings.task_service not in SERVICES or settings.task_service == ONLINE else 'a key for ' + providers.PROVIDERS[settings.task_service].title}."
-    return "No AI for longer tasks was found on this laptop. It needs Ollama with a model such as qwen3.5:9b (6.6 GB) and a good graphics card."
+        return f"Online tasks need {'an NVIDIA key' if settings.task_service not in SERVICES or settings.task_service == ONLINE else 'a key for ' + place(settings.task_service)}."
+    return "No AI for longer tasks was found on this laptop. Click ⋯ and “Choose the AI”: I can set one up (about 9 GB), or you add an API key."

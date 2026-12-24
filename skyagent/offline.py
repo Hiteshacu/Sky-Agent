@@ -60,7 +60,7 @@ _ABLE_TO = re.compile(  # "can you open apps?" asks what Sky can do; "can you op
     r"(?:apps?|applications?|programs?|websites?|sites?|files?|folders?|messages?|e-?mails?|mails?|things?|stuff|tabs?|windows|browsers?|buttons?|videos|songs|anything|everything|laptop|computer|pc|the web|the internet|online)(?: and \w+)?(?: for me| on my laptop| on this laptop| in chrome)?", re.IGNORECASE)
 ABILITIES = (
     "I talk with you, and I work on this laptop with my own pointer: open and close apps, tabs and windows, scroll, click what you name, search the web, write WhatsApp messages and emails, "
-    "read and sum up a page, write texts into Notepad, and research a topic in your browser. Say “remember that …” and I keep it. The AI runs on this laptop; nothing is sent to an AI company.")
+    "read and sum up a page, write texts into Notepad, and research a topic in your browser. Say “remember that …” and I keep it. Which AI thinks for me, one on this laptop or an online one with your key, you choose in Settings under Tasks.")
 _FIRST_WORDS = (  # until the AI has been downloaded
     (re.compile(r"(?:hi|hello|hey|good|namaste)\b.{0,30}", re.IGNORECASE), "Hello! Tell me what to do, for example “open Chrome” or “message Ravi on WhatsApp saying I am late”."),
     (re.compile(r"(?:thanks?|great|nice|well done|super|awesome|perfect)\b.{0,30}", re.IGNORECASE), "You're welcome."),

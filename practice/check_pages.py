@@ -30,7 +30,7 @@ FIXED={
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;",then=ON),
  step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())",then=ON),{"why":"halves","answer":"C"},step("click","Finish quiz"),ok],
 "seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
- step("click","View seats",row="Coast K"),{"best_1":2,"next_1":3,"place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
+ step("click","View seats",row="Coast K"),{"best_1":"Seat L5","next_1":"Seat L6","place":"B","why":"cheapest at ₹520 and overnight"},ok]}  # the day and the other three buses need no AI
 class Fixed:
     title="fixed answers"; online=False
     def __init__(self,answers): self.answers=list(answers); self.half=len(answers)//2

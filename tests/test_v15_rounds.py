@@ -93,7 +93,7 @@ class OneRowAfterTheOther(test_v15.LongerTasks):
         return self.run_task(task, *answers), self.ai
 
     def test_all_are_opened_after_one_answer(self) -> None:
-        result, mind = self.run_it("list all the buses and suggest me the best seats", step("click", 2), {"best_1": 2, "next_1": 3, "place": "B", "why": "cheapest at ₹520"})
+        result, mind = self.run_it("list all the buses and suggest me the best seats", step("click", 2), {"best_1": "Seat A2", "next_1": "Seat A3", "place": "B", "why": "cheapest at ₹520"})
         self.assertEqual(self.seen, list(self.BUSES))
         self.assertEqual(len(mind.steps), 1)
         for bus in self.BUSES:
@@ -102,7 +102,7 @@ class OneRowAfterTheOther(test_v15.LongerTasks):
         self.assertNotIn("₹", mind.checks[0].partition("LIST 1")[2].partition("PLACES")[0], "the same seats at another price are weighed once")
 
     def test_a_number_that_stood_nowhere_is_not_told(self) -> None:
-        result, _ = self.run_it("list all the buses and suggest me the best seats", step("click", 2), {"best_1": 2, "next_1": 0, "place": "B", "why": "only ₹310 at 09:00"})
+        result, _ = self.run_it("list all the buses and suggest me the best seats", step("click", 2), {"best_1": "Seat A2", "next_1": "none", "place": "B", "why": "only ₹310 at 09:00"})
         self.assertNotIn("310", result.summary)
 
     def test_one_bus_is_only_one(self) -> None:

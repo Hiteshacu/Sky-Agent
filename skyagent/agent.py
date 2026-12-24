@@ -48,6 +48,7 @@ from . import (
     sense,
     skills,
     talk,
+    taskbrain,
     winapi,
     wishes,
 )
@@ -234,6 +235,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self.host = host
         others = settings.other_keys()
         self.brain = Brain(lambda m: host.status(m, "waiting"))
+        self.brain.online = lambda: taskbrain.talker(self.settings)  # looked up each time: the user may change it
         self.groq: Any = Groq(
             settings.api_key, on_wait=lambda m: host.status(m, "waiting"), others=others,
             thinkers=providers.models(others, settings.local_model), device=settings.device_id,
@@ -915,20 +917,24 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             told = [t for part in re.split(r"[.!?;]\s+|,?\s+and\s+(?=(?:i|i'm|my)\b)", words, flags=re.IGNORECASE) if (t := self.mind.learn(part)) is not None]
             if told and all(told) and len(words) < 160:
                 text = "\n".join(told)
-            elif not brain.installed() and (fixed := offline.first_words(words)):
+            elif not self._thinks() and (fixed := offline.first_words(words)):
                 text = fixed
             else:
                 self.host.status("Thinking…")
                 show = getattr(self.host, "answering", lambda _: None)
                 text = talk.reply(self.brain, self.mind, words, self.settings.about_me, lambda: control.stopped, show, step.kind == "groq")
-                note = "\n(I will remember this.)" if told else offline.UNSURE if step.kind == "groq" else ""
+                note = "\n(I will remember this.)" if told else offline.UNSURE if step.kind == "groq" and taskbrain.talker(self.settings) is None else ""
                 self._save_result(text)  # "write that in Notepad"
         steps.append(f"answered: {text[:200]}")
         return RunResult(text + note, True, steps)
 
+    def _thinks(self) -> bool:
+        """Is there an AI for talks and letters: the small one here, or the online one that the user chose?"""
+        return brain.installed() or taskbrain.talker(self.settings) is not None
+
     def warm_up(self) -> None:
         """Have the AI in memory before the first question comes; on a small laptop only when it is needed."""
-        if product.ONLINE_AI or not brain.installed() or ears.memory_gb() < 6 or self._warming.locked():
+        if product.ONLINE_AI or taskbrain.talker(self.settings) is not None or not brain.installed() or ears.memory_gb() < 6 or self._warming.locked():
             return
 
         def work() -> None:
@@ -969,7 +975,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         idea = None
         if not wants and self.mind.talking() and len(words.split()) <= 6:
             return self._answer(Step("talk", words), control, steps)  # "another one", "and in winter": the conversation goes on
-        if self.mode != modes.BACKGROUND and brain.installed() and 1 < len(words.split()) <= 25:
+        if self.mode != modes.BACKGROUND and self._thinks() and 1 < len(words.split()) <= 25:
             self.host.status("Understanding…")
             idea = reword.suggest(self.brain, talk.words_of(words), lambda: control.stopped)
         if idea and not (idea.sure and wants):

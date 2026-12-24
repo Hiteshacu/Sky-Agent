@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import product, providers
+from . import lock, product, providers
 
 DATA_DIR = product.data_dir()
 SETTINGS_FILE = DATA_DIR / "settings.json"
+_saving = threading.Lock()
 
 
 @dataclass
@@ -29,6 +31,9 @@ class Settings:
     nvidia_api_key: str = ""
     zai_api_key: str = ""
     openrouter_api_key: str = ""
+    claude_api_key: str = ""  # these three cost money: only for longer tasks, and only if chosen there
+    openai_api_key: str = ""
+    grok_api_key: str = ""
     deepgram_api_key: str = ""  # voice only
     # Services whose key may be taken from this PC's environment variables, e.g. ["nvidia"].
     keys_from_this_pc: list[str] = field(default_factory=list)
@@ -37,6 +42,8 @@ class Settings:
     # On: the other services do everything first, also the work on the screen; Groq is the backup.
     others_first: bool = False
     task_ai: str = "laptop"  # who does longer tasks: laptop (a capable model in Ollama) | online (only if switched on) | off
+    chosen: bool = False  # the user has answered the first window: AI on this laptop, or an API key
+    setting_up: str = ""  # the model that is being loaded for this laptop, so that it goes on after a restart
     task_service: str = "nvidia"  # which online service: one of taskbrain.SERVICES
     task_model: str = ""  # which of its models; empty: the first one in providers.py
     own_api_address: str = ""  # any other service that speaks the same protocol as OpenAI: https://.../v1
@@ -102,18 +109,35 @@ class Settings:
 
     @classmethod
     def load(cls) -> Settings:
-        try:
-            data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return cls()
-        known = {f.name for f in fields(cls)}
+        data: dict[str, object] = {}
+        for file in (SETTINGS_FILE, SETTINGS_FILE.with_suffix(".old")):  # the second one if the power went off while saving
+            try:
+                read = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(read, dict):
+                data = read
+                break
+        plain = asdict(cls())
+        known = {n for n, v in plain.items() if n in data and _same_kind(data[n], v)}  # a wrong value must not stop the program
         if "resume_seconds" not in data and data.get("mark_color") == "yellow":
             del data["mark_color"]  # the old standard colour, not the user's choice
-        return cls(**{k: v for k, v in data.items() if k in known})
+        return cls(**{k: lock.open_(str(v)) if k.endswith("_key") else v for k, v in data.items() if k in known})  # type: ignore[arg-type]
 
     def save(self) -> None:
+        """Never a half written file: the new one is written beside it and takes its place in one go. Keys are locked to
+        this Windows account, so that a copied file is worth nothing elsewhere."""
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        SETTINGS_FILE.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        text = json.dumps({n: lock.close(v) if n.endswith("_key") and v else v for n, v in asdict(self).items()}, indent=2)
+        new = SETTINGS_FILE.with_suffix(".new")
+        with _saving:
+            for target in (SETTINGS_FILE, SETTINGS_FILE.with_suffix(".old")):  # twice the same, so that a removed key is gone from both
+                new.write_text(text, encoding="utf-8")
+                os.replace(new, target)
+
+
+def _same_kind(value: object, plain: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) if isinstance(plain, (int, float)) and not isinstance(plain, bool) else type(value) is type(plain)
 
 
 def keys_on_this_pc() -> dict[str, str]:

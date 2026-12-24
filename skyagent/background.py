@@ -56,16 +56,6 @@ def _pattern(element: Any, pattern_id: int, name: str) -> Any:
         return None
 
 
-class _LastInput(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-
-def _seconds_since_input() -> float:
-    info = _LastInput(cbSize=ctypes.sizeof(_LastInput))
-    user32.GetLastInputInfo(ctypes.byref(info))
-    return ((winapi.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
-
-
 def _give_back(hwnd: int) -> None:
     """Return the focus at once, without the Alt tap that would open a menu in the user's app."""
     # Windows only lets the program that sent the latest input change the front window; a mouse
@@ -93,7 +83,7 @@ def keeping_focus(target: int, control: Control) -> Iterator[None]:
         yield
         return
     deadline = time.monotonic() + 5
-    while _seconds_since_input() < 0.4 and time.monotonic() < deadline:
+    while winapi.idle_seconds() < 0.4 and time.monotonic() < deadline:
         control.sleep(0.05)
     finished = threading.Event()
     pid = winapi.window_pid(target)

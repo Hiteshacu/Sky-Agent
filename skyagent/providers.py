@@ -20,6 +20,7 @@ class Provider:
     models: tuple[str, ...]  # best first; one that is gone or used up is skipped
     seeing: tuple[str, ...]  # models that accept pictures
     terms: str  # what the free tier does with your data
+    paid: bool = False  # costs money with every step: only for the tasks, and only if the user chose it (taskbrain.py)
 
 
 PROVIDERS: dict[str, Provider] = {
@@ -56,6 +57,23 @@ PROVIDERS: dict[str, Provider] = {
         ("google/gemma-4-31b-it:free", "openrouter/free"),
         "Free models are run by other companies, which may keep what is sent.",
     ),
+    # The paid ones. The names of the models are from Anthropic's documentation and the packages "openai" 3.76 and "xai-sdk"
+    # 1.21 (24 December 2026); a name that is gone is skipped, and then the service is asked what it has.
+    "claude": Provider(
+        "Claude (Anthropic)", "https://api.anthropic.com/v1", ("ANTHROPIC_API_KEY",), "https://platform.claude.com/settings/keys",
+        ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"), (),
+        "Paid: every step costs a little. A Claude subscription does not count here; the API has its own credit.", True,
+    ),
+    "openai": Provider(
+        "ChatGPT (OpenAI)", "https://api.openai.com/v1", ("OPENAI_API_KEY",), "https://platform.openai.com/api-keys",
+        ("gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"), (),
+        "Paid: every step costs a little. A ChatGPT subscription does not count here; the API has its own credit.", True,
+    ),
+    "grok": Provider(
+        "Grok (xAI)", "https://api.x.ai/v1", ("XAI_API_KEY",), "https://console.x.ai",
+        ("grok-4.7", "grok-4.6", "grok-4.3"), (),
+        "Paid: every step costs a little. A Grok subscription does not count here; the API has its own credit.", True,
+    ),
     "deepgram": Provider(
         "Deepgram (voice)", "https://api.deepgram.com/v1",
         ("DEEPGRAM_API_KEY",), "https://console.deepgram.com", (), (),
@@ -80,6 +98,6 @@ def models(keys: dict[str, str], local_model: str = "", seeing: bool = False) ->
     for key, provider in PROVIDERS.items():
         if key == "local":
             found += [f"local:{local_model.strip()}"] if local_model.strip() else []
-        elif keys.get(key):
+        elif keys.get(key) and not provider.paid:
             found += [f"{key}:{m}" for m in (provider.seeing if seeing else provider.models)]
     return found

@@ -399,7 +399,7 @@ class PlacesTests(Played):
 
 class StopTests(unittest.TestCase):
     def app(self) -> Any:
-        app = mock.Mock(spec_set=["era", "incoming", "utterances", "speaker", "listening", "tasks", "open_jobs", "jobs_lock", "research", "waiting", "control", "pending", "_answer"])
+        app = mock.Mock(spec_set=["era", "incoming", "utterances", "speaker", "listening", "tasks", "open_jobs", "jobs_lock", "research", "waiting", "control", "pending", "_answer", "root"])
         app.era, app.open_jobs, app.jobs_lock, app.research, app.waiting, app.pending = 0, 1, threading.Lock(), {}, [], None
         app.incoming, app.utterances, app.tasks = ui.queue.Queue(), ui.queue.Queue(), ui.queue.Queue()
         return app

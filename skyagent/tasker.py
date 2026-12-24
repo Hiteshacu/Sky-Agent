@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, dates, inputs, jobs, modes, names, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, dates, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -446,7 +446,13 @@ class Tasker(_Base):
     """Part of the agent."""
 
     def _task_brain(self) -> taskbrain.TaskBrain | None:
-        return taskbrain.choose(self.settings) if self.mode == modes.DRIVE else None
+        if self.mode != modes.DRIVE:
+            return None
+        mind = taskbrain.choose(self.settings)
+        if mind is None and self.settings.task_ai == "laptop" and localai.program() and localai.wake():  # Ollama was not running
+            taskbrain.on_this_pc(fresh=True)
+            mind = taskbrain.choose(self.settings)
+        return mind
 
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         from .agent import RunResult, TurnContext  # the agent is made of this class
@@ -824,8 +830,8 @@ class Tasker(_Base):
 
         if self.mode != modes.DRIVE or not jobs.is_job(words) or self._task_brain() is not None:
             return None
-        how = {"off": "but longer tasks are switched off", "online": f"and the online AI for that is not ready. {taskbrain.about(self.settings)}"}.get(self.settings.task_ai, "and that needs Ollama with a model such as qwen3.5:9b on this laptop, or the online AI")
-        return RunResult(f"That takes several steps, {how.rstrip(".")}. See Settings, Tasks.", False, [])
+        how = {"off": "but longer tasks are switched off", "online": f"and the online AI for that is not ready. {taskbrain.about(self.settings)}"}.get(self.settings.task_ai, "and that needs Ollama with a model such as qwen3.5:9b on this laptop, or an API key")
+        return RunResult(f"That takes several steps, {how.rstrip(".")}. Click ⋯ and then “Choose the AI”.", False, [])
 
     def prepare_for(self, words: str) -> None:
         """Called while the user is still speaking: have the task AI in memory if this becomes a job."""

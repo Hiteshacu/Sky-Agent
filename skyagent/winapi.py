@@ -394,3 +394,14 @@ def power() -> tuple[int, bool] | None:
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)) or status.percent > 100:
         return None
     return int(status.percent), status.ac == 1
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("cbSize", UINT), ("dwTime", DWORD)]
+
+
+def idle_seconds() -> float:
+    """Since the last key or movement of the mouse, whoever made it."""
+    info = _LastInput(cbSize=ctypes.sizeof(_LastInput))
+    user32.GetLastInputInfo(ctypes.byref(info))
+    return ((kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000

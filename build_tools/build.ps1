@@ -4,7 +4,7 @@ $root = Split-Path $PSScriptRoot
 $venv = "$root\.venv-build"
 if (-not (Test-Path "$root\skyagent\product.json")) { Write-Warning "No skyagent\product.json: this will be the developer version, without the free trial and the account page (see LAUNCH.md)." }
 if (-not (Test-Path "$venv\Scripts\python.exe")) {
-    py -3.13 -m venv $venv
+    if ((& python --version 2>&1) -match "3\.13\.") { python -m venv $venv } else { py -3.13 -m venv $venv }
 }
 & "$venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r "$root\requirements.txt" "pyinstaller==6.22.3"
 if ($LASTEXITCODE) { throw "The build tools could not be installed" }

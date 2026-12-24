@@ -53,3 +53,9 @@ from skyagent import bench, workshop  # noqa: E402
 workshop.home = lambda: Path(_FOLDER.name) / "work"  # type: ignore[assignment]
 bench.on_this_pc = lambda: {"python": "python", "iverilog": "iverilog", "vvp": "vvp"}
 bench.Bench.run = lambda *_, **__: (_ for _ in ()).throw(AssertionError("a test started a program"))  # type: ignore[method-assign,assignment,return-value]
+
+# Nor does it start or look for the program that runs the open source model.
+from skyagent import localai  # noqa: E402
+
+REAL_WAKE = localai.wake
+localai.wake = lambda *_, **__: False  # type: ignore[assignment]

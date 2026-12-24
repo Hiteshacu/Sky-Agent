@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from ctypes import wintypes
 
+from . import winapi
 from .inputs import SKY_SIGNATURE, VK
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -49,6 +50,8 @@ _kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
 
 _WM_KEYDOWN, _WM_KEYUP, _WM_SYSKEYDOWN, _WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 _WM_MOUSEMOVE, _WM_MOUSEWHEEL, _WM_QUIT = 0x0200, 0x020A, 0x0012
+_AGAIN = 0x8001  # a message of our own: set the hooks anew
+RENEW = 30.0  # seconds between two tries
 _WM_BUTTONS = (0x0201, 0x0204, 0x0207)
 _INJECTED_KEY, _INJECTED_MOUSE = 0x10, 0x01
 _MODIFIER_VKS = {0x10: "shift", 0xA0: "shift", 0xA1: "shift", 0x11: "ctrl", 0xA2: "ctrl",
@@ -94,6 +97,7 @@ class GlobalHooks:
         self._thread_id = 0
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
+        self._seen = self._renewed = time.monotonic()  # when Windows last told us of a key or the mouse; when the hooks were set
         # Keep references so the callbacks are not garbage collected.
         self._keyboard_proc = HOOKPROC(self._keyboard)
         self._mouse_proc = HOOKPROC(self._mouse)
@@ -107,15 +111,36 @@ class GlobalHooks:
         if self._thread_id:
             _user32.PostThreadMessageW(self._thread_id, _WM_QUIT, 0, 0)
 
+    def check(self) -> None:
+        """Windows takes hooks away without a word if this PC was too busy once, or slept. Then Esc Esc would do nothing:
+        if there was input that we were not told of, they are set anew."""
+        now = time.monotonic()
+        if self._thread is None or not self._thread.is_alive():
+            self._ready.clear()
+            self.start()
+        elif now - winapi.idle_seconds() > self._seen + 2 and now - self._renewed > RENEW:
+            self._renewed = now
+            _user32.PostThreadMessageW(self._thread_id, _AGAIN, 0, 0)
+
     def _loop(self) -> None:
         self._thread_id = _kernel32.GetCurrentThreadId()
         module = _kernel32.GetModuleHandleW(None)
-        keyboard = _user32.SetWindowsHookExW(13, self._keyboard_proc, module, 0)
-        mouse = _user32.SetWindowsHookExW(14, self._mouse_proc, module, 0)
+
+        def both() -> tuple[int, int]:
+            self._held.clear()
+            return _user32.SetWindowsHookExW(13, self._keyboard_proc, module, 0), _user32.SetWindowsHookExW(14, self._mouse_proc, module, 0)
+
+        keyboard, mouse = both()
         self._ready.set()
         message = wintypes.MSG()
         try:
             while _user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                if message.message == _AGAIN:
+                    for hook in (keyboard, mouse):
+                        if hook:
+                            _user32.UnhookWindowsHookEx(hook)
+                    keyboard, mouse = both()
+                    continue
                 _user32.TranslateMessage(ctypes.byref(message))
                 _user32.DispatchMessageW(ctypes.byref(message))
         finally:
@@ -124,6 +149,7 @@ class GlobalHooks:
                     _user32.UnhookWindowsHookEx(hook)
 
     def _keyboard(self, code: int, wparam: int, lparam: int) -> int:
+        self._seen = time.monotonic()
         try:
             if code == 0:
                 event = ctypes.cast(lparam, ctypes.POINTER(_KeyboardEvent)).contents
@@ -155,6 +181,7 @@ class GlobalHooks:
         return _user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _mouse(self, code: int, wparam: int, lparam: int) -> int:
+        self._seen = time.monotonic()
         try:
             if code == 0:
                 event = ctypes.cast(lparam, ctypes.POINTER(_MouseEvent)).contents

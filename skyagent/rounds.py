@@ -133,6 +133,15 @@ def _sort_of(options: list[str]) -> str:
     return "|".join(names.plain(_bare(o)) for o in options)
 
 
+def _called(options: list[str]) -> list[str]:
+    """A short name for each option, its own if there is one: "Seat L5". An AI that is asked for the number of a line takes
+    the 5 of "L5" for it."""
+    for short in ([_bare(o).split(",")[0].strip() for o in options], [_bare(o)[:60] for o in options]):
+        if len({names.plain(s) for s in short}) == len(short) and all(short) and max(map(len, short), default=0) <= 60 and "none" not in map(str.lower, short):
+            return short
+    return [f"line {i}" for i in range(1, len(options) + 1)]
+
+
 def question(r: Round) -> tuple[str, dict[str, Any], list[int]]:
     """One question about everything that was seen: (the words, the form of the answer, which list belongs to each row).
     Rows that offer the same things at another price share one list, so that nobody weighs the same seats four times."""
@@ -154,8 +163,8 @@ def question(r: Round) -> tuple[str, dict[str, Any], list[int]]:
     for k, options in enumerate(lists, 1):
         for i in range(1, min(len(options), 40 // len(lists)) + 1):  # one part for each option, so that none is passed over
             fields[f"bad_{k}_{i}"] = {"type": "string", "maxLength": 48, "description": f"number {i} of LIST {k}: where it is, and what is bad about being there, as in 'front row: too close'"}
-        fields[f"best_{k}"] = {"type": "integer", "minimum": 1, "maximum": max(1, len(options)), "description": f"the number in LIST {k} with the least that is bad"}
-        fields[f"next_{k}"] = {"type": "integer", "minimum": 0, "maximum": len(options), "description": "the second best, or 0 if no other one is good"}
+        fields[f"best_{k}"] = {"type": "string", "enum": _called(options), "description": f"the one in LIST {k} with the least that is bad"}
+        fields[f"next_{k}"] = {"type": "string", "enum": [*_called(options), "none"], "description": "the second best, or none if no other one is good"}
     fields["place"] = {"type": "string", "enum": [chr(64 + i) for i in range(1, len(r.rows) + 1)], "description": "the letter of the PLACE you would take, all in all (rating, price, times, comfort)"}
     fields["why"] = {"type": "string", "maxLength": 140, "description": "why this PLACE, in a few words with its facts, without a seat"}
     return text, {"type": "object", "properties": fields, "required": list(fields)}, of_row
@@ -168,8 +177,9 @@ def answer_of(r: Round, answer: dict[str, Any], of_row: list[int]) -> str:
     for i, row in enumerate(r.rows, 1):
         options = r.found[row][1:]
         k = of_row[i - 1] + 1
-        best, second = int(answer.get(f"best_{k}") or 0), int(answer.get(f"next_{k}") or 0)
-        if not 1 <= best <= len(options):
+        called = _called(options)
+        best, second = (called.index(a) + 1 if (a := answer.get(f"{part}_{k}")) in called else 0 for part in ("best", "next"))
+        if not best:
             return ""
         also = f"; also good: {options[second - 1]}" if 1 <= second <= len(options) and second != best else ""
         lines.append(f"{i}. {row}. Best: {options[best - 1]}{also}")

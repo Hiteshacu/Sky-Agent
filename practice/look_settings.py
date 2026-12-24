@@ -4,7 +4,7 @@ import sys,pathlib,queue,types
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent.parent))
 import tkinter as tk
 from tkinter import ttk
-from skyagent import dialogs,screen,taskbrain,winapi
+from skyagent import begin,dialogs,localai,screen,taskbrain,winapi
 from skyagent.config import Settings
 OUT=pathlib.Path(sys.argv[1]); OUT.mkdir(parents=True,exist_ok=True)
 Settings.save=lambda s: None
@@ -41,4 +41,25 @@ for models in ([],["qwen3.5:9b","qwen3.5:4b"]):
     if models:
         d.vars["local_model"].set("qwen3.5:4b"); print("chosen model ->",taskbrain.about(Settings(task_ai="laptop",local_model=d._values().local_model)))
     w.destroy()
+def look(d,name):  # one page of the first window
+    w=d.window; w.geometry("+60+20"); w.update(); w.after(250,w.quit); w.mainloop(); high=w.winfo_rooty()+w.winfo_height()
+    if high>w.winfo_screenheight() or w.winfo_rootx()+w.winfo_width()>w.winfo_screenwidth(): faults.append(f"{name}: does not fit on the screen ({w.winfo_width()}x{w.winfo_height()})")
+    for x in under(w):
+        if x.winfo_viewable() and x.winfo_class() in ("TLabel","TButton","Button","TRadiobutton") and (x.winfo_reqwidth()>x.winfo_width()+2 or x.winfo_reqheight()>x.winfo_height()+2 or x.winfo_rooty()+x.winfo_height()>high+1): faults.append(f"{name}: cut off: {str(x.cget('text'))[:60]!r}")
+    screen.grab(winapi.Rect(w.winfo_rootx()-8,w.winfo_rooty()-34,w.winfo_rootx()+w.winfo_width()+8,high+8)).save(OUT/f"{name}.png")
+said=[]; app=types.SimpleNamespace(root=root,px=lambda n: round(n*scale),settings=Settings(),ui_queue=queue.Queue(),write=lambda t,*_: said.append(t),set_up_local_ai=lambda tell: said.append("set up"))
+localai.program=lambda: ""; d=begin.StartDialog(app); look(d,"Start-1-two-buttons")
+for memory,models,name in ((16,[],"Start-2-download"),(6,[],"Start-3-small-laptop"),(16,["qwen3.5:9b"],"Start-4-model-is-there")):
+    begin.ears.memory_gb=lambda m=memory: m; taskbrain.on_this_pc=lambda fresh=False,m=models: m
+    d.first(); d.open_button.invoke(); look(d,name)
+d.go.invoke()
+if (app.settings.task_ai,app.settings.local_model,app.settings.chosen,said)!=("laptop","qwen3.5:9b",True,["set up"]): faults.append("the open source model is not taken over")
+d.first(); d.key_button.invoke()
+for service in begin.OFFERED:
+    d.service.set(service); d._other_service(); look(d,f"Start-5-{service}")
+d.service.set("openai"); d._other_service(); d.entry.insert(0,"test-key"); taskbrain.check=lambda s: ["✗ Longer tasks: ChatGPT did not accept the key."]
+d.use_key(); app.ui_queue.get(timeout=5)(); look(d,"Start-6-wrong-key")
+if app.settings.task_ai!="laptop": faults.append("a key that does not work was kept")
+taskbrain.check=lambda s: ["✓ works"]; d.use_key(); app.ui_queue.get(timeout=5)()
+if (app.settings.task_ai,app.settings.task_service,app.settings.openai_api_key)!=("online","openai","test-key"): faults.append("the key is not taken over")
 print("faults:",faults or "none"); sys.exit(bool(faults))

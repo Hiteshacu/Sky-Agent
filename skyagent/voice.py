@@ -24,6 +24,8 @@ MIN_SPEECH = 0.2  # shorter sounds (clicks, coughs) are dropped; a quick "stop" 
 MAX_UTTERANCE = 45.0
 MIN_LEVEL = 220.0
 DEAD_AFTER = 5.0  # seconds
+SILENT = 4.0  # seconds without anything from the microphone, not even quiet: it is gone
+RETRY, COMES_BACK = 2.0, 900.0  # seconds between two tries to find it again, and after which that ends
 FAINT = 25.0  # quieter than this is nothing at all, whatever the speech detector says
 PARTLY_EVERY = 10  # blocks (0.5 s)
 
@@ -126,6 +128,17 @@ def _safely(call: Callable[..., Any], otherwise: Any, *args: Any) -> Any:
         return otherwise
 
 
+def _look_for_microphones() -> None:
+    """The library knows only those that were there when it was loaded."""
+    try:
+        import sounddevice as sd
+
+        sd._terminate()
+        sd._initialize()
+    except Exception:  # noqa: BLE001 - the next try to listen says what is wrong
+        pass
+
+
 def _joined(blocks: list[array[int]]) -> array[int]:
     whole = array("h")
     for block in blocks:
@@ -162,6 +175,7 @@ class Listener:
         partly: Callable[[array[int]], object] | None = None,
         speech: Callable[[array[int]], bool] | None = None,
         on_dead: Callable[[], object] = lambda: None,
+        on_lost: Callable[[], object] = lambda: None,
     ) -> None:
         self.on_utterance, self.on_end, self.on_speaking = on_utterance, on_end, on_speaking
         self.hands_free, self.timeout, self.muted = hands_free, timeout, muted
@@ -169,6 +183,8 @@ class Listener:
         self.early = early
         self.speech = speech  # tells a voice from other sounds
         self.on_dead = on_dead  # called once if the microphone gives no sound at all: it is switched off
+        self.on_lost = on_lost  # the microphone was unplugged; it is looked for again
+        self._heard_any = False
         self.partly = partly  # gets the words so far twice a second while somebody speaks
         self.level = 0.0  # how loud it is now, 0 to 1
         self._stop = threading.Event()
@@ -185,12 +201,25 @@ class Listener:
         self._stop.set()
 
     def _run(self) -> None:
-        reason = ""
-        try:
-            reason = self._listen()
-        except Exception as error:  # noqa: BLE001 - no microphone, device unplugged, ...
-            reason = f"Microphone problem: {error}"
-        self.on_end(reason)
+        reason, lost = "", 0.0
+        while True:
+            self._heard_any = False
+            try:
+                reason = self._listen()
+                break
+            except Exception as error:  # noqa: BLE001 - no microphone, device unplugged, ...
+                reason = f"Microphone problem: {error}"
+            now = time.monotonic()
+            if self._heard_any or not lost:
+                if not self._heard_any or not self.hands_free:
+                    break  # it never worked: say so at once
+                lost = now
+                self.on_speaking(False)
+                self.on_lost()
+            if now - lost > COMES_BACK or self._stop.wait(RETRY):
+                break  # it did work and is gone, such as a headset: wait for it, or take the next one
+            _look_for_microphones()
+        self.on_end("" if self._stop.is_set() else reason)
 
     def _listen(self) -> str:
         import sounddevice as sd  # Imported here so the app runs without a microphone.
@@ -202,7 +231,7 @@ class Listener:
 
         segmenter = Segmenter(self.speech)
         dead = 0  # blocks without any sound; a working microphone always has a little
-        last_speech = time.monotonic()
+        last_speech = last_block = time.monotonic()
         timeout = self.timeout if self.hands_free else 8.0
         with sd.RawInputStream(
             samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=BLOCK, callback=callback
@@ -211,7 +240,11 @@ class Listener:
                 try:
                     block = blocks.get(timeout=0.2)
                 except queue.Empty:
+                    if time.monotonic() - last_block > SILENT:  # Windows does not always say that it was unplugged
+                        raise OSError("it stopped giving sound") from None
                     continue
+                last_block = time.monotonic()
+                self._heard_any = True
                 if self.muted():  # Do not listen to our own voice.
                     segmenter.reset()
                     last_speech = time.monotonic()
