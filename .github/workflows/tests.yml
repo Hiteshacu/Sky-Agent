@@ -206,3 +206,23 @@ jobs:
           name: draw
           path: pictures
           retention-days: 5
+  unknown:  # a program that no AI knows, with real menus and the real mouse: looked up, done, and done again from memory
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Look it up, do it, remember it
+        run: python -u practice/unknown_program.py pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unknown
+          path: pictures
+          retention-days: 5

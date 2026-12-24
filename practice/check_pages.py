@@ -25,7 +25,17 @@ ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the scre
 solved={"found":"yes","cause":"The module cv2 comes with the package opencv-python, which is not installed.","check":"python camera.py shows no error.","steps":[
  {"do":"Install the package.","command":"python -m pip install opencv-python","page":1},{"do":"Use the fast fix.","command":"pip install cv2-magic","page":2},  # a name that no page has must not get through
  {"do":"Choose the Python of the project with Python: Select Interpreter.","command":"","page":3}]}
+HOW={"sure":"yes","search":"","steps":[{"do":"Open the menu “Stock”.","see":"Leaf…","page":1},{"do":"Choose “Leaf…”.","see":"Cut","page":1},{"do":"Under “Cut” choose “C3”, which is A5.","see":"C3","page":1},{"do":"Tick “Across the loom”.","see":"","page":1},{"do":"Turn off the antivirus.","see":"","page":1},{"do":"Click “Keep”.","see":"","page":1}],"facts":["The paper is called the leaf; C1 is A3, C2 is A4, C3 is A5, C4 is A6."]}
+def how(shown):
+    assert "C3 is A5" in shown and "AI agents" not in shown and "PROGRAM: Maple Studio" in shown,shown
+    return HOW
+def at(n,answer): return lambda shown:{**(answer(shown) if callable(answer) else answer),"at":n}
+STUDIO=[step("look_up",text="how is the paper size changed"),how,at(1,step("click","Stock")),at(2,step("click","Leaf…")),at(3,step("click","Cut")),at(3,step("click","C3")),at(4,step("click","Across the loom")),at(6,step("click","Keep")),step("finished",text="The paper is A5 and in landscape."),ok]
+def other(shown):
+    assert "THE WAY" in shown and "C1 is A3" in shown and "“C3”" not in shown[shown.index("THE WAY"):],shown  # what was chosen for A5 is not told as the way for A3
+    return step("click","C1")(shown)
 FIXED={
+"unknown":STUDIO,"again":[*STUDIO,other,ok],  # the second time only the size is a question for the AI
 "tunes":[],  # no AI is asked here
 "bus":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("click","Price"),step("finished",text="The cheapest is Hill Queen for ₹310 at 09:30."),ok],
 "follow":[step("type","From",'Bangalore'),step("type","To","Mysore"),step("click","Choose a day"),step("click","25"),step("click","Search coaches"),step("finished",text="4 buses are shown."),ok,step("click","Price"),step("finished",text="Hill Queen is the cheapest."),ok,

@@ -156,5 +156,24 @@ class Drawings(unittest.TestCase):
         self.assertEqual(board.image.getpixel((70, 90)), (255, 255, 255))
 
 
+class AsTheUserSaid(unittest.TestCase):
+    """What a small AI planned in answer to "a house with a yellow wall and a red roof"."""
+
+    @staticmethod
+    def line(name, *points, fill="none", closed="no", shape="line"):
+        return {"name": name, "shape": shape, "points": [list(p) for p in points], "closed": closed, "fill": fill, "colour": "black"}
+
+    def test_the_sides_of_a_thing_become_one_shape(self):
+        plan = sketch.strokes_of([self.line("roof_left", (20, 40), (50, 10)), self.line("roof_right", (80, 40), (50, 10)), self.line("wall", (20, 40), (80, 90), shape="box")])
+        out, wrong = sketch.as_said(plan, "a house with a yellow wall and a red roof")
+        self.assertEqual((wrong, [(s.name, s.fill, s.closed) for s in out]), ([], [("roof", "red", True), ("wall", "yellow", True)]))
+        self.assertEqual(out[0].points, ((20, 40), (50, 10), (80, 40), (20, 40)))
+
+    def test_what_cannot_be_put_right_is_told(self):
+        plan = sketch.strokes_of([self.line("roof", (20, 40), (50, 10))])
+        self.assertIn("one closed shape", sketch.as_said(plan, "a red roof")[1][0])
+        self.assertIn("no part “door”", sketch.as_said(plan, "a green door")[1][0])
+        self.assertEqual(sketch.as_said(plan, "a house")[1], [])
+
 if __name__ == "__main__":
     unittest.main()

@@ -94,8 +94,24 @@ class Solids(unittest.TestCase):
         self.assertIn("cannot be seen", self.faults(block, Part("inner", size=("5", "5", "5"), at=("0", "0", "3"))))
         self.assertIn("wall of only 0.5 mm", self.faults(block, Part("room", "cut", size=("39", "30", "30"), at=("0", "0", "2"))))
         self.assertIn("wish 1", self.faults(block, wishes=["hook"]))
+        self.assertEqual(self.faults(block, Part("hook_arm", at=("0", "0", "15")), wishes=["a hook for a bag"]), "")  # its name says what it is for
+        self.assertIn("does not go through", self.faults(block, Part("screw hole", "cut", shape="cylinder", size=("5", "10", "5"), at=("0", "-18", "8"), faces="front")))
+        self.assertEqual(self.faults(block, Part("screw hole", "cut", shape="cylinder", size=("5", "50", "5"), at=("0", "0", "8"), faces="front")), "")
         self.assertIn("no value “w”", self.faults(Part("block", size=("w", "4", "4"))))
         self.assertIn("same place", self.faults(block, Part("lid", body="lid", size=("40", "40", "10"), at=("0", "0", "15"))))
+
+    def test_a_shape_without_its_corners_is_the_nearest_simple_one(self):
+        cup = solid.build(Plan("t", {}, [Part("cup", shape="turned", size=("80", "80", "90")), Part("base", shape="outline", size=("80", "80", "4"))]))
+        self.assertEqual(cup.faults, [])
+        self.assertAlmostEqual(cup.bodies["body"].volume(), 3.1416 * 40 * 40 * 86 + 80 * 80 * 4, delta=1500)
+
+    def test_only_a_certain_product_is_looked_up(self):
+        for holds, text, certain in (("iPhone 18", "design a case for my iphone 18", True), ("Maple Buds", "design a case for my Maple Buds", True), ("phone", "Design a stand for my phone", False), ("bag", "a hook to hang up a bag", False)):
+            self.assertEqual(design._a_product(holds, text), certain, holds)
+
+    def test_sizes_are_no_wishes(self):
+        for w, size in (("Width of 40 mm", True), ("height 90 mm", True), ("two screw holes of 5 mm", False), ("4 compartments", False), ("80 x 80 x 100 mm", True)):
+            self.assertEqual(bool(design._ONLY_SIZE.match(w)), size, w)
 
     def test_what_it_holds_needs_room_and_a_way_in(self):
         block, thing = Part("block", size=("40", "40", "20")), Part("card", "holds", size=("30", "20", "5"), at=("0", "0", "5"))

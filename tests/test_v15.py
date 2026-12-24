@@ -12,7 +12,7 @@ from unittest import mock
 
 import tests.test_offline as base
 from skyagent import agent as agent_module
-from skyagent import config, inputs, jobs, taskbrain, tasker
+from skyagent import config, inputs, jobs, knowhow, taskbrain, tasker
 from skyagent.config import Settings
 from skyagent.groq import GroqError
 from skyagent.inputs import Control
@@ -66,7 +66,7 @@ class LongerTasks(unittest.TestCase):
         agent_module.inputs.click.side_effect = self.click  # type: ignore[attr-defined]
         agent_module.inputs.type_text.side_effect = self.write  # type: ignore[attr-defined]
         self.focus = ""
-        for p in (mock.patch.object(Control, "sleep", lambda s, _: s.checkpoint()), mock.patch.object(tasker.aware, "_page_is_there", return_value=True),
+        for p in (mock.patch.object(Control, "sleep", lambda s, _: s.checkpoint()), mock.patch.object(tasker.aware, "_page_is_there", return_value=True), mock.patch.object(knowhow.HowTo, "look", return_value=[]),
                   mock.patch.object(agent_module.Agent, "_words", staticmethod(lambda _: []))):  # fmt: skip
             p.start()
             self.addCleanup(p.stop)

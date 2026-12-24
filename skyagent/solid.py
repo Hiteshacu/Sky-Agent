@@ -267,6 +267,8 @@ def shaped(part: Part, names: Mapping[str, float]) -> list[Manifold]:
         if s <= 0 and not (part.shape == "text" and i == one):
             raise ValueError(f"its size in {'xyz'[i]} is {s:g} mm; it must be more than 0")
     a, b, h = size[one], size[two], size[deep]
+    if part.shape in ("outline", "turned") and not part.points:  # a small AI chooses the shape, but leaves its corners out
+        part = replace(part, shape="cylinder" if part.shape == "turned" else "box")
     if part.shape == "box":
         solid = _box((a, b, h), r, soft)
     elif part.shape == "cylinder":
@@ -425,8 +427,32 @@ def _check(built: Built) -> None:
         if (thin := thinnest(body)) and thin[0] < THINNEST:
             built.faults.append(f"{name} has a wall of only {_mm(thin[0])} mm near x {_mm(thin[1][0])}, y {_mm(thin[1][1])}, z {_mm(thin[1][2])}; at least {THINNEST} mm are needed")
     _room(built)
-    there = {p.wish for p in built.plan.parts}
-    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if i not in there]
+    built.faults += [f"nothing was made for wish {i}: {w}" for i, w in enumerate(built.plan.wishes, 1) if not any(p.wish == i or _means(p.name, w) for p in built.plan.parts)]
+    _blind(built)
+
+
+_NO_PART = {"with", "that", "this", "from", "four", "three", "five", "hold", "part", "body", "main", "side", "into", "for", "the", "and", "two", "one", "its"}
+
+
+def _means(name: str, wish: str) -> bool:
+    """Is this part for that wish? "compartment_cut" is for "four separate compartments"."""
+    a, b = ({w[:6] for w in re.findall(r"[a-z]{3,}", text.lower()) if w not in _NO_PART} for text in (name.replace("_", " "), wish))
+    return any(x.startswith(y) or y.startswith(x) for x in a for y in b)
+
+
+def _blind(built: Built) -> None:
+    """A hole for a screw or a ring that ends inside."""
+    for step in built.steps:
+        part, body = step.part, built.bodies.get(step.body)
+        if step.changed >= 0 or part.shape not in ("cylinder", "box") or body is None or body.is_empty() or not re.search(r"\bholes?\b|\bscrews?\b", part.name.replace("_", " "), re.IGNORECASE) or re.search(r"blind|pilot|recess|sink|head", part.name, re.IGNORECASE):
+            continue
+        axis = FACES.get(part.faces, FACES["up"])[1][2]
+        for one in step.solid.decompose():
+            low, high = one.bounding_box()[axis], one.bounding_box()[axis + 3]
+            past = [one.translate(tuple(way if i == axis else 0.0 for i in range(3))) ^ body for way in (-0.5, 0.5)]  # what is right behind its ends
+            if stops := [p for p in past if p.volume() > 0.25 * one.volume() / (high - low)]:
+                built.faults.append(f"“{part.name}” does not go through: it ends inside {step.body}, which goes on at {_where(stops[0])}. The hole has to begin before {step.body} and end behind it")
+                break
 
 
 def _loose(built: Built) -> None:

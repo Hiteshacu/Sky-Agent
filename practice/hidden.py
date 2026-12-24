@@ -91,7 +91,9 @@ def observe():
     for t in d["texts"]:
         c=t[2]
         if c.startswith("rgb("): dr.rectangle([t[3][0],t[3][1]+TOP,t[3][2],t[3][3]+TOP],fill=tuple(int(x) for x in c[4:-1].split(",")))
-    o=screen.Observation(winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
+    program=d["title"].endswith(" - Maple Studio")  # this page stands for a program of its own, without a browser around it
+    if program: els[:]=[e for e in els if e.kind!="document" and e.rect.top>=TOP]
+    o=screen.Observation(winapi.WindowInfo(W,d["title"],"MapleStudio","maplestudio.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
     o.blocks=d.get("blocks",{}); o._screenshot=im; return o
 inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
 inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]

@@ -103,6 +103,8 @@ def photos(name, seconds=22):
     from PIL import ImageGrab
     Path("pictures").mkdir(exist_ok=True); ends = time.time() + seconds; n = 0
     while time.time() < ends: ImageGrab.grab().save(f"pictures/{name}-{n}.png"); n += 1; time.sleep(3.5)
+    told = Path(tempfile.gettempdir()) / "sky-blender.txt"; print("     Blender says:", told.read_text(encoding="utf-8", errors="replace")[-1500:].replace("\n", " / ") if told.exists() else "nothing", flush=True)
+    print("     all windows:", [(w.process, w.title[:50]) for w in winapi.app_windows()], subprocess.run(["tasklist", "/FI", "IMAGENAME eq blender.exe", "/V", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout.strip()[:300], flush=True)
     print("     windows:", [w.title[:60] for w in winapi.app_windows() if "blender" in w.process.lower()], flush=True)
     subprocess.run(["taskkill", "/F", "/IM", "blender.exe"], capture_output=True)  # only on a computer that nobody works on
 

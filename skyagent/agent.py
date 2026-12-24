@@ -37,6 +37,7 @@ from . import (
     inside,
     instant,
     jobs,
+    knowhow,
     later,
     letters,
     memory,
@@ -74,6 +75,7 @@ from .fields import same_box, words_in
 from .groq import AuthError, Groq, GroqError, LimitReached, tool_arguments
 from .inputs import Control, Interrupted, Stopped
 from .graph import Graph, Thread
+from .knowhow import Knowing
 from .memory import Memory
 from .planner import Plan, Step
 from .safety import Declined, Instead, Level, Risk, Unverified
@@ -248,7 +250,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Designing, Sketching, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -495,6 +497,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return "unclear", str(unclear)
         if trouble := self._error_wish(task):
             return "error", trouble
+        if how := knowhow.wish(task):
+            return "how", how
         if thing := self._design_wish(task):
             return "design", thing
         edits = self._text_work(task)
@@ -520,6 +524,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "error":
             return self._solve_error(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "how":
+            return self._learn_how(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "design":
             return self._design(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "sketch":
@@ -599,6 +605,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         """Questions about what was done, and forgetting it."""
         bare = " ".join(task.replace("’", "'").split()).strip(" .!?")
         try:
+            if m := knowhow.ASKS_WHAT.fullmatch(bare):
+                return knowhow.told_ways(self.graph, m["place"] or "")
             if self.graph.asked_to_show(bare):
                 return self.show_memory()
             if memory._FORGET_ALL.fullmatch(bare):

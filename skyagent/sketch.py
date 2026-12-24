@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -51,6 +51,7 @@ The sheet is a grid: x goes from 0 (left) to 100 (right), y from 0 (top) to 100 
 parts, drawn one after the other:
 - shape: "line" (straight from point to point), "curve" (smooth through all its points), "circle" and "box" (points = two opposite corners of the space it fills, so a circle can also be an oval).
 - closed "yes": a line or curve goes back to its first point. Needed for everything that is filled.
+- One thing is one part: a wall is one box, a roof is one closed line around it, never one line for each side.
 - fill: the colour inside, or "none". colour: the colour of its line.
 Rules
 - First say in "looks" how the thing is built and where each piece sits: what touches what, what is above, left, and in the middle.
@@ -151,6 +152,56 @@ def strokes_of(rows: Any) -> list[Stroke]:
         fill, colour = str(r.get("fill") or "none"), str(r.get("colour") or "black")
         found.append(Stroke(str(r.get("name") or "part")[:40], tuple(points), colour if colour in COLOURS else "black", fill if fill in COLOURS else "none", closed))
     return found
+
+
+_COLOURED = re.compile(rf"\b(?:(?:dark|light|bright) )?(?P<colour>{'|'.join(sorted(COLOURS, key=len, reverse=True))}) (?P<thing>[a-z]{{3,}})\b", re.IGNORECASE)
+
+
+def as_said(strokes: Sequence[Stroke], what: str) -> tuple[list[Stroke], list[str]]:
+    """What the user gave a colour is filled with it. A thing that was planned as one line for each side becomes one shape. And what still does not fit."""
+    out, wrong = list(strokes), []
+    for m in _COLOURED.finditer(what):
+        colour, thing = m["colour"].lower(), m["thing"].lower().rstrip("s")
+        own = [s for s in out if thing in s.name.lower()]
+        if any(s.fill == colour for s in own):
+            continue
+        whole = [s for s in own if s.closed and _area(s.points) > 1]
+        if whole:
+            new = max(whole, key=lambda s: _area(s.points))
+            out[out.index(new)] = replace(new, fill=colour)
+        elif own and (around := _joined([s.points for s in own])) and _area(around) > 1:
+            out[out.index(own[0])] = Stroke(thing, (*around, around[0]), "black", colour, True)
+            out = [s for s in out if s not in own]
+        elif own:
+            wrong.append(f"“{own[0].name}” has to be {colour}, so it has to be one closed shape with fill {colour}")
+        else:
+            wrong.append(f"there is no part “{thing}” that is {colour}")
+    return out, wrong
+
+
+def _area(points: Sequence[Point]) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, (*points[1:], points[0]), strict=True))) / 2
+
+
+def _joined(lines: Sequence[Sequence[Point]], near: float = 2.0) -> list[Point]:
+    """Lines that meet at their ends, as one way around; [] if they do not hang together."""
+    left = [list(line) for line in lines if len(line) > 1]
+    way = left.pop(0) if left else []
+    while left:
+        for line in left:
+            if math.dist(way[-1], line[-1]) <= near or math.dist(way[0], line[0]) <= near and math.dist(way[-1], line[0]) > near:
+                line = line[::-1]
+            if math.dist(way[-1], line[0]) <= near:
+                way += line[1:]
+            elif math.dist(way[0], line[-1]) <= near:
+                way = line[:-1] + way
+            else:
+                continue
+            left = [x for x in left if x not in (line, line[::-1])]
+            break
+        else:
+            return []
+    return way
 
 
 def smooth(points: Sequence[Point], closed: bool, each: int = 8) -> list[Point]:
@@ -322,7 +373,16 @@ class Sketching(_Base):
         there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) if old else ""
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
-        strokes = strokes_of(answer["parts"])
+            strokes, wrong = as_said(strokes_of(answer["parts"]), w.what)
+            if wrong and strokes:
+                self.host.status(f"Checked the plan: {wrong[0]}. {mind.title} corrects it…")
+                again = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"Draw: {w.what}{there}\n\nYou planned: {taskbrain.json.dumps(answer['parts'])}\n\nWRONG: {'; '.join(wrong)}. Plan it again, whole."}], _FORM, lambda: control.stopped, 2600, deep=mind.online)
+                better, still = as_said(strokes_of(again["parts"]), w.what)
+                if better and len(still) < len(wrong):
+                    strokes, wrong = better, still
+        if old:  # a small AI plans the whole picture once more: what is there stays as it is
+            there_already = {s.name.lower() for s in old.strokes}
+            strokes = [s for s in strokes if s.name.lower() not in there_already or names.plain(s.name) in names.plain(w.what)]
         if not strokes:
             return RunResult("The task AI planned no drawing that I can use.", False, steps)
         self._expected = now.window.hwnd
@@ -346,6 +406,7 @@ class Sketching(_Base):
         lines = [f"Drawn: {', '.join(dict.fromkeys(s.name for s in done))}." if done else "Nothing of it is on the sheet."]
         lines += [f"Not on the sheet, though I tried twice: {', '.join(missing)}."] if missing else []
         lines += [f"I found no {', '.join(plain)} here, so that has another colour."] if plain else []
+        lines += [f"Not as you said: {'; '.join(wrong)}."] if wrong else []
         lines += [f"Not filled: {', '.join(unfilled)}."] if unfilled else []
         return RunResult(" ".join(lines), bool(done) and not missing, steps)
 

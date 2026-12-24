@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, coder, dates, followups, inputs, jobs, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, followups, inputs, jobs, knowhow, localai, modes, names, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -35,7 +35,7 @@ CONTROLS, LETTERS = 80, 5200  # what the AI is shown of one screen
 BOX = 900  # letters of what stands in a box
 SEEN = 150  # letters the AI may write about what it sees; writing is slow on a laptop without a graphics card
 MORE_CONTROLS, MORE_LETTERS = 220, 18_000  # and an online one, which reads more in the same time
-_ACTIONS = ("click", "type", "press", "scroll_down", "scroll_up", "open", "search_web", "go_back", "wait", "ask_user", "finished", "impossible")
+_ACTIONS = ("click", "type", "press", "scroll_down", "scroll_up", "open", "search_web", "go_back", "wait", "look_up", "ask_user", "finished", "impossible")
 FORM: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -71,6 +71,7 @@ Actions:
 - scroll_down / scroll_up: see more of the page.
 - open: text = the name of a program or website. search_web: text = what to look for on the web.
 - go_back: the page before. wait: the page is still loading.
+- look_up: text = what you need to know. Only if you do not know how this program or site does what the TASK wants, and nothing on the SCREEN leads there: then you get steps that others wrote.
 - ask_user: text = a short question, only for something that only the user can know.
 - finished: text = the result for the user with the facts you read on the screen, in one to three sentences; if the TASK asks for a list or for suggestions, one short line for each, then which you would take and why.
 - impossible: text = why nobody could do it here, not even with another way.
@@ -449,6 +450,7 @@ def _commits(e: screen.Element) -> bool:
 class Tasker(_Base):
     """Part of the agent."""
 
+    _guide: knowhow.Guide | None = None
     _where: str  # the site or program the task is in
     _changed_task: str
     _request: str
@@ -470,10 +472,16 @@ class Tasker(_Base):
         self._no_button: set[str] = set()  # questions with a box for code and nothing to run it with
         self._unsolved: list[str] = []  # and those whose code is still wrong
         self._code_here_allowed = ""  # the window in which code may run on this computer, for this work
-        result = self._work_on(task, control, steps)
+        self._guide = None
+        try:
+            result = self._work_on(task, control, steps)
+        except BaseException:
+            self._keep_way(False, False)
+            raise
         if result is not None and self._unsolved:
             result.success = False
             result.summary = result.summary.rstrip() + "\n\nNot solved: " + "; ".join(self._unsolved)
+        self._keep_way(result is not None and result.success, bool(self._proofs) and all(ok for ok, _ in self._proofs.values()))
         if result is None or not result.success or len(self._proofs) < 3 and all(ok for ok, _ in self._proofs.values()):
             return result
         result.summary += "\n\nI checked every instruction:\n" + "\n".join(f"{'✓' if ok else '✗'} {part}" + (f" – not proven: {why}" if not ok and why else "") for part, (ok, why) in self._proofs.items())
@@ -509,6 +517,8 @@ class Tasker(_Base):
         steps += self._way_there(task, control)
         history: list[str] = list(steps[-4:])
         hard = bool(_QUESTIONS.search(goal) or coder.wanted(task))  # its answers need thinking
+        # Is there a way to be found, followed and remembered? Not for questions to be answered or things to be told: their answer depends on what is there now.
+        guide = self._guide = None if hard or not self._look_first and (_TELLS.search(task) or _ADVICE.search(task) or travel.whole_trip(task)) else knowhow.Guide(task)
         asked_about: set[str] = set()  # what is on the page and was asked for nevertheless
         before: screen.Observation | None = None
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
@@ -535,6 +545,19 @@ class Tasker(_Base):
         day: date | None = None  # to be picked in the calendar that opens
         last_click = ""  # the button of the last step, if that changed something
         acted = False  # is the last line of the history something that was done?
+
+        def another_way(trouble: str) -> bool:
+            """Before giving up: look up how others do it, and begin anew with that."""
+            nonlocal refused, ends, plan, checked
+            began = time.monotonic()
+            found = now is not None and self._another_way(guide, mind, goal, now.text(), history, control, trouble)
+            ends += time.monotonic() - began
+            if found:
+                refused, checked, plan = 0, 0, []
+                tried.clear()
+                led_to.clear()
+            return found
+
         for count in range(1, most + 1):
             control.checkpoint()
             if time.monotonic() > ends:
@@ -564,6 +587,8 @@ class Tasker(_Base):
                 history[-1] += came
                 last_click = "" if came == NOTHING else last_click
                 led_to[key] = came
+                if guide and came == NOTHING:
+                    guide.nothing_came()
                 refused = refused if came == NOTHING else max(0, refused - 1)
                 if handing and came != NOTHING:
                     in_quiz.add(handing[0])
@@ -605,6 +630,16 @@ class Tasker(_Base):
             here = hash(screen.change_signature(observation))
             visits[here] = visits.get(here, 0) + (here != last_here)
             last_here = here
+            if guide:
+                guide.look(here)
+                if count == 1:
+                    began = time.monotonic()
+                    looked = self._the_way(guide, mind, goal, now.text(), observation, history, control)
+                    ends += time.monotonic() - began
+                    if looked:
+                        continue
+                elif not guide.way and guide.place:
+                    guide.place, guide.called = knowhow.program_of(observation.window, _site(observation))  # the program it ends in is where it belongs
             learned, known_at[here] = notes != known_at.get(here, notes), list(notes)
             again = ""
             if visits[here] > 2 and checked < 2 and notes and not learned:  # round and round without anything new: perhaps everything is known
@@ -620,13 +655,17 @@ class Tasker(_Base):
                 again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
             messages = [
                 {"role": "system", "content": _instructions()},
-                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}\n\nThe next step:"},
+                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}\n\nSTEPS SO FAR:\n{_numbered(history, 170)}{_noted(notes)}\n\nSCREEN:\n{now.text()}{again}{guide.told() if guide else ''}\n\nThe next step:"},
             ]
             useless = {a for a in _WITHOUT_NUMBER if led_to.get(k := f"{a}||||{here}") == NOTHING and (a != "wait" or tried[k] > 2)}
+            if guide is None or guide.looked:
+                useless.add("look_up")
             if control.has_messages:
                 plan = []
                 continue
             ahead = onward
+            if ahead is None and guide and not offered:
+                ahead = guide.ahead(now.numbered, f"{observation.window.title} {observation.window.process} {guide.place}", history, _commits)
             if ahead is None and day is not None and not offered:
                 ahead = rounds.day_step(now, observation, day) if history and not history[-1].endswith(NOTHING) else None
                 plan = plan if ahead else []  # no calendar that I can read: the AI has to look
@@ -652,8 +691,10 @@ class Tasker(_Base):
                         if ahead is None and coder.all_through(goal, wanted, self._coded, now):
                             return RunResult(f"All {len(self._coded)} questions are solved, and each program ran with the right result.", True, steps)
                 if ahead is None:
+                    if guide:
+                        guide.helped = True
                     with control.thinking():
-                        choice = mind.decide(messages, _form_without(useless, hard), lambda: control.stopped or control.has_messages, 900, deep=hard)
+                        choice = mind.decide(messages, _form_without(useless, hard, bool(guide and guide.steps)), lambda: control.stopped or control.has_messages, 900, deep=hard)
                 else:
                     choice = ahead
             except Interrupted as error:
@@ -669,6 +710,12 @@ class Tasker(_Base):
             if ahead is None:
                 plan = [p for p in choice.get("then") or [] if isinstance(p, dict)][:4] if choice["action"] in ("click", "type") else []
             action, text = str(choice["action"]), str(choice.get("text") or "").strip()
+            if guide:
+                guide.moved(choice.get("at"))
+            if action == "look_up":
+                if guide is None or not self._another_way(guide, mind, goal, now.text(), history, control, text):
+                    history.append("NOT found: nobody describes this. Try the menus, the settings, the search box of the program and the button with three dots.")
+                continue
             number = int(choice.get("number") or 0)
             element = now.numbered.get(number)
             note = str(choice.get("note") or "").strip()
@@ -689,6 +736,8 @@ class Tasker(_Base):
             if action == "ask_user" and (there := _on_the_page(text, now)) and there not in asked_about | opened:
                 asked_about.add(there)
                 history.append(f"NOT asked: the page may tell it. Open “{there}” and read it, and ask only if it is not there.")
+                continue
+            if action == "impossible" and another_way(text or "it seems impossible"):  # only somebody who knows the program can say that
                 continue
             if action == "impossible":
                 return RunResult(text or "I could not find a way to do this here.", False, steps)
@@ -755,6 +804,8 @@ class Tasker(_Base):
             if came == NOTHING and action != "wait" or tried[key] > 2:
                 refused += 1
                 history.append(f"NOT done: {f"{action} {what or text}".strip()} was tried on this same screen already{came.replace(' ->', ' and' if came == NOTHING else ':', 1)}. Choose something else{_not_opened(now, opened)}.")
+                if refused >= 4 and another_way(history[-1]):
+                    continue
                 if refused >= 4:
                     found = f" I read: {' '.join(notes[-3:])}" if notes else ""
                     return RunResult(f"I got stuck on this page and stopped. So far: {_short(history)}.{found}", False, steps)
@@ -782,9 +833,13 @@ class Tasker(_Base):
                     raise
                 refused += 1
                 history.append(f"{action} {what or text[:40]} failed: {error}"[:220])
+                if refused >= 5 and another_way(history[-1]):
+                    continue
                 if refused >= 5:
                     return RunResult(f"I stopped after several errors. The last one: {error}", False, steps)
                 continue
+            if guide:
+                guide.did(action, element, text, bool(choice.get("enter")))
             hint = ""
             if action == "click" and element is not None and what and not now.beside.get(number) and not _GOES_ON.search(element.name or element.near):
                 if what in opened:
@@ -1180,12 +1235,15 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
     return {"action": action, "number": found[0], "text": text if types else "", "enter": False}
 
 
-def _form_without(useless: set[str], hard: bool = False) -> dict[str, Any]:
+_AT = {"type": "integer", "minimum": 0, "maximum": knowhow.MOST}  # which step of THE WAY
+
+
+def _form_without(useless: set[str], hard: bool = False, way: bool = False) -> dict[str, Any]:
     """The form of the answer, without the actions that changed nothing on this very screen. ``hard``: with room to solve a question.
     What is told of the form stays the same (see ``_instructions``)."""
-    if not useless and not hard:
+    if not useless and not hard and not way:
         return FORM
-    parts = {**FORM["properties"], "seen": {**FORM["properties"]["seen"], "maxLength": 420 if hard else SEEN}}
+    parts = {"seen": {}, **({"at": _AT} if way else {}), **FORM["properties"], "seen": {**FORM["properties"]["seen"], "maxLength": 420 if hard else SEEN}}
     return {**FORM, "_told": FORM, "properties": {**parts, "action": {**parts["action"], "enum": [a for a in _ACTIONS if a not in useless]}}}
 
 

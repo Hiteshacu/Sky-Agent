@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -34,6 +35,7 @@ else:
     _Base = object
 
 TRIES = 6  # corrections of one design
+IN_VAIN = 3  # corrections one after the other that changed nothing: more of them only cost time
 PAGES = 3
 LONGEST_PLAN = 3400  # pieces of words
 BLENDER_SECONDS = 420.0
@@ -99,6 +101,15 @@ class Said:
 
     words: str
     mm: tuple[float, ...]
+
+
+_ONLY_SIZE = re.compile(r"^(?:(?:total|overall|outer|inner|the|of|a|an)\s+)*(?:height|width|depth|length|diameter|thickness|size|dimensions?|radius)\b.*\d|^\d+(?:[.,]\d+)?\s*(?:[a-z]+\s*)?[x×]", re.IGNORECASE)  # sizes are checked by themselves
+
+
+def _a_product(holds: str, text: str) -> bool:
+    """Is it a certain product, whose size can be looked up? It has a number, or a name that is written like one."""
+    said = [w for i, w in enumerate(re.findall(r"[\w'+-]+", text)) if i and w.lower() in holds.lower().split()]
+    return bool(re.search(r"\d", holds)) or any(w[0].isupper() for w in said)
 
 
 def said_sizes(text: str) -> list[Said]:
@@ -226,7 +237,8 @@ values: every size gets a name, in small letters. A size is a number or a formul
 parts, worked through one after the other:
 - does: "add" puts the solid to the body. "cut" takes it away from what is there by then. "holds" is the real thing that the object holds, such as the phone in its case: it is not made, it only shows whether it fits.
 - body: "body"; pieces of another colour, or that come off, get a name of their own.
-- shape: box, cylinder, cone (top = width of its upper end), ball, ring, text (words), outline (points = corners [x, y] of a flat shape, scaled into its size), turned (points = [distance from the middle, height], turned once around: cups, vases, knobs).
+- shape: box, cylinder, cone (top = width of its upper end), ball, ring (a handle of a cup, an eye to hang it up), text (words). Only if none of them fits: outline (points = at least 3 corners [x, y] of a flat shape, scaled into its size) or turned (points = at least 3 times [distance from the middle, height], turned once around: vases, knobs).
+- A cup is a cylinder, and a smaller cylinder that is cut out of it from above its floor.
 - size: [x, y, z], how large it is in each direction as it stands in the end.
 - at: [x, y, z]. x and y are its MIDDLE, z is its LOWEST point.
 - faces: up, down, front, back, left, right: where the round side of a cylinder or the front of letters looks. A hole through the front wall is a cylinder that faces front.
@@ -234,7 +246,7 @@ parts, worked through one after the other:
 - turn: [x, y, z] degrees, only for what is slanted.
 - copies and step [x, y, z]: the same solid again, each one step further. around "yes": the copies stand in a circle around the middle of the object instead.
 - colour like "#1d4ed8" and material (plastic, metal, glass, wood, rubber) for what is added.
-- wish: the number of the WISH this part is for, 0 if it is for none.
+- wish: the number of the WISH this part is for, 0 if it is for none. Several rooms, holes or openings of the same size are ONE part with copies.
 
 RULES
 - First the whole outer shape, then the room for what goes in, then the openings, then letters. What is added after a cut fills it again.
@@ -271,14 +283,14 @@ _TEXTS = ("size", "at", "turn", "step")
 _PART_FORM: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "name": {"type": "string", "maxLength": 50}, "does": {"type": "string", "enum": list(solid.DOES)}, "body": {"type": "string", "maxLength": 30}, "shape": {"type": "string", "enum": list(solid.SHAPES)},
+        "name": {"type": "string", "maxLength": 50}, "wish": {"type": "integer"}, "does": {"type": "string", "enum": list(solid.DOES)}, "body": {"type": "string", "maxLength": 30}, "shape": {"type": "string", "enum": list(solid.SHAPES)},
         "size": {"type": "array", "items": {"type": "string", "maxLength": 90}, "minItems": 3, "maxItems": 3}, "at": {"type": "array", "items": {"type": "string", "maxLength": 90}, "minItems": 3, "maxItems": 3},
         "faces": {"type": "string", "enum": list(solid.FACES)}, "round": {"type": "string", "maxLength": 60}, "soft": {"type": "string", "maxLength": 60}, "top": {"type": "string", "maxLength": 60},
         "turn": {"type": "array", "items": {"type": "string", "maxLength": 20}, "minItems": 3, "maxItems": 3}, "copies": {"type": "string", "maxLength": 20}, "step": {"type": "array", "items": {"type": "string", "maxLength": 60}, "minItems": 3, "maxItems": 3},
         "around": {"type": "string", "enum": ["yes", "no"]}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "maxItems": 40},
-        "words": {"type": "string", "maxLength": 40}, "colour": {"type": "string", "maxLength": 7}, "material": {"type": "string", "enum": list(solid.MATERIALS)}, "wish": {"type": "integer"},
+        "words": {"type": "string", "maxLength": 40}, "colour": {"type": "string", "maxLength": 7}, "material": {"type": "string", "enum": list(solid.MATERIALS)},
     },
-    "required": ["name", "does", "shape", "size", "at"],
+    "required": ["name", "wish", "does", "shape", "size", "at"],
 }  # fmt: skip
 _VALUE_FORM: dict[str, Any] = {"type": "object", "properties": {"name": {"type": "string", "maxLength": 30}, "size": {"type": "string", "maxLength": 90}, "what": {"type": "string", "maxLength": 70}}, "required": ["name", "size", "what"]}
 _PLAN_FORM: dict[str, Any] = {
@@ -510,7 +522,9 @@ class Designing(_Base):
             return None
         said = said_sizes(text)
         holds = " ".join(str(brief["holds"]).split())
-        plan = Plan(" ".join(str(brief["name"]).split())[:50] or "Design", wishes=[str(x).strip(" .") for x in brief["wishes"] if str(x).strip(" .")][:6])
+        plan = Plan(" ".join(str(brief["name"]).split())[:50] or "Design", wishes=[x for w in brief["wishes"] if (x := str(w).strip(" .")) and not _ONLY_SIZE.match(x)][:6])
+        if holds and not _a_product(holds, text):
+            holds = ""  # "my phone", "a bag": nothing on the web says how large that one is
         self.host.status(f"It needs: {'; '.join(plan.wishes) or plan.name}")
         pages: list[browse.Page] = []
         if holds and (measures := [str(m) for m in brief["measures"] if str(m).strip()]):
@@ -590,7 +604,7 @@ class Designing(_Base):
         answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\n{example}"}, {"role": "user", "content": told}], _PLAN_FORM, lambda: control.stopped, LONGEST_PLAN, deep=mind.online)
         for v in values_of(answer["values"], plan.values.values()):
             plan.values[v.name] = v
-        plan.parts = [p for p, _ in parts_of(answer["parts"])]
+        plan.parts = [p for p, _ in parts_of(answer["parts"]) if p.does != "holds" or design.holds]
         _by_the_user(plan, design)
         return self._until_right(design, mind, control)
 
@@ -602,9 +616,9 @@ class Designing(_Base):
     def _until_right(self, design: Design, mind: TaskBrain, control: Control, want: str = "") -> Built:
         """What was measured to be wrong goes to the AI. A change counts only if less is wrong after it."""
         built = self._look_over(design.plan, design)
-        told_before = ""
+        told_before, in_vain = "", 0
         for n in range(1, TRIES + 1):
-            if not built.faults:
+            if not built.faults or in_vain >= IN_VAIN:
                 break
             control.checkpoint()
             self.host.status(f"Checked: {built.faults[0][:200]}" + (f" (and {len(built.faults) - 1} more)" if len(built.faults) > 1 else "") + f". Correction {n}…")
@@ -618,8 +632,9 @@ class Designing(_Base):
                 continue
             new = self._look_over(changed(design.plan, answer), design)
             if len(new.faults) < len(built.faults) or len(new.faults) == len(built.faults) and new.faults != built.faults and _further(new) >= _further(built):
-                design.plan, built, told_before = new.plan, new, ""
+                design.plan, built, told_before, in_vain = new.plan, new, "", 0
             else:
+                in_vain += 1
                 told_before = f"You tried this, and it did not help: {str(answer.get('why'))[:300]}. Then it was: {'; '.join(new.faults[:3])[:600]}. Think of another cause."
         return built
 
@@ -684,7 +699,7 @@ class Designing(_Base):
         if not shown.startswith("Blender shows"):
             self._open_it(folder / "views.png")
             shown = shown or "Blender is not on this PC (blender.org, free), so I drew the picture myself."
-        design.window, self._design_was_last = self._opened or 0, True
+        design.window, self._design_was_last = self._opened or winapi.root_window(winapi.foreground_window()), True
         chosen = [v for v in plan.values.values() if v.source == "chosen" and re.fullmatch(r"[\d.]+", v.size) and v.what]
         webbed = [v for v in plan.values.values() if v.source.startswith("page")]
         lines = [first or f"{plan.name} is ready." if not built.faults else f"{plan.name} is made, but not right yet: {'; '.join(built.faults[:3])}."]
@@ -706,7 +721,8 @@ class Designing(_Base):
         """A window of its own; one with the user's work in it is not touched."""
         before = {w.hwnd for w in self._windows()}
         try:
-            started = subprocess.Popen([program, str(folder / "design.blend"), "--python", str(_scripts() / "show.py")], cwd=str(folder), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            with open(Path(tempfile.gettempdir()) / "sky-blender.txt", "w", encoding="utf-8") as told:  # why it did not open, if it does not
+                started = subprocess.Popen([program, str(folder / "design.blend"), "--python", str(_scripts() / "show.py")], cwd=str(folder), stdin=subprocess.DEVNULL, stdout=told, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except OSError:
             return False
         ends = time.monotonic() + 40

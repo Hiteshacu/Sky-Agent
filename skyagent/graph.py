@@ -6,6 +6,13 @@
                        --day-->  (detail: Friday)     valid from 10:05
 
 A new detail closes the old one and does not erase it, so that both "what is it now" and "what was it before" can be told.
+What was learned while doing it hangs on the program it was learned in. A way is a chain of steps, and ways share their steps:
+
+    (way: change the paper size to {1}) --in--> (place: maplestudio)
+          --1--> (step: open “Sheet”)  --2--> (step: “Leaf format”)  --3--> (step: choose {1})      each: worked 4 times, failed 0
+
+What the user filled in is taken out ({1}), so the way fits other values too, and nothing of theirs is kept in it.
+
 Every link knows the sentence it came from. The idea of links with a time and of sentences as their source is Graphiti's
 (https://github.com/getzep/graphiti, Apache-2.0); no code of it is here: it needs a database server and several answers of
 an AI for each sentence, and this has to work at once on a laptop. SQLite comes with Python.
@@ -23,7 +30,7 @@ import sqlite3
 import textwrap
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -33,10 +40,15 @@ from . import followups, memory
 OPEN = 30 * 60  # seconds after which a new sentence no longer belongs to the task before
 KEEP = 30 * 86400
 MOST = 2000  # sentences
+KEEP_WAYS, MOST_WAYS = 400 * 86400, 600  # what was learned is kept longer: a way is of use when the task comes again
 _TABLES = """
 CREATE TABLE IF NOT EXISTS episode (id INTEGER PRIMARY KEY, at REAL NOT NULL, task INTEGER NOT NULL, said TEXT NOT NULL, answer TEXT NOT NULL, ok INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS node (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL, UNIQUE (kind, key));
 CREATE TABLE IF NOT EXISTS edge (id INTEGER PRIMARY KEY, a INTEGER NOT NULL, rel TEXT NOT NULL, b INTEGER NOT NULL, valid_at REAL NOT NULL, invalid_at REAL, episode INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS way (id INTEGER PRIMARY KEY, place TEXT NOT NULL, goal TEXT NOT NULL, key TEXT NOT NULL, source TEXT NOT NULL, at REAL NOT NULL, worked INTEGER NOT NULL, failed INTEGER NOT NULL, UNIQUE (place, key));
+CREATE TABLE IF NOT EXISTS step (id INTEGER PRIMARY KEY, place TEXT NOT NULL, key TEXT NOT NULL, do TEXT NOT NULL, see TEXT NOT NULL, presses TEXT NOT NULL, worked INTEGER NOT NULL, failed INTEGER NOT NULL, UNIQUE (place, key));
+CREATE TABLE IF NOT EXISTS way_step (way INTEGER NOT NULL, nr INTEGER NOT NULL, step INTEGER NOT NULL, PRIMARY KEY (way, nr));
+CREATE TABLE IF NOT EXISTS fact (id INTEGER PRIMARY KEY, place TEXT NOT NULL, key TEXT NOT NULL, says TEXT NOT NULL, source TEXT NOT NULL, at REAL NOT NULL, UNIQUE (place, key));
 CREATE INDEX IF NOT EXISTS edge_a ON edge (a, rel);
 CREATE INDEX IF NOT EXISTS edge_b ON edge (b, rel);
 CREATE INDEX IF NOT EXISTS episode_task ON episode (task);
@@ -118,6 +130,10 @@ class Graph:
             db.execute("DELETE FROM episode WHERE id NOT IN (SELECT id FROM episode ORDER BY id DESC LIMIT ?)", (MOST,))
             db.execute("DELETE FROM edge WHERE episode NOT IN (SELECT id FROM episode)")
             db.execute("DELETE FROM node WHERE id NOT IN (SELECT a FROM edge UNION SELECT b FROM edge UNION SELECT task FROM episode)")
+            db.execute("DELETE FROM way WHERE at < ? OR id NOT IN (SELECT id FROM way ORDER BY at DESC LIMIT ?)", (time.time() - KEEP_WAYS, MOST_WAYS))
+            db.execute("DELETE FROM fact WHERE at < ? OR id NOT IN (SELECT id FROM fact ORDER BY at DESC LIMIT ?)", (time.time() - KEEP_WAYS, MOST_WAYS))
+            db.execute("DELETE FROM way_step WHERE way NOT IN (SELECT id FROM way)")
+            db.execute("DELETE FROM step WHERE id NOT IN (SELECT step FROM way_step)")
 
     def close(self) -> None:
         with self._lock:
@@ -130,11 +146,12 @@ class Graph:
                 self.path.with_suffix(".html").unlink(missing_ok=True)
 
     def clear(self) -> int:
-        """Everything goes; how many sentences there were."""
+        """Everything goes; how many sentences and learned ways there were."""
         self._no_picture()
         with self._lock, self._db as db:
             count = int(db.execute("SELECT COUNT(*) FROM episode").fetchone()[0])
-            for table in ("edge", "node", "episode"):
+            count += int(db.execute("SELECT COUNT(*) FROM way").fetchone()[0])
+            for table in ("edge", "node", "episode", "way_step", "step", "way", "fact"):
                 db.execute(f"DELETE FROM {table}")
             self.now = None
         with self._lock:
@@ -144,16 +161,20 @@ class Graph:
     def forget(self, about: str) -> int:
         """The tasks these words are about go, with everything that belongs to them."""
         gone = [t for t, _, score in self._ranked(about) if score >= 0.99]
-        if gone:
+        wanted = memory._words(about)
+        ways = [i for i, place, goal in self._rows("SELECT id, place, goal FROM way") if wanted and wanted <= memory._words(f"{goal} {place}")]
+        if gone or ways:
             self._no_picture()
         with self._lock, self._db as db:
             for task in gone:
                 db.execute("DELETE FROM episode WHERE task = ?", (task,))
                 db.execute("DELETE FROM edge WHERE a = ? OR b = ?", (task, task))
+            for way in ways:
+                db.execute("DELETE FROM way WHERE id = ?", (way,))
             if self.now and self.now.id in gone:
                 self.now = None
             self._tidy(db)
-        return len(gone)
+        return len(gone) + len(ways)
 
     # ------------------------------------------------------------------ writing
 
@@ -248,6 +269,60 @@ class Graph:
     def once_only(goal: str) -> bool:
         """Would doing this again send, buy or delete something a second time?"""
         return bool(_ONCE.search(goal)) or for_others(goal)
+
+    # --------------------------------------------------------- what was learned
+
+    def learn(self, place: str, goal: str, steps: Sequence[tuple[str, str, str]], source: str, proven: bool) -> int:
+        """A way to do something: [(what to do, what is seen then, what was pressed, as JSON)]. One that was only read about never takes
+        the place of one that worked here."""
+        if not steps or memory.secret(goal) or any(memory.secret(f"{do} {see} {presses}") for do, see, presses in steps):
+            return 0
+        key = _plain(goal)[:200]
+        with self._lock, self._db as db:
+            old = db.execute("SELECT id, worked FROM way WHERE place = ? AND key = ?", (place, key)).fetchone()
+            if old and old[1] and not proven:
+                return int(old[0])
+            db.execute("INSERT INTO way (place, goal, key, source, at, worked, failed) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (place, key) DO UPDATE SET source = excluded.source, at = excluded.at, worked = worked + excluded.worked, failed = CASE WHEN excluded.worked THEN 0 ELSE failed END",
+                       (place, goal[:200], key, source[:120], time.time(), int(proven)))  # fmt: skip
+            way = int(db.execute("SELECT id FROM way WHERE place = ? AND key = ?", (place, key)).fetchone()[0])
+            db.execute("DELETE FROM way_step WHERE way = ?", (way,))
+            for nr, (do, see, presses) in enumerate(steps, 1):
+                name = (_plain(do) + " " + presses)[:400]
+                db.execute("INSERT INTO step (place, key, do, see, presses, worked, failed) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT (place, key) DO UPDATE SET worked = worked + excluded.worked", (place, name, do[:240], see[:160], presses, int(proven)))
+                db.execute("INSERT INTO way_step (way, nr, step) SELECT ?, ?, id FROM step WHERE place = ? AND key = ?", (way, nr, place, name))
+            self._tidy(db)
+        return way
+
+    def way_ended(self, way: int, worked: bool, stopped_at: int = 0) -> None:
+        """A remembered way was used. One that fails more often than it works is forgotten: programs change."""
+        with self._lock, self._db as db:
+            db.execute(f"UPDATE way SET {'worked = worked + 1, failed = 0' if worked else 'failed = failed + 1'}, at = ? WHERE id = ?", (time.time(), way))
+            if stopped_at:
+                db.execute("UPDATE step SET failed = failed + 1 WHERE id = (SELECT step FROM way_step WHERE way = ? AND nr = ?)", (way, stopped_at))
+            db.execute("DELETE FROM way WHERE id = ? AND failed > worked + 1", (way,))
+            self._tidy(db)
+
+    def ways(self, place: str = "") -> list[tuple[int, str, str, str, int, int]]:
+        """(number, place, goal, source, worked, failed), the newest first."""
+        with self._lock:
+            return self._db.execute("SELECT id, place, goal, source, worked, failed FROM way WHERE place = ? OR ? = '' ORDER BY at DESC", (place, place)).fetchall()
+
+    def steps(self, way: int) -> list[tuple[str, str, str]]:
+        with self._lock:
+            return self._db.execute("SELECT s.do, s.see, s.presses FROM way_step w JOIN step s ON s.id = w.step WHERE w.way = ? ORDER BY w.nr", (way,)).fetchall()
+
+    def add_facts(self, place: str, facts: Sequence[str], source: str) -> None:
+        with self._lock, self._db as db:
+            for says in facts:
+                if says.strip() and not memory.secret(says):
+                    db.execute("INSERT INTO fact (place, key, says, source, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (place, key) DO UPDATE SET at = excluded.at", (place, _plain(says)[:200], says.strip()[:200], source[:120], time.time()))
+
+    def facts(self, place: str, about: str, most: int = 3) -> list[str]:
+        """What is known about a program, first what has to do with this task."""
+        wanted = memory._words(about)
+        with self._lock:
+            rows = self._db.execute("SELECT says FROM fact WHERE place = ? ORDER BY at DESC", (place,)).fetchall()
+        return [says for _, says in sorted(((-len(wanted & memory._words(r[0])), r[0]) for r in rows), key=lambda x: x[0])[:most]]
 
     # -------------------------------------------------------------- remembering
 
@@ -352,11 +427,19 @@ class Graph:
             half = 12 + 10 * len(lines)
             shapes.append(f'<g class="{kinds[i]}{" gone" if i in ended_only else ""}"><title>{html.escape(name)}</title><rect x="{x - wide / 2:.0f}" y="{y - half:.0f}" width="{wide}" height="{2 * half}" rx="20"/><text>{words}</text></g>')
         tall = 330 + max(0, len(tasks) - 1) * step
+        learned = "".join(
+            f'<h2>{html.escape(place)}</h2>' + "".join(
+                f'<div class="way"><b>{html.escape(re.sub(r"[{][0-9]+[}]", "…", goal))}</b><small>{html.escape(f"worked {worked} times" if worked else "read, not tried yet")}{html.escape(f", from {source}" if source else "")}</small>'
+                + "<i>→</i>".join(f"<span>{html.escape(re.sub(r'[{][0-9]+[}]', '…', do))}</span>" for do, _, _ in self.steps(way)) + "</div>"
+                for way, where, goal, source, worked, _ in ways if where == place)
+            for ways in [self.ways()[:60]] for place in dict.fromkeys(w[1] for w in ways))
         empty = "" if tasks else "<p>Nothing yet. Do something with Sky, then look again.</p>"
         return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>What Sky remembers</title><style>
 body{{font:15px "Segoe UI",sans-serif;margin:24px;background:#f6f7fb;color:#1c2033}}svg{{width:100%;max-width:1120px;display:block;margin:auto}}
 h1,p{{max-width:1120px;margin:0 auto 8px}}text{{text-anchor:middle;font-size:14px;fill:#1c2033}}.rel{{font-size:12px;fill:#5b6178}}
 .link{{stroke:#8f96b3;stroke-width:1.6}}.old{{stroke:#b9bed0;stroke-width:1.4;stroke-dasharray:5 5}}.task rect{{fill:#2f6df0}}.task text{{fill:#fff}}
-.place rect{{fill:#ffe3f1;stroke:#d64f97}}.detail rect{{fill:#fff;stroke:#8f96b3}}.gone{{opacity:.55}}</style>
+.place rect{{fill:#ffe3f1;stroke:#d64f97}}.detail rect{{fill:#fff;stroke:#8f96b3}}.gone{{opacity:.55}}
+h2,.way{{max-width:1120px;margin:14px auto 6px}}.way{{background:#fff;border:1px solid #d9dcea;border-radius:12px;padding:10px 14px;line-height:2.1}}.way b{{display:block;line-height:1.4}}.way small{{display:block;color:#5b6178;line-height:1.4}}
+.way span{{background:#e6f6ec;border:1px solid #58a777;border-radius:9px;padding:3px 9px}}.way i{{color:#8f96b3;margin:0 6px;font-style:normal}}</style>
 <h1>What Sky remembers</h1><p>Blue: your tasks, the newest first. Pink: where. White: the details. Dashed: what you changed later. It is only on this laptop; say “forget everything” to empty it.</p>{empty}
-<svg viewBox="0 0 1120 {tall}" role="img" aria-label="Tasks, places and details">{"".join(shapes)}</svg></html>"""
+<svg viewBox="0 0 1120 {tall}" role="img" aria-label="Tasks, places and details">{"".join(shapes)}</svg>{f"<h1>What Sky has learned to do</h1>{learned}" if learned else ""}</html>"""

@@ -166,6 +166,30 @@ jobs:
           SKY_MODEL: qwen3.5:9b
         run: python -u practice/draw_things.py pictures board
   # The real thing takes a while: only when asked for, or when the message of the commit says [model].
+  # A program that no AI knows: the real AI looks up how it is done, does it, and does it again from memory with another value.
+  unknown:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[unknown]')
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - name: Look it up, do it, remember it
+        env:
+          SKY_MODEL: qwen3.5:9b
+          SKY_TRACE: trace.jsonl
+        run: python -u practice/unknown_program.py pictures
+      - name: What it saw and answered
+        if: always()
+        run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
   model:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')
     runs-on: windows-latest

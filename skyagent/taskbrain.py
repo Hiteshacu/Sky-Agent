@@ -38,7 +38,7 @@ QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and wit
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
 _NOT_FOR_WORDS = re.compile(r"image|imagine|audio|realtime|video|voice|embed|transcri|tts|moderation|search|instruct|build|codex", re.IGNORECASE)
-_MAY_BE_MISSING = re.compile(r"seen|note|enter|then|proof|result|why|again|cause|check|found|(?:bad|next)_[\d_]+")  # it can go on without these
+_MAY_BE_MISSING = re.compile(r"seen|at|note|enter|then|proof|result|why|again|cause|check|found|(?:bad|next)_[\d_]+")  # it can go on without these
 _found: tuple[float, list[str]] = (-1e9, [])
 
 
