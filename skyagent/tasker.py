@@ -467,6 +467,7 @@ class Tasker(_Base):
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
         self._coded: list[coder.Coded] = []  # the coding questions that were worked on
+        self._no_button: set[str] = set()  # questions with a box for code and nothing to run it with
         self._unsolved: list[str] = []  # and those whose code is still wrong
         self._code_here_allowed = ""  # the window in which code may run on this computer, for this work
         result = self._work_on(task, control, steps)

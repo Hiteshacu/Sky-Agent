@@ -18,7 +18,7 @@ import time
 import warnings
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from . import bench, inputs, modes, safety, screen
@@ -65,13 +65,13 @@ ABOUT_LINES = re.compile(r"\b(?:only|just|not|don'?t|do not|without|except)\b[^,
 
 _ZERO = re.compile(r"\b(?:0|no|zero|without(?: any)?)\s+(?:tests?\s+)?(?:errors?|failures?|failed|failing|problems?|exceptions?|issues?|warnings?)\b|\b(?:errors?|fail(?:ed|ures?)|failing)\s*[:=]\s*(?:0|none|no)\b|\b0\s+failed\b", re.IGNORECASE)
 _BAD = re.compile(
-    r"\b[A-Z]\w*(?:Error|Exception|Interrupt|Exit)\b|\btraceback\b|(?:^|\W)(?i:error|exception|fatal|panic)\b\s*(?:[:\[(]|TS\d|at\b|on\b|in\b|near\b|$)|(?i:\b(?:syntax|runtime|run-time|compil\w+|type|name|value|index|indentation|segmentation|parse|logic\w*|reference) (?:error|fault|failed)\b)"
+    r"\b[A-Z]\w*(?:Error|Exception|Interrupt|Exit)\b|(?i:\btraceback\b)|(?:^|\W)(?i:error|exception|fatal|panic)\b\s*(?:[:\[(]|TS\d|at\b|on\b|in\b|near\b|$)|(?i:\b(?:syntax|runtime|run-time|compil\w+|type|name|value|index|indentation|segmentation|parse|logic\w*|reference) (?:error|fault|failed)\b)"
     r"|(?i:\bwrong answer\b|\bincorrect\b|\bnot (?:accepted|correct|quite right)\b|\btests? (?:case )?(?:\w+ )?failed\b|\bfail(?:ed|ures?)\b|\bFAIL\b|\btime limit exceeded\b|\bmemory limit exceeded\b|\btimed out\b|\bundefined (?:reference|variable|symbol)\b|\bno such (?:table|column|function)\b|\bcannot find symbol\b|\btry again\b)", re.MULTILINE)  # fmt: skip
 _SHARE = re.compile(r"\b(\d+)\s*(?:/|of|out of)\s*(\d+)\b[^\n]{0,20}?\b(?:pass\w*|correct|ok|success\w*|tests?|cases?)\b|\b(?:pass\w*|correct|score)\b\W{0,3}(\d+)\s*(?:/|of|out of)\s*(\d+)", re.IGNORECASE)
 _GOOD = re.compile(r"\ball (?:the |\d+ )?(?:sample |hidden )?(?:tests?|test cases|cases)(?: have| are| were)? pass\w*|\btests? passed\b|^\W*(?:accepted|correct(?: answer)?|passed|success(?:ful(?:ly)?)?|well done|right(?: answer)?|solved)\W*$|\b(?:your (?:answer|code|solution|query) is (?:correct|right)|correct answer|solution accepted)\b", re.IGNORECASE | re.MULTILINE)
 _SURELY_BAD = re.compile(r"\btraceback\b|\bwrong answer\b|\bincorrect\b|\bfail(?:ed|ures?)\b|\b(?:syntax|indentation|name|compil\w+) ?error\b", re.IGNORECASE)
 _RUNNING = re.compile(r"\W*(?:(?:code |program |tests? )?(?:is |are )?(?:still )?(?:running|executing|compiling|judging|evaluating|testing|loading|processing|pending|queued|in queue|submitting|checking|starting|waiting)(?: (?:your|the|on)? ?\w+){0,4}|please wait|(?:just )?(?:a|one) moment)\W*", re.IGNORECASE)
-_LINE = re.compile(r"\bline\s*[:#]?\s*(\d{1,4})\b|(?<=:)(\d{1,4})(?=:\d|:\s|\)|$)", re.IGNORECASE | re.MULTILINE)
+_LINE = re.compile(r"\bline\s*[:#]?\s*(\d{1,4})\b|(?<=[A-Za-z_]):(\d{1,4})(?::\d+)?(?=[:)\s]|$)", re.IGNORECASE | re.MULTILINE)
 _NUMBER_IN_FRONT = re.compile(r"^\s{0,4}\d{1,4}\s?[|│]\s?")
 _LOCAL = re.compile(r"^(?:https?://)?(?:localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)(?=[:/]|$)|^file:", re.IGNORECASE)
 
@@ -398,6 +398,7 @@ class Coding(_Base):
 
     _coded: list[Coded]
     _unsolved: list[str]
+    _no_button: set[str]
     _code_here_allowed: str
 
     def _is_coding(self, task: str) -> bool:
@@ -441,7 +442,10 @@ class Coding(_Base):
             result = came.partition("new on the screen: ")[2].replace(" | ", "\n")
             if len(hand_in) == 1 and f"“{hand_in[0].name}”" in came and verdict(result) == "bad":
                 button = hand_in[0]
-            elif not _RUN_WORD.search(goal) or not self._bring(control, run_button):
+            elif not _RUN_WORD.search(goal) or (place := str(tasker._question_number(observation) or hash(tuple(lines)))) in self._no_button:
+                return None
+            elif not self._bring(control, run_button):
+                self._no_button.add(place)  # looked for once in each question
                 return None
             else:
                 result = ""
@@ -663,7 +667,7 @@ class Coding(_Base):
         try:
             self._into_box(work, control)
             for a, b, instead in pieces(work.code, new):
-                self._select_lines(work.code, a, b, not instead, control)
+                self._select_lines(work.box, work.code, a, b, not instead, control)
                 if instead:
                     with control.whole():
                         inputs.paste("\n".join(instead), control)
@@ -680,7 +684,7 @@ class Coding(_Base):
         work.code = new
         work.changes.append(told)
 
-    def _select_lines(self, code: list[str], a: int, b: int, whole: bool, control: Control) -> None:
+    def _select_lines(self, box: screen.Element, code: list[str], a: int, b: int, whole: bool, control: Control) -> None:
         """Select the lines from a up to b, with ``whole`` also the end of the last one. Read back before anything is deleted."""
         want = "\n".join(code[a:b])
 
@@ -695,14 +699,20 @@ class Coding(_Base):
                     inputs.press("shift+down", control, b - a - 1)
                 inputs.press("shift+end", control)
 
-        def by_letters() -> None:  # long lines that the box breaks into several
+        def by_windows() -> None:  # long lines that the box breaks into several
+            there = screen.passage(self._expected, replace(box, focused=True))
+            if there is not None and lines_of(there.text) == lines_of("\n".join(code)):
+                begin = sum(len(line) + 1 for line in there.text.split("\n")[:a])
+                there.select(begin, begin + len("\n".join(there.text.split("\n")[a:b])) + whole)
+
+        def by_letters() -> None:
             inputs.press("ctrl+home", control)
             before = sum(len(line) + 1 for line in code[:a])
             if before:
                 inputs.press("right", control, before)
             inputs.press("shift+right", control, len(want) + whole)
 
-        for way in (by_lines, by_letters) if sum(map(len, code[:b])) < 4000 else (by_lines,):
+        for way in (by_lines, by_windows, by_letters) if sum(map(len, code[:b])) < 4000 else (by_lines, by_windows):
             way()
             got = (inputs.copied(control) or "").replace("\xa0", " ")
             if got == want + "\n" * whole or [r.rstrip() for r in got.split("\n")] == [r.rstrip() for r in (want + "\n" * whole).split("\n")] or not want and not got.strip():
