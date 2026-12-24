@@ -75,6 +75,34 @@ def timing(pieces: list[tuple[float, float, np.ndarray]], blocks: list[tuple[flo
             part = far[best : best + len(near)]
             found.append(f"{(room - best) / 16:.1f}/{like[best] / np.linalg.norm(part) / np.linalg.norm(near):.3f}")
         print(f"microphone behind the tape ({how}), ms / likeness:", " ".join(found))
+    # Where the reader stood, and where the microphone's sound really is on the tape, in samples; both counted, not timed.
+    read, near, true = np.array([b[1] for b in blocks]), np.concatenate([b[2] for b in blocks]).astype(float), []
+    for k in range(20, len(blocks) - 20, 10):
+        part, at = near[k * voice.BLOCK : k * voice.BLOCK + 4000], int(read[k])
+        far = joined[max(0, at - 3000) : at + 7000]
+        if at < 3000 or len(far) < 10000 or rms(part) < 200 or rms(far) < 1e-3:
+            continue
+        like = np.fft.irfft(np.fft.rfft(far, 1 << 14) * np.conj(np.fft.rfft(part, 1 << 14)), 1 << 14)[:6001]
+        best = int(np.abs(like).argmax())
+        true.append((k, at - 3000 + best - k * voice.BLOCK, best - 3000, like[best] / np.linalg.norm(part) / np.linalg.norm(far[best : best + 4000])))
+    print("the reader against the block count:", " ".join(f"{v:.0f}" for v in (read - np.arange(len(blocks)) * voice.BLOCK)[::40]))
+    print("block: place on the tape less the count / less the reader / likeness:", " ".join(f"{k}:{a}/{b}/{c:.3f}" for k, a, b, c in true[::4]))
+    if not true:
+        return
+    steady = float(np.median([a for _, a, _, _ in true]))
+    for how, places in (("as read", read), ("steady", np.arange(len(blocks)) * voice.BLOCK + steady - 80)):
+        filt, before, after = cancel.Canceller(), [], []
+        for k in range(len(blocks)):
+            spots = places[k] + np.arange(voice.BLOCK)
+            if spots[0] < 100 or spots[-1] > len(joined) - 100:
+                continue
+            first = int(spots[0]) - 40
+            mic = blocks[k][2]
+            out = filt.clean(array("h", mic.tobytes()), cancel.between(np, joined[first : first + voice.BLOCK + 80], spots - first))
+            before.append(rms(mic))
+            after.append(rms(out))
+        gone = 20 * np.log10(np.array(before) / np.array(after))
+        print(f"the filter alone, reader {how}: dB less, every 5 s:", " ".join(f"{np.median(gone[i : i + 100]):.0f}" for i in range(0, len(gone), 100)), f"; apart {filt.apart * 1e6:.0f}")
 
 
 def main() -> int:
@@ -138,8 +166,9 @@ def main() -> int:
         put(self, piece, when)
 
     def seen(self: cancel.Cleaner, near: array, arrived: float) -> Any:
-        blocks.append((arrived, float(self.tape.at or 0), np.frombuffer(near, np.int16).copy()))
-        return take(self, near, arrived)
+        got = take(self, near, arrived)
+        blocks.append((arrived, float(self.tape.at or 0) - len(near), np.frombuffer(near, np.int16).copy()))
+        return got
 
     cancel.Tape.put = noted  # type: ignore[method-assign]
     clean = seen
