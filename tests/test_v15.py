@@ -116,6 +116,15 @@ class LongerTasks(unittest.TestCase):
         result = self.run_task(self.CINEMA, step("click", 1, then=ahead), step("finished", text="Two seats at 6 pm."), WHOLE)
         self.assertEqual((self.clicked, result.success, len(self.ai.steps)), (["6:00 PM", "2 seats"], True, 2))
 
+    def test_an_option_that_was_named_with_its_list(self) -> None:
+        """The real Qwen named the step as click "Language", text "Hindi": that is the option, not the button once more."""
+        self.rows[:] = [("button", "Language"), ("button", "English"), ("button", "Hindi")]
+        for text, clicked in (("Hindi", ["Language", "Hindi"]), ("Tamil", ["Language"]), ("", ["Language"])):
+            with self.subTest(text):
+                self.clicked.clear()
+                self.run_task(self.CINEMA, step("click", 1, then=[{"action": "click", "name": "Language", "text": text}]), step("finished", text="Done."), WHOLE)
+                self.assertEqual(self.clicked, clicked)
+
     def test_but_only_if_the_screen_is_as_expected(self) -> None:
         for name in ("Three seats", "Proceed to pay"):  # not there; commits to something: the AI looks again
             with self.subTest(name):
@@ -401,7 +410,7 @@ class LongerTasks(unittest.TestCase):
     def test_a_made_up_number_is_never_typed(self) -> None:
         """The real Qwen filled an empty box "Phone" with 1234567890. The user is not even asked about that."""
         self.rows[1] = ("edit", "Phone")
-        self.run_task("fill in this form with my name Maple Leaf", step("type", 3, "Maple Leaf", then=[{"action": "type", "name": "Phone box", "text": "1234567890"}]), step("finished", text="Done."), WHOLE)
+        self.run_task("fill in this form with my name Maple Leaf", step("type", 3, "Maple Leaf", then=[{"action": "type", "name": "Phone", "text": "1234567890"}]), step("finished", text="Done."), WHOLE)
         self.assertEqual((self.values, self.host.confirms), ({"Full name": "Maple Leaf"}, []))
         self.assertIn("nobody gave “1234567890”", self.ai.steps[1])
         box = Element(1, "edit", "Phone", Rect(0, 0, 90, 20), editable=True)

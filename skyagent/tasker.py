@@ -139,7 +139,7 @@ _GOES_THROUGH = re.compile(r"\b(?:next|each|every|all|questions|quiz|mcqs|rest|u
 _WRITES = re.compile(r"\b(?:answer|solve|complete .{0,30}(?:quiz|questions?|exercises?)|write|compose|draft|reply|respond|summar\w+|translate|comment)\b|\bquer(?:y|ies)\b", re.IGNORECASE)
 _PERSONAL = re.compile(
     r"\b(?:(?:first|last|full|middle|sur|user|your|father\S*|mother\S*) ?name|name|phone|mobile|contact|e-?mail|address|street|city|town|state|country|zip|pin ?code|postal|age|birth\w*|dob|gender|passport|aadhaar|pan|licen[cs]e|id|to|cc|bcc|recipients?)\b", re.IGNORECASE)  # fmt: skip
-_KIND_WORD = re.compile(r"^(?:check ?box|radio(?: button)?|button|link|combo ?box|edit|text ?box|box|field|tab|option|list)\b|\b(?:check ?box|radio(?: button)?|button|link|combo ?box|text ?box|box|field|tab|option)$")
+_KIND_WORD = re.compile(r"^(?:check ?box|radio(?: button)?|button|link)\b|\b(?:check ?box|radio(?: button)?|button|link)$")
 NOTHING = " -> nothing changed"
 # A small AI writes its plans into the notes ("I need to click [6] to find it"), and then follows a wrong one again and again. Only facts are kept.
 _PLANS = re.compile(
@@ -559,7 +559,7 @@ class Tasker(_Base):
             if control.has_messages:
                 plan = []
                 continue
-            ahead = _planned(plan, now, history, bool(offered), hard)
+            ahead = _planned(plan, now, history, bool(offered), hard, opened)
             try:
                 if ahead is None:
                     plan = []
@@ -954,7 +954,7 @@ def _made_up(text: str, box: screen.Element, said: str, seen: str) -> bool:
     return bool(_PERSONAL.search(f"{box.name} {box.near}") and re.search(r"\d{5}|@", bare)) and not from_user(text, said) and bare.lower() not in re.sub(r"[\s().+-]", "", f"{said} {seen}").lower()
 
 
-def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool) -> dict[str, Any] | None:
+def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool, opened: set[str]) -> dict[str, Any] | None:
     """The next step the AI named ahead, if the screen is as it expected: the control is there, once, and the step before did
     something. Otherwise the AI looks again. A button that commits to something always gets a fresh look."""
     if not plan or offered or not history or history[-1].endswith(NOTHING) or history[-1].startswith(("NOT", "I ", "the user", "“")) or " failed: " in history[-1]:
@@ -962,12 +962,16 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
     step = plan.pop(0)
     action, name, text = str(step.get("action")), names.plain(str(step.get("name") or "")), str(step.get("text") or "").strip()
     types = action == "type"
+    if not types and text:
+        name = names.plain(text)  # click "Language", text "Hindi": the option is meant, not the list again
     called = {name, _KIND_WORD.sub("", name).strip()} - {""}  # "checkbox Science", "Search button"
     found = [n for n, e in now.numbered.items() if called & {names.plain(e.name), names.plain(e.near)} and e.editable == types and (types or e.kind not in _PLAIN)]
     if action not in ("click", "type") or len(found) != 1 or types and not text:
         return None
     element = now.numbered[found[0]]
     label = (element.name or element.near).strip()
+    if not types and not quiz and names.plain(label) in opened and not _GOES_ON.search(label):
+        return None  # that was clicked already
     if _commits(element) and not (quiz and _ONE_ANSWER.fullmatch(label)) or types and element.value and names.plain(element.value) == names.plain(text):
         return None
     return {"action": action, "number": found[0], "text": text if types else "", "enter": False}
