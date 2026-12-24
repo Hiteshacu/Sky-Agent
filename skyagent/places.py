@@ -22,6 +22,8 @@ _OF_THE_STAND = re.compile(r"\b(?:stand|base|foot|back|rest|wall|walls|plate|pla
 _OWN_PART = re.compile(r"\b(?:cables?|charg\w+|usb|speakers?|buttons?|holes?|text|name|letters|logo|pens?|pencils?|cards?|drawer|box)\b", re.IGNORECASE)  # more than a stand has by itself
 _PLUG = re.compile(r"\b(?:cables?|charg\w+|usb|ports?|sockets?|plugs?|speakers?)\b", re.IGNORECASE)  # at the lower end of what stands there
 _FREE = re.compile(r"\b(?:cameras?|lens\w*|buttons?|flash|keys?|screens?|display|sensors?)\b", re.IGNORECASE)  # nothing of a stand is in front of these
+_COVER = re.compile(r"\b(?:cases?|covers?|shells?|bumpers?|skins?)\b", re.IGNORECASE)
+_PRESSED = re.compile(r"\b(?:buttons?|switch(?:es)?|volume|power|keys?)\b", re.IGNORECASE)  # at the sides of a flat thing
 _AT = re.compile(r"\b(?:in|on|at|along)\s+(?:the\s+)?(?:(?:middle|centre|center)\s+of\s+(?:the\s+)?)?(?P<end>top|upper|bottom|lower)\s+(?:edge|end|side)\b", re.IGNORECASE)
 _NO_NAME = set("top upper bottom lower edge edges end side distance from to below above under the its of and for with page says how far height width high wide mm opening openings cutout cutouts room hole holes left right back front phone body case cover part middle centre center".split())
 SLACK = 1.5  # mm; nearer than that is right
@@ -93,6 +95,52 @@ def to_lean(plan: Plan) -> bool:
             done = True
     plan.parts[:] = [p for p in plan.parts if p.does]
     return True
+
+
+def room_inside(plan: Plan) -> bool:
+    """A cover around a flat thing is computed out of the thing: the thing, air, walls. Small AIs forget the room, or make the cover as large as
+    its room, so that no wall is left. A cover whose room and walls are there stays as it was planned."""
+    known, _ = solid.numbers(plan.values)
+    i = next((k for k, p in enumerate(plan.parts) if p.does == "holds" and p.shape == "box" and p.turn == ("0", "0", "0")), -1)
+    shells = [(k, b) for k, p in enumerate(plan.parts) if p.does == "add" and p.shape in ("box", "hollow box") and p.faces in ("up", "down") and not p.on and p.turn == ("0", "0", "0") and (b := _box(p, known))]
+    thing = _box(plan.parts[i], known) if i >= 0 else None
+    if thing is None or not shells or thing[5] - thing[2] > 0.4 * min(thing[3] - thing[0], thing[4] - thing[1]):
+        return False
+    s, shell = max(shells, key=lambda x: (x[1][3] - x[1][0]) * (x[1][4] - x[1][1]))
+    if not _COVER.search(f"{plan.name} {plan.parts[s].name}".replace("_", " ")) or any(abs(shell[k + 3] - shell[k] - thing[k + 3] + thing[k]) > 16 for k in (0, 1)):
+        return False  # something larger that also holds it
+    rooms = [(k, b) for k, p in enumerate(plan.parts) if p.does == "cut" and p.shape in ("box", "hollow box") and not solid._OPENING.search(p.name.replace("_", " ")) and (b := _box(p, known)) and (b[3] - b[0]) * (b[4] - b[1]) > 0.6 * (thing[3] - thing[0]) * (thing[4] - thing[1])]
+    if plan.parts[s].shape == "hollow box" or any(all(b[k + 3] - b[k] >= thing[k + 3] - thing[k] - 0.01 and shell[k + 3] - shell[k] - b[k + 3] + b[k] >= 1.6 for k in (0, 1)) for _, b in rooms):
+        return False
+
+    def chosen(which: str, low: float, high: float, normal: float) -> float:
+        fits = (known[v.name] for v in plan.values.values() if v.name in known and re.search(rf"\b(?:{which})\b", f"{v.name.replace('_', ' ')} {v.what}", re.IGNORECASE) and low <= known[v.name] <= high)
+        return next(fits, normal)
+
+    air, wall = chosen("gap|air|clearance", 0.1, 1.0, 0.3), chosen("walls?", 1.0, 5.0, 1.8)
+    wide, long, thick = (thing[k + 3] - thing[k] for k in range(3))
+    old, held = plan.parts[s], plan.parts[i]
+    corner = solid.number(held.round, known) + air
+    cover = replace(old, shape="box", size=(f"{wide + 2 * (air + wall):.2f}", f"{long + 2 * (air + wall):.2f}", f"{wall + thick + air + 1:.2f}"), at=("0", "0", "0"), faces="up", round=f"{corner + wall:.2f}")
+    room = Part("room", "cut", size=(f"{wide + 2 * air:.2f}", f"{long + 2 * air:.2f}", f"{thick + 5:.2f}"), at=("0", "0", f"{wall:.2f}"), round=f"{corner:.2f}", body=old.body)
+    gone = {k for k, _ in rooms}
+    plan.parts[i] = replace(held, at=("0", "0", f"{wall + air / 2:.2f}"))
+    parts = [cover if k == s else p for k, p in enumerate(plan.parts) if k not in gone]
+    last = max((k for k, p in enumerate(parts) if p.does == "add" and not p.on and p.shape != "text"), default=0)
+    plan.parts[:] = [*parts[: last + 1], room, *parts[last + 1 :]]
+    return True
+
+
+def _into_the_side(plan: Plan, i: int, thing: tuple[float, ...], body: tuple[float, ...], known: Mapping[str, float]) -> None:
+    """Buttons are at the sides of a flat thing. An opening for them that only goes through the back behind it moves into the nearer side."""
+    p, box = plan.parts[i], _box(plan.parts[i], known)
+    if box is None or box[0] < thing[0] - 0.5 or box[3] > thing[3] + 0.5 or p.turn != ("0", "0", "0"):
+        return
+    left = box[0] + box[3] < thing[0] + thing[3]
+    outer, inner = (body[0] - 1, thing[0] + 1) if left else (body[3] + 1, thing[3] - 1)
+    tall = 0.6 * (thing[5] - thing[2])
+    size = (f"{abs(outer - inner):.2f}", f"{max(box[4] - box[1], 10):.2f}", f"{tall:.2f}")
+    plan.parts[i] = replace(p, shape="box", size=size, at=(f"{(outer + inner) / 2:.2f}", f"{(box[1] + box[4]) / 2:.2f}", f"{(thing[2] + thing[5] - tall) / 2:.2f}"), faces="up", copies="1", step=("0", "0", "0"), around=False, on="", round="0")
 
 
 def corners_together(plan: Plan) -> None:
@@ -186,6 +234,10 @@ def put_right(plan: Plan, lines: Sequence[str], used: set[str] | None = None) ->
         real = next((known[o.name] for o in plan.values.values() if o is not v and o.name in known and re.search(r"\bheight\b", o.what, re.IGNORECASE) and not re.search(r"\b(?:above|thick)", o.what) and _names(o.what) & about), 0.0)
         if used is not None:
             used.add(v.name)
+        lost = {k for k, b in mine if k != i and not _PRESSED.search(plan.parts[k].name.replace("_", " ")) and (b[0] < box[0] - 1 or b[1] < box[1] - 1 or b[3] > box[3] + 1 or b[4] > box[4] + 1)}
+        for k in lost:  # a second hole for the same that is not inside the one with its size: what it is for is open already
+            plan.parts[k] = replace(plan.parts[k], size=plan.parts[i].size, at=plan.parts[i].at, shape=plan.parts[i].shape, faces=plan.parts[i].faces, round=plan.parts[i].round, copies="1", around=False)
+        mine = [(k, box if k in lost else b) for k, b in mine]
         air = (box[4] - box[1] - real) / 2
         air = air if 0 <= air <= 4 else 0.3
         by = high - far + air - box[4] if m["end"].lower() in ("top", "upper") else low + far - air - box[1]
@@ -206,4 +258,7 @@ def put_right(plan: Plan, lines: Sequence[str], used: set[str] | None = None) ->
             moved(i, 2 * middle - there[1] - there[4])
         if _EDGE.search(at) and plan.parts[i].on in ("", "up", "down"):
             _into_the_edge(plan, i, thing, body, top, known)
+    for i in openings:
+        if i not in sure and _PRESSED.search(plan.parts[i].name.replace("_", " ")):
+            _into_the_side(plan, i, thing, body, known)
     return [plan.parts[i].name.replace("_", " ") for i in openings if i not in sure]

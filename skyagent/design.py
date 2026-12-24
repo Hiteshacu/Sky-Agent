@@ -717,11 +717,13 @@ class Designing(_Base):
         if design.holds and plan.parts and not any(p.does == "holds" for p in plan.parts) and (thing := held(design.holds, plan.values.values())):
             plan.parts.append(thing)
         used = {n for p in plan.parts for text in (*p.size, *p.at) for n in _NAMES.findall(text)}  # before sizes and places are put right
-        design.guessed = places.put_right(plan, [line for page in design.pages for line in re.split(r"(?<=[.!?])\s+|\n", page.notes) if not errors._ORDERS.search(line)], used) if design.holds else []
-        places.to_lean(plan)
         for i, p in enumerate(plan.parts):
             if p.does == "holds" and p.shape == "box" and p.round in ("0", "0.0", ""):
                 plan.parts[i] = replace(p, round=corners(v for v in plan.values.values() if v.source == "user" or v.source.startswith("page")))
+        if design.holds:
+            places.room_inside(plan)
+        design.guessed = places.put_right(plan, [line for page in design.pages for line in re.split(r"(?<=[.!?])\s+|\n", page.notes) if not errors._ORDERS.search(line)], used) if design.holds else []
+        places.to_lean(plan)
         places.corners_together(plan)
         if not design.holds:
             high, wide = (_said_as(k, design.said, design.goal) for k in ("high", "wide"))

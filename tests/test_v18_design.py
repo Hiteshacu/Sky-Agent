@@ -310,6 +310,27 @@ class Sides(unittest.TestCase):
         self.assertGreater(solid.extent(built.bodies["body"])[2], 90)
         self.assertFalse(places.to_lean(plan))  # what is right stays
 
+    def test_a_cover_without_room_is_computed_out_of_what_it_holds(self):
+        values = {n: solid.Value(n, s, w, "page 1") for n, s, w in (("ph", "150", "height of the phone"), ("pw", "72", "width of the phone"), ("pt", "9", "thickness of the phone"), ("cw", "60", "width of the camera"), ("ch", "30", "height of the camera"), ("ct", "5", "distance from the top to the camera"))}
+        values |= {"gap": solid.Value("gap", "0.4", "air around the phone"), "wall": solid.Value("wall", "2", "thickness of the walls")}
+
+        def plan(*more: Part, shell: tuple[str, str, str] = ("pw + 2*gap", "ph + 2*gap", "pt + 2*gap")) -> Plan:
+            return Plan("Phone case", dict(values), [Part("body of the case", size=shell, round="8"), *more, Part("camera area", "cut", size=("cw", "ch", "12"), at=("0", "50", "-1")), Part("camera lens", "cut", shape="cylinder", size=("20", "20", "12"), at=("-15", "0", "-1")),
+                                                     Part("side buttons", "cut", size=("4", "8", "12"), at=("-30", "0", "1"), copies="3", step=("0", "15", "0")), Part("phone", "holds", size=("pw", "ph", "pt"), at=("0", "0", "gap"), round="8")])  # fmt: skip
+
+        for p in (plan(), plan(Part("inner room", "cut", size=("pw + 2*gap", "ph + 2*gap", "20"), at=("0", "0", "2")))):  # no room; or no walls
+            self.assertTrue(places.room_inside(p))
+            places.put_right(p, [])
+            built = solid.build(p)
+            self.assertEqual(built.faults, [])
+            self.assertEqual([round(x, 1) for x in solid.extent(built.bodies["body"])], [76.8, 154.8, 12.4])
+            seen = [q for q in built.bodies["body"].project().to_polygons() if len(q)]
+            self.assertEqual(len(seen), 2)  # its outline and one camera: the lens went into it, and the buttons are in the side
+            self.assertLess(built.bodies["body"].slice(7).area(), built.bodies["body"].slice(3).area() - 40)  # the side is open for the buttons
+        good = plan(Part("room", "cut", size=("pw + 2*gap", "ph + 2*gap", "20"), at=("0", "0", "2")), shell=("pw + 2*gap + 2*wall", "ph + 2*gap + 2*wall", "13"))
+        self.assertFalse(places.room_inside(good))  # what is right stays
+        self.assertFalse(places.room_inside(Plan("Tray", dict(values), [Part("tray", size=("200", "300", "20")), Part("phone", "holds", size=("pw", "ph", "pt"))])))  # no cover
+
     def test_a_stand_made_anew_keeps_only_openings_it_needs(self):
         values = {n: solid.Value(n, s, w, "user") for n, s, w in (("pw", "75", "width of the phone"), ("pt", "12", "thickness of the phone"))}
         cuts = [Part(n, "cut", size=("8", "14", "12"), at=("0", y, "8"), wish=i) for i, (n, y) in enumerate((("camera_opening", "-20"), ("charging_port_opening", "0"), ("usb_cutout", "3"), ("volume_buttons_opening", "200")), 2)]
