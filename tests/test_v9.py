@@ -457,7 +457,7 @@ class ListeningTests(unittest.TestCase):
 
     def test_long_instructions_get_time_to_think(self) -> None:
         """People stop in the middle of "book a bus from Udupi ... to Bangalore". Short commands stay quick."""
-        for words in ("book a bus from Udupi", "find me a table for two", "answer the questions on this page", "design a 4 bit counter", "write a python program that sorts names"):
+        for words in ("book a bus from Udupi", "find me a table for two", "answer the questions on this page", "design a 4 bit counter", "write a python program that sorts names", "remind me at five", "put the receipts in my Downloads"):
             with self.subTest(words):
                 self.assertEqual(self.waits(words), 1.4)
         for words in ("play some funny song", "search for red shoes", "type hello"):

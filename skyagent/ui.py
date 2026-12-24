@@ -59,7 +59,7 @@ from .voice import Listener, Speaker
 _UNFINISHED = frozenset(
     ["a", "an", "the", "my", "to", "in", "on", "at", "of", "for", "with", "and", "or", "then", "open", "launch", "start", "click", "search", "find", "go", "type", "write", "send", "message", "tell", "close", "minimize", "maximize", "switch", "play", "is", "um", "uh", "about", "from", "by", "into"]
 )
-_LONG = re.compile(r"(?:please |now |sky |can you |could you |i want you to )*(?:book|reserve|compare|list|read (?:each|every|all|the)|fill|find (?:me )?(?:the |a |an )|solve|answer|design|make|create|build)\b")
+_LONG = re.compile(r"(?:please |now |sky |can you |could you |i want you to )*(?:book|reserve|compare|list|read (?:each|every|all|the)|fill|find (?:me )?(?:the |a |an )|solve|answer|design|make|create|build|remind|tell me (?:when|once|as soon as)|let me know|wait (?:until|till)|every|put (?:the|all|my)|collect|rename|sort|organi[sz]e|tidy|teach|research)\b")
 _FREE_WORDS = re.compile(r"(?:please |now |sky |can you |could you )*(?:type|write|find|search|look for|google|play)\b")
 _COUNTS = re.compile(r"\b(?:click|open|select|choose|play|press|tap|pick|go to)(?: on)? (?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|\d+(?:st|nd|rd|th))$")
 _THING = re.compile(rf"(?:the )?(?:{instant._ITEM}|tab|window|button|box|field)s?")
