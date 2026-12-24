@@ -393,7 +393,7 @@ What was read for this, and what was taken from it, stands in [RESEARCH.md](RESE
 | Change the paper size in a program it does not know | failed, 527 s | right, 331 s | not run | right, 257 s, looked up by itself | not run |
 | The same with another size, from memory | failed, 847 s | failed, 741 s | not run | right, 71 s | not run |
 
-One run each, so a "right" is no promise: small AIs plan differently each time, and `5dd0fb8` was right in all 8 without a correction, partly by a better plan. After it came `places.room_inside` (a cover is computed out of what it holds), tried so far only with the recorded answers of the failed run. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, with the cable opening in its front edge, a round body as wide as the user said.
+One run each, so a "right" is no promise: small AIs plan differently each time, and `5dd0fb8` was right in all 8 without a correction, partly by a better plan. After it came `places.room_inside` (a cover is computed out of what it holds). With it (`c1ea5ee`) 7 of 8 were right: a cover had slits at its corners, because the AI had said that the phone looks to the back, and the program called it ready. Mended, with the recorded answers of that run; not yet live. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, with the cable opening in its front edge, a round body as wide as the user said.
 
 With fixed answers instead of an AI, on real Windows (`a58a872`): all 8 designs were right in the real Blender, 26 to 52 s each, but in 3 of them Blender's window ended itself (this computer has no graphics card). All tests, 23 of 23 practice pages, and 11 of 11 pages through each of the interfaces of Claude and ChatGPT.
 
@@ -410,9 +410,13 @@ Asked for: read NVIDIA's NOCA, compare, and make what goes to the AI and what co
 | `skyagent/eyes.py` | A picture of the one window, for AIs that can see and windows whose text says little, or when the AI asks (action `look`). Places from 0 to 1000 become numbered controls. Password boxes are painted black. A click only if the place still looks as in the picture. Asked once, then Settings → Tasks → Pictures (`task_eyes`: ask, on, off) |
 | `tasker._MORE_RULES`, `_MORE_ACTIONS`, `_MORE_CHECK` | Longer instructions, online only. **What the laptop model gets stays letter by letter as it was measured** (`tests/test_v20_plan.py` holds that) |
 | `rounds.py` | The way back from a row to its list is learned from the first row ("All farms"), so the other rows need no AI |
-| `files.py`, `apps.show_folder` | "Make a folder named my app in documents and open it in VS Code" |
+| `files.py`, `apps.show_folder` | "Make a folder named my app in documents and open it in VS Code". Shown to work with the real VS Code on GitHub's Windows; it counts as open only when a window has the folder's name |
+| `proof.py` | What the program checks by itself: "save", "send", "submit", "delete" need a step or words on the screen that go with them (Qwen had said "saved as a draft" without pressing it); a form that was left unsaved is told to the AI; "₹55 per 500 g" gets "(= ₹110 per kg)" |
+| `teacher.py` | A small AI that names the button again that was just clicked is asked once more |
 
 A server on this PC (Ollama, LM Studio) can be typed in as an own service: it gets eight times the patience, and is told not to think. The job `online` in the workflow "Installer" (tag `[model]`) runs the real Qwen through exactly this interface.
+
+**Everyday tasks by the real Qwen, the laptop way (`a58a872`):** 6 of 9 on the practice pages (shop, follow, strict, bus, gadgets, fares right; `where` marked the wrong link; `teach` named the same button twice; `farms` chose the wrong farm, saved nothing and said it had) and 17 of 17 office tasks. For `teach` and `farms` see `proof.py` and `teacher.py` above; `where` is a wrong guess of the small AI, nothing was changed for it.
 
 ONLINE_NOW
 
