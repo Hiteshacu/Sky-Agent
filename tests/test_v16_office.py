@@ -387,6 +387,11 @@ class ClockTests(Folder):
 
 
 class SmallTests(unittest.TestCase):
+    def test_the_check_of_the_office_files(self) -> None:
+        from skyagent import __main__ as main
+
+        self.assertEqual(main._office(), "")
+
     def test_work_on_the_page_is_a_job(self) -> None:
         for sentence in ("scroll through the comments and tell me what people complain about", "test the sign up form of this page and tell me what does not work", "play it at double speed", "write a post here: we open on Monday"):
             self.assertTrue(jobs.is_job(sentence), sentence)

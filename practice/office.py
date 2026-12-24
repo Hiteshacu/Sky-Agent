@@ -106,4 +106,4 @@ def one(name):
         print("OK  " if ok else "FAIL", name, "|", r.summary[:700].replace("\n", " / "), f"| {took:.1f}s | {len(h.confirms)} times asked", flush=True); return ok
 if __name__ == "__main__":
     wanted = [x for x in sys.argv[1:]] or list(TASKS); wanted = [n for n in TASKS if n.rstrip("*") in {w.rstrip("*") for w in wanted}] if wanted != ["fast"] else [n for n in TASKS if n[-1] != "*"]
-    R = [one(n) for n in wanted]; print(f"{sum(R)}/{len(R)}"); os._exit(0)
+    R = [one(n) for n in wanted]; print(f"{sum(R)}/{len(R)}", flush=True); os._exit(sum(R) < len(R))

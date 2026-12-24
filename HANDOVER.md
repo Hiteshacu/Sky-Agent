@@ -220,7 +220,7 @@ These are pages I made and single runs, so they say little about real sites. **N
 
 One run each. The files and pages are mine, so real papers will do worse. The same fault with the missing words was in the workshop ("make a table of these buses") and is mended there too. The slides were only counted and looked at for text, nobody judged how they look.
 
-Tests: 667 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
+Tests: 668 (app and server together). On Linux all but three pass; those three need real Windows. Sentence sets in `practice/phrases`: 43/43, 38/38, 30/30, 61/61, 52/53, and jobs 100/100 (the rules were made with these sentences, so new ones will do worse). mypy reports nothing.
 
 **For whoever tests the real model:** Ollama before 0.31.2 ignores the answer form for Qwen3.5 when thinking is off ([issue 14645](https://github.com/ollama/ollama/issues/14645)). Sky therefore also says the form in words, and asks a second time if the answer is not usable. `SKY_TRACE=file` in front of `practice/run_tasks.py` writes down what the AI saw and answered.
 

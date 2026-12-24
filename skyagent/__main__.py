@@ -79,6 +79,28 @@ class ConsoleHost:
             self.agent.open_report(report.html_path)
 
 
+def _office() -> str:
+    """Write one file of each kind in a temporary folder and read it again; what is wrong, or ""."""
+    import tempfile
+    from pathlib import Path
+
+    from . import papers, reading, tables
+
+    with tempfile.TemporaryDirectory(prefix="sky-check-", ignore_cleanup_errors=True) as folder:
+        here = Path(folder)
+        table = tables.write(here / "a.xlsx", [tables.Table(["Item", "Cost"], [["Rent", 500], ["Food", 210.5]], "Check")], chart=None)
+        if tables.read(table).values("Cost") != [500, 210.5]:
+            return "Excel files come back changed"
+        for path in (papers.word(here / "b.docx", "Check", "Maple Leaf"), papers.slides(here / "c.pptx", "Check", "", [papers.Slide("Maple Leaf", ["one"])])):
+            if "Maple Leaf" not in reading.text_of(path):
+                return f"{path.suffix} files come back changed"
+        text = b"BT /F1 12 Tf 60 700 Td (Maple Leaf) Tj ET"
+        parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+                 b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+        (here / "d.pdf").write_bytes(b"%PDF-1.4\n" + b"".join(b"%d 0 obj%s endobj\n" % (i, p) for i, p in enumerate(parts, 1)) + b"trailer<</Size 6/Root 1 0 R>>\n%%EOF")
+        return "" if "Maple Leaf" in reading.text_of(here / "d.pdf") else "PDF files cannot be read"
+
+
 def _doctor(settings: Settings) -> int:
     from . import apps
     from .config import keys_on_this_pc
@@ -107,6 +129,12 @@ def _doctor(settings: Settings) -> int:
     print("Telling voices from noise:", "ready" if ears.speech_detector() else "not available, only loudness counts")
     print("Reading words off pictures:", "ready" if ocr._worker.submit(ocr._reader).result(10) else "not part of this Windows")
     print("Spelling:", "ready" if spelling.available() else "not part of this Windows")
+    try:
+        wrong = _office()
+    except Exception as error:  # noqa: BLE001
+        wrong = f"{type(error).__name__}: {error}"
+    ok = ok and not wrong
+    print("Excel, Word, PowerPoint, PDF:", f"FAILED: {wrong}" if wrong else "ready")
     try:
         observation = screen.observe()
         print(f"Screen reading: OK ({len(observation.elements)} controls in '{observation.window.title[:40]}')")
