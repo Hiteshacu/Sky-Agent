@@ -1865,6 +1865,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 return found[0]
             if found:
                 raise LookupError(f"{len(found)} controls are called {args.get('name')!r}")
+        others = names.also_called(wanted)
+        found = [e for e in candidates if _plain_name(e.name) in others]
+        if len(found) == 1:
+            return found[0]  # "preferences" where this program says "Settings"
         # The name may be misheard ("Hittish"), or only the start of a long one be said.
         short = [(e, [e.name, *e.name.split("\n")[:1], *re.split(r"[,(|]| - ", e.name)[:1]]) for e in candidates if e.name and len(e.name) < 80]
         if len(wanted) > 3 and (heard := names.best(wanted, short, alike)):

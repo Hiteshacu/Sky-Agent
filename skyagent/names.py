@@ -53,6 +53,22 @@ def likeness(said: str, name: str) -> float:
     return min(0.99, max(spelled, 0.35 * spelled + 0.65 * heard))
 
 
+# What programs call one and the same thing. Only names of places and commands that do the same everywhere: nothing here deletes, sends or pays.
+_SAME = tuple(tuple(group.split("|")) for group in (
+    "settings|preferences|options|configuration", "sign in|log in|login|signin", "sign out|log out|logout|log off", "sign up|register|create account|create an account|join now",
+    "search|find", "cart|basket|bag|shopping cart|shopping basket|my cart", "favorites|favourites|bookmarks|saved", "account|my account|profile|my profile", "help|support|help center|help centre",
+    "next|continue", "back|go back|previous", "home|home page|homepage", "photos|pictures|images", "new chat|new conversation|new thread|new message", "history|recents|recent",
+    "close|dismiss", "more|more options|see more|show more|load more|view more", "edit|modify", "start|begin|get started", "full screen|fullscreen|enter full screen", "attach|attach file|attach files|add files|add file|upload file|upload files",
+    "microphone|mic", "camera|video", "trash|bin|recycle bin", "filter|filters", "sort|sort by", "refresh|reload", "notifications|alerts", "messages|chats|inbox",
+))  # fmt: skip
+
+
+def also_called(name: str) -> tuple[str, ...]:
+    """Other names of the same thing: "preferences" for "settings"."""
+    said = re.sub(r"^(?:the|my) ", "", plain(name))
+    return next((tuple(n for n in group if n != said) for group in _SAME if said in group), ())
+
+
 def best(said: str, items: Iterable[tuple[T, Sequence[str]]], cutoff: float) -> tuple[T, float] | None:
     """The item with the name that sounds most like ``said``; None if nothing or several fit."""
     scored = []

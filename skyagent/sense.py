@@ -105,6 +105,8 @@ def fit(said: str, thing: Thing) -> float:
         best = 0.92  # "the invoice for March" for "Invoice March"
     if best < 0.9 and len(plain) > 3 and f" {plain} " in f" {names.plain(thing.name)} ":
         best = max(best, 0.86 if count > 1 or len(names.plain(thing.name).split()) <= 4 else SURE - 0.02)  # "Bookmarks" for "All Bookmarks"; "page" for "Add this page to favorites" is asked
+    if best < 0.9 and thing.kind not in ("tab", "window") and names.plain(thing.name) in names.also_called(said):
+        best = 0.9  # "preferences" where this program says "Settings"
     return best
 
 
