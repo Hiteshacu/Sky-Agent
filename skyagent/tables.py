@@ -9,7 +9,7 @@ import io
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +80,22 @@ def _day(t: str) -> list[date]:
     return found
 
 
+def month_first() -> bool:
+    """Does this PC write 12/31 or 31/12? As it is set in Windows."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\International") as key:
+            return str(winreg.QueryValueEx(key, "sShortDate")[0]).lower().startswith("m")
+    except (ImportError, OSError):
+        return False
+
+
+def unclear(text: Any) -> bool:
+    """3/4/2026: April or March?"""
+    return isinstance(text, str) and len(_day(text.strip())) > 1
+
+
 def days(texts: Sequence[str], month_first: bool = False) -> list[date | None]:
     """The dates of one column: one that can only be read one way tells how the others are meant."""
     every = [_day(str(t).strip()) if not isinstance(t, date) else [day(t)] for t in texts]
@@ -118,7 +134,7 @@ class Table:
             filled = [r[i] for r in self.rows if r[i] not in (None, "")]
             if not filled or not all(isinstance(v, str) for v in filled):
                 continue
-            as_days = days(filled)
+            as_days = days(filled, month_first())
             values: list[Any] = as_days if all(as_days) else [number(v) for v in filled]
             if all(v is not None for v in values):
                 fresh = iter(values)
@@ -328,13 +344,26 @@ class Question:
 
 
 _DO = (
-    ("average", r"average|mean|avg"), ("count", r"how many|count|number of"), ("highest", r"highest|most|best|largest|biggest|maximum|max|top|greatest|expensive"),
-    ("lowest", r"lowest|least|worst|smallest|minimum|min|cheapest"), ("sum", r"total|sum|how much|altogether|add up|spent|earned|revenue"),
+    ("average", r"average|mean|avg"), ("count", r"how many|count|number of"), ("highest", r"highest|most|best|largest|biggest|maximum|max|top|greatest|expensive|strongest|busiest"),
+    ("lowest", r"lowest|least|worst|smallest|minimum|min|cheapest|weakest|slowest|quietest"), ("sum", r"total|sum|how much|altogether|add up|spent|earned|revenue"),
 )  # fmt: skip
+
+
+def dated(table: Table) -> Table:
+    """The table with the month, year, quarter, week and weekday of its dates, for "which month was best". Only if it has one column of dates."""
+    when = [c for c in table.columns if table.kind(c) == "date"]
+    if len(when) != 1:
+        return table
+    at = table.columns.index(when[0])
+    ways = {"Month": lambda d: f"{d:%B %Y}", "Year": lambda d: f"{d.year}", "Quarter": lambda d: f"Q{(d.month + 2) // 3} {d.year}", "Week": lambda d: f"week of {d - timedelta(days=d.weekday()):%Y-%m-%d}", "Weekday": lambda d: f"{d:%A}"}
+    new = {n: way for n, way in ways.items() if n.lower() not in (c.lower() for c in table.columns)}
+    rows = sorted(table.rows, key=lambda r: (not isinstance(r[at], date), r[at].isoformat() if isinstance(r[at], date) else ""))
+    return Table([*table.columns, *new], [[*r, *(way(r[at]) if isinstance(r[at], date) else "" for way in new.values())] for r in rows], table.name)
 
 
 def asked(text: str, table: Table) -> Question | None:
     """The question, if words of the user name the columns; None when it needs more thought."""
+    table = dated(table)
     low = " " + re.sub(r"[\w-]+\.(?:csv|xlsx?m?|tsv)\b", " ", text.lower()) + " "
     do = next((d for d, words in _DO if re.search(rf"\b(?:{words})\b", low)), "")
     numbers = [c for c in table.columns if table.kind(c) == "number"]
@@ -373,6 +402,8 @@ def _only(text: str, table: Table) -> tuple[tuple[tuple[str, str, Any], ...], st
         if table.kind(c) != "text":
             continue
         values = {str(v).strip() for v in table.values(c) if v not in (None, "")}
+        if c == "Month" and len({v[-4:] for v in values}) == 1:  # one year only: "in March" is clear
+            text = re.sub(r"\b(" + "|".join(v[:-5].lower() for v in values) + r")\b(?! \d{4})", lambda m: f"{m[0]} {next(iter(values))[-4:]}", text)
         hit = [v for v in values if len(v) > 1 and re.search(rf"(?<!\w){re.escape(v.lower())}s?(?!\w)", text)] if len(values) <= 500 else []
         if len(hit) == 1 and hit[0].lower() not in (x.lower() for x in table.columns):
             found.append((c, "is", hit[0]))
@@ -410,15 +441,21 @@ def chosen(table: Table, where: Iterable[tuple[str, str, Any]]) -> Table:
 
 def worked_out(question: Question, table: Table) -> tuple[str, Table]:
     """The answer in one sentence, and the table behind it."""
-    part = chosen(table, question.where)
+    own = list(table.columns)
+    part = chosen(dated(table), question.where)
+
+    def bare(t: Table) -> Table:
+        """Without the months and weeks that only the calculation needs."""
+        return Table(own, [r[: len(own)] for r in t.rows], t.name)
+
     only = " where " + " and ".join(f"{c} {({'is': 'is', 'not': 'is not', 'over': 'is over', 'under': 'is under', 'has': 'has'})[h]} {shown(v)}" for c, h, v in question.where) if question.where else ""
     if question.do == "list":
         if question.column:
             part = ordered(part, question.column, question.falling)
         part.rows = part.rows[: question.top or None]
-        return f"{len(part.rows)} rows{only}.", part
+        return f"{len(part.rows)} rows{only}.", bare(part)
     if not part.rows:
-        return f"There are no rows{only}.", part
+        return f"There are no rows{only}.", bare(part)
     c, by = question.column, question.by
     nothing = sum(v in (None, "") for v in part.values(c)) if c else 0
     left = f" ({nothing} rows without {c} are left out)" if nothing else ""
@@ -438,7 +475,7 @@ def worked_out(question: Question, table: Table) -> tuple[str, Table]:
         if question.do in ("highest", "lowest"):
             best = (max if question.do == "highest" else min)((v for v in part.values(c) if isinstance(v, int | float)), default=None)
             hits = Table(part.columns, [r for r in part.rows if r[part.columns.index(c)] == best], "Result")
-            return f"The {question.do} {c}{only} is {shown(best)}{left}.", hits
+            return f"The {question.do} {c}{only} is {shown(best)}{left}.", bare(hits)
         value = work(part.values(c) if c else [1] * len(part.rows))
         what = {"sum": f"The total of {c}", "average": f"The average of {c}", "count": "The number of rows"}[question.do]
         return f"{what}{only} is {shown(value)}, from {len(part.rows)} rows{left}.", Table([c or "Rows"], [[value]], "Result")
@@ -451,7 +488,8 @@ def worked_out(question: Question, table: Table) -> tuple[str, Table]:
         groups.setdefault(key.lower(), []).append(r[col] if c else 1)
     title = {"average": f"Average {c}", "count": "Rows"}.get(question.do, f"Total {c}" if not re.match(r"total\b", c, re.IGNORECASE) else c)
     result = Table([by, title], [[names[k], work(v)] for k, v in groups.items()], f"By {by}")
-    result = ordered(result, title, question.do != "lowest")
+    if by in own or question.do in ("highest", "lowest"):  # months stay in the order of time
+        result = ordered(result, title, question.do != "lowest")
     if question.do in ("highest", "lowest"):
         first = [r for r in result.rows if r[1] == result.rows[0][1]][: max(1, question.top)]
         if question.top > 1:
@@ -500,7 +538,8 @@ def difference(a: Table, b: Table) -> tuple[str, list[Table]]:
     if not key:
         left, right = ({tuple(shown(r[t.columns.index(cols[c])]) for c in same) for r in t.rows} for t, cols in ((a, {c: c for c in same}), (b, pair)))
         only_a, only_b = Table(same, [list(r) for r in sorted(left - right)], f"Only in {a.name}"), Table(same, [list(r) for r in sorted(right - left)], f"Only in {b.name}")
-        return f"{len(only_a.rows)} rows are only in {a.name}, {len(only_b.rows)} only in {b.name}.", [only_a, only_b]
+        told = [f"Only in {t} ({len(x.rows)}): " + "; ".join(", ".join(map(str, r)) for r in x.rows[:6]) for t, x in ((a.name, only_a), (b.name, only_b)) if x.rows]
+        return ". ".join(told) + "." if told else "The rows of both are the same.", [only_a, only_b]
     mine, theirs = dict(zip(words(a, key), a.rows, strict=True)), dict(zip(words(b, pair[key]), b.rows, strict=True))
     changed = Table([key, "Column", a.name[:40], b.name[:40]] if a.name != b.name else [key, "Column", "First", "Second"], [], "Changed")
     for k in mine.keys() & theirs.keys():

@@ -1,5 +1,7 @@
 import json,re
 T={
+"gadgets":("gadgets","collect the names and prices of the first five laptops on this page into an Excel file",[],lambda l,r:[[x[0],x[1]] for x in made().rows]==[["Maple Air 13",54990],["Birch Pro 15",81490],["Cedar Flex 14",62250],["Willow Book 13",39999],["Aspen Studio 16",112900]] and not l[1:]),
+"fares":("fares","copy this table from the page into Excel",[],lambda l,r:len(made().rows)==12 and made().columns==["Stop","Zone","Fare"] and [x[2] for x in made().rows]==[20+7*i for i in range(12)]),
 "bus":("bus","find buses from Bangalore to Mysore on 25 December and tell me the cheapest one",[],lambda l,r:"from=Bangalore" in l and "to=Mysore" in l and "day=25" in l and "results" in l and "Hill Queen" in r.summary and "310" in r.summary),
 "cinema":("cinema","check the timings of River Song in Mysore and select the 6 pm show for two seats",[],lambda l,r:"city=Mysuru" in l and "movie=River Song" in l and "time=6:00 PM" in l and "seats=2" in l and "PAID" not in l),
 "diary":("diary","add an entry called Team review on 24 December at 3 pm and save it",[],lambda l,r:"saved 24 December 2026, 3:00 PM: Team review" in l),

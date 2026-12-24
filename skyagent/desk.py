@@ -184,6 +184,10 @@ def stands_in(value: str, text: str, loose: str) -> bool:
     return len(words) > 1 and sum(f" {w} " in loose for w in words) >= 0.8 * len(words)
 
 
+def _files(count: int) -> str:
+    return "1 file is" if count == 1 else f"{count} files are"
+
+
 def loosened(text: str) -> str:
     return f" {re.sub(r'\W+', ' ', text).strip().lower()} "
 
@@ -247,6 +251,7 @@ class Desk(_Base):
     """Part of Agent."""
 
     _made: Path | None
+    _read_as: dict[str, str] = {}  # dates that could be read in two ways, and how I read them
 
     def _desk_work(self, task: str) -> tuple[str, Any] | None:
         """(the kind of office work, what is wanted), or None if it is something else."""
@@ -279,7 +284,7 @@ class Desk(_Base):
         except OSError:
             return ""
         self._opened = result or 0
-        return " It is open now."
+        return " It is open now." if result else ""
 
     def _reader(self, count: int = 1, what: str = "file") -> Any:
         """The AI that reads files. If it is online, the user says yes first: their papers leave the PC."""
@@ -298,7 +303,7 @@ class Desk(_Base):
         diary = self._diary()
         if wish.do == "undo":
             back, problems = diary.undo()
-            return RunResult(f"{back} files are back where they were." + (f" Not back: {'; '.join(problems[:5])}." if problems else ""), not problems, steps)
+            return RunResult(f"{_files(back)} back where they were." + (f" Not back: {'; '.join(problems[:5])}." if problems else ""), not problems, steps)
         if wish.do == "folder":
             aim = self._folder_for(wish.to)
             if aim.exists():
@@ -350,7 +355,7 @@ class Desk(_Base):
         done, problems = files.carry_out(plan, diary, lambda: control.stopped)
         steps.append(f"{done} of {len(plan.moves)} files")
         verb = "copied" if plan.copy else "renamed" if wish.do == "rename" else "moved"
-        said = f"{done} files are {verb}" + (f", into {folders} folders in {where}" if folders > 1 else f" to {plan.moves[0][1].parent}" if wish.do != "rename" else "") + "."
+        said = f"{_files(done)} {verb}" + (f", into {folders} folders in {where}" if folders > 1 else f" to {plan.moves[0][1].parent}" if wish.do != "rename" else "") + "."
         if problems:
             said += f" {len(plan.moves) - done} are not: {'; '.join(problems[:5])}."
         if plan.left:
@@ -432,7 +437,9 @@ class Desk(_Base):
             value = " ".join(str(answer.get(f"c{i}") or "").split())
             if sure and not stands_in(value, text, loose):
                 value = ""
-            if value and "date" in w.lower() and (d := tables.day(value)):
+            if value and "date" in w.lower() and (d := tables.days([value], tables.month_first())[0]):
+                if tables.unclear(value):
+                    self._read_as[value] = f"{d.day} {d:%B %Y}"
                 value = d.isoformat()
             values[w] = value
         return values
@@ -448,7 +455,7 @@ class Desk(_Base):
             return RunResult(f"No two of the {len(every)} files in {where.name} are the same.", True, steps)
         extra = [p for g in groups for p in g[1:]]
         lines = "\n".join(f"{g[0].name} = {', '.join(p.name for p in g[1:4])}" for g in groups[:10])
-        said = f"{len(extra)} files in {where.name} are exact copies of others ({files.size(sum(p.stat().st_size for p in extra))}):\n{lines}" + (f"\n… and {len(groups) - 10} more" if len(groups) > 10 else "")
+        said = f"{_files(len(extra))} exact copies of others in {where.name} ({files.size(sum(p.stat().st_size for p in extra))}):\n{lines}" + (f"\n… and {len(groups) - 10} more" if len(groups) > 10 else "")
         return RunResult(f"{said}\nI delete nothing by myself. The first name in each line is the oldest one.", True, steps)
 
     def _find_file(self, wish: files.Wish, control: Control, steps: list[str]) -> Any:
@@ -572,6 +579,7 @@ class Desk(_Base):
         """The question in the form of a calculation. Only the heads and three rows go to the AI, and it does not compute."""
         if self._task_brain() is None:
             return None
+        table = tables.dated(table)
         mind = self._reader(1, "table (its heads and three rows)")
         form = {"type": "object", "properties": {
             "do": {"type": "string", "enum": ["sum", "average", "count", "highest", "lowest", "list", "none"]}, "column": {"type": "string", "enum": [*table.columns, ""], "description": "the column with the numbers"},
@@ -604,6 +612,7 @@ class Desk(_Base):
         columns = wish.columns or ["date", "company", "total"]
         picked = picked[:PAPERS]
         mind = self._reader(len(picked))
+        self._read_as = {}
         rows, silent, holes = [], [], []
         for i, p in enumerate(picked, 1):
             self.host.status(f"Reading {i} of {len(picked)}: {p.name}…")
@@ -623,6 +632,7 @@ class Desk(_Base):
         sums = "; ".join(f"{c}: {tables.shown(sum(v for v in table.values(c) if isinstance(v, int | float)))}" for c in table.columns if table.kind(c) == "number" and tables.adds_up(c))
         said = f"{len(picked) - len(silent)} of {len(picked)} {wish.what} are in {aim}." + (f" Together, {sums}." if sums else "")
         said += (f" I found nothing in: {', '.join(silent[:5])}." if silent else "") + (f" Left empty, because I did not find it: {'; '.join(holes[:5])}." if holes else "")
+        said += f" Please check: I read {'; '.join(f'{a} as {b}' for a, b in list(self._read_as.items())[:3])}." if self._read_as else ""
         return RunResult(f"{said}\n{table.text(8)}{self._open_it(aim)}", not silent, steps)
 
     def _from_page(self, wish: Sheet, control: Control, steps: list[str]) -> Any:
@@ -642,7 +652,7 @@ class Desk(_Base):
             control.checkpoint()
             seen = tasker.view(now, [], True, True).text()
             loose = loosened(seen)
-            fresh = [r for r in found.rows if r != columns] if first and (found := grid(now, skills._page(now))) and len(found.columns) == len(columns) else [] if first else self._rows(mind, wish.text, columns, seen, control)
+            fresh = self._more_of(now, columns) if first else self._rows(mind, wish.text, columns, seen, control)
             before = len(rows)
             for r in fresh:
                 if not first:
@@ -657,6 +667,7 @@ class Desk(_Base):
             still = still + 1 if len(rows) == before else 0
             if wish.count and len(rows) >= wish.count or still > 1 or turn == SCREENS - 1:
                 break
+            looked = screen.change_signature(now)
             try:
                 moved = self._do_scroll({"direction": "down", "pages": 0.85}, None, control)
             except (LookupError, ValueError, OSError):
@@ -664,6 +675,8 @@ class Desk(_Base):
             if "already" in moved or "did not" in moved or "nothing" in moved:
                 break
             now = self._settled_screen(control, now)
+            if screen.change_signature(now) == looked:
+                break  # this was the end of the page
         lines = list(rows.values())[: wish.count or None]
         if not lines:
             return RunResult("I found no such rows on this page.", False, steps)
@@ -675,6 +688,16 @@ class Desk(_Base):
         less = f" You asked for {wish.count}; there are no more." if wish.count and len(lines) < wish.count else ""
         gaps = f" {left_out} values are left empty, because I could not find them on the page again." if left_out else ""
         return RunResult(f"{len(lines)} rows are in {aim}.{less}{gaps}\n{table.text(8)}{self._open_it(aim)}", True, steps)
+
+    @staticmethod
+    def _more_of(now: screen.Observation, columns: list[str]) -> list[list[Any]]:
+        """The rows of the same table further down, where its heads are no longer on the screen."""
+        from . import skills
+
+        found = grid(now, skills._page(now))
+        if found is None or len(found.columns) != len(columns):
+            return []
+        return [r for r in [list(found.columns), *found.rows] if r != columns]
 
     def _heads(self, mind: Any, task: str, seen: str, control: Control) -> list[str]:
         form = {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string", "maxLength": 30}, "maxItems": 7, "example": '"name", "price"', "description": "two to six short headings"}}, "required": ["columns"]}

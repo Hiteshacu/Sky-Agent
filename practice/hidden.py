@@ -89,6 +89,11 @@ def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
 screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe()
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
+from skyagent import tables, workshop
+MADE=pathlib.Path(tempfile.mkdtemp(prefix="sky-made-")); workshop.home=lambda: MADE; apps.open_file=lambda p: 0  # files are written there, and no program opens them
+def made():
+    """The newest table that was written."""
+    return tables.read(max(MADE.glob("*.*"),key=lambda p:p.stat().st_mtime))
 am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not remembered
 A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None
 def scroll(s,a,ctx,c):

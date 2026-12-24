@@ -40,7 +40,7 @@ KINDS: dict[str, tuple[str, set[str]]] = {
     "Programs": (r"programs?|installers?|apps?|setups?", {".exe", ".msi", ".msix", ".appx", ".apk", ".dmg", ".iso"}),
     "Code": (r"code(?: files?)?|scripts?", {".py", ".js", ".ts", ".html", ".css", ".java", ".c", ".cpp", ".cs", ".sql", ".json", ".xml", ".ipynb", ".sh", ".bat", ".ps1"}),
 }  # fmt: skip
-_PAPERS = {"invoice": r"invoice|\binv[-_ ]?\d|bill|rechnung|facture", "receipt": r"receipt|\brcpt|quittung|bill", "screenshot": r"screen\s?-?shot|screen capture|snip|bildschirmfoto", "statement": r"statement", "contract": r"contract|agreement", "resume": r"resume|\bcv\b", "ticket": r"ticket|boarding"}
+_PAPERS = {"invoice": r"invoice|\binv[-_ ]?\d|bill|rechnung|facture", "receipt": r"receipt|\brcpt|quittung|kassenbon|\bpaid (?:by|with|in) (?:card|cash)", "screenshot": r"screen\s?-?shot|screen capture|snip|bildschirmfoto", "statement": r"statement", "contract": r"contract|agreement", "resume": r"resume|\bcv\b", "ticket": r"ticket|boarding"}
 _LEAVE = {".lnk", ".url", ".ini", ".tmp", ".crdownload", ".part", ".partial", ".download", ".db", ".sys"}  # shortcuts, and downloads that are still running
 
 
@@ -93,7 +93,7 @@ _WAYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((do, re.compile(_START + 
     ("rename", rf"(?:rename|name) {_THINGS}(?: {_SPOT})? (?:to|as|by|with|after|into|using) (?P<pattern>.{{3,120}}?)"),
     ("move", rf"(?:move|put|transfer|bring|collect|gather|take|shift) {_THINGS}(?: {_SPOT})? (?:in)?to {_FOLDER}(?: (?:on|in) (?:my |the )?(?P<at>desktop|documents|downloads|pictures))?"),
     ("copy", rf"(?:copy|back up|backup) {_THINGS}(?: {_SPOT})? (?:in)?to {_FOLDER}(?: (?:on|in) (?:my |the )?(?P<at>desktop|documents|downloads|pictures))?"),
-    ("zip", rf"(?:zip|compress|make a zip(?: file)? (?:of|from)|pack)(?: up)? (?:(?:the |my )?folder (?:called |named )?[\"“]?(?P<where3>[\w .&-]+?)[\"”]?|(?:the |my )?(?P<where4>[\w .&-]+?) folder|{_THINGS} {_SPOT})(?: into (?:a |one )?(?:zip|archive)(?: file)?)?"),
+    ("zip", rf"(?:zip|compress|make a zip(?: file)? (?:of|from)|pack)(?: up)? (?:{_THINGS} {_SPOT}|(?:the |my )?folder (?:called |named )?[\"“]?(?P<where3>[\w .&-]+?)[\"”]?|(?:the |my )?(?P<where4>[\w .&-]+?) folder)(?: into (?:a |one )?(?:zip|archive)(?: file)?)?"),
     ("unzip", r"(?:unzip|unpack|extract)(?: the)?(?: zip(?: file)?| archive)?(?: (?:called|named))? [\"“]?(?P<thing>[\w .&()-]+?)(?:\.zip)?[\"”]?(?: (?:in|from) (?:my |the )?(?P<at2>desktop|documents|downloads|pictures)(?: folder)?)?"),
     ("same", rf"(?:find|show|list|look for|search for|are there|check for|which are)(?: me)?(?: any| all| the)? (?:duplicates?|double|same|identical|repeated)(?: files?| pictures?| photos?| images?| documents?)?(?: {_SPOT})"),
     ("biggest", rf"(?:(?:which|what)(?: files?)?(?: are| is)? .{{0,40}}?(?:biggest|largest|most space)|(?:find|show|list|tell)(?: me)?(?: the)? (?:\w+ )?(?:biggest|largest)(?: files?)?|what (?:takes|uses|fills|needs)(?: up)?(?: the)? most (?:space|room)|which files? {_SPOT.replace('?P<where>', '?P<where5>')} (?:are|is|takes?)(?: up)?(?: the)? (?:biggest|largest|most space))(?: {_SPOT})?"),
@@ -127,6 +127,8 @@ def wish(text: str) -> Wish | None:
             continue  # "sort the list"
         if do in ("move", "copy") and not (where or place(to) or re.search(r"\bfolder\b", bare, re.IGNORECASE)):
             continue  # "put the music to 30 percent"
+        if do in ("move", "copy") and not (to and place(to)) and re.search(r"\b(?:spread ?sheet|excel|csv|xlsx|table|word (?:file|document)|presentation|slides|e-?mail|message|chat)\b", to, re.IGNORECASE):
+            continue  # what stands in the papers is wanted, not the files in another place
         if do == "rename" and not (where or re.search(r"\bfiles?|folder|pdfs?|pictures?|photos?|images?|screenshots?|invoices?|receipts?\b", what, re.IGNORECASE)):
             continue
         if do == "latest" and not (where or re.search(r"\bfile\b|download|pdf|screenshot|document", bare, re.IGNORECASE)):
@@ -206,7 +208,7 @@ def pick(files: Iterable[Path], what: str, today: date | None = None, content: C
             by_name += [p for p in found if p not in by_name and p.suffix.lower() in (".pdf", ".docx", *reading.PICTURES) and pattern.search(content(p)[:3000])]
         found = [p for p in found if p in by_name]
     elif kinds:
-        found = [p for p in found if kind_of(p) in kinds]
+        found = [p for p in found if kind_of(p) in kinds and not (re.search(r"\bphotos?\b", low) and re.search(_PAPERS["screenshot"], p.name, re.IGNORECASE))]
     return [p for p in found if all(t(p) for t in tests)]
 
 
