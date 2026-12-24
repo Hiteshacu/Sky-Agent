@@ -393,7 +393,7 @@ What was read for this, and what was taken from it, stands in [RESEARCH.md](RESE
 | Change the paper size in a program it does not know | failed, 527 s | right, 331 s | not run | right, 257 s, looked up by itself | not run |
 | The same with another size, from memory | failed, 847 s | failed, 741 s | not run | right, 71 s | not run |
 
-One run each, so a "right" is no promise: small AIs plan differently each time, and `5dd0fb8` was right in all 8 without a correction, partly by a better plan. After it came `places.room_inside` (a cover is computed out of what it holds). With it (`c1ea5ee`) 7 of 8 were right: a cover had slits at its corners, because the AI had said that the phone looks to the back, and the program called it ready. Mended, with the recorded answers of that run; not yet live. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, with the cable opening in its front edge, a round body as wide as the user said.
+One run each, so a "right" is no promise: small AIs plan differently each time, and `5dd0fb8` was right in all 8 without a correction, partly by a better plan. After it came `places.room_inside` (a cover is computed out of what it holds). With it (`c1ea5ee`) 7 of 8 were right: a cover had slits at its corners, because the AI had said that the phone looks to the back, and the program called it ready. Mended, and right again live (`8e4f80b`): all 8 of 8. What made the difference was not a better plan by the small AI but computing more in the program (`places.py`): openings counted from a corner instead of the middle, a socket that has to go through the edge, round corners inside a round shell, a flat "stand" replaced by one that leans, with the cable opening in its front edge, a round body as wide as the user said.
 
 With fixed answers instead of an AI, on real Windows (`a58a872`): all 8 designs were right in the real Blender, 26 to 52 s each, but in 3 of them Blender's window ended itself (this computer has no graphics card). All tests, 23 of 23 practice pages, and 11 of 11 pages through each of the interfaces of Claude and ChatGPT.
 
@@ -416,9 +416,20 @@ Asked for: read NVIDIA's NOCA, compare, and make what goes to the AI and what co
 
 A server on this PC (Ollama, LM Studio) can be typed in as an own service: it gets eight times the patience, and is told not to think. The job `online` in the workflow "Installer" (tag `[model]`) runs the real Qwen through exactly this interface.
 
-**Everyday tasks by the real Qwen, the laptop way (`a58a872`):** 6 of 9 on the practice pages (shop, follow, strict, bus, gadgets, fares right; `where` marked the wrong link; `teach` named the same button twice; `farms` chose the wrong farm, saved nothing and said it had) and 17 of 17 office tasks. For `teach` and `farms` see `proof.py` and `teacher.py` above; `where` is a wrong guess of the small AI, nothing was changed for it.
+**The real Qwen (qwen3.5:9b, GitHub's computer without a graphics card), one run each:**
 
-ONLINE_NOW
+| Work | `a58a872` | `8e4f80b` |
+|---|---|---|
+| Everyday practice pages, the laptop way | 6 of 9 | 8 of 9 (`where` marks the wrong link in both) |
+| Office: files, tables, slides, Word | 17 of 17 | 17 of 17 |
+| Designs: mug, pen holder and two changes, hook, phone cover, case that asks, stand | 6 of 8 | 8 of 8 |
+| Drawing: a house, then "add a sun" | 2 of 2 | 1 of 2 (the sun lay over the house and had no colour) |
+| Quizzes with code, and an error looked up | 5 of 5 | 5 of 5 |
+| A program that no AI knows, then again from memory | 2 of 2 | 2 of 2 |
+| Through the interface for online AIs | 3 of 3 (farms, shop, follow), then the two hours of the job were over | ONLINE_LATER |
+
+Changed after `8e4f80b`: a drawing leaves room beside it (`sketch.FILLS`), what is added goes beside it even if it gets small, and all its rays come along; "Question 3 of 3" is the last one, so "go to the next until all are done" is done (`proof.the_last`; Qwen had looked for a next one, called itself stuck, though all three programs were right); a rule such as "do not add anything" that no pressed button can have broken is told to the AI as kept (`proof.surely_kept`; its last sentence had claimed the opposite).
+
 
 ### Safety of the loop
 
