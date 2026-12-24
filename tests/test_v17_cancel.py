@@ -6,6 +6,7 @@ import copy
 import random
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from array import array
 from collections import deque
@@ -137,6 +138,25 @@ class Cancelling(unittest.TestCase):
             self.assertIs(again.canceller, known)
             left = rms(got[int(1.5 * RATE) : 4 * RATE]) / rms(echo[int(3.5 * RATE) : 6 * RATE])
             self.assertLess(left, 0.1, f"{late}")
+
+    def test_a_piece_of_the_microphone_was_lost(self) -> None:
+        """As seen on a real Windows: 29 ms were gone after 10 seconds. Without looking for the place it took half a minute."""
+        far = sounds(17, 1)
+        echo = through(far, 2400)
+        for lost in (466, 1200):
+            mic = np.concatenate([echo[: 10 * RATE], echo[10 * RATE + lost :]])
+            got, cleaner = self.run_through(mic, far)
+            self.assertFalse(cleaner._again)
+            self.assertLess(rms(got[14 * RATE : 16 * RATE]), 0.1 * rms(mic[14 * RATE : 16 * RATE]), str(lost))
+
+    def test_a_loud_user_does_not_make_it_look_for_another_place(self) -> None:
+        far, user = sounds(20, 1), sounds(20, 2)
+        user[: 8 * RATE] = 0
+        echo = through(far)
+        looked = mock.Mock()
+        with mock.patch.object(cancel.Canceller, "pause", looked):
+            self.run_through(echo + user * 4 * rms(echo) / rms(user[8 * RATE :]), far)
+        looked.assert_not_called()
 
     def test_it_is_kept_until_the_next_start(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

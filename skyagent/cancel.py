@@ -28,7 +28,7 @@ WAIT, STILL = 0.15, 0.2  # seconds: so long is waited for what was played; Windo
 GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
 HISS = 3e-4  # what is less loud than this says nothing (1 is the loudest)
 SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
-FAR, PIECE, LATER, TRIES = 800, 10, 2, 60  # when it listens again: how far off the place may be (50 ms), blocks that are compared, blocks after them, blocks until it gives up
+FAR, PIECE, LATER, TRIES = 1500, 10, 2, 60  # when the place is not known: how far off it may be (94 ms), blocks that are compared, blocks after them, blocks until it gives up
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
 MOST = 400e-6  # two clocks are never further apart than this
 
@@ -148,12 +148,16 @@ class Canceller:
         if self.steps < LEARNT:
             self.reset()
             return False
+        self.pause()
+        return True
+
+    def pause(self) -> None:
+        """What was learnt stays, what was heard lately does not count any more."""
         self.played[:] = 0
         self.last = self.np.zeros(self.hop)
         self.other = self.np.zeros(self.hop + 1)
         self.fits = self.weighs = 0.0
         self.before = self.way.copy()
-        return True
 
     def clean(self, near: array[int], far: Any) -> array[int]:
         """``far``: what was played, -1 to 1."""
@@ -238,6 +242,7 @@ class Cleaner:
         self._again = self.canceller.again()  # is still looking for the place where what was learnt fits
         self._lately: deque[Any] = deque(maxlen=PIECE + LATER)  # the newest blocks of the microphone, while something plays
         self._tries = 0
+        self._sure: deque[tuple[Any, Any, int]] = deque(maxlen=2)  # what was learnt, from the last moments when it fitted
         self._off: deque[float] = deque(maxlen=40)
         self._still = 0
 
@@ -270,10 +275,31 @@ class Cleaner:
             return near, loud
         if self._still > 20:
             return near, loud
-        return self.canceller.clean(near, far), loud
+        got = self.canceller.clean(near, far)
+        self._lost()
+        return got, loud
+
+    def _lost(self) -> None:
+        """Windows sometimes loses a few hundredths of a second of a sound. Then all that was learnt stands in the wrong place, and learning
+        it anew takes long. So as soon as what fitted well does not fit at all, the place is looked for."""
+        one = self.canceller
+        if self._sure and one.steps < self._sure[-1][2]:  # it was made to begin anew
+            self._sure.clear()
+        if one.weighs < 1.0:
+            return
+        fits = one.fits / one.weighs
+        # The voice of the user hardly changes this number: 0.98 even if they are eight times as loud as the PC.
+        if fits > 0.9 and (not self._sure or one.steps >= self._sure[-1][2] + LOOK):
+            self._sure.append((one.way.copy(), one.doubt.copy(), one.steps))
+        elif fits < 0.6 and self._sure:
+            one.way, one.doubt, _ = self._sure[0]  # the newest one may have been made a moment after the loss
+            one.pause()
+            self._again, self._tries = True, 0
+            self._sure.clear()
+            self._lately.clear()
 
     def _find(self) -> None:
-        """The microphone is on again. Its delay is another one than the last time; the echo tells which. If what was learnt does not fit
+        """The microphone is on again, or a piece was lost. The delay is another one now; the echo tells which. If what was learnt does not fit
         any more (another loudspeaker, a headset), everything is learnt anew."""
         tape, one, np = self.tape, self.canceller, self.canceller.np
         if len(self._lately) < PIECE + LATER:
