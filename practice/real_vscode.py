@@ -114,22 +114,25 @@ picture("error")
 
 agent, good, count = am.Agent(Settings(), Host()), 0, 0
 taskbrain.choose = lambda settings: Fixed()
-for way in (*errors._FROM_TERMINAL, ("Problems: Focus on Problems View",), ("Chat: Focus Chat Input",), ("Chat: Open Chat",)):  # what the editor does with each command
-    winapi.focus_window(editor.hwnd)
-    for title in way:
-        inputs.press("ctrl+shift+p", control)
-        time.sleep(1)
-        where = screen.focused_name()
-        inputs.type_text(title, control)
-        time.sleep(1.2)
-        print(f"  -- {title}: typed in {where[:60]!r}, listed:", [e.name[:90] for e in screen.observe(None).elements if e.kind == "listitem"][:4], flush=True)
-        inputs.press("esc", control)
-    text = agent._copied_by(way, control)
-    time.sleep(1)
-    print(f"     {way[-1]}: {len(text)} letters {json.dumps(text[-500:])}, cursor in {screen.focused_name()[:200]!r}", flush=True)
+# a browser that was never used shows its welcome instead of the page
+import winreg  # noqa: E402
+for key, name in ((r"SOFTWARE\Policies\Microsoft\Edge", "HideFirstRunExperience"),):
+    with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+        winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, 1)
+chrome = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Google" / "Chrome" / "User Data"
+chrome.mkdir(parents=True, exist_ok=True)
+(chrome / "First Run").touch()
+winapi.focus_window(editor.hwnd)
+for what in (agent._last_run_in_editor, agent._whole_terminal):
+    text = what(control)
+    print(f"  -- {what.__name__}: {len(text)} letters {json.dumps(text[-400:])}, cursor in {screen.box_with_cursor(editor.hwnd)[:60]!r}", flush=True)
+opened = agent._editor_command("Chat: Open Chat", control)
+time.sleep(3)
+print("  -- chat opened:", opened, "| cursor in", repr(screen.box_with_cursor(editor.hwnd)), "| boxes:", [(e.name[:90], e.focused) for e in screen.hidden_inputs(editor.hwnd)], flush=True)
+look("with the chat")
 CASES = {
     "notes": "just search what is the error and how can I solve it, and write it in the notebook",
-    "chat": "search this error in Google, find how it can be solved and send the solution to the AI chat",
+    "chat": "search this error in Google Chrome, find how it can be solved and send the solution to the AI chat",
     "paste": "search the error in VS Code and paste the solution in the AI chat",
     "live": "search this error in Google and tell me how to solve it",
 }
@@ -178,6 +181,7 @@ for name in sys.argv[3:] or CASES:
         print("      shown to the AI:", Fixed.shown[-1][:5000 if live else 1500])
     if not right:
         look("where it stopped")
+        print("      windows:", [(w.process, w.title[:80]) for w in winapi.app_windows()], flush=True)
 print(f"\n{good} of {count} right")
 sys.stdout.flush()
 os._exit(0 if good == count else 1)

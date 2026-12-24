@@ -546,9 +546,7 @@ def answer(s: Solution) -> str:
 
 # Programs built on the same editor as Visual Studio Code, with the same list of commands behind Ctrl+Shift+P.
 EDITORS = frozenset(("code.exe", "code - insiders.exe", "vscodium.exe", "codium.exe", "cursor.exe", "windsurf.exe", "trae.exe", "kiro.exe", "antigravity.exe", "positron.exe"))
-# The last command alone needs a shell that tells the editor where a command begins; all of the terminal can always be taken.
-_FROM_TERMINAL = (("Terminal: Copy Last Command and Output",), ("Terminal: Select All", "Terminal: Copy Selection", "Terminal: Clear Selection"))
-_CHAT_COMMANDS = ("Chat: Focus Chat Input", "Chat: Open Chat")
+_CHAT_COMMANDS = ("Chat: Open Chat", "Chat: Focus Chat Input")
 _CHAT_BOX = re.compile(r"\bchat input\b|\b(?:ask|message|prompt|chat|reply|type)\b(?!.*\b(?:search|filter|command to run|terminal)\b)", re.IGNORECASE)
 
 
@@ -620,11 +618,12 @@ class Errors(_Base):
             if chosen and (fault := fault_in(chosen, 1)):
                 return fault
         if now.window.process in EDITORS:
-            for way in _FROM_TERMINAL:
-                text = self._copied_by(way, control)
-                if fault := fault_in(text.partition("\n")[2]) or fault_in(text):
-                    first = text.partition("\n")[0]
-                    return replace(fault, command=fault.command or (_PROMPT.sub(r"\g<c>", first).strip()[:200] if len(way) == 1 and not fault_in(first) else ""))
+            text = self._last_run_in_editor(control)
+            if fault := fault_in(text.partition("\n")[2]) or fault_in(text):
+                first = text.partition("\n")[0]
+                return replace(fault, command=fault.command or ("" if fault_in(first) else _PROMPT.sub(r"\g<c>", first).strip()[:200]))
+            if fault := fault_in(self._whole_terminal(control)):
+                return fault
             now = self._observe()
         if fault := fault_in(self._error_text(now)):
             return fault
@@ -633,20 +632,33 @@ class Errors(_Base):
             return fault_in(self._error_text(self._observe()), 1)
         return None
 
-    def _copied_by(self, commands: Sequence[str], control: Control) -> str:
-        """What commands of the editor put on the clipboard. The user's own clipboard is as before afterwards."""
+    def _last_run_in_editor(self, control: Control) -> str:
+        """What the last command in the terminal of an editor wrote, by the editor's own command for it. It needs a shell that tells the
+        editor where a command begins, so it may give nothing."""
         with inputs.kept_clipboard():
             count = inputs.clipboard_count()
-            text = ""
-            for command in commands:
-                if not self._editor_command(command, control):
-                    break
-                for _ in range(15 if "Copy" in command else 0):
+            if self._editor_command("Terminal: Copy Last Command and Output", control):
+                for _ in range(8):
                     control.sleep(0.1)
                     if inputs.clipboard_count() != count:
                         control.sleep(0.1)
-                        text = (inputs.clipboard_text() or "").replace("\r\n", "\n")
-                        break
+                        return (inputs.clipboard_text() or "").replace("\r\n", "\n")
+        return ""
+
+    def _whole_terminal(self, control: Control) -> str:
+        """All that stands in the terminal of an editor: selected, copied, and the selection taken away again."""
+        if not self._editor_command("Terminal: Select All", control):
+            return ""
+        window, text = winapi.root_window(winapi.foreground_window()), ""
+        for _ in range(8):
+            if screen.box_with_cursor(window).lower().startswith("terminal"):
+                break
+            control.sleep(0.1)
+        # Ctrl+C without a selection would stop the program that runs there, and in another box it would copy something else
+        if screen.box_with_cursor(window).lower().startswith("terminal") and screen.selected_text_length() > 0:
+            with inputs.kept_clipboard():
+                text = (inputs.copied(control) or "").replace("\r\n", "\n")
+        self._editor_command("Terminal: Clear Selection", control)
         return text
 
     def _error_text(self, now: screen.Observation) -> str:
@@ -663,23 +675,28 @@ class Errors(_Base):
     def _editor_command(self, title: str, control: Control) -> bool:
         """One command of the editor by its name, through its own list. Enter is pressed only if this very command stands first:
         the list also offers others that only sound alike."""
+        def rows() -> dict[tuple[str, winapi.Rect], screen.Element]:
+            return {(e.name, e.rect): e for e in self._observe().elements if e.kind == "listitem" and e.name and e.rect.height}
+
+        others = set(rows())  # open files and the like are lists too
         inputs.press("ctrl+shift+p", control)
         for _ in range(20):
             control.sleep(0.1)
-            if re.search(r"command|quick input|name of", screen.focused_name(), re.IGNORECASE):
+            if new := [e for k, e in rows().items() if k not in others]:
                 break
         else:
             return False
         inputs.type_text(title, control)
         wanted = names.plain(title)
-        for _ in range(15):
+        for _ in range(12):
             control.sleep(0.15)
-            rows = [e for e in self._observe().elements if e.kind == "listitem" and e.name and e.rect.height]
-            if rows and names.plain(min(rows, key=lambda e: e.rect.top).name).startswith(wanted):
+            new = [e for k, e in rows().items() if k not in others]
+            if new and names.plain(min(new, key=lambda e: e.rect.top).name).startswith(wanted):
                 inputs.press("enter", control)
-                control.sleep(0.15)
+                control.sleep(0.2)
                 return True
         inputs.press("esc", control)
+        control.sleep(0.1)
         return False
 
     # --------------------------------------------------------- what the web says
@@ -756,7 +773,7 @@ class Errors(_Base):
             raise LookupError("I see no AI chat in this window, so I sent it nowhere. Open the chat and say “send the solution to the chat”, or name one, such as ChatGPT")
         for _ in range(25):
             control.sleep(0.2)
-            if screen.cursor_in_box() and _CHAT_BOX.search(screen.focused_name()):
+            if _CHAT_BOX.search(screen.box_with_cursor(source)):
                 break
         else:
             raise LookupError("the AI chat of this editor did not open its box to write in. Does it need you to sign in?")
@@ -769,7 +786,8 @@ class Errors(_Base):
             inputs.press("ctrl+a", control)
             return "\n".join((inputs.copied(control) or "").replace("\r\n", "\n").replace("\xa0", " ").split("\n")).strip()
 
-        name = screen.focused_name()
+        window = winapi.root_window(winapi.foreground_window())
+        name = screen.box_with_cursor(window)
         with inputs.kept_clipboard():
             if draft := there():
                 raise Declined(f"There is already something written in the AI chat: “{draft[:60]}”. I did not write over it.", final=True)
@@ -784,11 +802,11 @@ class Errors(_Base):
                 return "wrote it in the AI chat. It is not sent"
             self._confirm(Risk(Level.COUNTDOWN, "sends the error and what I found to the AI chat"))
             self._focus_expected()
-            if screen.focused_name() != name or names.plain(there()) != names.plain(text):
+            if screen.box_with_cursor(window) != name or names.plain(there()) != names.plain(text):
                 raise RuntimeError("the box of the AI chat changed while I waited, so I did not send anything")
             inputs.press("ctrl+end", control)
             inputs.press("enter", control)
             control.sleep(1.2)
-            if screen.focused_name() == name and there():
+            if screen.box_with_cursor(window) == name and there():
                 raise Unverified("I pressed Enter in the AI chat, but the words are still in its box. Please look; I do not send them twice")
         return "sent it to the AI chat"

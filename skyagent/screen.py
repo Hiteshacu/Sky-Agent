@@ -650,6 +650,20 @@ def focused_name() -> str:
         return ""
 
 
+def box_with_cursor(hwnd: int) -> str:
+    """The name of the box of this window that has the cursor, "" if none. After a list was open, editors go on for a while to tell its
+    last row as the focus, so the boxes themselves are asked."""
+    try:
+        uia = _uia()
+        edits = uia.client.ElementFromHandle(hwnd).FindAll(4, uia.client.CreatePropertyCondition(_TYPE, 50004))
+        for index in range(min(edits.Length, 80)):
+            if (e := edits.GetElement(index)).CurrentHasKeyboardFocus and not e.CurrentIsPassword:
+                return _clean(e.CurrentName)[:200]
+    except (OSError, AttributeError, ValueError):
+        return ""
+    return focused_name() if cursor_in_box() else ""
+
+
 def focus_left(box: Element | None) -> bool:
     """Has the cursor gone from this box to somewhere else? A quick look for while something is typed."""
     try:
