@@ -34,6 +34,7 @@ from . import (
     files,
     followups,
     inputs,
+    inside,
     instant,
     jobs,
     later,
@@ -80,6 +81,7 @@ from .workshop import Workshop
 from .daily import Daily
 from .desk import Desk
 from .editing import Editing
+from .inside import Inside
 from .teacher import Teacher
 from .media import Media
 from .travel import Travel
@@ -241,7 +243,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -488,6 +490,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return lesson
         if start := _AT_START.match(task):
             return "start", (start["n"].strip(), bool(start["on"]))
+        if edits and not (edits[0].do == "write" and inside.wish(task)):
+            return self._desk_work(task) or ("text", edits)
+        if there := self.inside_wish(task):
+            return "inside", there
         return self._desk_work(task) or (("text", edits) if edits else None)
 
     def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult:
@@ -497,6 +503,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return RunResult(wish, False, steps)
         if kind == "later":
             return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "inside":
+            return self.work_inside(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "text":
             return self._edit_text(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "teach":

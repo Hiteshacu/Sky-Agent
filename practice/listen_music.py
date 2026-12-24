@@ -75,25 +75,23 @@ class Way:
 
 
 class Own:
-    """Sky's canceller, as it runs with real sound devices: pieces of 10 ms come from the loudspeaker in between, the microphone's
-    blocks come late by a changing time, and the two clocks run apart."""
+    """Sky's canceller, as it runs with real sound devices: see Machine. The microphone's block is worked on two blocks later here."""
 
     def __init__(self, drift: float) -> None:
-        self.tape, self.drift, self.done, self.clock = cancel.Tape(), drift, 0.0, 0.0
-        self.cleaner = cancel.Cleaner(self.tape, lambda: self.clock, lambda s: setattr(self, "clock", self.clock + s))
-        self.near = array("h", bytes(2 * BLOCK))
-        self.past, self.chance = np.zeros(2 * cancel.NEAR + BLOCK), random.Random(1)
+        from tests.test_v17_cancel import Machine
+
+        self.machine, self.drift, self.done = Machine(drift / 1e6), drift, 0.0
+        self.waiting = [array("h", bytes(2 * BLOCK))] * 2
+        self.past = np.zeros(2 * cancel.NEAR + BLOCK)
 
     def __call__(self, near: array, far: np.ndarray, n: int) -> tuple[array, float | None]:
         self.past = np.concatenate([self.past, far])[-RATE:]
-        spots = np.arange(self.done, (n + 1) * BLOCK - cancel.NEAR - 1, 1 + self.drift / 1e6)  # places in what was played so far
-        self.done = spots[-1] + 1 + self.drift / 1e6
-        sound = cancel.between(np, self.past, spots - (n + 1) * BLOCK + len(self.past))
-        if sound.any() or self.tape.until:
-            self.tape.put(sound, 100 + spots[0] / RATE)
-        near, self.near = self.near, near  # the block before: this one is still on its way through the programs
-        self.clock = 100 + n * BLOCK / RATE + 0.03 + self.chance.choice([0.0, 0.002, 0.004, 0.012])
-        got = self.cleaner.block(near, self.clock)
+        spots = np.arange(self.done, (n + 1) * BLOCK - cancel.NEAR - 1, 1 / (1 + self.drift / 1e6))  # places in what was played so far
+        self.done = spots[-1] + 1 / (1 + self.drift / 1e6)
+        self.machine.play(cancel.between(np, self.past, spots - (n + 1) * BLOCK + len(self.past)))
+        self.waiting.append(near)
+        near = self.waiting.pop(0)
+        got = self.machine.hear(near, n - 2) if n > 1 else None
         return got if got else (near, None)
 
 

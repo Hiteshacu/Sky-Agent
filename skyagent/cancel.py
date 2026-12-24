@@ -21,8 +21,10 @@ NEAR = 16  # samples on each side that a sound between two samples is worked out
 TRUST = 0.985  # how long it is remembered whether the guesses were good: 2 s
 OTHER = 2.0  # how much what is no echo slows the learning down
 LOOK = 40  # steps (1 s) after which it is looked at whether the two sound devices run equally fast
-WAIT = 0.06  # seconds
+WAIT, STILL = 0.15, 0.2  # seconds: so long is waited for what was played; Windows gives nothing for longer than this only if nothing plays
 GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
+HISS = 3e-4  # what is less loud than this says nothing (1 is the loudest)
+SLIP = 160  # samples; the time that Windows tells is not wrong by more
 MOST = 400e-6  # two clocks are never further apart than this
 
 
@@ -46,6 +48,7 @@ class Tape:
         self.base = -2 * NEAR  # the place of the first sample that is kept
         self.at: float | None = None  # where the next piece begins, between two samples too
         self.until = 0.0  # the moment when its end was played
+        self.began: int | None = None  # the place where something is played again after a gap, until the reader has got there
         self.lock = threading.Lock()
 
     @property
@@ -60,6 +63,7 @@ class Tape:
             if gap > GAP:
                 self.sound = np.concatenate([self.sound, np.zeros(min(gap, LONG))])
                 self.base += max(0, gap - LONG)
+                self.began = self.end
             self.sound = np.concatenate([self.sound, sound])
             if len(self.sound) > 2 * LONG:
                 self.base += len(self.sound) - LONG
@@ -71,14 +75,18 @@ class Tape:
         return self.end + (when - self.until) * RATE
 
     def take(self, count: int, apart: float = 0.0) -> Any:
-        """The next piece. What is not there is silence."""
+        """The next piece."""
+        at = float(self.at or 0.0)
+        self.at = at + count * (1 + apart)
+        return self.read(at, count, apart)
+
+    def read(self, at: float, count: int, apart: float = 0.0) -> Any:
+        """What was played from this place on. What is not there is silence."""
         np = self.np
         with self.lock:
-            at = float(self.at or 0.0)
             spots = at + np.arange(count) * (1 + apart)
-            self.at = at + count * (1 + apart)
             first = int(at) - NEAR
-            last = int(self.at) + NEAR + 2
+            last = int(at + count * (1 + apart)) + NEAR + 2
             a, b = min(max(first, self.base), last), max(min(last, self.end), first)
             part = self.sound[a - self.base : b - self.base] if b > a else np.zeros(0)
         if not part.any():
@@ -117,6 +125,28 @@ class Canceller:
         got = [self._step(mic[i : i + self.hop], far[i : i + self.hop]) for i in range(0, len(mic), self.hop)]
         return array("h", np.clip(np.concatenate(got) * 32768, -32768, 32767).astype(np.int16).tobytes())
 
+    def slipped(self, mic: Any, before: Any) -> float | None:
+        """By how many samples the echo now comes later than what was learnt says; None if that cannot be told. ``before``: what was played
+        until the end of this piece and SLIP samples more, beginning so early that the whole way through the room is in it."""
+        np, size = self.np, 1 << 15
+        way = np.fft.irfft(self.way, axis=1)[:, : self.hop].reshape(-1)
+        guess = np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) - 2 * SLIP : len(before)]
+        like = np.fft.irfft(np.fft.rfft(guess, size) * np.conj(np.fft.rfft(mic, size)), size)[: 2 * SLIP + 1]
+        best = int(like.argmax())
+        there = guess[best : best + len(mic)]
+        if not 0 < best < 2 * SLIP or float(mic @ mic) < len(mic) * HISS**2 or like[best] < 0.5 * float(np.sqrt((mic @ mic) * (there @ there))):
+            return None
+        a, b, c = like[best - 1 : best + 2]
+        return SLIP - best - float((a - c) / (2 * (a - 2 * b + c)))
+
+    def recall(self, before: Any) -> None:
+        """What was played lately, read once more from another place."""
+        np, hop = self.np, self.hop
+        for part in range(self.parts):
+            end = len(before) - part * hop
+            self.played[part] = np.fft.rfft(before[end - 2 * hop : end])
+        self.last = before[-hop:].copy()
+
     def _compare(self) -> None:
         """If what was learnt slides along by itself, it is the clocks and not the room."""
         np = self.np
@@ -151,8 +181,10 @@ class Canceller:
         if self.steps % LOOK == 0 and self.steps > 2 * LOOK:
             self._compare()
         # Was the guess, made before this moment was known, really in the microphone? With headphones it is not, and nothing is taken off.
-        self.fits = TRUST * self.fits + float(mic @ guess) / (float(mic @ mic) + 1e-9)
-        self.weighs = TRUST * self.weighs + float(guess @ guess) / (float(mic @ mic) + 1e-9)
+        # Every step counts about the same. A microphone with a noise gate is quite silent at times, and that must not outweigh all others.
+        size = float(mic @ mic) + float(guess @ guess) + hop * HISS**2
+        self.fits = TRUST * self.fits + float(mic @ guess) / size
+        self.weighs = TRUST * self.weighs + float(guess @ guess) / size
         return mic - min(1.0, max(0.0, self.fits / (self.weighs + 1e-3))) * guess
 
 
@@ -164,23 +196,22 @@ class Cleaner:
         self.canceller = Canceller()
         self._off: deque[float] = deque(maxlen=40)
         self._still = 0
-        self._behind = 0.0
 
     def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
         """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
         np, tape = self.canceller.np, self.tape
         if not tape.until:
             return None
-        for _ in range(int(WAIT / 0.005)):  # what plays now comes a few thousandths of a second later on the tape
-            now = self.now()
-            if tape.until >= arrived or now > arrived + WAIT or now - tape.until > 3 * WAIT:
-                break
-            self.sleep(0.005)
         self._in_time(len(near), arrived)
-        short = float(tape.at or 0.0) + len(near) + NEAR + 2 - tape.end
-        if short > 0 and self.now() - tape.until < 3 * WAIT:  # Windows gives what it plays later than the microphone gives it
-            self._behind += short
-            tape.at = float(tape.at or 0.0) - short
+        # Windows gives what it plays 10 to 30 ms later than the microphone gives its block. That is waited for: whoever reads
+        # further back instead reads what was played before the echo was made, and from that nothing can be told.
+        for _ in range(int(WAIT / 0.004)):
+            now = self.now()
+            if tape.end >= float(tape.at or 0.0) + len(near) + NEAR + 2 or now > arrived + WAIT or now - tape.until > STILL:
+                break
+            self.sleep(0.004)
+        if tape.began is not None and float(tape.at or 0.0) + len(near) > tape.began + HOP:
+            self._line_up(np.frombuffer(near, np.int16) / 32768)
         far = tape.take(len(near), self.canceller.apart)
         self._still = 0 if far.any() else self._still + 1
         tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
@@ -189,10 +220,21 @@ class Cleaner:
             return near, loud
         return self.canceller.clean(near, far), loud
 
+    def _line_up(self, mic: Any) -> None:
+        """After a gap: the times that Windows tells are wrong by a few thousandths of a second, but the echo itself tells where it is."""
+        tape, one = self.tape, self.canceller
+        at, long = float(tape.at or 0.0), (PARTS + 1) * HOP
+        late = one.slipped(mic, tape.read(at - long - SLIP, long + len(mic) + 2 * SLIP, 0.0))
+        if late is not None:
+            tape.at = at - late
+            one.recall(tape.read(at - late - long, long, 0.0))
+        if late is not None or at > float(tape.began or 0) + RATE:
+            tape.began = None
+
     def _in_time(self, count: int, arrived: float) -> None:
         """A block is as old as the newest that ever came in just in time; the others were only held up."""
         tape = self.tape
-        want = tape.place(arrived) - count - self._behind
+        want = tape.place(arrived) - count
         if tape.at is None:
             tape.at = want
         self._off.append(tape.at - want)

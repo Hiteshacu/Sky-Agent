@@ -55,6 +55,7 @@ WEB_APPS: dict[str, str] = {
     "irctc": "https://www.irctc.co.in/", "makemytrip": "https://www.makemytrip.com/", "naukri": "https://www.naukri.com/", "hotstar": "https://www.hotstar.com/", "prime video": "https://www.primevideo.com/",
     "wikipedia": "https://www.wikipedia.org/", "reddit": "https://www.reddit.com/", "pinterest": "https://www.pinterest.com/", "quora": "https://www.quora.com/", "stack overflow": "https://stackoverflow.com/",
     "canva": "https://www.canva.com/", "figma": "https://www.figma.com/", "notion": "https://www.notion.so/", "gemini": "https://gemini.google.com/", "claude": "https://claude.ai/", "perplexity": "https://www.perplexity.ai/",
+    "copilot": "https://copilot.microsoft.com/", "grok": "https://grok.com/", "deepseek": "https://chat.deepseek.com/", "mistral": "https://chat.mistral.ai/", "meta ai": "https://www.meta.ai/", "poe": "https://poe.com/",
     "google calendar": "https://calendar.google.com/", "calendar": "https://calendar.google.com/", "google photos": "https://photos.google.com/", "google slides": "https://slides.google.com/", "google meet": "https://meet.google.com/",
     "google translate": "https://translate.google.com/", "google news": "https://news.google.com/", "youtube music": "https://music.youtube.com/", "cricbuzz": "https://www.cricbuzz.com/", "udemy": "https://www.udemy.com/", "coursera": "https://www.coursera.org/",
 }

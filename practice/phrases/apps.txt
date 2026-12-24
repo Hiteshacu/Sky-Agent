@@ -1,0 +1,64 @@
+# Working inside Claude, ChatGPT and any other program.  area|what it must do|sentence
+ask|inside.*'ask', app='ChatGPT', text='what is photosynthesis'|ask ChatGPT what is photosynthesis
+ask|inside.*'ask', app='Claude', text='write a poem about rain'|ask Claude to write a poem about rain
+ask|inside.*'ask', app='ChatGPT', text='what is the capital of Peru'|open ChatGPT and ask what is the capital of Peru
+ask|inside.*'type', app='Claude', text='explain gravity in simple words'|open Claude and type explain gravity in simple words
+ask|inside.*'ask', app='ChatGPT', text='how rain is made'|go to ChatGPT and ask it how rain is made
+ask|inside.*'type', app='Claude', text='hello how are you'|type hello how are you in Claude
+ask|inside.*'type', app='ChatGPT', text='summarize this in points'|write summarize this in points in the ChatGPT box
+ask|inside.*'ask', app='Claude', text='make it shorter'|tell Claude to make it shorter
+ask|inside.*'ask', app='', text='make the answer shorter'|ask it to make the answer shorter
+ask|inside.*'ask', app='Perplexity', text='the best phones'|search for the best phones in Perplexity
+ask|inside.*'ask', app='Gemini', text='how tall is Mount Everest'|ask Gemini how tall is Mount Everest
+ask|type what is a black hole; send$|type what is a black hole and send it
+ask|send$|send it
+ask|send$|send this message
+ask|inside.*'ask'.*text='what is a prime number', then='copy the answer'|in ChatGPT ask what is a prime number and copy the answer
+ask|inside.*'ask'.*text='give me a packing list', then='paste it in Notepad'|ask ChatGPT for a packing list and paste it in Notepad
+read|inside.*'read', app=''|read the answer
+read|inside.*'read', app=''|read me the last answer
+read|inside.*'read', app='ChatGPT'|what did ChatGPT say
+read|inside.*'read', app='Claude'|what does Claude say
+read|inside.*'read', app=''|read the last message
+read|text.*'copy'.*what='answer'|copy the answer
+read|text.*'copy'.*what='answer'.*where='Claude'|copy the last answer from Claude
+read|text.*'copy'.*what='code'|copy the code
+read|text.*what='answer'.*where='ChatGPT'|copy the answer from ChatGPT and paste it in Notepad
+go|inside.*'press'.*'a new chat'|start a new chat
+go|inside.*'go', app='Claude', text='new chat'|new chat in Claude
+go|inside.*'go', app='ChatGPT', text='open a new chat'|open a new chat in ChatGPT
+go|inside.*'nth'.*'last'|open my last chat
+go|inside.*'chat'.*'rain'|open the chat about rain
+go|inside.*'search'.*'rain'|search my chats for rain
+go|switch_window claude|switch to Claude
+go|inside.*'opening the sidebar'|open the sidebar
+go|inside.*'closing the sidebar'|close the sidebar
+go|inside.*'the choice of models'|change the model
+go|click_name projects|click on projects
+go|inside.*'press'.*'stop'|stop generating
+go|inside.*'press'.*'stop'|stop the answer
+go|inside.*'another answer'|try again
+go|inside.*'another answer'|regenerate the answer
+go|inside.*'attaching a file'|attach a file
+go|scroll up|scroll up to my first question
+go|scroll True down|scroll to the bottom
+go|inside.*'go', app='Claude', text='open settings'|open settings in Claude
+app|inside.*'go', app='VS Code', text='create a new file'|create a new file in VS Code
+app|inside.*'go', app='VS Code', text='open the terminal'|open the terminal in VS Code
+app|message budget slack|search for budget in Slack
+app|inside.*'type', app='Slack', text='meeting at five'|type meeting at five in Slack
+app|play liked songs spotify|play liked songs in Spotify
+app|message general discord|open the channel general in Discord
+app|inside.*'joining'|join the meeting
+app|inside.*'go', app='Zoom', text='mute myself'|mute myself in Zoom
+app|inside.*'go', app='', text='turn on dark mode'|turn on dark mode in the app
+app|inside.*'nth'.*'first'|open the first conversation
+app|inside.*'reply'.*'thank you'|reply thank you to this message
+app|press ctrl\+plus|zoom in on the page
+app|inside.*'go', app='', text='open preferences'|open preferences in this app
+ask|inside.*'ask', app='Claude', text='write a poem on rain'|open Claude and write a poem on rain
+ask|inside.*'reply'.*'I will come at five'|reply to this message with I will come at five
+go|inside.*'chat'.*'the trip'|go back to the chat about the trip
+go|inside.*'press'.*'a new chat'|open a fresh conversation
+app|inside.*'go', app='Slack', text='open the settings'|in Slack open the settings
+app|inside.*'go', app='Zoom', text='turn on my camera'|turn on my camera in Zoom

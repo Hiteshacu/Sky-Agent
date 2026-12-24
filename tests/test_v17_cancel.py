@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import random
 import unittest
 from array import array
+from collections import deque
 
 import numpy as np
 
@@ -34,23 +36,56 @@ def whole(x: np.ndarray) -> array[int]:
     return array("h", np.clip(x * 32768, -32768, 32767).astype(np.int16).tobytes())
 
 
+class Machine:
+    """The two sound streams as Windows gives them, as measured: what plays comes in pieces of 10 ms, 10 to 18 ms late and now and then 33,
+    with a time that is up to 3 ms wrong, and not at all when nothing has played for a second; a block of the microphone comes 15 to 27 ms late."""
+
+    def __init__(self, drift: float = 0.0, seed: int = 1) -> None:
+        self.quiet = 0
+        self.clock, self.drift, self.chance = 0.0, drift, random.Random(seed)
+        self.tape = cancel.Tape()
+        self.cleaner = cancel.Cleaner(self.tape, lambda: self.clock, self.sleep)
+        self.rest, self.played, self.coming = np.zeros(0), 0, deque[tuple[float, float, np.ndarray]]()
+
+    def sleep(self, seconds: float) -> None:
+        self.clock += seconds
+        while self.coming and self.coming[0][0] <= self.clock:
+            _, when, piece = self.coming.popleft()
+            self.tape.put(piece, when)
+
+    def play(self, sound: np.ndarray) -> None:
+        """More of what the loudspeaker plays, at its own clock."""
+        self.rest = np.concatenate([self.rest, sound])
+        while len(self.rest) >= 160:
+            piece, self.rest = self.rest[:160], self.rest[160:]
+            when = 50 + self.played / RATE / (1 + self.drift)
+            self.played += 160
+            self.quiet = 0 if piece.any() else self.quiet + 1
+            if self.quiet < 100:  # a program keeps its stream open in a pause, and closes it later
+                late = 0.033 if self.chance.random() < 0.01 else self.chance.uniform(0.010, 0.018)
+                comes = max(when + 0.010 + late, self.coming[-1][0] if self.coming else 0.0)
+                self.coming.append((comes, when + max(-0.003, min(0.003, self.chance.gauss(0, 0.0006))), piece))
+
+    def hear(self, block: array, n: int) -> tuple[array, float] | None:
+        arrived = 50 + (n + 1) * BLOCK / RATE + 0.015 + self.chance.choice([0.0, 0.0, 0.002, 0.004, 0.012])
+        self.sleep(max(0.0, arrived - self.clock))
+        return self.cleaner.block(block, arrived)
+
+
 class Cancelling(unittest.TestCase):
     def run_through(self, mic: np.ndarray, far: np.ndarray, drift: float = 0.0) -> tuple[np.ndarray, cancel.Cleaner]:
-        """Pieces of the played sound come first, the microphone's block a little later, as in Windows."""
-        now = [0.0]
-        tape = cancel.Tape()
-        cleaner = cancel.Cleaner(tape, lambda: now[0], lambda s: now.__setitem__(0, now[0] + s))
-        got, given = [], 0
+        machine, got = Machine(drift), []
+        machine.play(far)
         for n in range(len(mic) // BLOCK):
-            end = int(((n + 1) * BLOCK + 600) * (1 + drift))
-            piece = far[given:end]
-            tape.put(piece, 50 + given / RATE / (1 + drift))
-            given += len(piece)
-            now[0] = 50 + ((n + 1) * BLOCK + 500) / RATE
-            took = cleaner.block(whole(mic[n * BLOCK : (n + 1) * BLOCK]), now[0])
-            assert took is not None
-            got.append(np.frombuffer(took[0], np.int16) / 32768)
-        return np.concatenate(got), cleaner
+            took = machine.hear(whole(mic[n * BLOCK : (n + 1) * BLOCK]), n)
+            got.append(np.frombuffer(took[0] if took else whole(mic[n * BLOCK : (n + 1) * BLOCK]), np.int16) / 32768)
+        return np.concatenate(got), machine.cleaner
+
+    def test_an_echo_without_any_way_through_a_room(self) -> None:
+        """A virtual cable, a headset with a loose ear piece: the microphone has it at once, before the tape has it."""
+        far = sounds(12, 1)
+        got, _ = self.run_through(far * 0.3, far)
+        self.assertLess(rms(got[6 * RATE :]), 0.1 * rms(far[6 * RATE :] * 0.3))
 
     def test_the_echo_goes_and_the_voice_stays(self) -> None:
         far, user = sounds(12, 1), sounds(12, 2) * 0.3
@@ -59,6 +94,15 @@ class Cancelling(unittest.TestCase):
         got, _ = self.run_through(echo + user, far)
         self.assertLess(rms(got[4 * RATE : 6 * RATE]), 0.1 * rms(echo[4 * RATE : 6 * RATE]))
         self.assertLess(rms((got - user[: len(got)])[7 * RATE :]), 0.4 * rms(user[7 * RATE :]))
+
+    def test_a_microphone_that_is_quite_silent_in_every_pause(self) -> None:
+        """A virtual cable, or a noise gate: not even hiss between the words."""
+        far = sounds(16, 1)
+        for start in range(3, 16, 2):
+            far[start * RATE : start * RATE + RATE // 2] = 0
+        echo = np.concatenate([np.zeros(762), far * 0.68])[: len(far)]
+        got, _ = self.run_through(echo, far)
+        self.assertLess(rms(got[8 * RATE :]), 0.1 * rms(echo[8 * RATE :]))
 
     def test_two_clocks(self) -> None:
         slow = sounds(20, 3)

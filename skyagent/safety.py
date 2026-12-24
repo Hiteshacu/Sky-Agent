@@ -62,7 +62,7 @@ _SEARCH_FIELD = re.compile(
     r"search|address|url|find|filter|query|location|omnibox|go to|lookup|zoeken|खोज", re.IGNORECASE
 )
 _COMPOSER = re.compile(
-    r"message|reply|comment|type a|write|compose|post|tweet|chat|caption|status|send",
+    r"message|reply|comment|type a|write|compose|post|tweet|chat|caption|status|send|prompt|\bask\b|follow[- ]?up|how can i help",
     re.IGNORECASE,
 )
 _MESSAGING_APPS = frozenset(

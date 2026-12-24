@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import apps, letters, media, names, question_intent, sayings, talk, travel
 from .inputs import VK
@@ -430,6 +430,8 @@ def _letter(text: str) -> Command | None:
     if mail := letters.email(text):
         return Command("email", {"to": mail.to, "subject": mail.subject, "body": mail.body, "exact": mail.exact, "app": mail.app, **({"told": True} if mail.told else {})})
     if note := letters.message(text):
+        if not note.text:  # "open the channel general in Discord", "open the chat with Ravi in WhatsApp"
+            note = replace(note, person=re.sub(r"^(?:(?:chat|conversation)s? (?:with|of)|channel|group|server)(?: (?:called|named))? (?=\S)", "", note.person, flags=re.IGNORECASE))
         return Command("message", {"person": note.person, "text": note.text, "app": note.app, "ask_text": note.ask_text})
     return None
 
