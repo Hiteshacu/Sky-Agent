@@ -49,8 +49,8 @@ jobs:
       - name: The same pages through each kind of API
         if: always()
         run: |
-          python practice/check_pages.py shop seats coder runner broken mail --via claude; $bad = $LASTEXITCODE
-          python practice/check_pages.py shop seats coder runner broken mail --via openai; exit ($bad -bor $LASTEXITCODE)
+          python practice/check_pages.py shop seats coder runner broken own lookup mail --via claude; $bad = $LASTEXITCODE
+          python practice/check_pages.py shop seats coder runner broken own lookup mail --via openai; exit ($bad -bor $LASTEXITCODE)
       - name: Making things with real programs, with fixed answers instead of an AI
         if: always()
         run: python practice/check_making.py

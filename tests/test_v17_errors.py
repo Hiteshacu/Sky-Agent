@@ -197,6 +197,12 @@ class OwnCode(unittest.TestCase):
         new = "        for x in items[::-1]:\n            result.append(x)"
         self.assertEqual(coder.mended(code, [{"first": 3, "last": 4, "new": new}]), [*code[:2], "    for x in items[::-1]:", "        result.append(x)", code[4]])
 
+    def test_an_answer_without_the_new_field_counts(self) -> None:
+        from skyagent import taskbrain
+
+        self.assertEqual(taskbrain.fitted({"why": "x", "fine": False, "changes": []}, coder.MEND_FORM), {"why": "x", "fine": False, "changes": []})
+        self.assertIsNone(taskbrain.fitted({"why": "x", "fine": False}, coder.MEND_FORM))
+
     def test_a_mended_line_stays_where_it_was(self) -> None:
         code = ["for x in range(3):", "    y = x", "print('Found', yy)"]
         self.assertEqual(coder.mended(code, [{"first": 3, "last": 3, "new": "    print('Found', y)"}]), [*code[:2], "print('Found', y)"])
