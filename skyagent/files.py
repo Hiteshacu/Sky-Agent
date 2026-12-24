@@ -84,12 +84,14 @@ _END = r"[\s.!?]*$"
 _SPOT = r"(?:(?:in|on|from|of|inside|at) )(?:the |my |a )?(?P<where>(?:desktop|downloads?|(?:my )?documents?|pictures?|photos|images|music|videos?|movies)(?: folder)?|folder (?:called |named )?[\"“]?[\w .&-]+?[\"”]?|[\w .&-]+? folder)"
 _THINGS = r"(?P<what>(?:(?:all|every|any)(?: of)?(?: the| my)? |the |my |these |those |loose |old |recent |new )*(?:[\w.'-]+ ){0,3}?(?:files?|stuff|things|everything|items?|mess|folder|pdfs?|pictures?|photos?|images?|screenshots?|invoices?|receipts?|bills?|documents?|videos?|movies|songs|music|spreadsheets?|presentations?|slides|zips?|archives?|installers?|excel files?|statements?|contracts?|tickets?|recordings?|csvs?)(?: files?)?(?: (?:from|of) (?:today|yesterday|this week|last week|this month|last month|this year|last year|\d{4}|(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?))?(?: older than \w+ (?:days?|weeks?|months?|years?))?(?: (?:with|containing) [\"“]?[\w .-]+?[\"”]? in (?:the|their) names?)?)"
 _FOLDER = r"(?:a |the |my |one )?(?:new )?(?:folder |subfolder )?(?:(?:called|named|for) )?[\"“]?(?P<to>[\w .&()-]+?)[\"”]?(?: folder)?"
+_OWN = r"(?:resume|résumé|cv|passport|certificates?|marks? ?(?:sheet|card)s?|licen[cs]e|assignments?|homework|project report|thesis|essay|cover letter|id card|tickets?|payslips?|salary slips?|bank statements?|contracts?|invoices?|receipts?|lecture notes|notes file)"
 _PLAN = re.compile(r"[,.;]?\s*(?:and |but )?(?:first )?(?:(?:tell|show|give|explain)(?: to)? me (?:the|your|a) plan(?: first| before\b.*)?|(?:only |just )?(?:make|show) (?:me )?a plan(?: first)?|(?:do not|don'?t) (?:move|delete|touch|change) anything(?: yet| before\b.*)?|(?:do not|don'?t) delete anything|(?:nothing|not) (?:should be|is) deleted)", re.IGNORECASE)
 _NO_DELETE = re.compile(r"^[,.;]?\s*(?:and |but )?(?:do not|don'?t) delete anything$", re.IGNORECASE)
 _BY = r"(?: (?:in)?to (?:sub)?folders?)?(?:,? (?:by|per|according to) (?P<by>(?:file )?(?:type|kind|extension|date|month|year|day|size|name|letter|topic|subject|project|company|customer|client)))?(?: (?:in)?to (?:sub)?folders?)?(?: (?:by|per) (?P<by2>type|kind|date|month|year|topic|subject|project|company|customer|client))?"
 _WAYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((do, re.compile(_START + rf"(?:{words})" + _END, re.IGNORECASE)) for do, words in (
     ("undo", r"(?:undo|take back|reverse|revert) (?:the |that |my |your )?(?:last )?(?:sorting|moving|renaming|tidying|clean(?:ing)?[- ]?up|sort|move|rename|file \w+)(?: (?:of|in|on) .{2,40})?|(?:put|move|bring) (?:the|all(?: the)?|my) files back(?: (?:where|to) .{2,40})?|(?:rename|name) (?:the|them|those)(?: files)? back"),
     ("sort", rf"(?:sort|organi[sz]e|arrange|group|tidy(?: up)?|clean(?: up)?|declutter|sort out) (?:up )?(?:{_THINGS} )?(?:{_SPOT}|(?:the |my )?(?P<where2>desktop|downloads?|documents|pictures|photos|videos|music|[\w&-]+(?: [\w&-]+)?(?= folder))(?: folder)?){_BY}"),
+    ("rename_one", r"(?:rename|change the name of) (?:(?:the |my |this |that )?(?:file|document|picture|photo|pdf|folder|spreadsheet|presentation|video|song)(?: called| named)? [\"“]?(?P<one>[^\"”]{1,80}?)[\"”]?|(?:the |my )?[\"“]?(?P<one2>[\w .&()-]{1,80}\.\w{2,5})[\"”]?)(?: (?:in|on) (?:my |the )?(?P<at4>desktop|documents|downloads|pictures|videos|music)(?: folder)?)? (?:to|into|as) [\"“]?(?P<new>[^\"”]{1,100}?)[\"”]?"),
     ("rename", rf"(?:rename|name) {_THINGS}(?: {_SPOT})? (?:to|as|by|with|after|into|using) (?P<pattern>.{{3,120}}?)"),
     ("move", rf"(?:move|put|transfer|bring|collect|gather|take|shift) {_THINGS}(?: {_SPOT})? (?:in)?to {_FOLDER}(?: (?:on|in) (?:my |the )?(?P<at>desktop|documents|downloads|pictures))?"),
     ("copy", rf"(?:copy|back up|backup) {_THINGS}(?: {_SPOT})? (?:in)?to {_FOLDER}(?: (?:on|in) (?:my |the )?(?P<at>desktop|documents|downloads|pictures))?"),
@@ -101,6 +103,7 @@ _WAYS: tuple[tuple[str, re.Pattern[str]], ...] = tuple((do, re.compile(_START + 
     ("latest", rf"(?:open|show(?: me)?|find) (?:the |my )?(?:last|latest|newest|most recent)(?: (?P<what4>pdf|picture|photo|image|screenshot|document|video|spreadsheet|excel|word|invoice|receipt|presentation|download|zip))?(?: file| document)?(?: i downloaded| that i downloaded| i have downloaded)?(?: {_SPOT})?"),
     ("folder", rf"(?:make|create|add) (?:a |an |the )?(?:new )?folder (?:called|named) [\"“]?(?P<to2>[\w .&()-]+?)[\"”]?(?: (?:on|in) (?:my |the )?(?P<at3>desktop|documents|downloads|pictures|videos|music)(?: folder)?)?"),
     ("find", r"(?:find|search for|look for|locate|where is|where did i (?:put|save)|open) (?:me )?(?:the |my |a |that )?(?P<kind>pdf|file|document|word file|word document|excel file|spreadsheet|picture|photo|presentation|invoice|receipt|contract|letter|statement)(?: files?| document)? (?:about|on|for|with|of|from|called|named|regarding|that (?:says|mentions|is about)|mentioning|containing) (?P<about>.{2,80}?)(?: (?:on|in) (?:my |this |the )?(?:pc|computer|laptop|files|documents|downloads|desktop))?"),
+    ("find", rf"(?:(?:find|search for|look for|locate|where is|where's|open|show me) (?:me )?my (?P<about2>(?:\w+ ){{0,3}}?{_OWN}(?: file| document| pdf)?)|(?:find|locate|where is|where's|look for|search for) (?:the |my |a |that )?(?P<about3>(?:[\w-]+ ){{1,4}}?)(?:file|document|pdf|spreadsheet|presentation)|(?:where did i|where have i|do you know where i) (?:save|store|keep|put|saved|stored|kept)(?:ed)? (?:the |my |a |that )?(?P<about4>[\w -]{{2,60}}?(?: file| document| pdf| picture| photo| presentation| spreadsheet)|(?:\w+ ){{0,3}}?{_OWN}))(?: (?:on|in) (?:my |this |the )?(?:pc|computer|laptop|files))?"),
 ))  # fmt: skip
 _MESS = re.compile(r"^(?:my |the )?(?P<p>desktop|downloads?|documents|pictures|photos|videos|music)(?: folder)? (?:is|looks|has become|got) .{0,40}?[,.;:]?\s*(?:and |so |can you |could you |please )*(?:tidy|clean|sort|organi[sz]e|arrange)(?: (?:it|that|this|everything))?(?: (?:up|out))?(?: (?:for me|please))?[ .!?]*$", re.IGNORECASE)
 _ON_SCREEN = re.compile(r"\b(?:on (?:this|the) (?:page|site|website|screen|tab)|here|in (?:this|the) (?:table|list|chat|inbox|app|cart|basket)|google drive|gmail|whatsapp|website|online|in the browser)\b", re.IGNORECASE)
@@ -119,9 +122,9 @@ def wish(text: str) -> Wish | None:
         if not (m := pattern.match(bare)):
             continue
         g = {k: v for k, v in m.groupdict().items() if v}
-        where = next((g[k] for k in ("where", "where2", "where3", "where4", "where5", "where6", "at2") if k in g), "")
+        where = next((g[k] for k in ("where", "where2", "where3", "where4", "where5", "where6", "at2", "at4") if k in g), "")
         where = re.sub(r"^folder (?:called |named )?|[\"“”]", "", where, flags=re.IGNORECASE).strip()
-        what = next((g[k] for k in ("what", "what2", "what3", "what4", "kind", "thing") if k in g), "").strip()
+        what = next((g[k] for k in ("what", "what2", "what3", "what4", "kind", "thing", "one", "one2") if k in g), "").strip()
         to = g.get("to") or g.get("to2") or ""
         if at := g.get("at") or g.get("at3"):
             to = f"{at}/{to}"
@@ -132,11 +135,13 @@ def wish(text: str) -> Wish | None:
             continue  # "put the music to 30 percent"
         if do in ("move", "copy") and not (to and place(to)) and re.search(r"\b(?:spread ?sheet|excel|csv|xlsx|table|word (?:file|document)|presentation|slides|e-?mail|message|chat)\b", to, re.IGNORECASE):
             continue  # what stands in the papers is wanted, not the files in another place
+        if do == "find" and re.fullmatch(r"(?:the |a |that |this |last |latest |newest |new |other |right |same |next |first |best )*", (g.get("about3") or "x")):
+            continue  # no name was said
         if do == "rename" and not (where or re.search(r"\bfiles?|folder|pdfs?|pictures?|photos?|images?|screenshots?|invoices?|receipts?\b", what, re.IGNORECASE)):
             continue
         if do == "latest" and not (where or re.search(r"\bfile\b|download|pdf|screenshot|document", bare, re.IGNORECASE)):
             continue
-        return Wish(do, where, what, to.strip(), {"kind": "type", "extension": "type", "subject": "topic", "client": "customer"}.get(by, by), (g.get("pattern") or g.get("about") or "").strip(" .\"“”"), any(not _NO_DELETE.match(p) for p in plan), whole)
+        return Wish(do, where, what, to.strip(), {"kind": "type", "extension": "type", "subject": "topic", "client": "customer"}.get(by, by), (g.get("pattern") or g.get("new") or g.get("about") or g.get("about2") or g.get("about3") or g.get("about4") or "").strip(" .\"“”"), any(not _NO_DELETE.match(p) for p in plan), whole)
     return None
 
 
@@ -182,6 +187,16 @@ def kind_of(path: Path) -> str:
 
 def changed(path: Path) -> date:
     return datetime.fromtimestamp(path.stat().st_mtime).date()
+
+
+def by_name(name: str, near: Sequence[Path]) -> list[Path]:
+    """The files or folders that are called so, with or without their ending; up to three levels deep."""
+    want, found = name.strip(" .\"“”").lower(), []
+    for root in near:
+        for where, folders, every in os.walk(root):
+            folders[:] = [f for f in folders if not f.startswith((".", "$"))] if len(Path(where).relative_to(root).parts) < 3 else []
+            found += [p for f in (*every, *folders) if want in (f.lower(), (p := Path(where) / f).stem.lower()) and not hidden(p)]
+    return list(dict.fromkeys(found))[:20]
 
 
 def pick(files: Iterable[Path], what: str, today: date | None = None, content: Callable[[Path], str] | None = None) -> list[Path]:

@@ -48,6 +48,7 @@ from . import (
     research,
     reword,
     safety,
+    sayings,
     screen,
     sight,
     sense,
@@ -76,6 +77,7 @@ from .sense import SURE
 from .skills import Skills
 from .tasker import Tasker
 from .workshop import Workshop
+from .daily import Daily
 from .desk import Desk
 from .editing import Editing
 from .teacher import Teacher
@@ -239,7 +241,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Workshop, Desk, Teacher, Editing, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -328,7 +330,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             if isinstance(item, str) or item is not None and item.do != "watch":
                 return str(self._for_later(item, Control(), []).summary).rstrip(".")
         commands = instant.parse(words)
-        if not commands or any(c.action not in ("window", "volume", "tell") and c.args.get("keys") not in _SOUND_KEYS for c in commands):
+        if not commands or any(c.action not in ("window", "volume", "tell", "media", "mute", "brightness") and c.args.get("keys") not in _SOUND_KEYS for c in commands):
             return None
         control = Control()
         try:
@@ -1538,7 +1540,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             "scroll": "scroll {direction}", "close_app": "close {name}", "research": "research {topic} in your browser",
             "go_back": "go back to the {what} you were in", "clear_draft": "erase the unsent text", "clear_field": "erase what is in {field}", "delete_what": "ask what to delete", "cancel_draft": "ask whether to keep or discard the draft", "open_tab": "open {name} in a new tab", "focus_field": "put the cursor into {name}", "redraft": 'write "{text}" instead of the unsent text', "retype": 'type "{text}" instead', "delete_message": "delete the message that was sent last",
             "click_nth": "click number {n} of the list", "click_number": "click number {n}", "type_in": 'type "{text}" into the field {field}', "turn": "switch {name}", "rename": 'rename the selected file to "{text}"',
-            "open_profile": "open the browser profile {name}", "message": 'write "{text}" to {person}', "email": "write an email to {to}", "tab": "go to the tab {name}", "send": "send it", "open_folder": "open {name}", "window": "{do} {name}", "volume": "set the volume to {percent}%", "global_key": "press {keys}", "open_result": "open search result {n}", "look_at": "go to the {where} part", "which_browser": "ask which browser", "drag": "drag something", "insert_result": "put in {result}", "click_here": "click where the pointer is",
+            "open_profile": "open the browser profile {name}", "message": 'write "{text}" to {person}', "email": "write an email to {to}", "tab": "go to the tab {name}", "send": "send it", "open_folder": "open {name}", "window": "{do} {name}", "volume": "set the volume to {percent}%", "media": "{do} the music or video", "mute": "switch the sound off or on", "brightness": "change the brightness of the screen", "full_video": "show the video on the full screen", "find_on_page": "look for {text} on this page", "side_by_side": "put two windows side by side", "global_key": "press {keys}", "open_result": "open search result {n}", "look_at": "go to the {where} part", "which_browser": "ask which browser", "drag": "drag something", "insert_result": "put in {result}", "click_here": "click where the pointer is",
         }.get(name)  # fmt: skip
         if details:
             what = details.format_map({k: args.get(k) or "" for k in ("person", "text", "to", "field", "what", "name", "url", "query", "title", "keys", "direction", "result", "topic", "n", "where", "do", "percent")})
@@ -1734,13 +1736,6 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         label = browser or window.title.split(" - ")[-1][:50] or window.process
         return f"put {label} on the {how}" if how in ("left", "right") else f"{how}d {label}"
 
-    def _do_volume(self, args: dict[str, Any], _: TurnContext | None, control: Control) -> str:
-        percent = min(max(int(args.get("percent") or 0), 0), 100)
-        # Each press is 2 %; from zero the result is exact on every sound card.
-        inputs.tap("volumedown", 50, control)
-        inputs.tap("volumeup", round(percent / 2), control)
-        return f"set the volume to {percent}%"
-
     def _do_global_key(self, args: dict[str, Any], _: TurnContext | None, control: Control) -> str:
         """Sound, music and window keys work wherever the user is: no need to read the screen first."""
         keys = str(args.get("keys"))
@@ -1751,6 +1746,12 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
 
     def _do_tell(self, args: dict[str, Any], _: TurnContext | None, __: Control) -> str:
         now, what = datetime.now(), args.get("what")
+        if what == "space":
+            return sayings.free_space()
+        if what == "said":
+            return str(args.get("words"))
+        if what == "running":
+            return str(getattr(self.host, "running", lambda: "nothing right now")())
         if what == "battery":
             power = winapi.power()
             return "This PC has no battery" if power is None else f"Battery: {power[0]}%{', charging' if power[1] else ''}"
@@ -2484,7 +2485,7 @@ def _research_summary(outcome: browse.Outcome) -> str:
     return f"I read {len(outcome.pages)} pages in your browser about {outcome.topic}.{where}\n{short[:900]}"
 
 
-_LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number"})
+_LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number", "find_on_page"})
 _NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
 _MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
@@ -2494,15 +2495,15 @@ _BEGINS_TASK = _SEARCHES | {"open_profile", "open_url", "calendar_event", "compo
 _WORKFLOWS = {"answer_choices", "calendar_event", "compose", "draft_second", "restore_browser", "form", "bus_search", "visit_site", "play"}
 _LOOKS_FIRST |= {"read_question", "answer_choices", "compose", "draft_second", "form"}
 _NEEDS_TARGET |= {"answer_choices", "compose", "draft_second", "form"}
-_MOVES_TARGET |= {"calendar_event", "compose", "restore_browser", "bus_search", "visit_site", "play"}
+_MOVES_TARGET |= {"calendar_event", "compose", "restore_browser", "bus_search", "visit_site", "play", "side_by_side", "full_video"}
 _AT_START = re.compile(
     r"^(?:(?:please|can you|could you|now|hey sky)[\s,]+)*(?:(?:stop|don'?t let|do not let|prevent|keep|disable|(?P<on>let|make|allow)) )(?P<n>[\w .&+-]{2,40}?)(?: from)? (?:to )?(?:start(?:ing)?|open(?:ing)?|launch(?:ing)?|run(?:ning)?)(?: up)?"
     r"(?: automatically| by itself| on its own)? (?:when|with|at|every time|on)(?: the| my)? (?:computer|pc|laptop|windows|startup|start-up|start|boot)(?: (?:starts|boots|is turned on|turns on)(?: up)?)?[ .!]*$", re.IGNORECASE)  # fmt: skip
-_ACTS = _NEEDS_TARGET | _MOVES_TARGET | {"research", "volume", "global_key"}
+_ACTS = _NEEDS_TARGET | _MOVES_TARGET | {"research", "volume", "global_key", "media", "mute", "brightness", "full_video", "side_by_side", "find_on_page"}
 _SOUND_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack"])
 _GLOBAL_KEYS = frozenset(["volumeup", "volumedown", "volumemute", "playpause", "nexttrack", "prevtrack", "win+d", "win+l", "win+tab", "win+shift+s", "alt+tab"])
 _REPLAYABLE = frozenset(
-    {"message", "open_app", "open_profile", "open_folder", "window", "volume", "open_url", "web_search", "switch_window", "click", "type_text", "type", "press_keys", "press", "scroll", "wait"}
+    {"message", "open_app", "open_profile", "open_folder", "window", "volume", "media", "mute", "open_url", "web_search", "switch_window", "click", "type_text", "type", "press_keys", "press", "scroll", "wait"}
 )
 _NOT_RECORDED = frozenset({"look", "show_user", "look_at", "click_here"})  # click_here clears the recording itself
 _REPEATABLE_KEYS = frozenset(

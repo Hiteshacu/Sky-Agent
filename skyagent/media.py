@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import apps, names, safety, screen
+from . import apps, names, safety, screen, sound
 from .fields import is_address
 
 if TYPE_CHECKING:
@@ -225,6 +225,7 @@ class Media(_Base):
         label = title(chosen)
         self.host.status(f"Playing “{label[:60]}”…")
         address = _address(page)
+        sound.pause_all()  # what plays already, in another tab or program: two songs at once are no music
         self._click_element(chosen, _seen(page), control)
         self._played = (what, site, [*before, label])
         pressed = False

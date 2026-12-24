@@ -319,6 +319,8 @@ class Desk(_Base):
                 return RunResult(f"I find no zip file called “{wish.what}”.", False, steps)
             place, count = files.unpacked(archive)
             return RunResult(f"{count} files from {archive.name} are in {place}.", True, steps)
+        if wish.do == "rename_one":
+            return self._rename_one(wish, diary, control, steps)
         where = files.folder(wish.where or "downloads")
         if where is None or not where.is_dir():
             return RunResult(f"I find no folder called “{wish.where}” on the desktop, in Documents, Downloads or Pictures.", False, steps)
@@ -364,6 +366,23 @@ class Desk(_Base):
         if plan.left:
             said += f" {len(plan.left)} stay as they were: {'; '.join(plan.left[:3])}{' …' if len(plan.left) > 3 else ''}."
         return RunResult(said, not problems, steps)
+
+    def _rename_one(self, wish: files.Wish, diary: files.Diary, control: Control, steps: list[str]) -> Any:
+        """One file by its name. Its ending stays, so that it still opens."""
+        from .agent import RunResult
+
+        fits = files.by_name(wish.what, self._near(wish.where))
+        if len(fits) != 1:
+            return RunResult(f"There are {len(fits)} files called “{wish.what}”: {'; '.join(str(p) for p in fits[:5])}. Say which folder you mean." if fits else f"I find no file called “{wish.what}” on the desktop, in Documents, Downloads or Pictures.", False, steps)
+        old, new = fits[0], files.clean_name(wish.pattern)
+        if old.suffix and old.is_file() and Path(new).suffix.lower() != old.suffix.lower():
+            new += old.suffix
+        aim = old.with_name(new)
+        if aim.exists() and old.name.lower() != new.lower():
+            return RunResult(f"There is a file “{new}” in {old.parent.name} already, so I changed nothing.", False, steps)
+        self._confirm(Risk(Level.ALLOW, f"Rename “{old.name}” in {old.parent.name} to “{new}”? “Undo the last sorting” brings the old name back."))
+        done, problems = files.carry_out(files.Plan([(old, aim)]), diary, lambda: control.stopped)
+        return RunResult(f"“{old.name}” is called “{new}” now." if done else f"I could not rename it: {'; '.join(problems)}.", bool(done), steps)
 
     def _near(self, where: str) -> list[Path]:
         known = files.place(where) if where else None

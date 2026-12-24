@@ -84,7 +84,7 @@ if os.name != "nt":
         setattr(subprocess, name, value)
     os.startfile = lambda *_, **__: None
     pretend("comtypes", COMError=type("COMError", (Exception,), {}), IUnknown=type("IUnknown", (ctypes.Structure,), {"_fields_": [("p", ctypes.c_void_p)]}),
-            HRESULT=ctypes.c_long, GUID=str, COMMETHOD=lambda *a: a, COINIT_MULTITHREADED=0, CoInitializeEx=lambda *_: None, CoCreateInstance=refuse)  # fmt: skip
+            HRESULT=ctypes.c_long, GUID=type("GUID", (ctypes.Structure,), {"_fields_": [("d", ctypes.c_ubyte * 16)], "__init__": lambda *_: None}), CLSCTX_ALL=7, CLSCTX_INPROC_SERVER=1, COMMETHOD=lambda *a: a, COINIT_MULTITHREADED=0, CoInitializeEx=lambda *_: None, CoCreateInstance=refuse)  # fmt: skip
     pretend("winreg", OpenKey=refuse, QueryValueEx=refuse, HKEY_CURRENT_USER=1, HKEY_LOCAL_MACHINE=2, KEY_READ=1, KEY_WOW64_64KEY=256)
     for name in ("comtypes.client", "comtypes.automation", "uiautomation", "msvcrt", "winsound"):
         pretend(name)

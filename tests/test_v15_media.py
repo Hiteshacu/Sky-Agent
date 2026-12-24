@@ -51,9 +51,9 @@ class Sentences(unittest.TestCase):
         self.assertEqual(self.meant("open spotify and play jazz and increase the volume"), [("jazz", "spotify"), "press"])
 
     def test_something_else_is_meant(self) -> None:
-        for text in ("play it", "play again", "play chess with me", "play a game", "watch this", "play it in full screen", "play a comedy movie on Netflix", "open Netflix and play a comedy movie", "I play football on Sundays", "my son plays songs all day"):
+        for text in ("play it", "play again", "play chess with me", "play a game", "watch this", "play a comedy movie on Netflix", "open Netflix and play a comedy movie", "I play football on Sundays", "my son plays songs all day"):
             self.assertIsNone(self.meant(text), text)
-        self.assertEqual([self.meant(t) for t in ("play the third one", "play music", "put on the lights")], [["click_nth"], ["press"], ["turn"]])
+        self.assertEqual([self.meant(t) for t in ("play the third one", "play music", "put on the lights", "play it in full screen")], [["click_nth"], ["media"], ["turn"], ["full_video"]])
         self.assertEqual([s.kind for s in offline.understand("play a funny song and tell me a joke").steps], ["desktop", "talk"])
 
 

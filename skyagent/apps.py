@@ -314,14 +314,14 @@ def _existing_window(process: str) -> int | None:
     return next((w.hwnd for w in winapi.app_windows() if w.process == process), None)
 
 
-def open_url(url: str, browser: str | None = None, *, local_file: bool = False, profile: str = "") -> OpenResult:
+def open_url(url: str, browser: str | None = None, *, local_file: bool = False, profile: str = "", apart: bool = False) -> OpenResult:
     """Open a web address in a new tab of the given (or default) browser and profile.
 
-    ``local_file`` is only for reports this app wrote; the model cannot set it.
+    ``local_file`` is only for reports this app wrote; the model cannot set it. ``apart``: in a window of its own.
     """
     if not (local_file and url.startswith("file:///")):
         url = normalize_url(url)
-    key = browser_key(browser) if browser else None
+    key = browser_key(browser or (preferred_browser() if apart else None))
     if browser and key is None:
         raise ValueError(f"Unknown browser {browser!r}. Known: {', '.join(BROWSERS)}")
     before = {w.hwnd for w in winapi.app_windows()}
@@ -330,7 +330,7 @@ def open_url(url: str, browser: str | None = None, *, local_file: bool = False, 
         if exe is None:
             raise FileNotFoundError(f"{key.title()} is not installed on this PC.")
         winapi.user32.AllowSetForegroundWindow(-1)
-        subprocess.Popen([exe, *_profile_args(key, profile), url], creationflags=subprocess.CREATE_NO_WINDOW)
+        subprocess.Popen([exe, *_profile_args(key, profile), *(["--new-window"] if apart else []), url], creationflags=subprocess.CREATE_NO_WINDOW)
         hwnd = _wait_for_window(before, BROWSERS[key][0], 10)
         where = key.title()
     else:

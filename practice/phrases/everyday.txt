@@ -1,0 +1,124 @@
+# area|pattern for what must happen|sentence. 120 everyday sentences written as a user would say them, before any rule was looked at. What must happen was corrected afterwards where the list was wrong and not Sky.
+open|open_app.*(chrome)|open Chrome
+open|open_app.*calculator|can you open the calculator for me
+open|(open_app|asks: Did you mean: open).*|open up WhatsApp
+open|open_app notepad.*open_app calculator|open Notepad and Calculator
+open|open_folder.*downloads|open my downloads folder
+open|open_folder.*(documents)|show me my documents
+open|(visit_site|open_app).*gmail|go to Gmail
+open|(visit_site|open_app|open_url).*wikipedia|open the Wikipedia website
+open|(open_folder|open_app).*(bluetooth)|open Bluetooth settings
+open|(open_folder|open_app).*(wifi|wi-fi)|I want to change my wifi, open that setting
+open|(switch_window|open_app).*chrome|go back to Chrome
+open|close_app.*notepad|close Notepad
+open|close_app.*calculator|shut the calculator
+open|window.*minimi[sz]e|minimise this window
+open|window maximi[sz]e|make this window full size
+open|press win\+d|minimize everything
+open|press win\+d|show me the desktop
+open|(press.*alt\+tab|go_back window)|switch to the other window
+sound|volume.*30|set the volume to 30
+sound|press.*volumeup|make it louder
+sound|press volumedown|it is too loud
+sound|mute True|mute the sound
+sound|mute False|unmute
+sound|media pause|pause the music
+sound|media play|continue the music
+sound|media next|next song
+sound|media next|skip this song
+sound|media previous|play the previous song
+sound|play.*arijit singh|play some Arijit Singh songs
+sound|play.*relaxing|play relaxing music
+sound|play.*lofi|put on some lofi music
+sound|play.*kannada|I want to listen to Kannada songs
+sound|media pause|stop the music
+search|(web_search|lookup).*weather|what is the weather in Bangalore today
+search|(web_search|lookup).*gold price|check the gold price today
+search|web_search how to make pasta|search how to make pasta
+search|web_search the best headphones|google the best headphones under 2000 rupees
+search|(open_url.*youtube|web_search).*excel|find a YouTube video about Excel formulas
+search|open_url.*maps.*airport|show me the way to Bangalore airport
+search|open_url.*flipkart.*running|search for running shoes on Flipkart
+search|open_url.*amazon.*phone|look for a phone case on Amazon
+search|(web_search|lookup).*cricket|what is the cricket score
+search|(groq|talk)|who was the first president of India
+search|(groq|talk)|how many grams are in a pound
+search|(groq|talk)|what does photosynthesis mean
+browse|press.*ctrl\+t|open a new tab
+browse|(press.*ctrl\+w|close_tab|close_app)|close this tab
+browse|press ctrl\+shift\+t|bring back the tab I just closed
+browse|(press.*(f5|ctrl\+r))|refresh the page
+browse|scroll.*down|scroll down a bit
+browse|scroll|go to the bottom of the page
+browse|scroll.*up.*True|back to top
+browse|press.*alt\+left|go back
+browse|press.*ctrl\+plus|zoom in
+browse|(press f|full_video|media full)|make the video full screen
+browse|open_result 1|open the first result
+browse|click.*sign in|click on sign in
+browse|(press.*ctrl\+d|bookmark)|bookmark this page
+browse|find_on_page refund|find the word refund on this page
+browse|(text|write|read|summar).*|summarise this page for me
+browse|(speak|read|talk|write|text)|read this page out loud
+browse|press ctrl\+p|print this page
+browse|(job|save_pdf)|save this page as a PDF
+browse|(tab|press.*ctrl\+2)|go to the second tab
+write|(type|text).*meeting is at five|type the meeting is at five
+write|(open_app notepad.*type milk, eggs and bread|text:.*milk, eggs and bread.*notepad)|open Notepad and write milk, eggs and bread
+write|(write|compose|text)|write a leave letter to my manager for tomorrow
+write|(write|compose|text)|write a short thank you note to my teacher
+write|(press enter|text:)|new line
+write|(job|text:)|make the title bold
+write|(press ctrl\+z|text:)|undo that
+write|press ctrl\+s|save this file
+write|(job|save).*groceries|save it as groceries on the desktop
+write|text:|select everything and copy it
+write|text:.*spelling|fix the spelling mistakes
+write|text:.*shorter|make this shorter
+write|text:|delete the last word
+write|(text:|job)|capitalize the first sentence
+write|text:|add my number is on the card at the end
+files|files|create a folder called Taxes on the desktop
+files|files:.*rename.*old notes|rename the file notes.txt to old notes.txt
+files|files|move the PDFs from Downloads to Documents
+files|find:.*resume|find my resume
+files|find|open the last file I downloaded
+files|(files:|job)|delete the empty folders in Downloads
+files|tell.*(disk|space)|how much space is left on my disk
+files|files|make a zip of the Photos folder
+files|find:.*budget|where did I save the budget file
+time|watch:|remind me in ten minutes to call mom
+time|watch:|set a timer for five minutes
+time|watch:|wake me up at 6 tomorrow
+time|watch:|remind me every Monday at 9 to send the report
+time|(tell|said|talk)|what time is it
+time|(tell|said|talk)|what is the date today
+time|watch:|cancel the reminder
+time|(tell|said).*|how many days until New Year
+system|(press.*(printscreen|win\+shift\+s)|screenshot|files)|take a screenshot
+system|(press.*win\+l|lock)|lock the computer
+system|brightness.*|make the screen brighter
+system|turn.*bluetooth|turn on Bluetooth
+system|(turn|dark)|switch on dark mode
+system|(tell|said|talk).*|how much battery is left
+system|(turn|night)|turn on the night light
+system|(job|unknown|confirm|do:power|do:shut|do:).*|shut down the computer
+system|turn.*(wifi|wi-fi)|turn the wifi off
+system|(open_app.*task manager|press ctrl\+shift\+esc)|the computer is slow, show me the task manager
+task|job.*|book a bus from Udupi to Bangalore for tomorrow night
+task|job.*|find the cheapest flight from Mangalore to Mumbai on Friday
+task|job.*|order the same coffee again on Amazon
+task|job.*|reply to the last mail and say I will be late
+task|job.*|send maple@example.com an email that the parcel has arrived
+task|message Maple I am on my way whatsapp|send Maple a WhatsApp message that I am on my way
+task|calendar_event|add a meeting with Maple tomorrow at 4 to my calendar
+task|(job|research).*|compare the prices of iPhone 16 on Amazon and Flipkart
+task|job.*|fill in this form with my details
+task|(job|do).*|unsubscribe from this newsletter
+task|research|research electric cars and write me a report
+task|(guide|teach)|show me how to change my wallpaper
+multi|play.*lofi.*(open_app.*notepad)|play lofi music and open Notepad
+multi|open_app.*notepad.*type.*hello.*|open Notepad, type hello and save it
+multi|open_app gmail.*open_app calculator|open Gmail and after that the calculator
+multi|volume.*20.*play.*jazz|set the volume to 20 and play jazz
+multi|.*youtube.*gmail.*|open YouTube and Gmail side by side

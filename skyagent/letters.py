@@ -85,6 +85,8 @@ def message(text: str) -> Message | None:
     # "... in WhatsApp" may stand before or after the words, but the message itself keeps its own.
     if m := re.match(rf"(?P<a>(?:send|write|type|drop)\s+(?:a |an |the )?(?:new )?)(?P<app>{_APP})\s+(?P<b>(?:message|msg|text)\b.+)", rest, re.IGNORECASE | re.DOTALL):
         app, rest = CHAT_APPS[m["app"].lower()], m["a"] + m["b"]  # "send a WhatsApp message to ..."
+    elif m := re.match(rf"(?P<a>(?:send|write|drop)\s+(?!(?:a|an|the)\s)\S+(?:\s\S+){{0,3}}?\s+(?:a |an |the )?)(?P<app>{_APP})\s+(?P<b>(?:message|msg|text)\b.*)", rest, re.IGNORECASE | re.DOTALL):
+        app, rest = CHAT_APPS[m["app"].lower()], m["a"] + m["b"]  # "send Maple a WhatsApp message that ..."
     if m := _IN_APP.search(rest):
         inside = CHAT_APPS[m["app"].lower()]
         if not app or app == inside:

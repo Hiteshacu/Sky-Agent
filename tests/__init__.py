@@ -65,3 +65,16 @@ from skyagent import localai  # noqa: E402
 
 REAL_WAKE = localai.wake
 localai.wake = lambda *_, **__: False  # type: ignore[assignment]
+
+# Nor does it touch the sound, the music or the screen of this PC.
+from skyagent import sound  # noqa: E402
+
+sound.volume = lambda: None  # type: ignore[assignment]
+sound.set_volume = lambda percent: None  # type: ignore[assignment]
+sound.mute = lambda on=None: None  # type: ignore[assignment]
+sound.level = lambda: 0.0
+sound.players = lambda: None  # type: ignore[assignment]
+sound.media = lambda do: False  # type: ignore[assignment]
+sound.pause_all = lambda: 0
+sound.brightness = lambda change=0, to=None: None  # type: ignore[assignment]
+sound._programs = lambda: iter(())

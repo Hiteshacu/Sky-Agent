@@ -96,6 +96,7 @@ class Browsers(_Base):
     def _start_browsers(self) -> None:
         self._chosen: Chosen | None = None
         self._minimized_browser: winapi.WindowInfo | None = None
+        self._apart = False  # new pages get a window of their own: for what runs beside a longer job
 
     def _do_restore_browser(self, args: dict[str, Any], context: Any, control: Control) -> str:
         target = self._minimized_browser
@@ -243,7 +244,7 @@ class Browsers(_Base):
             place = self._which_profile(browser)
             profile = place.target if place else ""
         control.checkpoint()
-        result = apps.open_url(url, browser, profile=profile)
+        result = apps.open_url(url, browser, profile=profile, **({"apart": True} if self._apart else {}))
         if browser:
             self._remember_browser(result.hwnd, browser, profile)
         return result

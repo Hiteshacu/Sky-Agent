@@ -12,7 +12,7 @@
 | [Parakeet TDT 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m), © NVIDIA; converted for sherpa-onnx by its authors (8-bit) | the second English speech recognition | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra), © Moondream, trained further from [NVIDIA's Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), © NVIDIA; converted for sherpa-onnx by its authors (8-bit) | “Better hearing”, only downloaded when it is switched on | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Silero VAD](https://github.com/snakers4/silero-vad), © Silero Team; 8-bit file made by the sherpa-onnx authors | tells voices from noise | MIT |
-| [PyWinRT](https://github.com/pywinrt/pywinrt) | calls the text recognition of Windows | MIT |
+| [PyWinRT](https://github.com/pywinrt/pywinrt) | calls the text recognition and the music players of Windows | MIT |
 | [Python](https://www.python.org) and Tcl/Tk | the program runs on it | PSF, Tcl/Tk licence |
 | Pillow, comtypes, uiautomation, mss, sounddevice (PortAudio) | pictures, reading the screen, microphone | MIT-CMU, MIT, Apache-2.0, MIT, MIT |
 | [openpyxl](https://foss.heptapod.net/openpyxl/openpyxl) with et_xmlfile; [python-docx](https://github.com/python-openxml/python-docx) and [python-pptx](https://github.com/scanny/python-pptx), © Steve Canny | read and write Excel, Word and PowerPoint files | MIT |

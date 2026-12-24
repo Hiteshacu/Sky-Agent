@@ -16,7 +16,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from . import apps, instant, names, offline, sight, spelling, talk
+from . import apps, instant, names, offline, sayings, sight, spelling, talk
 from .instant import Command
 from .sounds import alike
 
@@ -1016,6 +1016,8 @@ def read(heard: Sequence[str], world: World) -> Reading:
         # A field name is a destination, not a request to click a similarly named menu.
         text, _ = max(directed, key=lambda t: bool(t[1].args.get("text") or t[1].args.get("name")))
         return Reading(text, 1.0)
+    if clear := next((t for t in heard if sayings.certain(t)), ""):
+        return Reading(clear, 1.0)
     if world.focus == "text" and len(heard) > 1:
         # Only remove a stutter when the second recogniser confirms the shorter version.
         for text in heard:

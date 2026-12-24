@@ -7,7 +7,7 @@ import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import apps, letters, media, names, question_intent, talk, travel
+from . import apps, letters, media, names, question_intent, sayings, talk, travel
 from .inputs import VK
 
 
@@ -47,15 +47,12 @@ _KEY_NAMES = {
     "lock the screen": "win+l", "lock the computer": "win+l", "lock the laptop": "win+l", "lock my laptop": "win+l", "lock computer": "win+l",
     "switch window": "alt+tab", "next window": "alt+tab", "previous window": "alt+tab", "switch windows": "alt+tab",
     "exit full screen": "f11", "take screenshot": "win+shift+s",
-    "take a screen shot": "win+shift+s", "take the screenshot": "win+shift+s", "play the video": "playpause", "pause the video": "playpause",
-    "pause the music": "playpause", "play the music": "playpause", "pause the song": "playpause", "play music": "playpause",
-    "next track": "nexttrack", "previous track": "prevtrack", "mute the volume": "volumemute", "mute the sound": "volumemute",
+    "take a screen shot": "win+shift+s", "take the screenshot": "win+shift+s",
     "zoom in": "ctrl+plus", "zoom out": "ctrl+minus", "reset zoom": "ctrl+0",
     "copy": "ctrl+c", "paste": "ctrl+v", "cut": "ctrl+x", "undo": "ctrl+z", "redo": "ctrl+y",
     "select all": "ctrl+a", "save": "ctrl+s", "find": "ctrl+f",
-    "volume up": "volumeup", "volume down": "volumedown", "mute": "volumemute", **{f"{on}mute the {what}": "volumemute" for on in ("", "un") for what in ("laptop", "computer", "pc", "speaker", "speakers", "audio")},
-    "search it": "enter", "search for it": "enter", "search now": "enter", "unmute": "volumemute", "play": "playpause", "pause": "playpause", "next song": "nexttrack",
-    "previous song": "prevtrack",
+    "volume up": "volumeup", "volume down": "volumedown",
+    "search it": "enter", "search for it": "enter", "search now": "enter",
     "show desktop": "win+d", "lock screen": "win+l", "task view": "win+tab",
     "take a screenshot": "win+shift+s", "screenshot": "win+shift+s", "full screen": "f11",
     "start menu": "win", "open the start menu": "win", "open start menu": "win", "open start": "win", "press the windows key": "win",
@@ -457,7 +454,7 @@ _FILL = (
 )
 _ITEM = "one|link|video|item|chat|conversation|message|result|mail|email|option|button|photo|picture|image|file|folder|product|song|post|row|card|story|article|news|contact|person|name|line|entry|suggestion|app|icon"
 _NTH_ITEM = re.compile(rf"(?:click|tap|press|open|play|select|choose|pick|go to|show|read|watch|start)(?: on| me)?\s+(?:the |that )?(?P<n>{_NTH}|\d+(?:st|nd|rd|th))(?:\s+(?:\w+\s+)?(?P<what>{_ITEM})s?|\s+(?P<other>[a-z]{{3,}}))?(?: (?:in|on|from) (?:the |this |my )?(?:list|page|screen|results?|left|right))?", re.IGNORECASE)
-_TURN = re.compile(r"(?:turn|switch|put)\s+(?P<on>on|off)\s+(?:the |my )?(?P<name>[\w' /-]{2,40})|(?:turn|switch|put)\s+(?:the |my )?(?P<name2>[\w' /-]{2,40}?)\s+(?P<on2>on|off)|(?P<do>enable|disable|check|uncheck|tick|untick)\s+(?!(?:if|whether|for|how|what|when|where|who|why|with)\b)(?:the |my )?(?P<name3>[\w' /-]{2,40}?)(?: (?:checkbox|check box|box|option|switch))?", re.IGNORECASE)
+_TURN = re.compile(r"(?:turn|switch|put)\s+(?P<on>on|off)\s+(?:the |my )?(?P<name>[\w' /-]{2,40})|(?:turn|switch|put)\s+(?:the |my )?(?P<name2>[\w' /-]{2,40}?)\s+(?P<on2>on|off)|(?P<do>enable|disable|uncheck|tick|untick|check(?= .*\b(?:checkbox|check box|box|option|switch)$))\s+(?!(?:if|whether|for|how|what|when|where|who|why|with)\b)(?:the |my )?(?P<name3>[\w' /-]{2,40}?)(?: (?:checkbox|check box|box|option|switch))?", re.IGNORECASE)
 _CHECK_SITE = re.compile(rf"(?:check|see|view|look at|get|have a look at|go through)(?: on)? (?:(?:my|the|all|new|latest|any) )*(?P<n>e-?mails?|mails?|inbox|{_SITE_NAMES})(?: (?:messages?|chats?|inbox|feed|page|account|website|site|app))?", re.IGNORECASE)
 _SNAP = re.compile(r"(?:drag|move|snap|put|push|shift)\s+(?:the |this |that |my )?(?:window|app|screen|it)\s+(?:to|on|towards)?\s*(?:the )?(?P<side>left|right)(?: hand)?(?: side| half| corner)?(?: of (?:the |my )?screen)?", re.IGNORECASE)
 _RENAME = re.compile(r"rename\s+(?:this|that|it|the)?(?:\s*(?:selected )?(?:file|folder|item|document))?\s*(?:to|as)\s+(?P<text>.+)", re.IGNORECASE)
@@ -666,6 +663,8 @@ _HANDS = re.compile(r"\W*(?:please )?(?:double |right )?(?:click|tap|press|tick|
 
 
 def _one(text: str) -> Command | None:
+    if said := sayings.meant(_clean(text)):
+        return Command(said[0].rstrip("!"), said[1], "browser" if said[0].endswith("!") else "")
     if target := directed(text):
         return target
     if not _HANDS.match(text) and not text.startswith(("click \"", "type \"")) and (found := _letter(text)):
@@ -769,6 +768,9 @@ def parse(text: str) -> list[Command] | None:
     if media.elsewhere(text):
         return None  # "open Netflix and play a comedy movie" is not opening Netflix and playing something on YouTube
     text = names.unspell(text)
+    if two := sayings.beside(_clean(text)):
+        return [Command("side_by_side", {"left": two[0], "right": two[1]})]
+    text = sayings.spread(_clean(text)) or text
     if m := re.match(r'(type ".+?" in the "[^"]+" field) then (.+)', text, re.IGNORECASE | re.DOTALL):  # already in clear words: the quotes end what is typed
         first, rest = _one(m[1]), parse(m[2])
         return [first, *rest] if first and rest else None
@@ -781,7 +783,7 @@ def parse(text: str) -> list[Command] | None:
         commands = [_one(part) for part in parts]
         if all(c is not None for c in commands):
             return _fresh_window_for_typing(_one_opening(media.on_its_site([c for c in commands if c is not None])))
-    return None
+    return parse(wish) if (wish := sayings.wish_behind(text)) else None
 
 
 _MOVES = re.compile(rf"(?P<verb>(?:please )?(?:{_GO}))\s+", re.IGNORECASE)
@@ -863,7 +865,7 @@ def certain(text: str, known: Callable[[Command], bool]) -> str:
         return ""
     sure = "now"
     for c in commands:
-        if c.action == "press" and c.args.get("keys") in _AT_ONCE or c.action in ("tell", "volume", "look_at"):
+        if c.action == "press" and c.args.get("keys") in _AT_ONCE or c.action in ("tell", "volume", "look_at", "media", "mute", "brightness"):
             continue
         if c.action == "scroll" and c.args.get("where", "") in ("", "left", "right", "middle"):
             continue

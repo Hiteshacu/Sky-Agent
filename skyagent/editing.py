@@ -66,8 +66,10 @@ _PUT_IT = re.compile(r"(?:put|write|type|add|drop|insert|enter|save|place|send) 
 _BETTER = r"(?:more |less |much |a bit |a little |even |sound |in |into |as )*(?:polite(?:ly)?|formal(?:ly)?|informal(?:ly)?|friendly|friendlier|casual(?:ly)?|professional(?:ly)?|short(?:er|ly)?|long(?:er)?|brief(?:er|ly)?|simple|simpler|simply|clear(?:er|ly)?|easier|detailed|better|nicer|stronger|softer|funn(?:y|ier)|serious|correct(?:ly)?|simple (?:english|words)|plain (?:english|words)|proper english|good english|bullet points|other words|one sentence|two sentences)"
 _REWORD = re.compile(
     rf"(?P<verb>rewrite|rephrase|reword|paraphrase|polish|improve|shorten|simplify|expand|lengthen|make|write|say) (?P<p>.+?)(?:,? (?:again |once more )?(?P<how>(?:in |so that it is |to be |to sound |and make it )?{_BETTER}))?"
-    r"|(?:fix|correct|check)(?: (?:the|all|any))?(?: (?:spelling|grammar|typos?|mistakes?|errors?|punctuation))(?: (?:and|&) (?:the )?(?:spelling|grammar|typos?|mistakes?|errors?|punctuation))?(?: (?:in|of|from) (?P<p2>.+))?"
+    r"|(?:fix|correct|check)(?: (?:the|all|any))?(?: (?:spelling|grammar|grammatical|typing|typos?|mistakes?|errors?|punctuation)){1,2}(?: (?:and|&) (?:the )?(?:spelling|grammar|typos?|mistakes?|errors?|punctuation)(?: (?:mistakes?|errors?))?)?(?: (?:in|of|from) (?P<p2>.+))?"
     r"|(?:fix|correct|proofread) (?P<p3>.+)|translate (?P<p4>.+?) (?:in)?to (?P<lang>[a-z]{4,20})", re.IGNORECASE)  # fmt: skip
+_OF_TEXT = re.compile(r"short|long|brief|polite|formal|friendl|casual|professional|simple|simpler|simply|english|bullet|other words|sentence", re.IGNORECASE)
+_OPEN_WRITE = re.compile(rf"(?:open|start|launch)(?: up)? {_PLACE}(?:,? (?:and|then|and then|after that)|,),? (?:please |just )*(?:write|put|note|jot)(?: down)?:? (?P<t>.+)$", re.IGNORECASE | re.DOTALL)
 _THANKS = re.compile(r"\b(?<=write |.type |..say |..add |..put |.with )(?:many )?(?:thanks|thank you)(?: so much| very much)?", re.IGNORECASE)
 _JOIN = re.compile(r"[.;,]\s+(?:and\s+)?(?:then\s+|after that\s+)?|\s+and\s+(?:then\s+|after that\s+)?|\s+then\s+", re.IGNORECASE)
 _NO_TEXT = re.compile(r"\b(?:files?|folders?|tabs?|windows?|apps?|pictures?|photos?|images?|rows?|columns?|slides?|cells?|messages?|chats?|accounts?|e-?mails?|mails?|links?|reminders?|alarms?|timers?|events?|history|cookies)\b", re.IGNORECASE)
@@ -223,7 +225,7 @@ def _one(said: str, now: Now) -> list[Edit] | None:
 
 
 def _adding(said: str, now: Now) -> list[Edit] | None:
-    for pattern in (_NEW_LINE, _AT_ADD, _ADD_AT, _BY_ADD, _ADD_BY, _WRITE_IN, _IN_WRITE, _ADD_MORE):
+    for pattern in (_NEW_LINE, _AT_ADD, _ADD_AT, _BY_ADD, _ADD_BY, _WRITE_IN, _IN_WRITE, _OPEN_WRITE, _ADD_MORE):
         m = pattern.fullmatch(said)
         if m is None:
             continue
@@ -238,7 +240,7 @@ def _adding(said: str, now: Now) -> list[Edit] | None:
         if _NO_TEXT.search(text) and pattern in (_ADD_AT, _ADD_BY, _ADD_MORE) and not re.search(r"[\"“]", text):
             continue
         made_up = bool(_MADE_UP.match(text)) and not _SAYING.fullmatch(text)
-        if pattern in (_WRITE_IN, _IN_WRITE):
+        if pattern in (_WRITE_IN, _IN_WRITE, _OPEN_WRITE):
             if made_up:
                 return None  # a text that has to be thought of first: there is a way for that
             if d["doc"] and not d["new"]:
@@ -262,6 +264,9 @@ def _rewording(said: str, now: Now) -> list[Edit] | None:
     if verb in ("make", "write", "say") and not how:
         return None
     p = _named(m["p"] or m["p2"] or m["p3"] or m["p4"] or "it", now)
+    if p and p.what in ("that", "all") and not now.just and (not verb and not m["p3"] and not m["p4"] or _OF_TEXT.search(how)):
+        p = Part("all", how="here")  # nothing was written just now: what is selected, else what stands in the box
+        now = replace(now, just=True)
     if p is None or p.what in ("answer", "code") or p.what in ("that", "mine", "all") and not now.just:
         return None
     job = f"translate it into {m['lang'].title()}" if m["lang"] else "correct the spelling, the grammar and the punctuation, and change nothing else" if not verb else f"{verb} it {how}".strip()
@@ -763,7 +768,8 @@ class Editing(_Base):
         """"Rewrite the last sentence more politely": the AI writes, and the words go where the old ones were."""
         assert edit.part is not None
         there = self._own_box(control)
-        span = self._find_part(edit.part, there)
+        chosen = there.passage.selection() if edit.part == Part("all", how="here") and there.passage is not None else None
+        span = (int(chosen[0]), int(chosen[1])) if chosen and chosen[0] != chosen[1] else self._find_part(edit.part, there)
         old = there.text[slice(*span)]
         new = offline.reworded(self._writes(control), old, edit.text)
         if not new or same_words(new, old):
