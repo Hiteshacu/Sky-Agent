@@ -112,29 +112,34 @@ def main() -> None:
         low = sound.LOW if cutter.wants_quiet else 1.0
         if took is not None:
             got.append(((n + 1) * BLOCK / RATE - len(took) / RATE, (n + 1) * BLOCK / RATE, took))
-    good, wrong, nothing, false, acted = 0, 0, 0, 0, 0
+    good, asked, wrong, nothing, false, acted = 0, 0, 0, 0, 0, 0
     with mock.patch.object(taskbrain, "choose", return_value=object()):
         answers = []
         for start, end, took in got:
             texts = hearing.readings(took, agent.names_here())
-            answers.append((start, end, texts, agent.heard(texts).text if texts else ""))
+            agent._doubts.clear()
+            text = agent.heard(texts).text if texts else ""
+            doubt = agent._doubts.get(text)
+            answers.append((start, end, texts, "" if doubt else text, (doubt.text, *doubt.choices) if doubt else ()))
     used = set()
     for a, b, text in wanted:
-        hits = [i for i, (s, e, _, _) in enumerate(answers) if s < b and e > a]
+        hits = [i for i, (s, e, *_) in enumerate(answers) if s < b and e > a]
         used |= set(hits)
         fits = any(meaning(answers[i][3]) == meaning(text) for i in hits)
         good += fits
+        asks = not fits and any(meaning(t) == meaning(text) for i in hits for t in answers[i][4])
+        asked += asks
         wrong += not fits and any(instant.parse(answers[i][3]) for i in hits)
-        nothing += not fits and not any(instant.parse(answers[i][3]) for i in hits)
+        nothing += not fits and not asks and not any(instant.parse(answers[i][3]) for i in hits)
         if options.v and not fits:
-            print("  not:", text, "|", [(round(answers[i][1] - answers[i][0], 1), [t[:90] for t in answers[i][2]], answers[i][3][:60]) for i in hits])
-    for i, (s, e, texts, meant) in enumerate(answers):
+            print("  WRONG:" if any(instant.parse(answers[i][3]) for i in hits) else "  not:", text, "|", [(round(answers[i][1] - answers[i][0], 1), [t[:90] for t in answers[i][2]], answers[i][3][:60]) for i in hits])
+    for i, (s, e, texts, meant, _) in enumerate(answers):
         if i not in used:
             false += 1
             acted += bool(meant and instant.parse(meant))
             if options.v:
                 print("  nobody:", round(s, 1), round(e, 1), [t[:90] for t in texts])
-    print(f"{options.sound:4} user {options.loud:+.0f} dB {'said twice ' if options.twice else ''}{'before' if options.before else 'now   '}: right {good}/{len(wanted)}, something else {wrong}, nothing {nothing}; the PC's own sound taken for the user {false} times ({acted} would have done something); music lowered {dips} times in {seconds / 60:.1f} minutes")
+    print(f"{options.sound:4} user {options.loud:+.0f} dB {'said twice ' if options.twice else ''}{'before' if options.before else 'now   '}: right {good}/{len(wanted)}, asks the right thing {asked}, something else {wrong}, nothing {nothing}; the PC's own sound taken for the user {false} times ({acted} would have done something); music lowered {dips} times in {seconds / 60:.1f} minutes")
 
 
 if __name__ == "__main__":

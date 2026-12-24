@@ -28,7 +28,7 @@ _TABLE: tuple[tuple[re.Pattern[str], str, dict[str, object]], ...] = tuple((re.c
     (rf"(?:(?:it|this|that|{_IT}|(?:the )?(?:sound|volume)) (?:is|'s) )(?:way |much |a (?:bit|little) |far )?(?:too (?:quiet|low|soft|silent)|not loud enough)|too (?:quiet|low)|i (?:can ?not|can'?t|can hardly|can barely) hear (?:it|anything|the (?:music|video|sound|song))", "press", {"keys": "volumeup", "times": 8}),
     (rf"(?:(?:make|turn|set) )?{_SCREEN}{_MUCH} (?:brighter|lighter)|(?:make it|turn it){_MUCH} brighter|(?:increase|raise|turn up)(?: up)? (?:the )?(?:screen )?brightness{_MUCH}|(?:turn |put )?(?:the )?brightness up{_MUCH}|{_SCREEN} (?:is|'s) (?:way |much )?too dark|(?:it|this) is too dark", "brightness", {"change": 25}),
     (rf"(?:(?:make|turn|set) )?{_SCREEN}{_MUCH} (?:darker|dimmer)|(?:make it|turn it){_MUCH} (?:darker|dimmer)|dim {_SCREEN}{_MUCH}|(?:decrease|lower|reduce|turn down) (?:the )?(?:screen )?brightness{_MUCH}|(?:turn |put )?(?:the )?brightness down{_MUCH}|{_SCREEN} (?:is|'s) (?:way |much )?too bright|(?:it|this) is too bright", "brightness", {"change": -25}),
-    (r"(?:(?:bring|get|open|give me) (?:me )?(?:back )?|re-?open |restore |undo closing )(?:the |that |my )?(?:last |recently |just |closed )*tab(?: (?:that |which )?(?:i|you|we)(?: have)? (?:just |accidentally )?closed)?(?: (?:back|again|by mistake|by accident))*|(?:bring|get) (?:the |that |my )?tab back|i (?:closed|have closed) (?:the|that|a|my) (?:wrong )?tab(?: by (?:mistake|accident))?", "press!", {"keys": "ctrl+shift+t"}),
+    (r"(?:(?:bring|get|open|give me) (?:me )?(?:back )?|re-?open |restore |undo closing )(?:the |that |my )?(?:last |recently |just |closed )*tab(?: (?:that |which )?(?:i|you|we)(?: have)? (?:just |accidentally )?closed)?(?: (?:back|again|by mistake|by accident))*|(?:bring|get) (?:the |that |my )?tab back|i (?:just |accidentally |have )*closed (?:the|that|a|my) (?:wrong )?tab(?: by (?:mistake|accident))?(?:,? (?:and |so |please |can you )*(?:(?:bring|get|open|have) (?:it|that)(?: back| again)?|(?:restore|re-?open) (?:it|that)))?", "press!", {"keys": "ctrl+shift+t"}),
     (r"(?:go |scroll |take me |jump )?(?:all the way )?(?:back )?(?:(?:to )?(?:the )?(?:very )?top)(?: of (?:the |this )?(?:page|document|site))?", "scroll", {"direction": "up", "to_end": True}),
     (rf"(?:make |put |turn |open |show |watch )?{_IT}(?: in| to| into| on)?(?: the)? (?:full ?screen|bigger|full size|whole screen)(?: mode)?|(?:play|watch|show|open|put) (?:it|this|that) (?:in|on|to|into) (?:the )?(?:full ?screen|whole screen)(?: mode)?|full ?screen(?: the)? video", "full_video", {}),
     (r"make (?:this |the |that |my )?(?:window|app|program)(?: (?:in|to))? (?:full ?(?:size|screen)|as (?:big|large) as possible|big|large|bigger|larger|fill the screen)|full ?size(?: (?:the|this) window)?", "window", {"do": "maximize", "name": ""}),
@@ -36,16 +36,28 @@ _TABLE: tuple[tuple[re.Pattern[str], str, dict[str, object]], ...] = tuple((re.c
     (rf"print (?:(?:out )?(?:{_PAGE}|this|that|it)|(?:the )?(?:whole )?(?:thing|email|mail|letter|document))(?: out)?|print out", "press", {"keys": "ctrl+p"}),
     (r"save (?:(?:this|the|my|that) )?(?:file|document|work|changes|notes?|text|letter|spreadsheet|presentation|sheet)(?: (?:now|again))?|save (?:the|my) (?:latest )?changes|save (?:what|everything) (?:i|you) (?:have )?(?:wrote|written|did|done|typed)", "press", {"keys": "ctrl+s"}),
     (r"(?:open|show|start|bring up|launch)(?: me)? (?:the |my )?(?:windows )?task ?manager", "press", {"keys": "ctrl+shift+esc"}),
+    (r"(?:(?:take|make|grab|get|capture|save)(?: me)? )?(?:a |the |another )?(?:quick |full )?(?:screen ?shot|screen ?capture|picture of (?:the|my) (?:whole |full |entire )?screen)(?: of (?:(?:the|my|this) )?(?:(?:whole|full|entire) )?(?:screen|page|window|desktop|this))?|capture (?:the|my|this) (?:(?:whole|full|entire) )?screen", "screenshot", {}),
+    (r"(?:take|make|grab|get|capture)(?: me)? (?:a |the )?screen ?shot of (?:a |an |one |some |just )+(?:part|area|piece|section|region)(?: of (?:the|my) (?:screen|page|window))?|(?:cut out|snip) (?:a )?part of (?:the|my) screen|(?:open|start) (?:the )?snipping tool", "press", {"keys": "win+shift+s"}),
+    (rf"(?:(?:make|turn|set|zoom) )?(?:the |this )?(?:text|letters?|font|words|writing|everything|page|website)(?: (?:on|in|of) (?:the|this) (?:web ?page|page|screen|website|site))?{_MUCH} (?:bigger|larger)|(?:the |this )?(?:text|letters|font|writing|page)(?: (?:on|in) (?:the|this) (?:page|screen|website|site))? (?:is|are) (?:way |much )?too small(?: to read)?|i (?:can ?not|can'?t|can hardly|can barely) read (?:this|it|that|the text)", "press", {"keys": "ctrl+plus", "times": 3}),
+    (rf"(?:(?:make|turn|set|zoom) )?(?:the |this )?(?:text|letters?|font|words|writing|everything|page|website) (?:on|in|of) (?:the|this) (?:web ?page|page|screen|website|site){_MUCH} smaller|(?:the |this )?(?:text|letters|font|writing|page)(?: (?:on|in) (?:the|this) (?:page|screen|website|site))? (?:is|are) (?:way |much )?too (?:big|large)", "press", {"keys": "ctrl+minus", "times": 3}),
+    (rf"(?:(?:set|put|turn|make|keep) )?(?:the |my )?(?:volume|sound)(?: up)? (?:to |at |on )?(?:the |its )?(?:full|max(?:imum)?|highest|loudest|all the way up)(?: volume| level)?|(?:full|max(?:imum)?) (?:volume|sound)|(?:turn|make) it (?:all the way up|as loud as possible)", "volume", {"percent": 100}),
+    (r"(?:(?:set|put|turn|make|keep) )?(?:the |my )?(?:volume|sound) (?:to |at |on )?(?:the )?(?:half(?: ?way)?|medium|middle|normal)(?: volume| level)?|half (?:the )?volume", "volume", {"percent": 50}),
+    (r"(?:(?:set|put|turn|make|keep) )?(?:the |my )?(?:volume|sound) (?:to |at |on )?(?:the |its )?(?:min(?:imum)?|lowest|very low)(?: volume| level)?", "volume", {"percent": 10}),
+    (rf"turn it up{_MUCH}|turn up{_MUCH}|(?:increase|raise|turn up) (?:the |my )?(?:volume|sound) (?:slightly|(?:just )?a (?:little|tiny) bit)", "press", {"keys": "volumeup", "times": 5}),
+    (rf"turn it down{_MUCH}|turn down{_MUCH}|(?:decrease|reduce|lower|turn down) (?:the |my )?(?:volume|sound) (?:slightly|(?:just )?a (?:little|tiny) bit)", "press", {"keys": "volumedown", "times": 5}),
     (r"(?:open|show)(?: me)? (?:the |my )?(?:clip ?board history|copied things)", "press", {"keys": "win+v"}),
     (r"(?:how much|what|is there(?: any| enough)?) (?:free )?(?:disk |storage |hard (?:disk|drive) )?(?:space|storage|room)(?: is| do i have| have i)?(?: still)?(?: (?:left|free|available|there))*(?: (?:on|in) (?:my |the |this )?(?:disk|drive|computer|laptop|pc|hard (?:disk|drive)|c drive|storage))?|is my (?:disk|drive|storage) full|check (?:my |the )?(?:disk|storage)(?: space)?", "tell", {"what": "space"}),
     (r"(?:what|which) (?:all )?(?:are you|you are) (?:doing|working on)(?: (?:now|right now|at the moment))?|what(?:'s| is) (?:running|going on)(?: (?:now|right now))?|(?:which|what) tasks? (?:is|are) (?:running|open|you doing)", "tell", {"what": "running"}),
 ))  # fmt: skip
 _BRIGHT_TO = re.compile(r"(?:(?:set|put|turn|change|make) )?(?:the )?(?:screen )?brightness (?:to |at )?(?P<n>\d{1,3})(?: ?(?:%|percent))?", re.IGNORECASE)
 _FIND_WORD = re.compile(
-    rf"(?:find|search(?: for)?|look for|locate|highlight|where does it say) (?:the )?(?:(?:words?|text|name|term|phrase) )?[\"“]?(?P<q>.{{2,60}}?)[\"”]?(?: is)? (?:on|in|inside|within) (?:the |this )?(?:(?:web ?)?page|document|file|article|text|pdf)|(?:on|in) this (?:page|document|article),? (?:find|search for|look for) (?:the )?(?:word )?[\"“]?(?P<q2>.{{2,60}}?)[\"”]?", re.IGNORECASE)
+    rf"(?:find|search(?: for)?|look for|locate|highlight|where does it say) (?:the )?(?:(?:words?|text|name|term|phrase) )?[\"“]?(?P<q>.{{2,60}}?)[\"”]?(?: is)? (?:on|in|inside|within) (?:the |this )?(?:(?:web ?)?page|document|file|article|text|pdf)|(?:on|in) this (?:page|document|article),? (?:find|search for|look for) (?:the )?(?:word )?[\"“]?(?P<q2>.{{2,60}}?)[\"”]?|(?:search|look through|check) (?:the|this) (?:(?:web ?)?page|document|article|text|pdf) for (?:the )?(?:(?:words?|text|name|term|phrase) )?[\"“]?(?P<q3>.{{2,60}}?)[\"”]?", re.IGNORECASE)
 _WAY = re.compile(r"(?:show|give|tell|find|get)(?: me)? (?:the )?(?:way|route|directions?|road|map)(?: (?:from (?P<a>.{2,60}?))? ?(?:to|for|of) (?P<b>.{2,80}))|(?:how (?:do|can) i (?:get|go|reach|drive)|navigate|directions)(?: (?:from (?P<a2>.{2,60}?)))? to (?P<b2>.{2,80})|where is (?P<c>.{3,60}?) on (?:the )?(?:google )?maps?", re.IGNORECASE)
 _VIDEO = re.compile(r"(?:find|search(?: for)?|look for|show(?: me)?|get)(?: me)? (?:a |an |some |the )?(?:good |nice |best )?(?:you ?tube )(?:videos?|tutorials?|clips?)(?: (?:about|on|of|for|that (?:shows|explains)|showing|explaining))? (?P<q>.{3,100})|(?:find|search(?: for)?|look for|show(?: me)?|get)(?: me)? (?:a |an |some |the )?(?P<q2>.{3,80}?) (?:videos?|tutorials?|clips?)?,? ?(?:on|in) you ?tube", re.IGNORECASE)
 _THERE = re.compile(r"(?:find|look for|look up|search(?: for)?|show(?: me)?|check|get)(?: me)? (?:the |some |a |an )?(?P<q>.{2,90}?) (?:on|in|from|at) (?:the )?(?P<site>amazon|flipkart|wikipedia|github|google maps|maps)(?: (?:website|site|app))?", re.IGNORECASE)
+_NEAR = re.compile(r"(?:find|show|search(?: for)?|look for|get|where is|is there|are there)(?: me)? (?:the |a |an |some |any )?(?:nearest |closest |next )?(?P<q>[\w' -]{3,50}?) (?:near (?:me|here|by)|nearby|close to me|around (?:here|me))", re.IGNORECASE)
+_GOOGLE_IT = re.compile(r"(?P<q>.{6,120}?)[,.?]? (?:(?:and|please|just|can you|could you) )*(?:(?:search(?: for)?|look) (?:it|that|this)(?: up)? (?:online|on(?: the)? (?:web|internet|net|google))|google (?:it|that|this)|look (?:it|that|this) up)", re.IGNORECASE)
+_NEED = re.compile(r"(?:i (?:need|want)(?: to (?:use|open|start))?|give me|get me|let me use) (?:the |my )?(?P<n>[\w .+-]{2,30})", re.IGNORECASE)
 _DECIDES = re.compile(r"\b(?:and|then|cheapest|lowest|best|compare|under|below|less than|more than|above|between|order|buy|add|cart|basket|tell|which|rated|price|prices|cost|reviews?|my|orders?|account|seller)\b", re.IGNORECASE)
 _UNTIL = re.compile(r"(?:how many|how much|number of) (?P<u>days?|weeks?|months?|sleeps)(?: are)?(?: there)?(?: (?:left|remaining|to go|still))* (?:un)?(?:til|till|to|before|for) (?P<w>.{3,40}?)(?: (?:from (?:now|today)|now))?", re.IGNORECASE)
 _FEASTS = {"new year": (1, 1), "new years": (1, 1), "new years day": (1, 1), "new years eve": (12, 31), "christmas": (12, 25), "christmas eve": (12, 24), "christmas day": (12, 25), "valentines day": (2, 14), "republic day": (1, 26), "independence day": (8, 15), "halloween": (10, 31), "gandhi jayanti": (10, 2), "womens day": (3, 8), "teachers day": (9, 5), "childrens day": (11, 14)}
@@ -76,8 +88,12 @@ def meant(text: str) -> tuple[str, dict[str, object]] | None:
         from .instant import _SITE_SEARCH
 
         return "open_url", {"url": _SITE_SEARCH[site] + urllib.parse.quote_plus(m["q"]), "browser": None}
-    if (m := _FIND_WORD.fullmatch(t)) and not re.search(r"\b(?:cheapest|best|button|link|price of|and|then|first|last|any|all|every|errors?|mistakes?|answers?)\b", m["q"] or m["q2"], re.IGNORECASE):
-        return "find_on_page", {"text": (m["q"] or m["q2"]).strip(" \"“”")}
+    if (m := _FIND_WORD.fullmatch(t)) and not re.search(r"\b(?:cheapest|best|button|link|price of|and|then|first|last|any|all|every|errors?|mistakes?|answers?)\b", m["q"] or m["q2"] or m["q3"], re.IGNORECASE):
+        return "find_on_page", {"text": (m["q"] or m["q2"] or m["q3"]).strip(" \"“”")}
+    if (m := _NEAR.fullmatch(t)) and not _DECIDES.search(m["q"]):
+        return "open_url", {"url": _maps(m["q"] + " near me"), "browser": None}
+    if (m := _GOOGLE_IT.fullmatch(t)) and not re.search(r"\b(?:this|that|it|then)\b", m["q"], re.IGNORECASE):
+        return "web_search", {"query": m["q"].strip(" ,.?"), "browser": None}
     return None
 
 
@@ -150,7 +166,10 @@ def _known(name: str) -> bool:
 def spread(text: str) -> str:
     """"Open Notepad and Calculator" → "open Notepad and open Calculator". Only if a name in it is a known program or site,
     and none of the parts is an instruction or a longer phrase: "open Salt and Pepper" stays one name."""
-    m = _LISTED.fullmatch(" ".join(text.split()).strip(" .,!?"))
+    whole = " ".join(text.split()).strip(" .,!?")
+    if need := _NEED.fullmatch(whole):  # "I need Excel"
+        return f"open {need['n']}" if _known(need["n"]) else ""
+    m = _LISTED.fullmatch(whole)
     if m is None:
         return ""
     if named := re.fullmatch(r"(?:open|go to|visit) (?:the |a )?(?:website|web ?site|site|web ?page|page) (?:of |called |named )?(?P<n>[\w.-]+\.[a-z]{2,8}|[\w .&+-]{2,30})", m[0], re.IGNORECASE):
@@ -178,7 +197,7 @@ def wish_behind(text: str) -> str:
     if m and re.fullmatch(r"(?:open|show|go to)(?: me)? (?:the|that|this|its)(?: right| correct)? settings?(?: page| for (?:it|that|this))?", m["wish"], re.IGNORECASE):
         page = next((p for p in sorted(apps.SETTINGS_PAGES, key=len, reverse=True) if re.search(rf"\b{p}\b", apps._normalize(text))), "")
         return f"open {page} settings" if page else ""
-    if m is None or re.search(r"\b(?:that|this|those|these|it|them|one)\b", m["wish"], re.IGNORECASE):
+    if m is None or re.search(r"\b(?:that|this|those|these|it|them|one)\b", m["wish"], re.IGNORECASE) and meant(m["wish"]) is None:
         return ""
     return m["wish"]
 

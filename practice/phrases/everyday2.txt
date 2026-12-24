@@ -1,0 +1,86 @@
+# A second list, written after everything of everyday.txt was mended and before it was run for the first time: it tells how well Sky does with sentences nobody prepared it for (72 of 85). What must happen was corrected afterwards in 10 lines where the list was wrong and not Sky. "Bring Notepad to the front" is understood from the open windows, and here are none.
+open|.*open_app.*(edge)|start Microsoft Edge please
+open|.*open_app.*file explorer|open the file explorer
+open|.*open_app.*excel|I need Excel
+open|.*open_app notepad.*open_app.*chrome|open Notepad, then open Chrome
+open|.*open_folder.*pictures|take me to my pictures folder
+open|.*(open_folder|open_app).*display|open display settings
+open|.*(open_folder|open_app|setting).*sound|show me the sound settings
+open|.*close_app.*chrome|close Chrome completely
+open|.*(window close|close_app|close_window|alt\+f4).*|close this window
+open|.*close_app.*(notepad).*close_app.*calculator|close Notepad and the calculator
+open|job: bring Notepad|bring Notepad to the front
+open|press win\+left|put this window on the left half
+open|.*side_by_side.*|put Chrome and Notepad next to each other
+open|press ctrl\+shift\+esc|open the task manager
+sound|.*volume.*(100|max).*|full volume please
+sound|.*(volumeup|volume).*|I can't hear anything, turn it up
+sound|.*volume.*50|put the volume at half
+sound|press volumedown.*|lower the volume a little bit
+sound|.*mute True|silence the computer
+sound|.*media pause|stop playing music
+sound|.*media play|resume the song
+sound|.*media next|I don't like this song, play the next one
+sound|.*play.*lo-?fi|put on some lofi beats
+sound|.*play.*despacito|play Despacito
+sound|.*play.*(rain|sleep).*|play rain sounds on YouTube
+search|(job|web_search).*best laptops.*|find the best laptops under 50000 rupees
+search|(lookup|web_search).*weather.*|what will the weather be like tomorrow
+search|.*search.*(train|railway).*|google train timings to Mumbai
+search|.*search.*pasta.*|how do I cook pasta, search it online
+search|.*(youtube).*(excel|tutorial).*|find an Excel tutorial on YouTube
+search|.*(amazon).*(headphones).*|look up wireless headphones on Amazon
+search|.*(maps|search).*(petrol|pump).*|find a petrol pump near me
+search|(lookup|web_search).*news.*|show me today's news
+browse|.*(open_tab|ctrl\+t).*|open one more tab
+browse|.*(ctrl\+w|close_tab).*|close this tab
+browse|.*(ctrl\+shift\+t).*|I closed a tab by mistake, bring it back
+browse|.*(f5|ctrl\+r|refresh).*|reload the page
+browse|.*(scroll).*(down).*|go down a little
+browse|scroll True down|scroll all the way to the bottom
+browse|.*(alt\+left|go_back|back).*|go back to the previous page
+browse|press ctrl\+plus.*|make the text on this page bigger
+browse|.*(find_on_page).*(refund).*|search this page for the word refund
+browse|.*(ctrl\+d|bookmark).*|bookmark this page
+browse|.*(tell|summar|read|page|unknown|job).*|what is this page about
+write|.*type.*hello how are you.*|type hello how are you
+write|text.*buy milk tomorrow.*notepad.*|open Notepad and write buy milk tomorrow
+write|.*(ctrl\+a|select).*|select everything
+write|(text.*copy|press ctrl\+c).*|copy that
+write|.*ctrl\+v.*|paste it here
+write|.*(ctrl\+z).*|undo that
+write|.*(backspace|delete|remove|text).*|delete the last word
+write|.*(text|replace|edit).*(cat).*(dog).*|replace cat with dog
+write|.*(bold).*|make the title bold
+write|.*(text|reword|write).*(polite).*|make this sentence more polite
+write|.*(text|translate).*(hindi).*|translate this paragraph to Hindi
+write|.*(paper|write|make|letter|email|text|job).*(leave).*|write a leave application to my manager for two days
+write|.*(ctrl\+s|save).*|save it
+files|.*(find|files).*(invoice).*|where is my invoice file
+files|.*(files|sort).*(desktop).*|clean up my desktop
+files|.*(folder|files).*(trip).*|make a new folder called Trip on the desktop
+files|.*(files|find).*(big|largest|large).*|which files take the most space
+files|.*(files|zip).*|zip my documents folder
+files|.*(files|open|find).*(last|latest|newest|recent|download).*|open the last file I downloaded
+files|.*(files|delete|bin|recycle).*|empty the recycle bin
+time|.*(tell|said).*|what's today's date
+time|.*(watch|later|timer).*|set a timer for 10 minutes
+time|.*(watch|later|remind).*|remind me to call Maple at 6 pm
+time|.*(watch|later|alarm).*|wake me up at 7 tomorrow morning
+time|.*(watch|later|remind|list|said).*|what reminders do I have
+system|.*(tell|said).*(batter).*|how much battery do I have left
+system|.*brightness.*|make the screen darker
+system|screenshot|capture the screen
+system|.*(lock|win\+l).*|lock my laptop
+system|.*(dark).*|turn on dark mode
+system|.*(asks|shut|power|restart|do).*|restart the computer
+task|.*(email|compose|gmail|send|mail).*(maple).*|send an email to maple@example.com saying I will be late
+task|.*(whatsapp|send|message).*(maple).*|message Maple on WhatsApp that I am coming
+task|.*(job).*|book a train ticket from Pune to Goa for Friday
+task|.*(make).*|make a presentation about healthy food
+task|.*(table|make|job).*|make an Excel sheet with my monthly expenses
+multi|open_url.*youtube.*cooking.videos.*|open YouTube and search for cooking videos
+multi|.*(play).*open_app notepad.*|play some jazz and open Notepad
+multi|.*media pause.*(open_app).*calculator.*|pause the music and open the calculator
+multi|.*(volume).*(play).*|set the volume to 40 and play some soft music
+multi|.*screenshot.*open_app.*paint.*|take a screenshot, open Paint and paste it

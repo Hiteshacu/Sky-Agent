@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import tempfile
 import unittest
@@ -11,10 +12,13 @@ from typing import Any
 from unittest import mock
 
 import tests  # noqa: F401
+from skyagent import agent as agent_module
 from skyagent import daily, editing, files, instant, letters, sayings, sense, sound
+from skyagent.config import Settings
 from skyagent.inputs import Control
 from skyagent.safety import Unverified
 from skyagent.sound import Playing
+from tests.test_offline import FakeHost
 
 
 def meant(text: str) -> list[tuple[str, Any]] | None:
@@ -171,6 +175,31 @@ class Sound(unittest.TestCase):
             sound.Hush(note).after_a_crash()
             self.assertEqual((music.at, note.exists()), (0.8, False))
 
+
+class SecondList(unittest.TestCase):
+    def test_more_everyday_wordings(self) -> None:
+        for words, action, details in (
+            ("full volume please", "volume", {"percent": 100}), ("put the volume at half", "volume", {"percent": 50}), ("lower the volume a little bit", "press", {"keys": "volumedown", "times": 5}),
+            ("make the text on this page bigger", "press", {"keys": "ctrl+plus", "times": 3}), ("search this page for the word refund", "find_on_page", {"text": "refund"}), ("I closed a tab by mistake, bring it back", "press", {"keys": "ctrl+shift+t"}),
+            ("find a petrol pump near me", "open_url", {"url": "https://www.google.com/maps/search/petrol+pump+near+me", "browser": None}), ("how do I cook pasta, search it online", "web_search", {"query": "how do I cook pasta", "browser": None}),
+            ("take a screenshot", "screenshot", {}), ("capture the screen", "screenshot", {}), ("take a screenshot of a part of the screen", "press", {"keys": "win+shift+s"}), ("how much battery do I have left", "tell", {"what": "battery"}), ("I need Excel", "open_app", {"name": "Excel"}),
+        ):  # fmt: skip
+            found = instant.parse(words)
+            self.assertEqual([(c.action, c.args) for c in found or []], [(action, details)], words)
+        self.assertIsNone(sayings.meant("make the photo bigger"))
+        self.assertEqual(sayings.spread("I need help"), "")
+        self.assertEqual(sayings.wish_behind("I can't hear anything, turn it up"), "turn it up")
+
+    def test_a_screenshot_is_only_said_to_be_there_when_it_is(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            shots = Path(folder) / "Screenshots"
+            shots.mkdir()
+            agent = agent_module.Agent(Settings(), FakeHost(True))
+            with mock.patch.object(daily.files, "place", return_value=Path(folder)), mock.patch.object(daily.inputs, "press", side_effect=lambda *_: (shots / "Screenshot (1).png").write_bytes(b"x")) as press:
+                self.assertIn("Screenshot (1).png", agent._do_screenshot({}, None, Control()))
+                press.side_effect = None
+                with mock.patch.object(daily.time, "monotonic", side_effect=itertools.count(0.0, 3.0)), self.assertRaises(Unverified):
+                    agent._do_screenshot({}, None, Control())
 
 if __name__ == "__main__":
     unittest.main()

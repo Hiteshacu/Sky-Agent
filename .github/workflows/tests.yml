@@ -32,7 +32,7 @@ jobs:
           python practice/phrases/jobs.py jobs.txt
           python practice/phrases/skydive.py skydive.txt skydive2.txt
           python practice/phrases/text.py text.txt text2.txt
-          python practice/phrases/everyday.py everyday.txt
+          python practice/phrases/everyday.py everyday.txt everyday2.txt
       - name: Text in the real Notepad and a real browser, without an AI
         if: always()
         run: python -u practice/real_text.py pictures

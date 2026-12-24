@@ -268,7 +268,7 @@ _QUIETER = re.compile(r"(?:(?:decrease|reduce|lower|turn down|make|down)(?: the|
 _TELL = {
     "time": re.compile(r"(?:what(?:'s| is)? (?:the )?(?:current )?time(?: is it)?(?: now)?|what time is it(?: now)?|tell me the time|time please)"),
     "date": re.compile(r"(?:what(?:'s| is)? (?:the |today'?s )?(?:date|day)(?: is it)?(?: today)?|what day is (?:it|today)|tell me the date|today'?s date)"),
-    "battery": re.compile(r"(?:what(?:'s| is)? (?:the |my )?battery(?: level| percentage| status)?|how much (?:battery|charge)(?: is left| do i have| left)?|(?:check (?:the |my )?)?battery(?: level| percentage| status)?)"),
+    "battery": re.compile(r"(?:what(?:'s| is)? (?:the |my )?battery(?: level| percentage| status)?|how much (?:battery|charge|power)(?: life)?(?: is(?: there)?| do i have| have i got| have i)?(?: still)?(?: left| remaining)?(?: (?:on|in) (?:my|the|this) (?:laptop|computer|pc|battery))?|is my (?:laptop|battery) charging|(?:check (?:the |my )?)?battery(?: level| percentage| status)?)"),
 }  # fmt: skip
 _FOLDER_NAMES = "|".join(sorted(map(re.escape, apps.FOLDERS), key=len, reverse=True))
 _PAGE_NAMES = "|".join(sorted(map(re.escape, apps.SETTINGS_PAGES), key=len, reverse=True))
@@ -865,7 +865,7 @@ def certain(text: str, known: Callable[[Command], bool]) -> str:
         return ""
     sure = "now"
     for c in commands:
-        if c.action == "press" and c.args.get("keys") in _AT_ONCE or c.action in ("tell", "volume", "look_at", "media", "mute", "brightness"):
+        if c.action == "press" and c.args.get("keys") in _AT_ONCE or c.action in ("tell", "volume", "look_at", "media", "mute", "brightness", "screenshot"):
             continue
         if c.action == "scroll" and c.args.get("where", "") in ("", "left", "right", "middle"):
             continue

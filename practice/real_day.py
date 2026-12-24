@@ -124,6 +124,7 @@ say("start a new line and write coffee", lambda r: text() == "milk, eggs and bre
 say("open the calculator", lambda r: "calc" in f"{front().title} {front().process}".lower())
 say("open paint and the calculator", lambda r: windows("paint") and "calc" in f"{front().title} {front().process}".lower())
 say("show me the desktop", lambda r: front().process.lower() not in ("notepad.exe", "msedge.exe", "mspaint.exe"))
+say("take a screenshot", lambda r: "Pictures" in r.summary)
 say("how much space is left on my disk", lambda r: "GB" in r.summary)
 say("how many days until New Year", lambda r: "days until" in r.summary or "day until" in r.summary)
 say("what song is this", lambda r: "Song" in r.summary and second() > before + 5, player)  # it played all the time
@@ -190,8 +191,8 @@ between("pause the music", lambda d: " paused " in player(), player)
 between("continue the music", lambda d: " playing " in player(), player)
 between("open the calculator", lambda d: windows("calc") and front().hwnd == note, lambda: [w.title for w in windows("calc")])
 between("sort my Downloads folder by type", lambda d: not (home / "a.pdf").exists() and len(list(home.rglob("*.*"))) == 3, lambda: sorted(p.relative_to(home).as_posix() for p in home.rglob("*.*")))
-tabs = len(windows("msedge.exe"))
-between("open the website example.com", lambda d: len(windows("msedge.exe")) == tabs + 1 and front().hwnd == note, lambda: [w.title[:30] for w in windows("msedge.exe")])
+tabs = len(windows("msedge.exe")) + len(windows("chrome.exe"))  # the PC opens it in its normal browser
+between("open the website example.com", lambda d: len(windows("msedge.exe")) + len(windows("chrome.exe")) == tabs + 1 and front().hwnd == note, lambda: [w.title[:30] for w in windows("msedge.exe") + windows("chrome.exe")])
 between("next song", lambda d: "Goat Song" in player(), player)
 working.join(120)
 time.sleep(0.5)

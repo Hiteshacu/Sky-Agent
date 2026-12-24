@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
-from . import apps, inputs, media, names, screen, sound, winapi
+from . import apps, files, inputs, media, names, screen, sound, winapi
 from .safety import Unverified
 
 if TYPE_CHECKING:
@@ -114,6 +114,27 @@ class Daily(_Base):
         if now is None:
             raise LookupError("this screen does not let itself be made brighter or darker from the PC. Please use its own buttons")
         return f"the screen is at {now}% brightness"
+
+    def _do_screenshot(self, _: dict[str, Any], __: Any, control: Control) -> str:
+        """The whole screen, at once: the cutting tool of Windows waits for a mouse."""
+        control.checkpoint()
+        pictures = files.place("pictures")
+        place = pictures / "Screenshots" if pictures else None
+
+        def there() -> set[str]:
+            try:
+                return {p.name for p in place.iterdir()} if place else set()
+            except OSError:
+                return set()
+
+        before = there()
+        inputs.press("win+printscreen", control)
+        ends = time.monotonic() + 4
+        while not (new := there() - before):
+            if time.monotonic() > ends:
+                raise Unverified("I pressed the keys for a picture of the screen, but no new picture has appeared in your Pictures folder.")
+            control.sleep(0.1)
+        return f"took a picture of the whole screen: “{max(new)}” in Pictures → Screenshots. You can also paste it"
 
     def _do_full_video(self, _: dict[str, Any], __: Any, control: Control) -> str:
         """The player's own button for it. F11 would only make the window larger, not the video."""
