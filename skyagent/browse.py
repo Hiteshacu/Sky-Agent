@@ -34,7 +34,7 @@ ENGINES = (
     ("DuckDuckGo", "https://duckduckgo.com/?q="),
 )
 _SEARCH_HOSTS = re.compile(r"(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|gstatic\.com|googleusercontent\.com|microsoft\.com|msn\.com)$")
-_THEIR_HELP = re.compile(r"^(?:learn|support|answers|developers?|cloud|devblogs)\.(?:google|microsoft)\.com$")  # pages of their own to read, not the search
+_THEIR_HELP = re.compile(r"^(?:(?:learn|support|answers|devblogs)\.microsoft|(?:developers?|cloud)\.google)\.com$")  # pages of their own to read, not the search
 _NOT_READABLE = re.compile(  # needs a login, or is not text
     r"(^|\.)(youtube\.com|youtu\.be|facebook\.com|instagram\.com|tiktok\.com|pinterest\.[a-z.]+|x\.com|twitter\.com|"
     r"linkedin\.com|threads\.net|play\.google\.com|apps\.apple\.com)$"
@@ -352,14 +352,15 @@ class Researcher:
         if not self.window:
             raise RuntimeError("The browser did not open")
         screen.observe(self.window)  # the first look makes the browser describe its pages
-        previous, size, best = self.address, -1, None
+        previous, size, best, same = self.address, -1, None, 0
         deadline = time.monotonic() + LOAD_SECONDS
         while time.monotonic() < deadline:
             self.control.sleep(0.35)
             page = screen.web_page(self.window)
             if page is None or not page.url.startswith("http") or page.url == previous:
                 continue
-            if (len(page.text) > 400 and len(page.text) == size) or _blocked(page) and size >= 0:
+            same = same + 1 if len(page.text) == size else 0
+            if same and len(page.text) > 400 or same >= 6 and page.text.strip() or _blocked(page) and size >= 0:  # a short page is short: two seconds without a change are enough
                 self.address = page.url
                 return page
             size, best = len(page.text), page

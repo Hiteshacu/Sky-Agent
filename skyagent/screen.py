@@ -650,18 +650,53 @@ def focused_name() -> str:
         return ""
 
 
+def _cursor_box(hwnd: int) -> Any:
+    """The box of this window that has the cursor. After a list was open, editors go on for a while to tell its last row as the focus,
+    so the boxes themselves are asked."""
+    uia = _uia()
+    edits = uia.client.ElementFromHandle(hwnd).FindAll(4, uia.client.CreatePropertyCondition(_TYPE, 50004))
+    for index in range(min(edits.Length, 80)):
+        if (e := edits.GetElement(index)).CurrentHasKeyboardFocus and not e.CurrentIsPassword:
+            return e
+    return None
+
+
 def box_with_cursor(hwnd: int) -> str:
-    """The name of the box of this window that has the cursor, "" if none. After a list was open, editors go on for a while to tell its
-    last row as the focus, so the boxes themselves are asked."""
+    """The name of the box of this window that has the cursor, "" if none."""
     try:
-        uia = _uia()
-        edits = uia.client.ElementFromHandle(hwnd).FindAll(4, uia.client.CreatePropertyCondition(_TYPE, 50004))
-        for index in range(min(edits.Length, 80)):
-            if (e := edits.GetElement(index)).CurrentHasKeyboardFocus and not e.CurrentIsPassword:
-                return _clean(e.CurrentName)[:200]
+        if (e := _cursor_box(hwnd)) is not None:
+            return _clean(e.CurrentName)[:200]
     except (OSError, AttributeError, ValueError):
         return ""
     return focused_name() if cursor_in_box() else ""
+
+
+def around_cursor(hwnd: int) -> str:
+    """The names that the program itself gives to the parts around that box, from the inside out: "monaco-editor chat-input-container ...".
+    An editor for code and the box of a chat may both be called the same for people who cannot see them."""
+    found = []
+    try:
+        walker, e = _uia().client.RawViewWalker, _cursor_box(hwnd)
+        for _ in range(40):
+            if e is None:
+                break
+            found.append(f"{_clean(e.CurrentClassName)[:120]} {_clean(e.CurrentAutomationId)[:60]}".strip())
+            e = walker.GetParentElement(e)
+    except (OSError, AttributeError, ValueError):
+        pass
+    return " | ".join(f for f in found if f)
+
+
+def selected_in_box(hwnd: int) -> int:
+    """How many letters are selected in the box of this window that has the cursor."""
+    try:
+        uia = _uia()
+        if (e := _cursor_box(hwnd)) is None or not (pattern := e.GetCurrentPattern(10014)):  # TextPattern
+            return 0
+        ranges = pattern.QueryInterface(uia.core.IUIAutomationTextPattern).GetSelection()
+        return sum(len(ranges.GetElement(i).GetText(-1) or "") for i in range(ranges.Length))
+    except (OSError, AttributeError, ValueError):
+        return 0
 
 
 def focus_left(box: Element | None) -> bool:

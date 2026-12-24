@@ -128,7 +128,7 @@ for what in (agent._last_run_in_editor, agent._whole_terminal):
     print(f"  -- {what.__name__}: {len(text)} letters {json.dumps(text[-400:])}, cursor in {screen.box_with_cursor(editor.hwnd)[:60]!r}", flush=True)
 opened = agent._editor_command("Chat: Open Chat", control)
 time.sleep(3)
-print("  -- chat opened:", opened, "| cursor in", repr(screen.box_with_cursor(editor.hwnd)), "| boxes:", [(e.name[:90], e.focused) for e in screen.hidden_inputs(editor.hwnd)], flush=True)
+print("  -- chat opened:", opened, "| cursor in", repr(screen.box_with_cursor(editor.hwnd)), "| around:", screen.around_cursor(editor.hwnd)[:900], "| boxes:", [(e.name[:90], e.focused) for e in screen.hidden_inputs(editor.hwnd)], flush=True)
 look("with the chat")
 CASES = {
     "notes": "just search what is the error and how can I solve it, and write it in the notebook",
@@ -173,6 +173,10 @@ for name in sys.argv[3:] or CASES:
         print("      in the box:", json.dumps(there[:600]))
         right = result.success and found and clean and kept and "Traceback" in there and "pip install opencv-python" in there and not asked
         inputs.press("delete", control)
+    elif name == "chat":  # nobody is signed in here, so the editor may keep the words: then Sky has to say so, and must not send twice
+        winapi.focus_window(editor.hwnd)
+        look("the chat afterwards")
+        right = found and clean and kept and len(asked) == 1 and (result.success or "still in its box" in result.summary)
     else:
         right = result.success and clean and kept and (live or found and len(asked) == 1)
     good += right and not live

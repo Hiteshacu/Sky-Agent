@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from . import browse, inputs, inside, modes, names, safety, screen, winapi
+from . import apps, browse, inputs, inside, modes, names, safety, screen, winapi
 from .config import reports_dir
 from .groq import GroqError
 from .safety import Declined, Level, Risk, Unverified
@@ -549,6 +549,8 @@ EDITORS = frozenset(("code.exe", "code - insiders.exe", "vscodium.exe", "codium.
 _CHAT_COMMANDS = ("Chat: Open Chat", "Chat: Focus Chat Input")
 _CHAT_BOX = re.compile(r"\bchat input\b|\b(?:ask|message|prompt|chat|reply|type)\b(?!.*\b(?:search|filter|command to run|terminal)\b)", re.IGNORECASE)
 
+_CHAT_AROUND = re.compile(r"(?<![a-z])(?:chat|interactive-(?:session|input)|composer)(?![a-z])", re.IGNORECASE)  # how editors call the part of the window
+
 
 class Errors(_Base):
     """Mixed into the agent."""
@@ -619,8 +621,10 @@ class Errors(_Base):
                 return fault
         if now.window.process in EDITORS:
             text = self._last_run_in_editor(control)
-            if fault := fault_in(text.partition("\n")[2]) or fault_in(text):
-                first = text.partition("\n")[0]
+            first, _, rest = text.partition("\n")
+            if len(first) > 2 and rest.partition("\n")[0].endswith(first):  # the line with the command, once more
+                rest = rest.partition("\n")[2]
+            if fault := fault_in(rest) or fault_in(text):
                 return replace(fault, command=fault.command or ("" if fault_in(first) else _PROMPT.sub(r"\g<c>", first).strip()[:200]))
             if fault := fault_in(self._whole_terminal(control)):
                 return fault
@@ -650,12 +654,13 @@ class Errors(_Base):
         if not self._editor_command("Terminal: Select All", control):
             return ""
         window, text = winapi.root_window(winapi.foreground_window()), ""
-        for _ in range(8):
-            if screen.box_with_cursor(window).lower().startswith("terminal"):
+        for _ in range(12):
+            chosen = screen.selected_in_box(window) if screen.box_with_cursor(window).lower().startswith("terminal") else 0
+            if chosen:
                 break
             control.sleep(0.1)
         # Ctrl+C without a selection would stop the program that runs there, and in another box it would copy something else
-        if screen.box_with_cursor(window).lower().startswith("terminal") and screen.selected_text_length() > 0:
+        if chosen:
             with inputs.kept_clipboard():
                 text = (inputs.copied(control) or "").replace("\r\n", "\n")
         self._editor_command("Terminal: Clear Selection", control)
@@ -705,7 +710,7 @@ class Errors(_Base):
         """Read pages about it in a window of its own. The window the user was in is in front again afterwards."""
         source = self._expected or winapi.root_window(winapi.foreground_window())
         here = self._browser_here()
-        finder = Finder(control, self.host.status, browser or (here.browser if here else None), limit, lambda x, y: self.host.point(x, y))
+        finder = Finder(control, self.host.status, browser or (here.browser if here else None) or apps.preferred_browser(), limit, lambda x, y: self.host.point(x, y))
         if here and here.browser == finder.browser:
             finder.profile = here.profile
         self._expected = 0
@@ -773,7 +778,7 @@ class Errors(_Base):
             raise LookupError("I see no AI chat in this window, so I sent it nowhere. Open the chat and say “send the solution to the chat”, or name one, such as ChatGPT")
         for _ in range(25):
             control.sleep(0.2)
-            if _CHAT_BOX.search(screen.box_with_cursor(source)):
+            if _CHAT_BOX.search(screen.box_with_cursor(source)) or _CHAT_AROUND.search(screen.around_cursor(source)):
                 break
         else:
             raise LookupError("the AI chat of this editor did not open its box to write in. Does it need you to sign in?")
