@@ -340,12 +340,22 @@ class Inside(_Base):
         if is_program(name, front):
             self._expected = front.window.hwnd
             return f"{name} was in front"
-        told = self._tab_of(name, control) or self._do_open_app({"name": name}, None, control)
+        told = self._window_of(name) or self._tab_of(name, control) or self._do_open_app({"name": name}, None, control)
         now, there = self._until(lambda o: is_program(name, o), control, _OPENS, f"Waiting for {name}…")
         if not there:
             raise LookupError(f"{name} did not come up")
         self._expected = now.window.hwnd
         return str(told).rstrip(".")
+
+    def _window_of(self, name: str) -> str:
+        """Its own window, if there is one: the program is better than the same thing in a browser."""
+        wanted = names.plain(apps.ALIASES.get(name.lower(), name))
+        for w in self._windows():
+            if names.plain(w.process.removesuffix(".exe")) in (wanted, names.plain(name)) or _titled(wanted, w.title):
+                winapi.focus_window(w.hwnd)
+                self._opened = w.hwnd
+                return f"switched to “{w.title[:50]}”"
+        return ""
 
     def _tab_of(self, name: str, control: Control) -> str:
         """A page of this site that is open, whatever its own title is: "Rain - Claude"."""

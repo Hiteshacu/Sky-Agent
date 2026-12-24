@@ -1,0 +1,36 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Chat</title>
+<!-- A made-up chat with an AI, built as such pages are built today. ?name=…&box=rich|plain&speakers=1|0. Everything that happens is told to the server of practice/real_chat.py. -->
+<style>body{margin:0;font:16px sans-serif;display:flex;height:100vh}nav{width:240px;background:#eee;padding:10px;box-sizing:border-box}nav a,nav button{display:block;margin:7px 0}
+main{flex:1;display:flex;flex-direction:column;min-width:0}#log{flex:1;overflow:auto;padding:12px 24px}form{margin:8px 24px;border:1px solid #888;padding:8px}#rich{min-height:44px;outline:0}textarea{width:98%;height:44px;border:0;outline:0;font:inherit}
+.hid{position:absolute;width:1px;height:1px;overflow:hidden}[role=menu],dialog{border:1px solid #555;background:#fff;padding:8px}</style>
+<nav id=side><button aria-label="Close sidebar" onclick="bar(0)">‹</button><a href="#" onclick="fresh()">New chat</a><a href="#" onclick="find()">Search chats</a><a href="#" onclick="tell('went','projects')">Projects</a>
+<h3>Recents</h3><div id=old></div><button onclick="tell('went','settings')">Settings</button></nav>
+<main><header><button id=bar hidden aria-label="Open sidebar" onclick="bar(1)">≡</button> <button id=model aria-haspopup=menu aria-label="Model selector, small" onclick="models.hidden=!models.hidden;tell('models',!models.hidden)">Small ▾</button> <button onclick="tell('went','share')">Share</button>
+<div id=models role=menu hidden><div role=menuitem tabindex=0 onclick="pick('small')">Small</div><div role=menuitem tabindex=0 onclick="pick('large')">Large</div></div></header>
+<div id=log></div>
+<form onsubmit="send();return false"><div id=place></div><button type=button aria-label="Add files, connectors, and more" onclick="tell('went','files')">+</button> <button id=go aria-label="Send message">↑</button></form>
+<p id=note style="margin:0 24px 8px;font-size:12px"></p></main>
+<dialog id=search><input type=search aria-label="Search chats" placeholder="Search chats…" oninput="tell('search',this.value)"></dialog>
+<script>
+const q=new URLSearchParams(location.search),name=q.get('name')||'Chat',rich=q.get('box')!='plain',speakers=q.get('speakers')!='0',$=i=>document.getElementById(i);
+let S={sent:[],box:'',opened:'',bar:true,model:'small',models:false,went:[],search:'',answers:[],stopped:0,fresh:0},timer=0,turn=0;
+function tell(k,v){if(k){if(k=='went')S.went.push(v);else S[k]=v}S.n=S.n>Date.now()?S.n+1:Date.now();fetch('/state',{method:'POST',body:JSON.stringify(S)})}
+document.title=name;$('note').textContent=name+' can make mistakes. Please double-check responses.';
+$('place').innerHTML=rich?'<div id=rich contenteditable=true role=textbox aria-multiline=true aria-label="Write your prompt to '+name+'"><p><br></p></div>':'<textarea id=plain aria-label="Message '+name+'" placeholder="Ask anything"></textarea>';
+const box=$(rich?'rich':'plain'),words=()=>(rich?box.innerText:box.value).replace(/ /g,' ').replace(/\n+$/,'');
+box.addEventListener('input',()=>tell('box',words()));box.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();send()}});box.focus();
+for(const t of ['Why rain falls','Trip to the lake','Budget for March','Rain in Peru']){const a=document.createElement('a');a.href='#';a.textContent=t;a.onclick=()=>{S.opened=t;document.title=t+' - '+name;tell()};$('old').append(a)}
+function bar(on){$('side').hidden=!on;$('side').style.display=on?'':'none';$('bar').hidden=!!on;tell('bar',!!on)}
+function pick(m){S.model=m;$('model').setAttribute('aria-label','Model selector, '+m);$('models').hidden=true;tell('models',false)}
+function find(){$('search').showModal();$('search').querySelector('input').focus()}
+function fresh(){S.fresh++;S.answers=[];$('log').innerHTML='';clear();tell()}
+function clear(){if(rich)box.innerHTML='<p><br></p>';else box.value='';S.box=''}
+function says(who,text){const d=document.createElement('div');d.innerHTML=(speakers?'<h5 class=hid>'+who+' said:</h5>':'')+'<p></p>';d.lastChild.textContent=text;$('log').append(d);return d}
+function send(){const t=words().trim();if(!t||timer)return;S.sent.push(t);clear();says('You',t);answer(t)}
+function answer(t){turn++;const long=/long/.test(t),all=(long?Array.from({length:60},(_,i)=>'Line '+(i+1)+' of a long story.').join(' '):'Answer '+turn+' to “'+t.slice(0,40)+'”. Water rises, cools and falls as rain. That is all.').split(' ');
+ const d=says(name,''),p=d.lastChild;$('go').setAttribute('aria-label','Stop response');$('go').onclick=e=>{e.preventDefault();S.stopped++;done()};let i=0;
+ function done(){clearInterval(timer);timer=0;$('go').setAttribute('aria-label','Send message');$('go').onclick=null;S.answers.push(p.textContent);const r=document.createElement('div');r.innerHTML='<button>Copy</button> <button>Retry</button>';
+  r.firstChild.onclick=()=>navigator.clipboard.writeText(p.textContent);r.lastChild.onclick=()=>{S.went.push('retry');answer(t)};d.append(r);tell()}
+ timer=setInterval(()=>{p.textContent+=(i?' ':'')+all[i++];$('log').scrollTop=1e9;if(i>=all.length)done()},long?250:90);tell()}
+tell()
+</script></html>

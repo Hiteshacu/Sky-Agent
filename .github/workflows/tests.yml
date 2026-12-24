@@ -33,6 +33,7 @@ jobs:
           python practice/phrases/skydive.py skydive.txt skydive2.txt
           python practice/phrases/text.py text.txt text2.txt
           python practice/phrases/everyday.py everyday.txt everyday2.txt
+          python practice/phrases/apps.py
       - name: Text in the real Notepad and a real browser, without an AI
         if: always()
         run: python -u practice/real_text.py pictures
@@ -80,3 +81,28 @@ jobs:
         continue-on-error: true
       - name: Commands while the PC talks
         run: python -u practice/real_sound.py
+  chat:
+    name: Working inside a chat, in Edge and in Electron
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Electron, which most chat programs are built with
+        run: |
+          mkdir $env:RUNNER_TEMP\electron; cd $env:RUNNER_TEMP\electron
+          npm init -y | Out-Null; npm install electron@38 --no-audit --no-fund
+      - name: Ask, read, write, press
+        run: python -u practice/real_chat.py pictures "$env:RUNNER_TEMP\electron\node_modules\electron\dist\electron.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chat
+          path: pictures
+          retention-days: 5
