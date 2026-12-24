@@ -65,6 +65,7 @@ from .brain import Brain
 from .browsers import Browsers, _EMPTY, exact_profiles
 from .choices import Choices
 from .coder import Coding
+from .design import Designing
 from .errors import Errors
 from .events import Events
 from .drafts import Drafts
@@ -246,7 +247,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Designing, Workshop, Desk, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -399,6 +400,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 task = self._request = whole = went_on
             self.host.clear_drawings()
             self._expected = 0
+            self._design_was_last = self._design_was_last and own is not None and own[0] == "design"
             if coding := plan is None and not product.ONLINE_AI and not self._beside and not (own and own[0] == "error" and not own[1].later) and self._is_coding(task):  # questions with code: neither a file to make nor a text to correct
                 own = explicit = None
             making = not coding and own is None and plan is None and not explicit and self._is_making(task)
@@ -416,7 +418,9 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             if explicit and explicit.action == "read_question" and plan is None:
                 result = self._run_instant([explicit], control, steps)
             elif own is not None:
-                result = self._go_own_way(own, control, steps)
+                if (worked := self._go_own_way(own, control, steps)) is None:
+                    return self.run(task, control, None, spoken, mode)
+                result = worked
             elif self.mode == modes.GUIDE:
                 result = self._run_guide(task, control, steps)
             elif routine is not None:
@@ -490,6 +494,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return "unclear", str(unclear)
         if trouble := self._error_wish(task):
             return "error", trouble
+        if thing := self._design_wish(task):
+            return "design", thing
         edits = self._text_work(task)
         if edits and edits[0].do in ("format", "back", "clip"):  # "underline the last sentence" is no drawing on the screen
             return "text", edits
@@ -503,7 +509,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return "inside", there
         return self._desk_work(task) or (("text", edits) if edits else None)
 
-    def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult:
+    def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult | None:
+        """None: a closer look showed that it is something else."""
         kind, wish = own
         self._not_a_routine()
         if kind == "unclear":
@@ -512,6 +519,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return self._for_later(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "error":
             return self._solve_error(wish, control, steps)  # type: ignore[no-any-return]
+        if kind == "design":
+            return self._design(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "inside":
             return self.work_inside(wish, control, steps)  # type: ignore[no-any-return]
         if kind == "text":

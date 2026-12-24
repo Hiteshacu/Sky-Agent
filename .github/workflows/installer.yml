@@ -117,6 +117,34 @@ jobs:
       - name: What it saw and answered
         if: always()
         run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
+  # Real objects, planned by the real AI and judged by checks that do not know its plan.
+  design:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[design]')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ["case", "holder", "hook", "mug", "stand"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - name: Design it
+        env:
+          SKY_MODEL: qwen3.5:9b
+          SKY_TRACE: trace.jsonl
+        run: python -u practice/design_things.py ${{ matrix.task }}
+      - name: What it saw and answered
+        if: always()
+        run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
   # The real thing takes a while: only when asked for, or when the message of the commit says [model].
   model:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model]')

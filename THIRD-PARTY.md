@@ -20,6 +20,8 @@
 | [cryptography](https://github.com/pyca/cryptography), © its contributors, with [OpenSSL](https://www.openssl.org) and cffi | checks the signature of updates | Apache-2.0 or BSD-3-Clause, Apache-2.0, MIT |
 | [lxml](https://lxml.de), [XlsxWriter](https://github.com/jmcnamara/XlsxWriter), © John McNamara | used by the two above | BSD-3-Clause, BSD-2-Clause |
 | [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) with [PDFium](https://pdfium.googlesource.com/pdfium/), © The PDFium Authors | reads PDF files | BSD-3-Clause, Apache-2.0; all licence texts lie in the program's folder `pypdfium2-*.dist-info` |
+| [Manifold](https://github.com/elalish/manifold), © its authors, with its Python part manifold3d | puts solids together and measures them | Apache-2.0 |
+| [fontTools](https://github.com/fonttools/fonttools), © Just van Rossum and others | the outlines of letters on designed objects | MIT |
 | Microsoft Visual C++ runtime | used by llama.cpp | Microsoft, redistributable |
 
 MIT licence (llama.cpp and the other parts marked MIT): permission is granted, free of charge, to any person obtaining a copy of

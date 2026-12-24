@@ -51,6 +51,9 @@ jobs:
         run: |
           python practice/check_pages.py shop seats coder runner broken own lookup mail --via claude; $bad = $LASTEXITCODE
           python practice/check_pages.py shop seats coder runner broken own lookup mail --via openai; exit ($bad -bor $LASTEXITCODE)
+      - name: Designing objects, with fixed answers instead of an AI
+        if: always()
+        run: python practice/design_things.py --fixed
       - name: Making things with real programs, with fixed answers instead of an AI
         if: always()
         run: python practice/check_making.py
@@ -154,5 +157,32 @@ jobs:
         if: always()
         with:
           name: vscode
+          path: pictures
+          retention-days: 5
+  blender:  # real objects designed in the real Blender: built part by part, compared with the plan, shown in its window
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Blender, and Mesa, which draws without the graphics card that this computer does not have
+        run: |
+          choco install blender -y --no-progress | Select-Object -Last 3
+          $b = Get-ChildItem "$env:ProgramFiles\Blender Foundation\*\blender.exe" | Select-Object -Last 1; $b.FullName
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-x86_64-mesa" | Select-Object -Last 3
+          Copy-Item C:\msys64\mingw64\bin\opengl32.dll,C:\msys64\mingw64\bin\libgallium_wgl.dll $b.Directory
+          "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
+      - name: Design, change, show
+        run: '& "$env:pythonLocation\python.exe" -u practice/design_things.py --fixed --blender'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blender
           path: pictures
           retention-days: 5
