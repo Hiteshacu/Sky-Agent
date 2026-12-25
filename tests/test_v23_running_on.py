@@ -236,6 +236,19 @@ class GoingOn(unittest.TestCase):
             self.assertEqual("click “6:00 PM”", work.about)
             self.assertIn("it may be done or not", work.told()[-1])
 
+    def test_a_quiz_or_a_thing_that_is_made_is_said_again_as_a_whole(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "unfinished.json"
+            agent = self.agent(path)
+            agent._remember_whole("answer all the questions of this practice quiz")
+            again = self.agent(path)
+            self.assertEqual("answer all the questions of this practice quiz", again._belongs("continue"))
+            self.assertIsNone(again._takes_up)  # there are no steps to go on from
+            beside = self.agent(path)
+            beside._beside = True
+            beside._remember_whole("something beside")
+            self.assertEqual("answer all the questions of this practice quiz", beside.unfinished.work.task)
+
     def test_after_a_restart_it_goes_on_unless_something_may_have_been_sent(self) -> None:
         for again, commits, tries, goes in ((True, False, 0, True), (True, True, 0, False), (True, False, 2, False), (False, False, 0, False)):
             with self.subTest(again=again, commits=commits, tries=tries), tempfile.TemporaryDirectory() as folder:

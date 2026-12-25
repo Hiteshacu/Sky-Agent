@@ -36,6 +36,7 @@ class Work:
     title: str = ""
     at: float = 0.0
     tries: int = 0
+    anew: bool = False  # it has no steps of its own to go on from: the same sentence again does what is still open, as in a quiz
 
     def told(self) -> list[str]:
         """The steps for the AI that goes on with it."""

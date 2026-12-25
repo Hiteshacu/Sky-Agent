@@ -1279,6 +1279,12 @@ class Tasker(_Base):
             task, history[-200:], notes[-200:], steps[-200:], said[-4000:], about, commits, True,
             seen.window.hwnd if seen else old.window if old else 0, seen.window.title if seen else old.title if old else "", tries=old.tries if old else 0))  # fmt: skip
 
+    def _remember_whole(self, task: str) -> None:
+        """For work that does not go through the loop here: a quiz answered by rules, things that are made in a folder."""
+        if not self._beside:
+            old = self.unfinished.work
+            self.unfinished.write(Work(task, anew=True, tries=old.tries if old and old.task == task else 0))
+
     def _back_to(self, work: Work) -> None:
         """The window it was in, if that is still there."""
         with contextlib.suppress(OSError, RuntimeError):

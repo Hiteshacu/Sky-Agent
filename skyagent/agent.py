@@ -480,6 +480,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             if not self._beside:  # the task on the screen may be holding one
                 with contextlib.suppress(OSError):
                     inputs.release_modifiers()
+        if not self._beside and (work := self.unfinished.work) and work.anew and work.running:
+            self.unfinished.done() if result.success else self.unfinished.rest()
         if not ignored:
             self.remember(task, result.summary)
             self._answers = [*self._answers[-4:], result.summary] if result.success and result.summary else self._answers
@@ -568,7 +570,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         """Does this go on with the task before? "From Barkur to Bangalore" is put into it; "sort by price" is its next step."""
         if followups.resumes(task) == "" and instant.parse(task) is None and (work := self.unfinished.work):
             self.host.status(f"Going on with: {work.task[:120]}")
-            self._takes_up = work
+            self._takes_up = None if work.anew else work
             return work.task
         if (what := followups.resumes(task)) is not None and instant.parse(task) is None and (old := self.graph.resume(what)):
             if self.graph.once_only(old.goal):

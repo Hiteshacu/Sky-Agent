@@ -238,6 +238,7 @@ class Workshop(_Base):
         if mind is None:
             return RunResult(f"For making things I need a capable AI. {taskbrain.about(self.settings)} See Settings, Tasks.", False, steps)
         self._not_a_routine()
+        self._remember_whole(task)
         if on := self._goes_on(task) and not makes(task):
             assert self._bench
             bench, first, _, _ = self._bench

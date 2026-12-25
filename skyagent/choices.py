@@ -256,6 +256,8 @@ class Choices(_Base):
         if not first:
             raise LookupError("I need one visible question and its complete set of labeled answers or radio buttons.")
         done: set[tuple[Any, ...]] = set()
+        if limit > 1:
+            self._remember_whole(self._request)
         following: Question | None = first
         for _ in range(limit):
             assert following is not None
