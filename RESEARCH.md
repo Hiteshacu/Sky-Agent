@@ -142,6 +142,15 @@ People show [a wolf in Blender in 3 min 22 s](https://www.mindstudio.ai/blog/sky
 
 Sizes used as a check: [iPhone 18 Pro, 150.0 × 71.9 × 8.75 mm](https://support.apple.com/148590); [rules for phone cases](https://eu.qidi3d.com/blogs/print-lab/tpu-phone-cases) (walls 1.5 to 2.5 mm, 0.2 to 0.5 mm of air).
 
+## A ticket at the nearest cinema, and a post with a picture
+
+| Source | What it says | In Sky |
+|---|---|---|
+| [How to post from a computer](https://linktr.ee/blog/how-to-post-on-instagram-from-computer), [the same, another guide](https://socialpanda.io/blog/how-to-post-on-instagram/) | Create → Post → Select from computer → Next → Next → caption → Share | the practice page `leafgram` has the same order |
+| [Booking on BookMyShow](https://www.thedailyjagran.com/trending/how-to-book-movie-tickets-on-bookmyshow-and-district-both-on-app-and-online-10255039) | city, film, language and format, cinema and time, number of seats, seat map, payment | the practice page `king` |
+| [A look into its ticket flow](https://personal-site-3ed.pages.dev/blog/bookmyshow) (one person's blog) | the seat map comes encrypted, so its author clicked by position | not used; Sky works only with what is on the screen, and by a picture if the seats are drawn |
+| [Location in Edge](https://learn.microsoft.com/troubleshoot/microsoft-edge/development/edge-geolocation-not-working), [in Chrome from version 144](https://developer.chrome.com/blog/changes-location-permissions-windows) | after the question of the site, Windows may ask a second one; location must be on in Windows | seen on real Windows too; both are pressed only after the user's yes |
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

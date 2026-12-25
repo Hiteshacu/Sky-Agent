@@ -321,6 +321,7 @@ skyagent/
   jobs.py      is it one clear command, or a job of several steps?
   tasker.py    longer tasks: look, decide, act, check
   planning.py  long tasks with an online AI: a written plan in stages; answers.py holds its answers to their form
+  filepick.py  "the third latest screenshot": in the window "Open" and in the file explorer
   eyes.py      a picture of a window for an AI that can see
   rounds.py    one row of a list after the other, days in a calendar
   workshop.py  making things with files and programs

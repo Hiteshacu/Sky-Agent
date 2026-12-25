@@ -471,6 +471,25 @@ What the program does itself since then: `proof.changed_after_saving`, `proof.wi
 Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.
 
 
+### New on 25 December: a cinema ticket at the nearest place, and a post with a picture
+
+Asked for: "open BookMyShow and book a ticket for King", at the best near cinema, from where the user is; and "write a post in Instagram": open the file window, go to Screenshots, take the third latest one, upload it, write the sentence they say, and click Post only at "please post that". Built in a general way: no site is named in the code of these parts.
+
+| File | What it does |
+|---|---|
+| `skyagent/filepick.py` | "the third latest screenshot", "the second last photo in Downloads", "the pdf called rules": found by their time on the disk, not by the AI. In the window "Open" of Windows (class `#32770`, box "File name" 1148, asked directly) and in the file explorer (`explorer.exe /select`). A file is chosen **only by the words of the user**; if a page asks for one and the task names none, the user is asked, in as many steps as they like: "go to screenshots", "select the third latest", "upload it" |
+| `skills._post_it` | "please post that", "share it": the button that belongs to the box with the words, one countdown question with those words in it, one click, never a second one. "Posted" only if the page says so. A post without words is said before it goes out |
+| `tasker.not_asked_for`, `words_are_open`, `safety.only_opens` | "Write a post" is no leave to press Share. What a post says is for the user: the AI finds words only if they said what it is about. "Post" in the menu "Create" only opens something |
+| `instant.labelled` | "write the caption Good morning", "the title should be …": those very words into that box, if there is one on the screen |
+| `proof.by_distance`, `nearest`, `nearer_left` | reads the kilometres on the page and compares them by the program; a farther place needs a reason (sold out, closed) |
+| `tasker._one_step` | the questions of the browser ("wants to …") and of Windows ("Let Windows and apps access your location?") are pressed only after the user's yes |
+
+Tests: `tests/test_v22_files.py`; pages `king` (ticket up to the payment), `post` and `steps` in `practice/`; `practice/real_upload.py` on real Windows with real Edge (job "Choosing a file for a website"). Real Windows found four faults the stand-in could not show: the box "File name" gives no value to screen readers, looking at the whole window took 15 s for one file (now 5), a second explorer window with the same name, and the second location question. The real Qwen found one more: asked only to "write a post", it took a sentence from somebody else's post as the caption and wanted to share it.
+
+**Not tried:** the real BookMyShow and the real Instagram. Signing in, seats that are only a drawing (then the picture way of `eyes.py` is needed) and other names of buttons may still stop it there. Paying is for the user, always.
+
+**Measured so far:** fixed answers 3 of 3 pages; real Windows 24 of 26 on `9e73bba`, both misses mended after it (`ff22926`, its result is in the workflow "Tests"). With the real Qwen: `steps` failed on `cd2cc8a` as told above; the runs on `ff22926` (workflow "Installer", jobs `newest`) are still to be read.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -637,6 +656,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**A ticket and a post, on a laptop, signed in by yourself:** "open BookMyShow and book one ticket for …" (it must stop before the payment), and on Instagram "write a post with the latest screenshot and the text …", then look, then "please post that", or "cancel". In Windows: Settings → Privacy → Location must be on, or say the part of the town. If the seats are not found, look whether they are a drawing (`canvas`); if a button is not found, its general name belongs into `skills._POST` or `_CAPTION`.
 
 **Objects and unknown tasks, on a laptop, best with an online model or a graphics card:** "design the back cover of my phone" with a phone you have, print it or compare the sizes with a ruler. Then a program Sky was never tried in: say a task and add "if you don't know how, look it up". Say the same task again with another value and see whether it comes from memory. If a step stops because a name is not found, look at `Guide._there` in `knowhow.py`.
 
