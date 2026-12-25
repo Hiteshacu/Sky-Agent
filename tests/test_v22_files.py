@@ -237,6 +237,13 @@ class Nearest(unittest.TestCase):
         self.assertEqual("", proof.never_done("send an answer back to Maple", ["clicked “Reply” -> new on the screen: Your reply is on its way"], ""))
         self.assertTrue(proof.never_done("send it to Maple", booked, ""))  # a return is no letter
 
+    def test_a_condition_keeps_what_follows_from_it(self) -> None:
+        for text, parts in (("put lunch into my calendar on Monday at 1 pm, and if I am not free then take the next free hour", 1),
+                            ("if the blue one is sold out then take the red one and add it to the cart", 2), ("if it rains tomorrow, remind me to take an umbrella and then open the news", 2),
+                            ("book the 7 pm show and if it is full then book the 9 pm one, then tell me the price", 2), ("search for shoes, then open the first one and then add it to the cart", 3)):  # fmt: skip
+            self.assertEqual(parts, len(jobs.parts(text)), jobs.parts(text))
+            self.assertFalse([p for p in jobs.parts(text) if p in ("take the next free hour", "take the red one", "book the 9 pm one")])
+
     def test_an_option_of_a_list(self) -> None:
         box = screen.Element(8, "combobox", "Starts at", Rect(0, 0, 90, 20), value="11:00 AM")
         for text, yes in (("2:00 PM", True), ("", False), ("Starts at", False), ("11:00 AM", False), ("open the list", False)):

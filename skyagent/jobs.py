@@ -54,12 +54,18 @@ def rules(text: str) -> list[str]:
     return [m["rule"].strip(" ,.;") for piece in _pieces(text) for m in _RULE.finditer(piece)] + [m[0].strip(" ,.;") for m in _WITHOUT.finditer(text)]
 
 
+_CONDITION = re.compile(r"(?:^\s*|[,;.]\s*|\b(?:and|but|or|then)\s+)(?:only )?(?:if|unless|in case|as long as|when)\b[^,;.]*$", re.IGNORECASE)
+
+
 def _pieces(text: str) -> list[str]:
     if re.match(r"\s*1[.)]\s", text):  # a list: "1. open the shop 2. search for a bottle"
         text = re.sub(r"(?:^|(?<=\s))\d{1,2}[.)]\s+", "\n", text)
     text = re.sub(r"(?m)^\s*[-*•]\s+", "", text)
-    found, begin = [], 0
+    found, begin, looked = [], 0, 0
     for m in _THEN.finditer(text):
+        if _acts(text[m.start("verb"):]) and _CONDITION.search(text[max(begin, looked):m.start()]):
+            looked = m.start("verb")
+            continue  # "if I am not free, then take the next hour": alone, the second half would be done in any case
         if re.match(r"\s*(?:and|,)", m[0]) and _NOR.match(m["verb"]) and (r := _RULE.search(text[begin:m.start()])) and r.end() == m.start() - begin:
             continue  # "do not add anything and pay": both are forbidden
         if _acts(text[m.start("verb"):]) or m["verb"].lower() in ("tell", "read", "say", "list", "suggest", "recommend", "summarise", "summarize", "show"):
