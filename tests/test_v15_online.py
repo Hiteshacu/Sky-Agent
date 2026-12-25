@@ -85,6 +85,17 @@ class Online(unittest.TestCase):
         answer, sent = self.ask(("", "length"), WAIT, deep=True)
         self.assertEqual((answer["action"], [s["chat_template_kwargs"]["enable_thinking"] for s in sent]), ("wait", [True, False]))
 
+    def test_a_full_model_is_replaced_for_one_step_and_told(self) -> None:
+        first, second = providers.PROVIDERS["nvidia"].models[:2]
+        told: list[str] = []
+        with mock.patch.dict(taskbrain._full_until, clear=True), mock.patch.object(taskbrain, "AGAIN", (0.01,) * 4), \
+                mock.patch.object(taskbrain.TaskBrain, "told_busy", staticmethod(told.append), create=True):  # fmt: skip
+            _, sent = self.ask(busy(429), busy(429), busy(429), WAIT, model=first)
+            self.assertEqual([first] * 3 + [second], [s["model"] for s in sent])
+            self.assertIn(second.split("/")[1], told[-1])
+            _, sent = self.ask(WAIT, model=first)  # the next question goes to the free one at once
+            self.assertEqual([second], [s["model"] for s in sent])
+
     def test_it_keeps_the_pace_of_a_free_key(self) -> None:
         mind = taskbrain.TaskBrain(SUPER, True, "nv-key")
         most = providers.PROVIDERS["nvidia"].a_minute

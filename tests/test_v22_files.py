@@ -221,7 +221,7 @@ class Nearest(unittest.TestCase):
             self.assertFalse(jobs.search_then_act(text), text)
 
     def test_sentences_about_an_account_are_tasks(self) -> None:
-        for text in ("cancel my membership here, it costs too much", "renew my library book", "how much is my latest electricity bill and when is it due, and download the bill for November"):
+        for text in ("cancel my membership here, it costs too much", "please renew my library book", "send back the blue shirt from my orders because it is too small", "how much is my latest electricity bill and when is it due, and download the bill for November"):
             self.assertTrue(jobs.is_job(text), text)
         for text in ("cancel", "cancel that", "stop the music", "what is my name", "how much is 12 times 7"):
             self.assertFalse(jobs.is_job(text), text)

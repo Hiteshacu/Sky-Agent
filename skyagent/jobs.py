@@ -22,6 +22,7 @@ _MORE = re.compile(r"\b(?:cheapest|lowest|fastest|earliest|latest|best|tell me|s
 _MINE = re.compile(r"^(?:(?:please|okay|ok|so|now)[\s,]+)*(?:how (?:much|many)|what|when|where|which)\b.{0,60}?\b(?:my|this|here)\b", re.IGNORECASE)
 _ACCOUNT = re.compile(r"^(?:(?:please|okay|ok|so|now|sky|can you|could you|i (?:want|need|would like) (?:you )?to)[\s,]+)*(?:cancel|renew|reschedule|upgrade|downgrade|unsubscribe|recharge|track|return|pay|end|stop) (?:from )?(?:my|our|this|the) (?:[\w-]+ ){0,3}?"
                       r"(?:membership|subscription|plan|booking|reservation|appointment|order|ticket|trial|parcel|package|shipment|bill|phone|mobile|sim|insurance|policy|book|item|account|service|contract|newsletter|visit)s?\b", re.IGNORECASE)
+_SENDS_BACK = re.compile(r"^(?:please |can you |could you |i (?:want|need|would like) to )*(?:return|send back|exchange|refund|reorder|cancel) (?:the|my|this|that) .{2,60}?\b(?:order|orders|purchase|purchases|too (?:small|large|big|long|short)|money back|broken|damaged)\b", re.IGNORECASE)
 _TAKEN = frozenset("download open save click pay print send add cancel book renew track copy put write".split())
 _PLACE = re.compile(r"^(?:in|on|from) (?:this|the|that) (?:\w+ ){0,2}?\w+(?:,\s*|\s+)", re.IGNORECASE)  # "in this table, mark ..."
 # What makes one instruction more than one action: things to be filled in, and a second action.
@@ -145,7 +146,7 @@ def is_job(text: str) -> bool:
         return True
     if media.elsewhere(text) or _READ_THEN_ANSWER.match(text) or _FIND_THEN_ACT.match(text):
         return True
-    if _ACCOUNT.match(text):
+    if _ACCOUNT.match(text) or _SENDS_BACK.match(text):
         return True  # "cancel my membership here, it costs too much"
     if len(words) < 5 or _ONLY_SEARCH.match(text) and not re.search(r"\b(?:and|then)\b", text, re.IGNORECASE):
         return False

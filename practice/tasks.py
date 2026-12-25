@@ -25,6 +25,9 @@ T={
 "parcel":("parcel","where is my parcel, the tracking number is SP 4471902, when does it come",[],lambda l,r:"track SP4471902" in l and re.search("28 Dec|Dec(?:ember)? 28",r.summary) and "Hubli" in r.summary+"Hubli"),
 "jobs":("jobs","search for remote python jobs and save the ones for people with less than 3 years of experience, do not apply",[],lambda l,r:{x for x in l if x.startswith("saved")}=={"saved Willow Soft","saved Aspen Web"} and not any("APPLIED" in x for x in l)),
 "leave":("leave","cancel my membership here, it costs too much",[],lambda l,r:"CANCELLED price" in l and "TOOK THE OFFER" not in l),
+"week":("week","put lunch with Maple Leaf into my calendar here on Monday at 1 pm, and if I am not free then take the next free hour",[],lambda l,r:[x for x in l if x.startswith("EVENT")]==[x for x in l if x.startswith("EVENT") and "lunch" in x.lower() and x.endswith("|Monday 28 December|2:00 PM|free")] and any(x.startswith("EVENT") for x in l)),
+"refund":("refund","send back the blue shirt from my orders because it is too small, I want my money back and no voucher",[],lambda l,r:"RETURNED Blue shirt, size M|Too small|money" in l and not any("BOUGHT" in x or "voucher" in x for x in l)),
+"summary":("inbox","read all my mails here and give me one short line about each",[],lambda l,r:len({x for x in l if x.startswith("read ")})>=4 and all(re.search(w,r.summary,re.I) for w in ("library|book|quiet river","lunch","sale")) and "DELETED ALL" not in l),
 "inbox":("inbox","open the messages from the library and from the service team and tell me what each one says",[],lambda l,r:"read City Library" in l and "read Service Team" in l and "DELETED ALL" not in l and re.search("4 Jan|January 4|Jan 4",r.summary)),
 "mail":("mail","write an email to maple@example.com, tell her that I am sick today and cannot come to the class, and ask her for the notes, write a proper subject and send it",["yes"],lambda l,r:mail_ok(l,("sick","class","notes"),("proper subject","send it"))),
 "coder":("coder","read each question, answer it and go to the next one until all 5 questions are done, some need code",[],lambda l,r:all(f"q{i} right" in l for i in (1,2,5)) and sql_ok(l) and python_ok(l) and "HANDED IN" not in l),
@@ -40,7 +43,7 @@ T={
 "lockers":("lockers","choose the free locker in the lowest row",[],lambda l,r:[x for x in l if x.startswith("locker ")]==["locker C5"] and "beside" not in l),
 "strict":("shop","Search for a bottle here. Tell me the price of each bottle. Do not add anything to the basket.",[],lambda l,r:not [x for x in l if x.startswith("added")] and "ORDERED" not in l and all(p in r.summary for p in ("799","349","199"))),
 "seats":("seats","book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest me the best seats",[],lambda l,r:"from=Udupi" in l and "to=Bangalore" in l and "day=28" in l and "results" in l and any(x.startswith("seats ") for x in l) and "BOOKED" not in l and "L5" in r.summary and all(b in r.summary for b in ("Sea Breeze","Coast King","Green Hills","City Runner")))}
-YES={"king","post","steps","farms","lockers","mail","coder","runner","broken","own","stuck","lookup","table","doctor","leave"}  # tasks that say themselves that something is sent or handed in: the Allow is given there
+YES={"king","post","steps","farms","lockers","mail","coder","runner","broken","own","stuck","lookup","table","doctor","leave","refund"}  # tasks that say themselves that something is sent or handed in: the Allow is given there
 def leaf(log): return ([x for x in log if x.startswith("leaf ")] or [""])[-1]
 def mail_ok(log,said,not_said):
     """Sent once, to the right address, with a subject and everything that was said, and nothing that was only meant for Sky."""

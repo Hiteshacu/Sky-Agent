@@ -38,6 +38,7 @@ _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 # Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
+_full_until: dict[str, float] = {}  # a model that was too busy: when to try it first again
 _asked: dict[str, collections.deque[float]] = {}  # when each service was asked, in the last minute
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
@@ -231,6 +232,8 @@ class TaskBrain:
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         blind = shows and not self.exact and self._service in providers.PROVIDERS and self.model not in providers.PROVIDERS[self._service].seeing
         waiting = list(dict.fromkeys((*(() if blind else (self.model,)), *(m for m in others if not shows or m in providers.PROVIDERS[self._service].seeing)))) or [self.model]
+        if not self.exact:  # one that was full a moment ago comes last; a model the user chose is never replaced
+            waiting.sort(key=lambda m: _full_until.get(f"{self._base} {m}", 0.0) > time.monotonic())
         gone = 0  # models this service does not know (any more)
         tried: set[str] = set()
         while waiting:
@@ -278,6 +281,11 @@ class TaskBrain:
                 elif "TimeoutError" in str(reply) and not status and not late and (self.exact or not waiting):
                     late, deep = True, False  # one slow answer does not end a long task: once more, with less thinking
                     continue
+                elif status == 429 and not self.exact and waiting and waited >= 2:  # this model is full, and the next one mostly is not
+                    _full_until[known] = time.monotonic() + 20
+                    why = "too many requests a minute"
+                    if self.told_busy:
+                        self.told_busy(f"{model.split('/')[-1]} is very busy at {self._at}. {waiting[0].split('/')[-1]} answers this step…")
                 elif (status == 429 and waited < len(AGAIN)) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
                     waited += 1  # busy, or the line was gone for a moment
                     ends = time.monotonic() + min(pause or (AGAIN[waited - 1] if status == 429 else 2.0 * waited), 30)
