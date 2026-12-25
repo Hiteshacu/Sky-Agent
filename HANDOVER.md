@@ -431,9 +431,18 @@ A server on this PC (Ollama, LM Studio) can be typed in as an own service: it ge
 Changed after `8e4f80b`: a drawing leaves room beside it (`sketch.FILLS`), what is added goes beside it even if it gets small, and all its rays come along; "Question 3 of 3" is the last one, so "go to the next until all are done" is done (`proof.the_last`; Qwen had looked for a next one, called itself stuck, though all three programs were right); a rule such as "do not add anything" that no pressed button can have broken is told to the AI as kept (`proof.surely_kept`; its last sentence had claimed the opposite).
 
 Changed after `c646b89`: something added to a drawing that is only the old picture planned again goes back to the AI and is never drawn (`sketch._something_else`), and what lies across two parts, such as wall and roof, goes beside them unless the user named the place (`sketch._across`); an online answer that comes too late is asked for once more, with less thinking, before a long task is given up (`taskbrain._online`); a click in a picture is preceded by a closer look at the part around the place for small AIs, small things, and things that were clicked without effect (`eyes.aim`).
-**Not yet measured with a real AI:** the closer look and the second question after a late answer; the job `online` (tag `[online]`, one part for each task) shows them, with all that the AI saw and answered.
 
-Blender on GitHub's PC: its window ends itself now and then with code 2147942487 (0x80070057, "a wrong parameter"), four starts in a row, then the next design works. 5 of 8 at `c646b89`, 8 of 8 one push later, with nothing changed there. Sky shows the picture then. The cause is not known; look for it on a laptop with a graphics card.
+**How to ask for a place in a picture (`practice/point_at.py`, tag `[point]`, Qwen3.5 9B, 9 things in 3 pictures).** The largest miss of the middle, in thousandths of the picture: "middle and size" 90, "bbox_2d as [left, top, right, bottom] from 0 to 1000" **4**, the same in pixels 156. Sky had asked for the middle and clicked beside the locker, also after a closer look; since `cde3f77` it asks for the box. Only measured with Qwen: do the same with a paid model as soon as there is a key.
+
+**The six tasks of the job `online`, by the same Qwen, one run each:** `c646b89` 4 of 6 (farms: late answer; lockers), `79e6f69` 3 of 6 (bus: stuck although the right list was there; farms: the wrong one called cheapest, the name typed into the price box; lockers), `8182e2d` 5 of 6 (lockers: named C5 and clicked nothing). So one right run proves little with a small AI. What helped was to let the program do more:
+
+- `proof.ranked`: after a list was opened row by row, the program sorts the prices itself and marks what does not fit ("9 days is more than 5").
+- `proof.wrong_box`: words without a number are not typed into "Price per kg"; the AI is shown all boxes and asked which it meant (once).
+- Before it calls itself stuck, it checks whether everything is done already.
+- `proof.only_said`: "choose …" is not done if nothing was clicked or typed at all (asked once; it may be so already).
+- "Click the date box, 24 December" means that day, so the calendar is worked through before the next step.
+
+Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.
 
 
 ### Safety of the loop

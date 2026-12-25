@@ -21,7 +21,7 @@ _PRESSED = re.compile(r"\bpressed ([\w+ ]{1,30})", re.IGNORECASE)
 _SAID = ("saved", "sent", "submitted", "handed in", "deleted", "removed", "published", "posted", "shared")
 _TYPED = re.compile(r"\b(?:typed|types|wrote) (?:“[^”]*”|\"[^\"]*\")", re.IGNORECASE)
 _NOT_SO = re.compile(r"\b(?:not|never|no|un)[ -]?(?:yet )?(?:sav|sen|submit|delet|remov)\w*", re.IGNORECASE)
-_NOT_A_STEP = ("NOT ", "I thought", "I came back", "the user said")
+_NOT_A_STEP = ("NOT ", "looked at the picture", "waited", "scrolled", "I thought", "I came back", "the user said")
 _PER = re.compile(r"(?P<money>(?:₹|\$|€|£|rs\.? ?|inr |usd |eur )?)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<after> ?(?:₹|€|rupees|dollars|euros?|rs))? ?(?:per|/|for|a) ?(?P<much>\d+(?:\.\d+)?) ?(?P<unit>kg|g|grams?|ml|cl|l|lit(?:er|re)s?)\b(?! ?\(=)", re.IGNORECASE)
 _WHOLE = {"g": ("kg", 1000.0), "gram": ("kg", 1000.0), "grams": ("kg", 1000.0), "kg": ("kg", 1.0), "ml": ("l", 1000.0), "cl": ("l", 100.0), "l": ("l", 1.0)}
 
@@ -70,6 +70,14 @@ def never_done(part: str, steps: Sequence[str], shown: str) -> str:
     if any(re.search(rf"\b{w}\b", told, re.IGNORECASE) for w in _SAID if family[1].fullmatch(w)):
         return ""
     return "no step did that, and nothing on the screen says so"
+
+
+_HANDS = re.compile(rf"{_BEGIN}(?:choose|select|pick|click|tick|press|mark|type|fill|put|drag)\b", re.IGNORECASE)
+
+
+def only_said(part: str, steps: Sequence[str]) -> bool:
+    """"Choose the free one", and it was only named: nothing was clicked or typed at all."""
+    return bool(_HANDS.match(part)) and not any(not s.startswith(_NOT_A_STEP) for s in steps)
 
 
 def left_unsaved(typed: Sequence[str], label: str, before: str, now: str) -> bool:

@@ -26,6 +26,13 @@ class Proof(unittest.TestCase):
         self.assertTrue(proof.never_done("search for a bottle", ["NOT done: that number is not on the screen"], ""))
         self.assertEqual(proof.never_done("Search for a bottle here", ['typed "bottle" into edit \'Search\''], ""), "")
 
+    def test_chosen_only_in_words(self) -> None:
+        for steps in ([], ["looked at the picture: C5 is free"], ["NOT done: that number is not on the screen", "waited"]):
+            self.assertTrue(proof.only_said("choose the free locker in the lowest row", steps), steps)
+        self.assertFalse(proof.only_said("choose the free locker", ["clicked “C5”"]))
+        self.assertFalse(proof.only_said("change the language to Hindi", []))  # it may be so already
+        self.assertFalse(proof.only_said("tell me the price", []))
+
     def test_a_form_that_was_left(self) -> None:
         self.assertTrue(proof.left_unsaved(["Ash Farm", "120"], "All farms", "Ash Farm\n120", ""))
         self.assertFalse(proof.left_unsaved(["Ash Farm", "120"], "Save draft", "Ash Farm\n120", ""))
@@ -87,6 +94,15 @@ class LastOne(unittest.TestCase):
         r = self.run_task("choose the 6 pm show and fill in Birch Farm", test_v15.step("type", price, "Birch Farm"), lambda shown: seen.append(shown) or test_v15.step("type", farm, "Birch Farm"), test_v15.step("finished", text="Filled in."), {**test_v15.WHOLE, "result": "Filled in."})
         self.assertIn("“Price per kg” is for a number", seen[0])
         self.assertEqual({k: v for k, v in self.values.items() if v}, {"Farm": "Birch Farm"}, r)
+
+    def test_choosing_is_a_click(self) -> None:
+        task, done = "choose the 6 pm show and select two seats", {**test_v15.WHOLE, "result": "It is the 6 pm show with two seats."}
+        say = test_v15.step("finished", text="It is the 6 pm show with two seats.")
+        r = self.run_task(task, say, done, test_v15.step("click", 1), test_v15.step("click", 2), say, done)
+        self.assertEqual((r.success, self.clicked), (True, ["6:00 PM", "2 seats"]), r)
+        self.clicked.clear()
+        r = self.run_task(task, say, done, say, done)  # it is so already, says the AI twice
+        self.assertEqual((r.success, self.clicked), (True, []), r)
 
     def test_stuck_because_all_is_done(self) -> None:
         self.on_click = lambda _: None

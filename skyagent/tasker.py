@@ -491,6 +491,7 @@ class Tasker(_Base):
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
+        self._doubted: set[str] = set()  # parts that were only spoken of, asked about once
         self._untrue = ""  # what the AI says is done, and no step did it
         self._coded: list[coder.Coded] = []  # the coding questions that were worked on
         self._no_button: set[str] = set()  # questions with a box for code and nothing to run it with
@@ -1109,6 +1110,9 @@ class Tasker(_Base):
             words = str(answer.get(f"proof_{i}") or "").strip()
             if str(answer.get(f"done_{i}")).lower() == "yes" and (odd := _not_there(words, shown)):
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", f"“{odd}” is not on the screen and not in the steps"
+            if str(answer.get(f"done_{i}")).lower() == "yes" and part not in self._doubted and proof.only_said(part, history):
+                self._doubted.add(part)  # said once: it may have been so from the start
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "no", "nothing was clicked or typed yet; do it, unless the SCREEN shows that it is so already"
             if str(answer.get(f"done_{i}")).lower() == "yes" and (missed := proof.never_done(part, history, now.text())):
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", missed
                 self._untrue = part
