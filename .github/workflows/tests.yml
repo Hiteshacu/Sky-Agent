@@ -191,6 +191,8 @@ jobs:
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           exit 0
       - name: Design, change, show
+        env:
+          GALLIUM_DRIVER: llvmpipe  # else Mesa tries Direct3D 12 first, and on this computer that ends Blender now and then (0x80070057)
         run: '& "$env:pythonLocation\python.exe" -u practice/design_things.py --fixed --blender'
       - uses: actions/upload-artifact@v4
         if: always()

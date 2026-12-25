@@ -26,7 +26,7 @@ def green(body):
     raw=json.dumps(body["messages"]); data=re.search(r'"data": "([^"]+)"|base64,([^"]+)"',raw); im=Image.open(io.BytesIO(base64.b64decode(data[1] or data[2]))); w,h=im.size
     spots=[(x,y) for y in range(0,h,4) for x in range(0,w,4) if (p:=im.getpixel((x,y)))[1]>130 and p[0]<60 and p[2]<110]; low=max(y for _,y in spots); spots=[(x,y) for x,y in spots if y>low-h/8]
     x,y=(sum(s[i] for s in spots)/len(spots) for i in (0,1))
-    return {"shows":"A plan of lockers. Green ones are free: A4, B2 and C5.","things":[{"name":"C5","kind":"button","x":round(x*1000/w),"y":round(y*1000/h),"w":110,"h":150}]}
+    return {"shows":"A plan of lockers. Green ones are free: A4, B2 and C5.","things":[{"name":"C5","kind":"button","bbox_2d":[round(x*1000/w)-55,round(y*1000/h)-75,round(x*1000/w)+55,round(y*1000/h)+75]}]}
 ON=[{"action":"click","name":n,"text":""} for n in ("Submit answer","Next question")]  # steps named ahead
 ok={**{f"done_{i}":"yes" for i in range(1,9)},**{f"proof_{i}":"it is on the screen" for i in range(1,9)},"result":"Everything is chosen."}
 solved={"found":"yes","cause":"The module cv2 comes with the package opencv-python, which is not installed.","check":"python camera.py shows no error.","steps":[
