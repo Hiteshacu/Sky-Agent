@@ -15,7 +15,7 @@ def way(sentence):
     def plan(p,*x): seen.append("+".join(WAYS.get(s.kind,s.kind) for s in p.steps) or p.kind); return RunResult("",True,[])
     parts={"_run_instant":instant_,"_run_plan":plan,"_make":note("make"),"_run_job":note("job"),"_run_guide":note("guide"),"_focus_target":lambda: None}
     parts["_go_own_way"]=lambda own,*x: note({"later":"watch","paper":"table","mark":"guide","where":"guide","teach":"guide","start":"do"}.get(own[0],own[0]))()
-    with mock.patch.multiple(a,**parts), mock.patch.object(taskbrain,"choose",return_value=object()):
+    with mock.patch.multiple(a,**parts), mock.patch.object(taskbrain,"choose",return_value=mock.Mock()):
         r=a.run(sentence,Control())
     if seen==["unknown"] and len(sentence.split())>=4 and not talk.is_talk(sentence): seen=["job"]  # Agent._in_other_words: what no rule knows is tried step by step
     return (seen or ["said: "+r.summary[:90]])[0]

@@ -7,6 +7,7 @@ picked the right control 15 times, which is not enough for a task of ten steps.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import http.client
 import json
@@ -37,6 +38,7 @@ _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 # Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
+_asked: dict[str, collections.deque[float]] = {}  # when each service was asked, in the last minute
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
@@ -241,6 +243,7 @@ class TaskBrain:
             while True:
                 if stop():
                     raise GroqError("Cancelled")
+                self._keep_pace(stop)
                 began = time.monotonic()
                 held = None if formless else form  # held to the form by the service itself
                 status, reply, pause = self._post(self._body(model, messages, refused, deep, most, held), stop, (SLOWEST if deep else QUICKEST) * (8 if self._nearby else 1))
@@ -296,6 +299,21 @@ class TaskBrain:
             if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
                 waiting = [m for m in self.offered(stop) if m not in tried and m[:4] == others[0][:4]][:2]
         raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.")
+
+    def _keep_pace(self, stop: Callable[[], bool]) -> None:
+        """A free key may ask so many questions a minute. A short wait before that is better than being refused again and again after it."""
+        most = providers.PROVIDERS[self._service].a_minute if self._service in providers.PROVIDERS else 0
+        if not most:
+            return
+        asked = _asked.setdefault(self._base, collections.deque())
+        while not stop():
+            now = time.monotonic()
+            while asked and now - asked[0] > 60:
+                asked.popleft()
+            if len(asked) < most:
+                break
+            time.sleep(0.1)
+        asked.append(time.monotonic())
 
     def offered(self, stop: Callable[[], bool] = lambda: False) -> list[str]:
         """The models this service has for this key, the newest first; empty if it does not say."""

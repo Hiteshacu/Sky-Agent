@@ -586,11 +586,11 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
 
     def _asks_the_page(self, task: str) -> bool:
         """"Where is my parcel, the number is ...", and the page of the parcel service is open: that is looked up there."""
-        if not jobs.on_the_page(task, task) or self._task_brain() is None:
+        if not jobs.on_the_page(task, task) or instant.parse(task) is not None or self._task_brain() is None:
             return False
         try:
             seen = self._observe()
-        except (OSError, LookupError, ValueError):
+        except (OSError, LookupError, ValueError, RuntimeError):
             return False
         return seen.window.process in screen.BROWSER_PROCESSES and jobs.on_the_page(task, " ".join([seen.window.title, *(t for _, t in seen.texts), *(e.name for e in seen.elements)]))
 
@@ -600,7 +600,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             return False
         try:
             seen = self._observe()
-        except (OSError, LookupError, ValueError):
+        except (OSError, LookupError, ValueError, RuntimeError):
             return False
         if seen.window.process not in screen.BROWSER_PROCESSES or _SEARCH_ENGINE.search(seen.window.title):
             return False

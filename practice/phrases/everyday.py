@@ -36,7 +36,7 @@ def steps(sentence: str) -> str:
 
     parts = {"_run_instant": instantly, "_run_plan": planned, "_make": note("make"), "_run_job": note("job"), "_run_guide": note("guide"),
              "_focus_target": lambda: None, "_go_own_way": lambda own, *_: note(KINDS.get(own[0], own[0]))(own[1])}
-    with mock.patch.multiple(agent, **parts), mock.patch.object(taskbrain, "choose", return_value=object()):
+    with mock.patch.multiple(agent, **parts), mock.patch.object(taskbrain, "choose", return_value=mock.Mock()):
         result = agent.run(sentence, Control())
     if seen and seen[0].startswith("unknown") and len(sentence.split()) >= 4 and not talk.is_talk(sentence):
         return "job: " + sentence  # Agent._in_other_words: what no rule knows is tried step by step
