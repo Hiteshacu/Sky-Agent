@@ -401,6 +401,12 @@ class LongerTasks(unittest.TestCase):
         self.assertEqual((self.values, self.host.confirms), ({"Full name": "Maple Leaf"}, []))
         agent_module.inputs.press.assert_not_called()  # type: ignore[attr-defined]
 
+    def test_find_is_no_enter_in_a_form_with_more_boxes(self) -> None:
+        self.rows.append(("edit", "Town"))
+        self.run_task("find trains to Mysore for my name Maple Leaf", step("type", 3, "Maple Leaf", enter=True), step("finished", text="Filled in."), WHOLE)
+        self.assertEqual(self.host.confirms, [])  # no question, because nothing is sent
+        agent_module.inputs.press.assert_not_called()  # type: ignore[attr-defined]
+
     # --------------------------------------------------------------- the rules
 
     def test_words_the_user_did_not_say_are_asked_about(self) -> None:

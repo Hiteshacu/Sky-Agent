@@ -941,7 +941,7 @@ class Tasker(_Base):
                     return RunResult(f"I stopped after several errors. The last one: {error}", False, steps)
                 continue
             if guide:
-                guide.did(action, element, text, bool(choice.get("enter")))
+                guide.did(action, element, text, done.endswith("and pressed Enter"))
             hint = ""
             if action == "click" and element is not None and what and not now.beside.get(number) and not _GOES_ON.search(element.name or element.near):
                 if what in opened and onward is None and not (tour and tour.here):  # the way back from each row of a list is the same button
@@ -968,7 +968,7 @@ class Tasker(_Base):
             if action == "click" and element is not None and hard and _ONE_ANSWER.fullmatch((element.name or element.near).strip()):
                 handing = _question_number(observation)  # it counts once the page has reacted
             last_click, acted = spot, True
-            typed = text if action == "type" and not choice.get("enter") else ""
+            typed = text if action == "type" and not done.endswith("and pressed Enter") else ""  # what was done, not what the AI had wished
             filled += [typed] if typed and element is not None and not safety.is_search_field(element) else []
             history.append(done + hint)
             steps.append(done[:400])
@@ -1062,6 +1062,8 @@ class Tasker(_Base):
         if answer and not open_parts:
             return "", answer
         missing, result = self._check(mind, goal, open_parts, history, notes, now, control, answer)
+        if answer and proof.theirs_to_choose(open_parts, goal):
+            answer += "\nNothing is booked yet. Which one shall I take?"
         return missing, answer or ("" if _cut_off(result) else result)
 
     def _not_a_routine(self) -> None:
@@ -1100,6 +1102,7 @@ class Tasker(_Base):
         form = _check_form(wanted, bool(_TELLS.search(goal)), bool(said) and not _cut_off(said), self._forbidden)
         kept = [r for r in self._forbidden if proof.surely_kept(r, history)]
         facts = [f"“{r}” was kept: no step did it" for r in kept] + ([f"“{last}” is the last one, there is no next one"] if (last := proof.the_last(now.text())) else [])
+        facts += [f"the user asked for a suggestion and chooses after it: “{p}” is done here if the right place, day and number of people were set and the ANSWER lists what there is. That nothing was taken or booked yet is right" for p in proof.theirs_to_choose(wanted, goal)] if said else []
         shown += "\n\nSURE (checked by the program):\n" + "\n".join(f"- {f}" for f in facts) if facts else ""
         with control.thinking():
             answer = mind.decide([{"role": "system", "content": _CHECK + (_MORE_CHECK if mind.online else "")}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
@@ -1194,8 +1197,10 @@ class Tasker(_Base):
                 box = element.name or element.near or "this box"
                 self._confirm(Risk(Level.ALLOW, f'types “{text[:200]}” into “{box[:60]}”. You did not say these words yourself'))
                 self._focus_expected()
-            if enter and not safety.is_search_field(element) and safety.for_enter(element, observation).level != Level.NONE and not re.search(r"\b(?:enter|submit|send|search|find|look)\b", _NOT_WANTED.sub(" ", said), re.IGNORECASE):
-                enter = False  # it could send the form off, and nobody asked for that
+            if enter and not safety.is_search_field(element) and safety.for_enter(element, observation).level != Level.NONE:
+                alone = not any(e.editable and e.id != element.id and not is_address(e, observation) for e in observation.elements)
+                asked = r"\b(?:enter|submit|send|search|find|look)\b" if alone else r"\b(?:enter|submit|send)\b"  # "find buses from … to …": one box of several is filled in, that sends nothing off
+                enter = bool(re.search(asked, _NOT_WANTED.sub(" ", said), re.IGNORECASE))  # else it could send the form off, and nobody asked for that
             done = str(self._execute("type_text", {"id": element.id, "text": text, "replace": bool(element.value), "enter": enter}, context, control))
             return self._from_the_list(element, text, control) or done if element.kind == "combobox" and element.value and not enter else done
         if action == "press":

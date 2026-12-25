@@ -26,6 +26,11 @@ class Proof(unittest.TestCase):
         self.assertTrue(proof.never_done("search for a bottle", ["NOT done: that number is not on the screen"], ""))
         self.assertEqual(proof.never_done("Search for a bottle here", ['typed "bottle" into edit \'Search\''], ""), "")
 
+    def test_who_asks_for_a_suggestion_chooses(self) -> None:
+        parts = ["book a bus from Udupi to Bangalore on 28 December", "list all the buses"]
+        self.assertEqual(proof.theirs_to_choose(parts, "book a bus …, list all the buses and suggest me the best seats"), parts[:1])
+        self.assertEqual(proof.theirs_to_choose(parts, "book the best seat in a bus and list all the buses"), [])  # there Sky chooses
+
     def test_chosen_only_in_words(self) -> None:
         for steps in ([], ["looked at the picture: C5 is free"], ["NOT done: that number is not on the screen", "waited"]):
             self.assertTrue(proof.only_said("choose the free locker in the lowest row", steps), steps)

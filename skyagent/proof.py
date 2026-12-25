@@ -80,6 +80,15 @@ def only_said(part: str, steps: Sequence[str]) -> bool:
     return bool(_HANDS.match(part)) and not any(not s.startswith(_NOT_A_STEP) for s in steps)
 
 
+_SUGGESTS = re.compile(r"\b(?:suggest|recommend|advise)\b", re.IGNORECASE)
+_TAKES = re.compile(rf"{_BEGIN}(?:book|reserve|buy|order|get|take)\b", re.IGNORECASE)
+
+
+def theirs_to_choose(parts: Sequence[str], goal: str) -> list[str]:
+    """"Book a bus … and suggest me the best seats": who asks for a suggestion wants to choose. So nothing is taken before they did."""
+    return [p for p in parts if _TAKES.match(p)] if _SUGGESTS.search(goal) else []
+
+
 def left_unsaved(typed: Sequence[str], label: str, before: str, now: str) -> bool:
     """Were these words typed into a form, and has the form gone with them, by a button that saves or sends nothing?"""
     if not typed or any(shown.search(label) for _, shown in _FAMILIES) or re.search(r"\b(?:next|continue|search|find|go|log ?in|sign ?in)\b", label, re.IGNORECASE):
