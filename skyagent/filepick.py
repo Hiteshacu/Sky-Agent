@@ -259,7 +259,7 @@ class FilePick(_Base):
             elif act.do == "page":
                 return self._run_job(act.where, control, steps) or self._needs_task_ai(act.where, sure=True)
             elif act.do == "keep":
-                if not (self._dialog()[1].value or "").strip():
+                if not self._dialog()[2].strip():
                     raise LookupError("no file is chosen yet. Say for example “select the latest screenshot”")
                 done.append("kept the file that stands there")
             elif act.do == "press":
@@ -313,7 +313,7 @@ class FilePick(_Base):
             for w in winapi.app_windows():
                 if w.process != "explorer.exe" or folder.name.lower() not in w.title.lower():
                     continue
-                if w.hwnd not in before or w.hwnd == winapi.root_window(winapi.foreground_window()):
+                if w.hwnd not in before or time.monotonic() > ends - 9 and w.hwnd == winapi.root_window(winapi.foreground_window()):  # usually a new window comes
                     winapi.focus_window(w.hwnd, timeout=1.5)
                     self._opened = w.hwnd
                     seen = self._until(lambda o: any(e.selected and names.plain(paths[0].stem) in names.plain(e.name) for e in o.elements), control, 5)[1]
@@ -324,34 +324,47 @@ class FilePick(_Base):
 
     # --------------------------------------------------- the window "Open"
 
-    def _dialog(self) -> tuple[screen.Observation, screen.Element]:
+    def _dialog(self) -> tuple[int, tuple[int, int], str, tuple[int, int] | None]:
+        """The window that asks for a file: its number, where its box is, what stands in it, where its button is."""
+        front = winapi.root_window(winapi.foreground_window())
+        front = self.host.target_window() if self.host.own_window(front) else front
+        if front and winapi.class_name(front) == DIALOG and (edit := winapi.box_in(front, int(NAME_BOX), "ComboBoxEx32")):  # at once; looking at the whole window takes seconds
+            self._expected = front
+            button = winapi.user32.GetDlgItem(front, int(OPEN_BUTTON))
+            return front, winapi.window_rect(edit).center, winapi.control_text(edit), winapi.window_rect(button).center if button else None
         now = self._observe()
         box = open_dialog(now)
         if box is None:
             raise LookupError("this window does not ask for a file")
         self._expected = now.window.hwnd
-        return now, box
+        press = next((e for e in now.elements if e.automation_id == OPEN_BUTTON and e.kind in ("button", "splitbutton")), None)
+        return now.window.hwnd, box.center, next((e.value for e in now.elements if e.automation_id == NAME_BOX and e.value), ""), press.center if press else None
 
     def _in_name_box(self, words: str, control: Control, enter: bool) -> None:
-        _, box = self._dialog()
-        self.host.point(*box.center)
-        inputs.click(*box.center, control)
+        _, (x, y), _, _ = self._dialog()
+        self.host.point(x, y)
+        inputs.click(x, y, control)
         inputs.press("ctrl+a", control)
         inputs.type_text(words, control)
-        control.sleep(0.15)
+        ends = time.monotonic() + 2
+        while self._dialog()[2].strip() != words and time.monotonic() < ends:  # Windows may still be finishing the word by itself
+            control.sleep(0.1)
         if enter:
             inputs.press("enter", control)
 
     def _dialog_folder(self, folder: Path, control: Control) -> str:
         self._in_name_box(str(folder), control, True)
-        control.sleep(0.6)
-        if open_dialog(self._observe()) is None:
+        ends = time.monotonic() + 3
+        while self._dialog_in_front() and self._dialog()[2].strip() == str(folder) and time.monotonic() < ends:  # empty again: it went there
+            control.sleep(0.1)
+        control.sleep(0.2)
+        if not self._dialog_in_front():
             raise Unverified(f"I went to {folder.name}, but the window for choosing the file is gone")
         return f"opened the folder {folder.name} in the window for choosing a file"
 
     def _give(self, paths: list[Path], wanted: Which | None, control: Control, take: bool) -> str:
         """The file into the window "Open". take: and press its button; else it only stands there, for "upload it"."""
-        hwnd = self._dialog()[0].window.hwnd
+        hwnd = self._dialog()[0]
         if not take or len(paths) > 1:
             self._dialog_folder(paths[0].parent, control)
             self._in_name_box(" ".join(f'"{p.name}"' for p in paths) if len(paths) > 1 else paths[0].name, control, take)
@@ -363,17 +376,16 @@ class FilePick(_Base):
         return f"chose the file {_told(paths, wanted)} in the window “Open”"
 
     def _dialog_press(self, control: Control) -> str:
-        now, box = self._dialog()
-        words = (box.value or "").strip(' "')
+        hwnd, _, words, button = self._dialog()
+        words = words.strip(' "')
         if not words:
             raise LookupError("no file is chosen yet. Say for example “select the latest screenshot”")
-        button = next((e for e in now.elements if e.automation_id == OPEN_BUTTON and e.kind in ("button", "splitbutton")), None)
         if button is None:
             inputs.press("enter", control)
         else:
-            self.host.point(*button.center)
-            inputs.click(*button.center, control)
-        self._dialog_closed(now.window.hwnd, control)
+            self.host.point(*button)
+            inputs.click(*button, control)
+        self._dialog_closed(hwnd, control)
         return f"gave “{words[:80]}” to the page"
 
     def _dialog_closed(self, hwnd: int, control: Control) -> None:

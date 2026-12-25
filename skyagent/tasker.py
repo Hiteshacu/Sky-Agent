@@ -1239,6 +1239,10 @@ class Tasker(_Base):
             elif re.match(r"\W*(?:always )?allow\b", label, re.IGNORECASE) and _WHERE_YOU_ARE.search(" ".join([observation.page_text[-3000:], *(e.name for e in observation.elements), *(x for _, x in observation.texts)])):
                 self._confirm(Risk(Level.ALLOW, "lets this website know where you are"))
                 self._focus_expected()
+            elif re.match(r"\W*(?:always )?allow\b", label, re.IGNORECASE) and re.search(r"\bwants to\W*$", observation.window.title, re.IGNORECASE):  # the browser asks: camera, notes, other apps …
+                wants = " ".join(x for _, x in observation.texts)[:120]
+                self._confirm(Risk(Level.ALLOW, f'clicks "{label[:60]}" for a website that wants to{f": {wants}" if wants else " use something of this PC"}'))
+                self._focus_expected()
             elif _COMMITS.search(label) and safety.for_click(element).level == Level.NONE:
                 self._confirm(Risk(Level.ALLOW, f'clicks "{label[:80]}"'))
                 self._focus_expected()

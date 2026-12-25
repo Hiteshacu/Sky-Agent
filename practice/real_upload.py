@@ -77,6 +77,7 @@ def told(): return state.get("log", [])
 def seen():
     now = screen.observe(None)
     print("       window:", now.window.title[:60], now.window.class_name, now.window.process)
+    print("       texts:", [t for _, t in now.texts][:12], "| boxes:", [(e.kind, e.value, e.editable) for e in now.elements if e.automation_id == "1148"])
     print("       seen:", [(e.kind, e.name[:30], e.automation_id, (e.value or "")[:40], e.selected, e.rect.left, e.rect.top) for e in now.elements][-45:])
     return now
 
@@ -183,12 +184,18 @@ say("select the third latest screenshot", lambda r: any(e.selected and "Screensh
 say("go to screenshots in the file explorer and select the second latest screenshot", lambda r: any(e.selected and "Screenshot (7)" in e.name for e in screen.observe(None).elements))
 picture("explorer")
 
-print("\n== a page asks where the user is (only looked at)")
+print("\n== a page asks where the user is")
 program = edge("/where", "Places")
-agent.run("click on use my current location", Control())
-time.sleep(2)
+
+
+def look(shown):
+    print("       it saw:", shown[shown.index("SCREEN:"):][:900].replace("\n", " / "))
+    return step("click", "Allow this time")(shown)
+
+
+mind.answers = [step("click", "Use my current location"), look, {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}, {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}]
+say("open the cinemas here, use my current location and tell me which one is the nearest", lambda r: any(re.search(r"^(?:KNOWS|NO [23])", w.title) for w in winapi.app_windows()))  # 1 is "not allowed"; 2 and 3: allowed, but this computer has no place
 picture("location")
-seen()
 print("       windows:", [(w.title[:40], w.class_name) for w in winapi.app_windows()][:8])
 end(program)
 print(f"\n{count - len(faults)} of {count} right")

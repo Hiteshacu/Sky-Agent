@@ -46,6 +46,8 @@ _declare(user32.AttachThreadInput, BOOL, DWORD, DWORD, BOOL)
 _declare(user32.EnumWindows, BOOL, WNDENUMPROC, wintypes.LPARAM)
 _declare(user32.EnumChildWindows, BOOL, HWND, WNDENUMPROC, wintypes.LPARAM)
 _declare(user32.SendMessageTimeoutW, wintypes.LPARAM, HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT, ctypes.c_void_p)
+_declare(user32.GetDlgCtrlID, INT, HWND)
+_declare(user32.GetDlgItem, HWND, HWND, INT)
 _declare(user32.WindowFromPoint, HWND, wintypes.POINT)
 _declare(user32.ScreenToClient, BOOL, HWND, ctypes.POINTER(wintypes.POINT))
 _declare(user32.GetCursorPos, BOOL, ctypes.POINTER(wintypes.POINT))
@@ -263,6 +265,21 @@ def children(hwnd: int) -> list[int]:
 
     user32.EnumChildWindows(hwnd, collect, 0)
     return found
+
+
+def control_text(hwnd: int) -> str:
+    """What stands in a box of another program, asked from the box itself. Nothing if it does not answer."""
+    buffer, size = ctypes.create_unicode_buffer(4096), ctypes.c_size_t()
+    user32.SendMessageTimeoutW(hwnd, 0x000D, 4096, ctypes.addressof(buffer), 2, 1000, ctypes.byref(size))  # WM_GETTEXT
+    return buffer.value
+
+
+def box_in(hwnd: int, control: int, name: str) -> int:
+    """The box to write in that belongs to a numbered field of a window, such as "File name" in the window "Open"."""
+    for child in children(hwnd):
+        if class_name(child) == name and user32.GetDlgCtrlID(child) == control:
+            return next((c for c in children(child) if class_name(c) == "Edit"), 0)
+    return 0
 
 
 def monitor_rect_for_window(hwnd: int) -> Rect:
