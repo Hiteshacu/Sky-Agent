@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 from . import names, safety, screen
+from .providers import PROVIDERS
 from .winapi import Rect
 
 if TYPE_CHECKING:
@@ -71,6 +72,8 @@ class Seen:
 def can_see(mind: TaskBrain) -> bool:
     """Does this AI take pictures? One that is not known is tried once, if the user chose it by its name."""
     model = getattr(mind, "model", "")
+    if not getattr(mind, "exact", True) and (offered := PROVIDERS.get(mind.service)) and model in offered.models and any(m not in _blind for m in offered.seeing):
+        return True  # chosen by itself: a picture goes to the one of the same service that sees
     return bool(model) and model not in _blind and (bool(_SEEING.search(model)) or mind.exact or mind.service == "own")
 
 

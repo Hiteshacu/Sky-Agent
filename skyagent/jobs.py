@@ -19,6 +19,10 @@ _BEGINS = re.compile(r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:
 _MORE = re.compile(r"\b(?:cheapest|lowest|fastest|earliest|latest|best|tell me|sort|filter|select|choose|check|compare|after|before \d|under|below)\b", re.IGNORECASE)
 
 
+_MINE = re.compile(r"^(?:(?:please|okay|ok|so|now)[\s,]+)*(?:how (?:much|many)|what|when|where|which)\b.{0,60}?\b(?:my|this|here)\b", re.IGNORECASE)
+_ACCOUNT = re.compile(r"^(?:(?:please|okay|ok|so|now|sky|can you|could you|i (?:want|need|would like) (?:you )?to)[\s,]+)*(?:cancel|renew|reschedule|upgrade|downgrade|unsubscribe|recharge|track|return|pay|end|stop) (?:from )?(?:my|our|this|the) (?:[\w-]+ ){0,3}?"
+                      r"(?:membership|subscription|plan|booking|reservation|appointment|order|ticket|trial|parcel|package|shipment|bill|phone|mobile|sim|insurance|policy|book|item|account|service|contract|newsletter|visit)s?\b", re.IGNORECASE)
+_TAKEN = frozenset("download open save click pay print send add cancel book renew track copy put write".split())
 _PLACE = re.compile(r"^(?:in|on|from) (?:this|the|that) (?:\w+ ){0,2}?\w+(?:,\s*|\s+)", re.IGNORECASE)  # "in this table, mark ..."
 # What makes one instruction more than one action: things to be filled in, and a second action.
 _NAMED = re.compile(r"\b(?:called|named|titled|with the (?:name|title|number|date|time|text|price))\b", re.IGNORECASE)
@@ -110,6 +114,26 @@ def for_a_site(text: str) -> bool:
     return bool(apps.site_name(m["site"]) or apps.site_name(first)) or "." in first.strip(".")
 
 
+_NOT_THERE = frozenset("name email mail address phone number password birthday favourite favorite latest newest about does come much many when where what which there here have this that with your from".split())
+
+
+def on_the_page(text: str, shown: str) -> bool:
+    """A question about something of the user ("where is my parcel, the number is ..."), while the page for it is open:
+    then the answer is found there, and not in the head of an AI."""
+    if not _MINE.match(text) or not re.search(r"\bmy\b", text, re.IGNORECASE):
+        return False
+    there = {w.rstrip("s") for w in re.findall(r"[^\W\d_]{4,}", shown.lower())}
+    return any(w.rstrip("s") in there for w in re.findall(r"[^\W\d_]{4,}", text.lower()) if w not in _NOT_THERE)
+
+
+_SEARCH_THEN = re.compile(r"^(?:please |can you |could you )*(?:search|look) for (?P<what>.+?),? (?:and|then|and then) (?P<verb>[a-z]+) (?:me )?(?:all |only )?(?:the ones?|those|them|it|the (?:first|second|third|last|cheapest|best|nearest|newest|latest))\b", re.IGNORECASE)
+
+
+def search_then_act(text: str) -> bool:
+    """"Search for python jobs and save the ones ...": what is found is worked with. Not if it names Google or the web."""
+    return bool(_SEARCH_THEN.match(text)) and not re.search(r"\b(?:google|web|internet|online|bing|youtube)\b", text, re.IGNORECASE)
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
@@ -121,6 +145,8 @@ def is_job(text: str) -> bool:
         return True
     if media.elsewhere(text) or _READ_THEN_ANSWER.match(text) or _FIND_THEN_ACT.match(text):
         return True
+    if _ACCOUNT.match(text):
+        return True  # "cancel my membership here, it costs too much"
     if len(words) < 5 or _ONLY_SEARCH.match(text) and not re.search(r"\b(?:and|then)\b", text, re.IGNORECASE):
         return False
     if _NOT_HERE.search(text) or _TELLS.match(text):
@@ -130,6 +156,8 @@ def is_job(text: str) -> bool:
     if commands is not None:  # clear commands, unless a part was only made to fit, or more is wanted than the prepared way gives
         ways = {c.action for c in commands}
         return bool(_GOAL.search(text)) and (len(commands) > 1 and bool(ways & {"turn", "do_shown"}) or bool(ways & {"bus_search", "visit_site"}) and bool(_MORE.search(text)))
+    if _MINE.match(text) and any(m["verb"].lower() in _TAKEN for m in _THEN.finditer(text)):
+        return True  # "how much is my electricity bill, and download the one for November"
     if talk.clearly(text) and not begins:
         return False
     acts = _acts(_PLACE.sub("", talk.bare_instruction(text)))

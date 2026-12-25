@@ -40,6 +40,7 @@ _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
+BUDGET = 1200  # words Nemotron may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
 _NOT_FOR_WORDS = re.compile(r"image|imagine|audio|realtime|video|voice|embed|transcri|tts|moderation|search|instruct|build|codex", re.IGNORECASE)
 _found: tuple[float, list[str]] = (-1e9, [])
@@ -226,7 +227,8 @@ class TaskBrain:
         why = "no answer"
         others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS and not self.exact else ()
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
-        waiting = list(dict.fromkeys((self.model, *(m for m in others if not shows or m in providers.PROVIDERS[self._service].seeing))))
+        blind = shows and not self.exact and self._service in providers.PROVIDERS and self.model not in providers.PROVIDERS[self._service].seeing
+        waiting = list(dict.fromkeys((*(() if blind else (self.model,)), *(m for m in others if not shows or m in providers.PROVIDERS[self._service].seeing)))) or [self.model]
         gone = 0  # models this service does not know (any more)
         tried: set[str] = set()
         while waiting:
@@ -414,7 +416,9 @@ def _extras(service: str, refused: int, deep: bool, most: int) -> dict[str, Any]
     if service in ("openai", "grok"):  # they think first unless they are told how much
         return {"max_completion_tokens": most + THOUGHTS, **({"reasoning_effort": "medium" if deep else "low"} if refused == 0 else {})} if refused < 2 else {"max_tokens": most + THOUGHTS}
     if refused == 0:
-        effort = {"reasoning_effort": "medium" if deep else "none"} if service == "own" else {}  # Ollama and LM Studio know only this switch
+        effort: dict[str, Any] = {"reasoning_effort": "medium" if deep else "none"} if service == "own" else {}  # Ollama and LM Studio know only this switch
+        if service == "nvidia" and deep:  # measured: the same right program after 2.3 s instead of 8 s, or of 45 s when it thinks in circles
+            effort = {"reasoning_budget": BUDGET}
         return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}, **effort}
     if refused == 1:
         return {"temperature": 0, "max_tokens": most + THOUGHTS}

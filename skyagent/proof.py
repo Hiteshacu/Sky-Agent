@@ -28,6 +28,7 @@ _WHOLE = {"g": ("kg", 1000.0), "gram": ("kg", 1000.0), "grams": ("kg", 1000.0), 
 _SEARCH = re.compile(rf"{_BEGIN}(?:search|look up)\b", re.IGNORECASE)
 _RULE = re.compile(r"^\W*(?:please )?(?:do not|don['’]?t|dont|never|without|not)(?: ever| yet)? (?P<verb>\w+)", re.IGNORECASE)
 _COMMITS = re.compile(r"\b(?:add|buy|order|pay|book|purchase|checkout|check out|proceed|submit|hand|finish|send|post|publish|share|reply|forward|delete|remove|erase|empty|save|sign|subscribe|confirm|apply|ok|yes|allow|continue|next|done|accept)", re.IGNORECASE)
+_NO_OBJECT = frozenset("the any anything something yet now for them this that these those and you all until before after unless from with".split())
 _COUNTED = re.compile(r"\b(?:question|q|page|step|part|slide|item|task|exercise|problem|lesson|section|record|image|photo)\W{0,2}(\d{1,4}) ?(?:of|/) ?(\d{1,4})\b", re.IGNORECASE)
 _ONWARD = re.compile(r"^\W*(?:(?:and|then|also|please|now)\W+)*(?:(?:go|move|continue|proceed|get|advance|click|press)(?: on)?(?: to)?(?: the)? next|next)\b", re.IGNORECASE)
 
@@ -54,10 +55,120 @@ def surely_kept(rule: str, steps: Sequence[str]) -> bool:
     return not any(_COMMITS.search(label) or any(ord(c) > 0x24F and c.isalpha() for c in label) or enter_does_it and "enter" in label.lower().split() for label in pressed)
 
 
+_BOOKS = re.compile(rf"{_BEGIN}(?:book|reserve)\b(?! ?mark)", re.IGNORECASE)
+_BOOKED = re.compile(r"\b(?:pay(?:ment)?|check ?out|confirm(?:ed|ation)?|booked|reserved|reservation (?:is|number|id)|booking (?:id|number|ref\w*|summary|details)|passengers?(?: details)?|thank you|request (?:sent|received)|place (?:the |your )?order|total|see you)\b", re.IGNORECASE)
+
+
+_CLAIMS = re.compile(r"\b(?P<been>(?:(?:is|are|was|were|has been|have been) (?:now |successfully )*)?)(?:successfully )?(?P<did>booked|reserved|bought|purchased|ordered|paid)\b(?! by\b)", re.IGNORECASE)
+_PAY_BUTTON = re.compile(r'button "(?P<label>[^"]*\b(?:pay|check ?out|place (?:the |your |my )?order|buy now)\b[^"]*)"', re.IGNORECASE)
+
+
+def not_paid_yet(result: str, shown: str) -> str:
+    """"1 ticket booked", and the page still waits at "Pay ₹150": then it is not booked, whatever the AI says."""
+    waits = _PAY_BUTTON.search(shown)
+    if waits is None or not _CLAIMS.search(_NOT_SO.sub(" ", result)) or re.search(r"\bnot (?:yet )?(?:booked|paid|ordered|reserved)\b", result, re.IGNORECASE):
+        return result
+    told = _CLAIMS.sub(lambda m: f"{'are' if re.match('are|were|have', m['been'], re.IGNORECASE) else 'is'} not {m['did']} yet" if m["been"] else "chosen", result)
+    return f"{told.rstrip(' .')}. Nothing is booked or paid yet: the page waits at “{waits['label'][:40]}”, and that step is yours."
+
+
+def forbidden(rules: Sequence[str], label: str) -> str:
+    """The rule that a click on this button would break: "do not apply" and "Apply at Birch Data". "" if none."""
+    words = re.findall(r"[^\W\d_]+", label.lower())
+    for rule in rules:
+        m = _RULE.match(rule)
+        if m is None:
+            continue
+        verb = m["verb"].lower()
+        about = [w for w in re.findall(r"[^\W\d_]{3,}", rule[m.end():].lower()) if w not in _NO_OBJECT]
+        same = any(w == verb or len(verb) > 3 and w in (verb + "s", verb + "ing", verb + "ed", verb.rstrip("e") + "ing") for w in words[:3])
+        if same and (_COMMITS.match(verb) or not about or any(w in words or w.rstrip("s") in words for w in about)):
+            return rule
+    return ""
+
+
+def found_there(searched: str, shown: Sequence[str]) -> bool:
+    """Does something on the screen carry the words that were searched for? The word in the search box itself is not in ``shown``."""
+    words = [w.rstrip("s") for w in re.findall(r"[^\W\d_]{3,}", searched.lower())]
+    return bool(words) and any(all(w in name.lower() for w in words) for name in shown)
+
+
+def shorter_search(searched: str, asked: str) -> str:
+    """"eggs dozen 12 pieces" found nothing: "eggs", the first word of it that the user said and that is no amount. "" if it was that short already."""
+    said = set(re.findall(r"[^\W\d_]{3,}", asked.lower()))
+    words = [w for w in re.findall(r"[^\W\d_]{3,}", searched.lower()) if w in said and w not in _COUNTS and w not in _NO_THING]
+    return words[0] if words and len(searched.split()) > 1 else ""
+
+
+_NO_THING = frozenset("dozen pieces piece pack packs litre litres liter liters kilo kilos gram grams the and for with some cheap cheapest best new".split())
+_UNITS = {"litre": ("l", 1.0), "liter": ("l", 1.0), "l": ("l", 1.0), "ml": ("l", 0.001), "kg": ("kg", 1.0), "kilo": ("kg", 1.0), "kilogram": ("kg", 1.0), "g": ("kg", 0.001), "gram": ("kg", 0.001),
+          "piece": ("pieces", 1.0), "pc": ("pieces", 1.0), "dozen": ("pieces", 12.0)}  # fmt: skip
+_WANTED_AMOUNT = re.compile(r"\b(?P<n>\d+(?:\.\d+)?|half a|an?|one|two|three|four|five|six) ?(?P<unit>litre|liter|l|ml|kg|kilo|kilogram|g|gram|dozen|piece)s? (?:of )?(?P<thing>[^\W\d_]{3,})", re.IGNORECASE)
+_SIZE = r"(\d+(?:\.\d+)?) ?(litre|liter|l|ml|kg|kilo|g|gram|piece|pc)s?\b"
+
+
+def _amounts(asked: str) -> list[tuple[str, str, float, str]]:
+    """(the words, "l", 2.0, "milk") for each "2 litres of milk"."""
+    found = []
+    for m in _WANTED_AMOUNT.finditer(asked):
+        kind, size = _UNITS[m["unit"].lower()]
+        n = m["n"].lower()
+        found.append((m[0], kind, (0.5 if n == "half a" else float(n) if n[0].isdigit() else float(_COUNTS[n])) * size, m["thing"].lower().rstrip("s")))
+    return found
+
+
+_COUNTER = re.compile(r'text "([^"\n]+)"[^\n]*?button "(?:less|fewer|decrease|minus|remove one|[−–-])[^"\n]*"\s+(\d{1,3})\s+\[', re.IGNORECASE)
+
+
+def amount_off(part: str, shown: str) -> str:
+    """"2 litres of milk", and in the basket stand "1 × Milk 1 l" and "1 × Milk 500 ml": that is 1.5 l. Only where "×" says how many there are."""
+    if "×" not in shown:  # no basket is open: the numbers between minus and plus tell it as well
+        shown = "\n".join(f"{m[2]} × {m[1]}" for m in _COUNTER.finditer(shown))
+    for words, kind, much, thing in _amounts(part):
+        have = 0.0
+        for line in re.finditer(rf"\b(\d+) ?[×x] ?([^\n\"“”×|]*)", shown, re.IGNORECASE):
+            if thing in line[2].lower() and (size := re.search(_SIZE, line[2], re.IGNORECASE)) and _UNITS[size[2].lower()][0] == kind:
+                have += int(line[1]) * float(size[1]) * _UNITS[size[2].lower()][1]
+        if have and abs(have - much) > 0.001:
+            return f"in the basket is {have:g} {kind} of {thing}, and the TASK says {words} = {much:g} {kind}: change the number there"
+    return ""
+
+
+def same_thing(asked: str, line: str) -> bool:
+    """Is this line another pack of what is asked for? "2 litres of milk" and "Milk 500 ml"."""
+    return any(kind == _UNITS[size[2].lower()][0] and thing in line.lower() for _, kind, _, thing in _amounts(asked) for size in re.finditer(_SIZE, line, re.IGNORECASE))
+
+
+def packs(asked: str, labels: Sequence[str]) -> dict[str, tuple[int, str]]:
+    """How many of which pack make "a dozen eggs" and "2 litres of milk": {"Eggs, 12 pieces": (1, "a dozen eggs"), "Milk 1 l": (2, …)}. The fewest packs."""
+    found: dict[str, tuple[int, str]] = {}
+    for words, kind, much, thing in _amounts(asked):
+        fits = []
+        for label in dict.fromkeys(labels):
+            size = re.search(_SIZE, label, re.IGNORECASE)
+            if size is None or thing not in label.lower() or _UNITS[size[2].lower()][0] != kind or len(label) > 60:
+                continue
+            times = much / (float(size[1]) * _UNITS[size[2].lower()][1])
+            if times >= 1 and abs(times - round(times)) < 0.001:
+                fits.append((round(times), label))
+        if fits:
+            found[min(fits)[1]] = (min(fits)[0], words)
+    return found
+
+
 def never_done(part: str, steps: Sequence[str], shown: str) -> str:
     """What is missing for "save it as a draft" if nothing was pressed that could save it and nothing says that it is saved; else ""."""
     if _SEARCH.match(part) and not any(not s.startswith(_NOT_A_STEP) for s in steps):
         return "nothing was searched for yet"
+    if _BOOKS.match(part) and not _BOOKED.search(" ".join(_NOT_SO.sub(" ", _TYPED.sub(" ", s)) for s in (*(s for s in steps if not s.startswith(_NOT_A_STEP)), shown.partition("address bar:")[2].partition("\n")[2] or shown))):
+        return "nothing on the screen says that it is booked, and it is not at the payment yet. Go on with the next step there"
+    if (m := _SWITCH.match(part)) and (m["first"] or m["last"] or (m["other"] or "").lower() in ("enable", "activate", "disable", "deactivate")):  # "switch off the newsletter"
+        want = (m["first"] or m["last"]).lower() if m["verb"] else "on" if m["other"].lower() in ("enable", "activate") else "off"
+        by_name = r"\b(?:turn|switch|disable|deactivate|unsubscribe|stop|mute|enable|activate|allow|on|off)\b"
+        if not any(f" is {want} now" in s or any(re.search(by_name, label, re.IGNORECASE) for label in _CLICKED.findall(s)) for s in steps if not s.startswith(_NOT_A_STEP)) and f"({want})" not in shown:
+            return f"no step switched anything {want}: open the part of the settings where it stands"
+    if off := amount_off(part, shown):
+        return off
     family = next((f for f in _FAMILIES if f[0].match(part)), None)
     if family is None:
         return ""
@@ -190,6 +301,96 @@ def nearer_left(part: str, note: str, done: str) -> str:
     return ""
 
 
+def farther(asked: str, lines: list[str], number: int) -> str:
+    """The control with this number belongs to a farther place, while a nearer one has something free. For "the nearest", before it is clicked."""
+    if not re.search(r"\b(?:nearest|closest)\b", asked, re.IGNORECASE):
+        return ""
+    at = next((i for i, line in enumerate(lines) if f"[{number}]" in line), -1)
+    own = [m for line in lines[max(0, at - 2) : at + 1][::-1] if at >= 0 for m in _AWAY.finditer(line) if m["unit"] != "m" or re.match(r"\s*(?:away|from)\b", line[m.end():], re.IGNORECASE)]
+    free = next((x for x in by_distance(lines) if not _NOT_FREE.search(x[1])), None)
+    if not own or free is None:
+        return ""
+    unit, far = own[0]["unit"].lower(), float(own[0]["n"].replace(",", "."))
+    far *= 1.609 if unit.startswith("mi") else 0.001 if unit == "m" or unit.startswith("met") else 1.0
+    return f"this is {own[0][0]} away. Nearer, and with something free: {free[1]}" if far > free[0] + 0.001 else ""
+
+
+_COUNTS = {"a": 1, "an": 1, "one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_HOW_MANY = re.compile(rf"\b(?P<n>\d{{1,2}}|{'|'.join(_COUNTS)}) (?:(?!and\b|the\b)[\w-]+ ){{0,2}}?(?:tickets?|seats?)\b", re.IGNORECASE)
+
+
+_BOUND = re.compile(r"\b(?P<how>less than|fewer than|under|below|at most|no more than|not more than|up to|maximum(?: of)?|max|more than|over|above|at least|minimum(?: of)?) (?P<sign>₹|\$|€|£)? ?(?P<n>\d[\d,]*(?:\.\d+)?)(?: (?P<unit>[a-z]+))?", re.IGNORECASE)
+_UPWARD = re.compile(r"more than|over|above|at least|min", re.IGNORECASE)
+_OPEN_BOUND = re.compile(r"less than|fewer than|under|below|more than|over|above", re.IGNORECASE)
+
+
+def beyond_limit(asked: str, at: tuple[int, int], texts: Sequence[tuple[tuple[int, int], str]]) -> str:
+    """"The ones for less than 3 years of experience", and beside this button stands "5 to 8 years". ``at``: the middle of the
+    button, ``texts``: what is written, and the middle of it. Only if one text of that kind is clearly the nearest, and surely does not fit."""
+    for limit in _BOUND.finditer(asked):
+        if re.search(r"\b(?:no|not) $", asked[:limit.start()], re.IGNORECASE):
+            continue
+        most, unit, sign = float(limit["n"].replace(",", "")), (limit["unit"] or "").lower().rstrip("s"), limit["sign"]
+        if not sign and len(unit) < 2:
+            continue
+        number = r"(\d[\d,]*(?:\.\d+)?)"
+        has = re.compile(rf"{re.escape(sign)} ?{number}(?: ?(?:to|-|–) ?{re.escape(sign)}? ?{number})?" if sign else rf"\b{number}(?: ?(?:to|-|–) ?{number})? {re.escape(unit)}s?\b", re.IGNORECASE)
+        near = sorted(((abs(x - at[0]) * 0.1 + abs(y - at[1]), m) for (x, y), text in texts if len(found := list(has.finditer(text))) == 1 for m in found), key=lambda f: f[0])
+        if not near or near[0][0] > 150 or len(near) > 1 and near[1][0] < near[0][0] * 1.5 + 4:
+            continue
+        low, high = (float(v.replace(",", "")) for v in (near[0][1][1], near[0][1][2] or near[0][1][1]))
+        shut = _OPEN_BOUND.match(limit["how"]) and not re.search(r"\b(?:no|not) more than", limit["how"], re.IGNORECASE)
+        wrong = (high <= most if shut else high < most) if _UPWARD.match(limit["how"]) else (low >= most if shut else low > most)
+        if wrong:
+            return f"“{near[0][1][0]}” stands beside it, and the TASK says “{limit[0]}”"
+    return ""
+
+
+def how_many(asked: str) -> int:
+    """"Book a ticket": one. 0 if the number is not said ("book tickets")."""
+    m = _HOW_MANY.search(asked)
+    return (int(m["n"]) if m["n"].isdigit() else _COUNTS[m["n"].lower()]) if m else 0
+
+
+SEAT = re.compile(r"\W*(?P<row>[A-Z]{1,2})[ -]?(?P<nr>\d{1,2})\W*")
+_SCREEN = re.compile(r"\b(?:screen|stage)\b", re.IGNORECASE)
+_OWN_SEAT = re.compile(r"\b(?:cheap\w*|lowest|seats? (?:number )?[A-Z]{0,2} ?\d|front row|first row|last row|back row|corner|aisle|recliners?)\b|\b(?!(?:a|an|one)\b)[A-Z]\d{1,2}\b", re.IGNORECASE)
+
+
+def best_seats(asked: str, places: Sequence[tuple[str, int, int]], texts: Sequence[tuple[str, int]], count: int) -> list[str]:
+    """In a cinema or hall: the free seats that see best, next to each other, in the middle of a row and a little behind the centre.
+    ``places``: (name, x, y) of what can be clicked, ``texts``: (words, y). [] if this is no such plan, or the user said which seat."""
+    seats = [(name, m["row"], x, y) for name, x, y in places if (m := SEAT.fullmatch(name))]
+    rows: dict[str, list[tuple[int, int, str]]] = {}
+    for name, row, x, y in seats:
+        rows.setdefault(row, []).append((x, y, name))
+    screen = [y for words, y in texts if _SCREEN.search(words) and len(words) < 40]
+    if len(seats) < 12 or len(rows) < 3 or count < 1 or not screen or _OWN_SEAT.search(asked):
+        return []
+    high = {row: sum(y for _, y, _ in there) / len(there) for row, there in rows.items()}
+    front, back = (max(high.values()), min(high.values())) if screen[-1] > max(high.values()) else (min(high.values()), max(high.values()))
+    if screen[-1] == front or front == back or min(high.values()) <= screen[-1] <= max(high.values()):
+        return []  # the screen is not at one end: no plan that I understand
+    left, right = min(x for _, _, x, _ in seats), max(x for _, _, x, _ in seats)
+    step = min((b[0] - a[0] for there in rows.values() for a, b in zip(sorted(there), sorted(there)[1:]) if b[0] > a[0]), default=0)
+    best: list[tuple[float, list[str]]] = []
+    for row, there in rows.items():
+        there.sort()
+        for i in range(len(there) - count + 1):
+            block = there[i : i + count]
+            if any(b[0] - a[0] > step * 1.5 for a, b in zip(block, block[1:])):
+                continue  # a taken one or an aisle is between them
+            aside = abs((block[0][0] + block[-1][0]) / 2 - (left + right) / 2) / max(1, right - left)
+            best.append((aside + 0.5 * abs((high[row] - front) / (back - front) - 0.6), [name for *_, name in block]))
+    return min(best)[1] if best else []
+
+
+def other_count(asked: str, label: str) -> str:
+    """The button "2 seats" for "book a ticket"."""
+    wanted, m = how_many(asked), re.fullmatch(r"\W*(\d{1,2}) (?:tickets?|seats?|persons?|people|adults?)\W*", label, re.IGNORECASE)
+    return f"the user asked for {wanted}, and this is {m[1]}" if wanted and m and int(m[1]) != wanted else ""
+
+
 _LOWEST_PRICE = re.compile(r"\bcheapest\b|\blowest (?:price|fare|cost)\b|\bleast expensive\b", re.IGNORECASE)
 _CONDITION = re.compile(r"\b(?:that|which|who|with|without|within|under|over|above|below|before|after|except|but|not|only|least|most|if|second|third)\b", re.IGNORECASE)
 _WITH_SIGN = re.compile(r"(?P<sign>₹|\$|€|£) ?(?P<number>\d[\d,]*(?:\.\d+)?)")
@@ -271,12 +472,30 @@ def ranked(rows: Mapping[str, str], goal: str) -> str:
 
 
 _FOR_A_NUMBER = re.compile(r"\b(?:price|amount|quantity|qty|number of|how many|how much|total|cost|weight|age)\b", re.IGNORECASE)
+_CLOCK = re.compile(r"(?:at )?\d{1,2}(?:[:.]\d{2})? ?(?:[ap]\.?m\.?|o'clock|uhr)?", re.IGNORECASE)
 _NUMBERS = re.compile(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|hundred|none|zero|half)\b", re.IGNORECASE)
 
 
 def wrong_box(label: str, text: str) -> bool:
     """A name in the box "Price per kg": the box beside it was meant."""
+    if re.search(r"\b(?:date|day|when|check.?(?:in|out))\b", label, re.IGNORECASE) and not re.search(r"\b(?:time|hour)", label, re.IGNORECASE) and _CLOCK.fullmatch(text.strip()) and not text.strip().isdigit():
+        return True  # "7:30 pm" in the box "Date"
     return bool(_FOR_A_NUMBER.search(label)) and not _NUMBERS.search(text)
+
+
+def in_range(text: str, options: Sequence[str]) -> str:
+    """"25" in the list "Under 18 | 18 to 60 | Over 60": the one option it belongs to, or ""."""
+    if not re.fullmatch(r"\d{1,6}", text.strip()):
+        return ""
+    n, fits = int(text), []
+    for o in options:
+        if m := re.fullmatch(r"\D{0,3}(\d+) ?(?:-|–|to|until|bis) ?(\d+)\D*", o.strip(), re.IGNORECASE):
+            fits += [o] if int(m[1]) <= n <= int(m[2]) else []
+        elif m := re.fullmatch(r"(?:under|below|less than|up to) (\d+)\D*", o.strip(), re.IGNORECASE):
+            fits += [o] if n < int(m[1]) or n == int(m[1]) and o.strip().lower().startswith("up to") else []
+        elif m := re.fullmatch(r"(?:over|above|more than|older than) (\d+)\D*|(\d+) ?(?:\+|and (?:over|above|older|more)|or (?:over|above|older|more))\D*", o.strip(), re.IGNORECASE):
+            fits += [o] if m[1] and n > int(m[1]) or m[2] and n >= int(m[2]) else []
+    return fits[0] if len(fits) == 1 else ""
 
 
 def per_unit(text: str) -> str:

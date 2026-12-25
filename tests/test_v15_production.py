@@ -161,7 +161,7 @@ class Choice(unittest.TestCase):
         self.assertFalse([m for m in providers.models(settings.other_keys()) if m.startswith(("claude", "openai", "grok"))])
 
     def test_nemotron_is_the_one_the_owner_named(self) -> None:
-        self.assertEqual(providers.PROVIDERS["nvidia"].models[0], "nvidia/nemotron-3.5-super-vl-120b-a12b")
+        self.assertEqual(providers.PROVIDERS["nvidia"].models[0], "nvidia/nemotron-3.5-lightning-30b-a3b")
 
 
 class SavedSettings(unittest.TestCase):

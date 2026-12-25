@@ -11,10 +11,11 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass, field
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, coder, dates, eyes, filepick, followups, inputs, jobs, knowhow, localai, modes, names, planning, proof, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, eyes, filepick, followups, inputs, jobs, knowhow, localai, modes, names, pickout, planning, proof, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -137,7 +138,7 @@ _NEAR_HOW = ("\n(Nearest: let the page sort by distance, or compare the kilometr
 _WHEN_NOW = re.compile(r"\b(?:tickets?|shows?|showtimes?|movies?|films?|cinemas?|theat(?:re|er)s?|tonight|now|today|open (?:now|until)|next (?:bus|train|flight|show|slot))\b", re.IGNORECASE)
 _WHERE_YOU_ARE = re.compile(r"\b(?:your|current|precise|device) location\b|\bwhere you are\b", re.IGNORECASE)
 _COMMITS = re.compile(r"\b(?:book now|reserve|rsvp|place (?:the |my |your )?order|proceed to (?:pay\w*|check\s?out|book)|continue to pay\w*|complete (?:the |my |your )?(?:booking|order|purchase|payment)|"
-                      r"apply now|submit|register|enrol+|sign up|create (?:an? |my )?account|start (?:my |your )?(?:free )?trial|i agree|donate|bid|recharge|top ?up)\b", re.IGNORECASE)  # fmt: skip
+                      r"apply (?:now|at|for|to)|easy apply|submit|register|enrol+|sign up|create (?:an? |my )?account|start (?:my |your )?(?:free )?trial|i agree|donate|bid|recharge|top ?up)\b", re.IGNORECASE)  # fmt: skip
 # Words for one and the same thing. A button with one of them is only for a task that names that thing too.
 _SAME_THING = tuple(re.compile(rf"\b(?:{words})\b", re.IGNORECASE) for words in (
     r"pay\w*|purchas\w*|buy\w*|check\s?out|orders?|ordering|donat\w*|recharg\w*|top ?up|bid|subscrib\w*|trial",
@@ -234,6 +235,11 @@ def view(observation: screen.Observation, words: list[screen.Element], whole: bo
         inside = [e.rect for e, _ in parts_of_page[i]]
         code[line, len(code)] = Rect(min(r.left for r in inside), min(r.top for r in inside), max(r.right for r in inside), max(r.bottom for r in inside))
     things = [(e, live) for e, live in things if e.kind not in _PLAIN or not any(r.contains(*e.center) for r in code.values())]
+    # The "2" between minus and plus: too short to be a word to click, and the one thing that says how many there are.
+    counts = [(rect, text.strip()) for rect, text in observation.texts if re.fullmatch(r"\d{1,3}", text.strip())]
+    if len(counts) <= 40:
+        things += [(screen.Element(-1, "text", text, rect), False) for rect, text in counts
+                   if not any(_within(rect, e.rect) or e.kind in _PLAIN and names.plain(e.name) == text and e.rect.contains(*rect.center) for e, _ in things) and not any(r.contains(*rect.center) for r in code.values())]
     things += [(screen.Element(-1, _CODE_LINE, line, r), False) for (line, _), r in code.items()]
     things = [(e, live) for e, live in things if not any(o is not e and o.name == e.name and e.name and o.kind != "text" and _within(e.rect, o.rect) for o, _ in things)]
     rows = _in_rows(things)
@@ -266,7 +272,7 @@ def view(observation: screen.Observation, words: list[screen.Element], whole: bo
         result.lines.append(line)
     more = next((n for n, e in result.numbered.items() if _MORE.fullmatch(e.name.strip()) and not e.editable), None)
     result.whole = result.whole and more is None
-    if whole and more:
+    if whole and more and not any(e.kind == "dialog" for e in result.numbered.values()):  # in a window over the page "Next" is a step, and no list
         result.lines.append(f'The list goes on: [{more}] "{result.numbered[more].name[:40]}" shows more of it. Note the best so far, then look there too, or sort the list, before you choose.')
     if observation.focused and observation.focused.editable:
         now = next((n for n, e in result.numbered.items() if e is observation.focused), None)
@@ -463,6 +469,12 @@ _A_POST = re.compile(r"\b(?:write|create|make|draft|prepare|start|compose|with) 
 
 
 _TOPIC = re.compile(r"\b(?:about|on the topic|regarding|announc\w+|describ\w+|telling|that tells|to tell|to wish|wishing|invit\w+|in your own words)\b", re.IGNORECASE)
+_PAYS = re.compile(r"\b(?:pay(?:ment)?|purchase|buy now|place (?:the |my |your )?order|donate|recharge|top ?up)\b", re.IGNORECASE)
+_BETTER_SEAT = "a better seat"
+_CHOSEN_KINDS = ("button", "checkbox", "radio", "link", "listitem", "dataitem", "image")
+_PRESSED_KINDS = ("button", "link", "hyperlink", "menuitem", "tab", "tabitem", "splitbutton")
+_TAKES_WORDS = ("edit", "combobox", "button", "document", "spinner", "listitem", "cell", "dataitem")  # a button may open a box or a calendar
+_TO_THE_BOX = re.compile(r"\W*(?:next|continue|proceed|weiter|go on|add (?:a )?(?:text|caption|description|comment)|edit|write|compose)\b", re.IGNORECASE)
 _WHAT_IT_SAYS = "What shall the post say?"
 _ITS_WORDS = re.compile(r"\b(?:say|says|caption|text|words|write|written|about)\b", re.IGNORECASE)
 _MAKES_PUBLIC = re.compile(r"\W*(?:post|share|publish|tweet)(?: (?:it|now|post|reel|story|photo|video))?\W*", re.IGNORECASE)
@@ -565,6 +577,8 @@ class Tasker(_Base):
         self._forbidden = jobs.rules(task)
         if proof.NEAR.search(task):
             goal += _NEAR_HOW
+        if count := proof.how_many(task):
+            goal += f"\n(Tickets or seats: exactly {count}, also if the page has another number chosen already. If the user did not say which: next to each other; in a cinema or hall the middle of a row, a little behind the centre, not the first row and not the edge; in a bus or train the middle.)"
         if _WHEN_NOW.search(task):
             goal += f"\n(Now it is {datetime.now():%A, %d %B %Y, %H:%M}.)"
         earlier = self.graph.for_ai() if self._follows or _POINTS.search(task) else ""
@@ -573,6 +587,8 @@ class Tasker(_Base):
         figures = set(_NUMBER.findall(f"{said} {earlier} {date.today().year}"))  # every number that was read or said
         corrected = False  # was an answer with a number that stood nowhere sent back once?
         taken: dict[str, str] = {}  # a button that several rows have: the row where it was pressed
+        picks = pickout.Picked() if mind.online and pickout.wanted(task) else None  # "save the ones for ...": each row is judged once
+        weighed: set[str] = set()  # farther or another number than asked for: said once
         unsaid: set[str] = set()  # words nobody gave, that were refused once
         post_says = ""  # the words they gave for a post
         answered = ""  # what the user said to questions: "Shall I submit it?" - "Yes"
@@ -599,6 +615,7 @@ class Tasker(_Base):
         filled: list[str] = []  # what was typed into boxes and nothing has saved or sent yet
         offered: list[screen.Element] = []  # what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
+        packs: dict[str, tuple[int, str]] = {}  # "a dozen eggs" are 1 × "Eggs, 12 pieces"
         now: View | None = None
         advice: dict[str, str] = {}  # the best of several things of one sort, asked for each screen by itself
         in_quiz: set[int] = set()  # the questions whose answer was handed in
@@ -671,6 +688,13 @@ class Tasker(_Base):
                     came += ". What you typed there is gone with that page, and nothing says that it was saved"
                 if action == "click" and came != NOTHING:
                     filled = [t for t in filled if t.lower() in _values(observation).lower()]
+                if action == "type" and "pressed Enter" in history[-1] and came.startswith(" -> no longer on the screen") and element is not None and safety.is_search_field(element) and len(observation.elements) < len(before.elements) * 0.7:
+                    looked_for = m[1] if (m := re.search(r'typed "([^"]*)"', history[-1])) else ""
+                    if proof.found_there(looked_for, [e.name for e in observation.elements if not e.editable] + [t for _, t in observation.texts]):
+                        came = f" -> only what fits “{looked_for[:40]}” is on the screen now"
+                    else:
+                        least = proof.shorter_search(looked_for, asked_for)
+                        came += ". The search found nothing for these words. Search for ONE thing at a time, with one or two words" + (f": “{least}”" if least else "")
                 history[-1] += came
                 last_click = "" if came == NOTHING else last_click
                 led_to[key] = came
@@ -727,8 +751,15 @@ class Tasker(_Base):
             figures |= set(_NUMBER.findall(proof.per_unit(f"{now.text()} {observation.page_text}")))
             if (rows := _gone_list(last_view, now)) and rows not in notes and not (last_view and advice.get("|".join(last_view.alike))):
                 notes.append(rows)
+            for label, (times, words) in proof.packs(asked_for, [t.strip() for _, t in observation.texts]).items():
+                if words not in {w for _, w in packs.values()}:
+                    packs[label] = (times, words)
+                    notes.append(f"Calculated by the program: “{words}” is {times} × “{label}”, not more")
             if proof.NEAR.search(asked_for) and (near := proof.nearest(now.lines)) and near not in notes:
                 notes = [n for n in notes if not n.startswith(near[:44])] + [near]
+            free = proof.best_seats(asked_for, [(e.name, *e.center) for e in now.numbered.values() if e.kind in _CHOSEN_KINDS], [(e.name, e.center[1]) for e in now.numbered.values() if e.kind in _PLAIN], proof.how_many(asked_for) or 1)
+            if free and (told := f"Calculated by the program, the best free seat{'s' if len(free) > 1 else ''} here (middle of a row, a little behind the centre): {', '.join(free)}") not in notes:
+                notes = [n for n in notes if not n.startswith(told[:44])] + [told]
             onward = rounds.follow(tour, now, history[-1].partition("new on the screen: ")[2] if history else "") if tour else None
             if tour and rounds.over(tour):
                 missing, result = self._all_seen(mind, goal, wanted, history, notes, advice, now, tour, control)
@@ -799,7 +830,7 @@ class Tasker(_Base):
             if control.has_messages:
                 plan = []
                 continue
-            ahead = onward
+            ahead, picked_out = onward, False
             if ahead is None and guide and not offered:
                 ahead = guide.ahead(now.numbered, f"{observation.window.title} {observation.window.process} {guide.place}", history, _commits) or guide.follow(now.numbered, history, _commits)
             if ahead is None and day is not None and not offered:
@@ -809,6 +840,30 @@ class Tasker(_Base):
             new_list = _new_list(now, history) if history and history[-1].startswith("clicked") else 0
             if new_list:
                 history[-1] += f". Choose in the list [{new_list}] with the action type: its number, and the option as text"
+            if picks is not None and ahead is None and not offered:
+                in_rows = pickout.rows(now.numbered, observation.texts, asked_for)
+                new = [r for r in in_rows if r.key not in picks.fits][: pickout.MOST]
+                if not picks.waiting and len(new) >= 3:
+                    self.host.status(f"Looking at each of the {len(new)} rows…")
+                    asks, judge = pickout.question(asked_for, new)
+                    try:
+                        with control.thinking():
+                            history.append(pickout.judged(picks, new, mind.decide(asks, judge, lambda: control.stopped or control.has_messages, 70 * len(new) + 300)))
+                    except GroqError:
+                        control.checkpoint()
+                        picks = None  # then step by step, as every other task
+                picking = picks is not None and bool(picks.waiting)
+                ahead = picks.ahead(now.numbered, observation.texts, asked_for) if picks is not None else None
+                picked_out = ahead is not None
+                if picking or picks is not None and picks.fits and not picks.told:
+                    plan = []  # what it named before it had seen the rows
+                if picks is not None and picks.fits and not picks.waiting and ahead is None and not picks.told:
+                    picks.told = True
+                    missing, result = self._check(mind, goal, wanted, history, notes, now, control)
+                    if not missing:
+                        return RunResult(result or _told_steps(steps) or "Done.", True, steps)
+                    still = missing
+                    history.append(f"Every row on this screen that fits is done. Still missing: {missing}")
             ahead = ahead or _in_the_list(plan, new_list, now, goal) or _planned(plan, now, history, bool(offered), hard, opened)
             try:
                 if ahead is None:
@@ -869,6 +924,36 @@ class Tasker(_Base):
                 continue
             number = int(choice.get("number") or 0)
             element = now.numbered.get(number)
+            if action == "press" and text and _KEYS.get(text.lower()) is None and re.sub(r"\s*\+\s*", "+", text.lower()) not in _SHORTCUTS and (meant := _named(text, element, now)):
+                action, number, text = "click", meant, ""  # "press Accept": a button on the screen, and no key
+                element = now.numbered[number]
+            if action == "press" and text.lower() in _WITHOUT_NUMBER:
+                action, text = text.lower(), ""  # "press scroll_down"
+                if action in useless:
+                    refused += 1
+                    history.append("NOT done: scrolling shows nothing more here. The SCREEN and the NOTES hold all of this page: answer from them, or click something.")
+                    if refused < 6:
+                        continue
+            if action == "press" and element is not None and element.kind == "combobox" and text.lower() in ("down", "up", "enter", "space", "tab"):
+                name = names.plain(element.name or element.near)  # an open list is not moved through key by key: its value is set
+                value = next((str(p.get("text") or "") for p in plan if name and names.plain(str(p.get("name") or "")).removeprefix("list ") == name and names.plain(str(p.get("text") or "")) not in ("", name)), "")
+                if value:
+                    action, text, plan = "type", value, [p for p in plan if str(p.get("text") or "") != value]
+                else:
+                    refused += 1
+                    history.append(f"NOT done: the list [{number}] is not set with keys. Use the action type with number {number}, and the option you want as text.")
+                    if refused < 6:
+                        continue
+            if action == "type" and (element is None or element.kind not in _TAKES_WORDS and not element.editable):
+                writable = [n for n, e in now.numbered.items() if e.editable and not is_address(e, observation)]
+                if element is None and len(writable) == 1:
+                    number, element = writable[0], now.numbered[writable[0]]
+                elif not writable and element is None or element is not None and element.kind in ("dialog", "text", "heading", "image", "group", "window"):
+                    refused += 1
+                    onto = sorted((e.name for e in now.numbered.values() if _TO_THE_BOX.match(e.name or "") and e.kind in _PRESSED_KINDS), key=lambda n: not re.match(r"\W*(?:next|continue|proceed)", n, re.IGNORECASE))
+                    history.append(f"NOT done: {'there is no box for words on this screen yet' if not writable else 'that is no box for words'}. " + (f"First click “{onto[0]}”, the box may come after it." if onto else "Open the place where words are written first."))
+                    if refused < 8:
+                        continue
             note = str(choice.get("note") or "").strip()
             note = " ".join(p for p in re.split(r"(?<=[.!?])\s+", note) if not _PLANS.search(p) and not (hard and _STATE.search(p)))
             note = proof.per_unit(note)
@@ -879,6 +964,11 @@ class Tasker(_Base):
                 history.append(f"NOT finished yet: {', '.join(odd[:4])} in the answer stood on no screen. Look at the SCREEN and the NOTES again, and tell only what is written there.")
                 continue
             if action == "finished":
+                left = _named_unopened(asked_for, now, opened) if re.search(r"\bopen\b", asked_for, re.IGNORECASE) and "unopened" not in weighed else []
+                if left and any(h.startswith("clicked") for h in history):
+                    weighed.add("unopened")
+                    history.append(f"NOT finished yet: the TASK names more to open, and it was not opened: {', '.join(left)}. Open it, or say finished again if it is not meant.")
+                    continue
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control, text) if checked < 2 else ("", "")
                 if missing:
                     checked, still, circles = checked + 1, missing, circles + 1
@@ -886,7 +976,7 @@ class Tasker(_Base):
                     continue
                 if guide and (wrong := guide.contradicts()):
                     return RunResult(f"It is not right: {wrong}.", False, steps)
-                return RunResult(_with_advice((result if _cut_off(text) else text) or text or "Done.", advice), True, steps)
+                return RunResult(_with_advice(proof.not_paid_yet((result if _cut_off(text) else text) or text or "Done.", now.text()), advice), True, steps)
             if action == "ask_user" and (there := _on_the_page(text, now)) and there not in asked_about | opened:
                 asked_about.add(there)
                 history.append(f"NOT asked: the page may tell it. Open “{there}” and read it, and ask only if it is not there.")
@@ -898,10 +988,31 @@ class Tasker(_Base):
             if action == "type" and element is not None and _WHAT_IT_SAYS not in asked_about and words_are_open(text, element, asked_for + "\n" + post_says, said, f"{notes} {history} {now.text()}"):
                 asked_about.add(_WHAT_IT_SAYS)
                 action, text, element, number = "ask_user", _WHAT_IT_SAYS, None, 0
+            if action == "click" and element is not None and any(h.startswith(f"clicked “{element.name or element.near}”") and "new on the screen" in h for h in history) and element.kind not in ("combobox", "button", "checkbox", "radio") and not _GOES_ON.search(element.name or element.near) \
+                    and f"named|{len(opened)}" not in weighed and (left := _named_unopened(asked_for, now, opened)):  # fmt: skip
+                weighed.add(f"named|{len(opened)}")
+                history.append(f"NOT done: “{(element.name or element.near)[:40]}” was opened already. In the TASK, on the screen and not opened yet: {', '.join(left)}.")
+                continue
+            if action == "click" and element is None and text and history and (returns := [(n, e) for n, e in now.numbered.items() if e.kind in ("button", "link") and rounds.WAY_BACK.fullmatch(e.name)]):
+                if (after := _planned(list(plan), now, ["clicked"], bool(offered), hard, opened)) is None and len(returns) == 1:
+                    after = {"action": "click", "number": returns[0][0], "text": ""}  # "Service Team" stands on the list before this page
+                if after is not None:
+                    plan, action, number, text = plan[1:], after["action"], after["number"], after["text"]
+                    element = now.numbered[number]
+            wrong_bar = action == "click" and element is not None and is_address(element, observation)  # a wrong number: a click there does nothing
+            if action == "click" and element is not None and plan and history and (wrong_bar or element.kind in _PLAIN or names.plain(element.name or element.near) in opened and (element.kind == "combobox" or history[-1].endswith(NOTHING))):
+                after = _planned(list(plan), now, ["clicked"], bool(offered), hard, opened)  # that was clicked already: the next step it named is on the screen
+                if after is not None and after["number"] != number and (element.kind not in _PLAIN or wrong_bar or names.plain(element.name) in opened or names.plain(element.name) in names.plain(now.numbered[after["number"]].name)):  # "Milk 1 l" is only words, and "Add Milk 1 l" the button
+                    plan, action, number, text = plan[1:], after["action"], after["number"], after["text"]
+                    element = now.numbered[number]
+            if wrong_bar and element is not None and is_address(element, observation) and "a click on the address bar" not in "".join(history[-1:]):
+                here_are = [f"[{n}] “{e.name[:40]}”" for n, e in now.numbered.items() if e.kind in ("button", "link") and e.name and (names.plain(e.name) not in opened or _GOES_ON.search(e.name)) and (rounds.WAY_BACK.fullmatch(e.name) or not _BROWSER_PART.match(e.name)) and not _commits(e)][:8]
+                history.append(f"NOT done: a click on the address bar does nothing. What can be clicked here: {', '.join(here_are) or 'see the SCREEN'}.")
+                continue
             what = names.plain(element.name or element.near) if element else ""
             self._just_opens = element if action == "click" and element is not None and not filled and not self._files_given and safety.only_opens(element, observation) else None
-            if action == "click" and element is not None and what in held and (_QUESTIONS.search(goal) or _MAKES_PUBLIC.fullmatch(element.name) and _A_POST.search(goal)) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
-                # the AI wants it again: a whole quiz is handed in, and a post goes out, only at the user's own word, and not by a question in between
+            if action == "click" and element is not None and what in held and (_QUESTIONS.search(goal) or _PAYS.search(element.name or element.near) or _MAKES_PUBLIC.fullmatch(element.name) and _A_POST.search(goal)) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
+                # the AI wants it again: a whole quiz is handed in, and a post goes out, and money is paid, only at the user's own word, and not by a question in between
                 label = (element.name or element.near)[:60]
                 return RunResult(f"{_told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.{_say_it(label)}", not self._unsolved, steps)
             if action == "click" and element is not None and what not in held and element is not self._just_opens and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
@@ -913,9 +1024,10 @@ class Tasker(_Base):
                 still, circles = missing, circles + 1
                 history.append(f"NOT done: the user did not ask for “{label}”. Still missing: {missing}. Do that, without “{label}”.")
                 continue
-            if action == "click" and element is not None and _ONE_ANSWER.fullmatch((element.name or element.near).strip()) and here not in empty_handed and (free := _none_chosen(observation)):
+            once_more = action == "click" and element is not None and element.kind == "button" and any(h.startswith(f"clicked “{element.name}”") for h in history[-2:])  # "Finish" was clicked, and the page is still there
+            if action == "click" and element is not None and (once_more or _ONE_ANSWER.fullmatch((element.name or element.near).strip())) and here not in empty_handed and (free := _none_chosen(observation)):
                 empty_handed.add(here)
-                history.append(f"NOT done: no answer is chosen yet, every option is still off: {' | '.join(free)[:300]}. Click the right one first, then “{element.name or element.near}”.")
+                history.append(f"NOT done: {'nothing' if once_more else 'no answer'} is chosen yet, every option is still off: {' | '.join(free)[:300]}. Click the right one first, then “{element.name or element.near}”.")
                 continue
             if action == "click" and element is not None and not element.editable and element.kind in ("edit", "combobox", "button") and (when := _a_day(text)) and not re.search(rf"\b{when.day}\b", element.name):
                 action = "type"  # "click the date box, 24 December": that day is meant, and not only the box
@@ -931,10 +1043,37 @@ class Tasker(_Base):
                     continue
             if action == "type" and element is not None and element.editable and proof.wrong_box(what, text) and f"{what}|{text}" not in not_numbers and len(boxes := [f"[{n}] {e.name or e.near}" for n, e in now.numbered.items() if e.editable and (e.name or e.near) and not is_address(e, observation)]) > 1:
                 not_numbers.add(f"{what}|{text}")
-                history.append(f"NOT done: “{element.name or element.near}” is for a number, and “{text[:40]}” is none. The boxes here: {', '.join(boxes)[:260]}. Which one is meant?")
+                history.append(f"NOT done: “{text[:40]}” does not belong into “{element.name or element.near}”. The boxes here: {', '.join(boxes)[:260]}. Which one is meant? If none, it is asked for on a later page.")
+                continue
+            if action == "click" and element is not None and packs and (enough := _enough(element, number, now, packs)):
+                history.append(f"NOT done: {enough}")
+                refused += 1
+                continue
+            if action == "click" and element is not None and (rule := proof.forbidden(self._forbidden, element.name or element.near)):
+                refused += 1  # whatever the AI thinks: the user said no
+                history.append(f"NOT done: the user said “{rule}”, so “{(element.name or element.near)[:50]}” is never clicked. Do what is left without it.")
+                if refused < 8:
+                    continue
+                return RunResult(f"{_told_steps(steps) or 'I stopped.'} I did not click “{(element.name or element.near)[:50]}”, because you said “{rule}”.", False, steps)
+            if action == "click" and element is not None and free and proof.SEAT.fullmatch(element.name) and element.name not in free and _BETTER_SEAT not in weighed:
+                weighed.add(_BETTER_SEAT)
+                history.append(f"NOT done: “{element.name}”: better and free: {', '.join(free)}. Take that, unless the TASK gives a reason against it.")
+                continue
+            if action == "click" and element is not None and what not in weighed and (other := proof.farther(asked_for, now.lines, number) or proof.other_count(asked_for, element.name)):
+                weighed.add(what)  # said once: there may be a reason, such as the time of the show
+                history.append(f"NOT done: “{element.name[:40]}”: {other}. Take that, unless the TASK gives a reason against it.")
+                continue
+            if action == "click" and element is not None and (ahead is not None or what not in weighed) and element.kind in ("button", "checkbox", "link") and (
+                    beyond := proof.beyond_limit(asked_for, element.rect.center, [(r.center, t) for r, t in observation.texts])):
+                weighed.add(what)
+                history.append(f"NOT done: “{element.name[:50]}”: {beyond}. Take only those that fit.")
                 continue
             row = now.rows.get(number, "") if action == "click" else ""
-            if row and element is not None and taken.get(what, row) != row and not _wanted_too(goal, taken[what], row):
+            if picks is not None and action == "click" and element is not None and any(r.number == number and picks.fits.get(r.key) is False for r in pickout.rows(now.numbered, observation.texts, asked_for)) and f"no|{what}" not in weighed:
+                weighed.add(f"no|{what}")
+                history.append(f"NOT done: “{element.name[:60]}” was judged not to fit the TASK. Leave it.")
+                continue
+            if row and not picked_out and element is not None and taken.get(what, row) != row and not _wanted_too(goal, taken[what], row):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
                     return RunResult(result or _told_steps(steps) or "Done.", True, steps)
@@ -950,7 +1089,10 @@ class Tasker(_Base):
                 history.append(f"NOT done: nobody said “{text[:40]}” for “{element.name or element.near}”. Never guess it: ask_user what to put there, or leave it if the TASK does not need it.")
                 continue
             spot = f"{what}|{element.kind}|{element.rect.left // 20}|{element.rect.top // 20}" if action == "click" and element is not None else ""
-            if spot and spot == last_click and not _GOES_ON.search(element.name or element.near):  # type: ignore[union-attr]
+            kept = bool(spot) and what in opened and f"kept|{len(opened)}" not in weighed and bool(_KEEPS.match(what)) and bool(_KEPT.search(now.text()))  # "Save" again, and "Your changes are saved" stands there
+            if kept:
+                weighed.add(f"kept|{len(opened)}")
+            if spot and (spot == last_click or kept) and not _GOES_ON.search(element.name or element.near):  # type: ignore[union-attr]
                 last_click = ""  # asked once; if something is missing, the second click may be right
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
@@ -1021,11 +1163,11 @@ class Tasker(_Base):
                 opened.add(what)
             if tour and tour.here and action == "click" and element is not None and not now.beside.get(number):
                 tour.leaving = element.name
-            if action == "click" and onward is None and (new := rounds.begins(now, number, now.whole)):
-                if tour and tour.button == new.button and new.here in tour.rows:
-                    tour.here, tour.going = new.here, tour.going or len(tour.found) > 0  # the AI opens a second one: then the others follow as well
+            if action == "click" and onward is None and (new_tour := rounds.begins(now, number, now.whole)):
+                if tour and tour.button == new_tour.button and new_tour.here in tour.rows:
+                    tour.here, tour.going = new_tour.here, tour.going or len(tour.found) > 0  # the AI opens a second one: then the others follow as well
                 else:
-                    tour = new
+                    tour = new_tour
                     tour.going = not hard and rounds.wants_each(goal)
             pages += action == "click" and element is not None and bool(_MORE.fullmatch(element.name.strip()))
             if row and element is not None and element.kind in ("button", "link", "splitbutton") and not rounds.opens(element.name):
@@ -1224,7 +1366,8 @@ class Tasker(_Base):
                 self._proofs[rule] = (True, "")
             else:
                 self._proofs[rule] = (False, "please look at it yourself")
-        return _unproven(answer, wanted), proof.with_facts(str(answer.get("result") or "").strip(), said, notes) if _TELLS.search(goal) else str(answer.get("result") or "").strip()
+        told = proof.not_paid_yet(str(answer.get("result") or "").strip(), now.text())
+        return _unproven(answer, wanted), proof.with_facts(told, said, notes) if _TELLS.search(goal) else told
 
     def _needs_task_ai(self, words: str, sure: bool = False) -> Any:
         """A job, but nobody here who can do it: say so, instead of guessing one click out of a long sentence."""
@@ -1293,17 +1436,25 @@ class Tasker(_Base):
                 return self._one_step("open", text, False, None, said, context, control)
             if element.id >= eyes.FIRST and element.editable:
                 return self._type_in_picture(element, text, enter, said, goal, context, control)
+            if not element.editable and element.kind == "combobox" and (chosen := self._from_the_list(element, text, control)):
+                return chosen
             if not element.editable:  # a button that opens a box: the next look shows it
                 return self._one_step("click", "", False, element, said, context, control) + "; type the words in the box that opens"
             if not from_user(text, said) and not safety.is_search_field(element) and not own_words(element, goal):
                 box = element.name or element.near or "this box"
                 self._confirm(Risk(Level.ALLOW, f'types “{text[:200]}” into “{box[:60]}”. You did not say these words yourself'))
                 self._focus_expected()
+            go = None  # the "Search" button of the page is surer than Enter, which could send a form off
             if enter and not safety.is_search_field(element) and safety.for_enter(element, observation).level != Level.NONE:
                 alone = not any(e.editable and e.id != element.id and not is_address(e, observation) for e in observation.elements)
                 asked = r"\b(?:enter|submit|send|search|find|look)\b" if alone else r"\b(?:enter|submit|send)\b"  # "find buses from … to …": one box of several is filled in, that sends nothing off
                 enter = bool(re.search(asked, _NOT_WANTED.sub(" ", said), re.IGNORECASE))  # else it could send the form off, and nobody asked for that
+                go = next((e for e in observation.elements if e.kind == "button" and re.match(r"\W*(?:search|find|track)\b", e.name, re.IGNORECASE)), None) if enter and alone else None
+                enter = enter and go is None
             done = str(self._execute("type_text", {"id": element.id, "text": text, "replace": bool(element.value), "enter": enter}, context, control))
+            if go is not None:
+                self._focus_expected()
+                return f"{done}; {self._plain_click(go, observation, control)}"
             return self._from_the_list(element, text, control) or done if element.kind == "combobox" and element.value and not enter else done
         if action == "press":
             keys = _KEYS.get(text.lower().strip()) or next((k for k in (re.sub(r"\s*\+\s*", "+", text.lower().strip()),) if k in _SHORTCUTS), None)
@@ -1401,7 +1552,8 @@ class Tasker(_Base):
         from .agent import TurnContext
 
         def entries(o: screen.Observation) -> list[screen.Element]:
-            return [e for e in o.elements if e.kind == "listitem" and names.plain(e.name) == names.plain(text)]
+            there = [e for e in o.elements if e.kind == "listitem"]
+            return [e for e in there if names.plain(e.name) == names.plain(text)] or [e for e in there if e.name == proof.in_range(text, [x.name for x in there])]
 
         now = self._observe()
         box = [e for e in now.elements if e.kind == "combobox" and e.name == element.name]
@@ -1411,7 +1563,8 @@ class Tasker(_Base):
             self._click_element(box[0], TurnContext(now), control)
             now = self._observe()
         if len(found := entries(now)) != 1:
-            return ""
+            options = [e.name[:40] for e in now.elements if e.kind == "listitem"]
+            return f"opened the list “{element.name or element.near}”: no option is called “{text[:40]}”, choose one of {' | '.join(options)[:300]}" if options and not element.editable else ""
         self._click_element(found[0], TurnContext(now), control)
         return f"chose “{found[0].name}” in the list “{element.name or element.near}”"
 
@@ -1429,6 +1582,17 @@ class Tasker(_Base):
         if self.app_index.find(name) or apps.browser_key(name):
             return str(self._execute("open_app", {"name": name}, None, control))
         return str(self._execute("web_search", {"query": name[:120]}, None, control))
+
+
+def _named(text: str, element: screen.Element | None, now: View) -> int:
+    """The number of the control that an AI means with "press Accept"; 0 if that is not clear."""
+    plain = names.plain(text)
+    if not plain:
+        return 0
+    if element is not None and names.plain(element.name or element.near) == plain:
+        return next(n for n, e in now.numbered.items() if e is element)
+    same = [n for n, e in now.numbered.items() if names.plain(e.name or e.near) == plain]
+    return same[0] if len(same) == 1 else 0
 
 
 def _numbered(history: list[str], older: int = 420, kept: int = 14) -> str:
@@ -1582,6 +1746,23 @@ def _in_the_list(plan: list[dict[str, Any]], number: int, now: View, goal: str) 
     return {"action": "type", "number": number, "text": option, "enter": False}
 
 
+def _enough(element: screen.Element, number: int, now: View, packs: Mapping[str, tuple[int, str]]) -> str:
+    """"More of Eggs, 12 pieces", and as many as the task needs are in the basket already."""
+    if not re.match(r"\W*(?:more|add|plus|increase)\b|\W*\+\W*$", element.name, re.IGNORECASE):
+        return ""
+    line = next((x for x in now.lines if f"[{number}]" in x), "")
+    count = re.search(rf"\s(\d{{1,3}})\s+\[{number}\]", line)
+    for label, (times, words) in packs.items():
+        if f'"{label}"' not in line and proof.same_thing(words, line):
+            return f"for “{words}” take {times} × “{label}”, not this one"
+        if count and int(count[1]) >= times and (label in element.name or f'"{label}"' in line):
+            return f"{count[1]} × “{label}” is chosen already, and “{words}” is {times} × “{label}”" + (". Take the rest away again" if int(count[1]) > times else ". Go on with the next thing")
+    return ""
+
+
+_COUNTS_UP = re.compile(r"^\W*(?:more|less|fewer|plus|minus|increase|decrease|add one|remove one)\b|^\W*[+−–-]\W*$", re.IGNORECASE)
+
+
 def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool, opened: set[str]) -> dict[str, Any] | None:
     """The next step the AI named ahead, if the screen is as it expected: the control is there, once, and the step before did
     something. Otherwise the AI looks again. A button that commits to something always gets a fresh look."""
@@ -1602,6 +1783,8 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
         return None
     element = now.numbered[found[0]]
     label = (element.name or element.near).strip()
+    if not types and _COUNTS_UP.search(label) and history[-1].startswith(f"clicked “{label}”"):
+        return None  # "More of milk" once more: the number that stands there now has to be read first
     if not types and not quiz and names.plain(label) in opened and not _GOES_ON.search(label):
         return None  # that was clicked already
     if _commits(element) and not (quiz and _ONE_ANSWER.fullmatch(label)) or types and element.value and names.plain(element.value) == names.plain(text):
@@ -1609,6 +1792,17 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
     return {"action": action, "number": found[0], "text": text if types else "", "enter": False}
 
 
+_KEEPS = re.compile(r"(?:save|apply|update|confirm|done|ok)\b", re.IGNORECASE)
+_KEPT = re.compile(r"\b(?:saved|updated|applied|confirmed)\b", re.IGNORECASE)
+def _named_unopened(asked: str, now: View, opened: set[str]) -> list[str]:
+    """"Open the messages from the library and from the service team": the library is on the screen, and was never opened."""
+    words = {w for w in names.plain(asked).split() if len(w) > 3} - _EVERYWHERE
+    before = {w for name in opened for w in name.split()}
+    return [f"[{n}] “{e.name[:50]}”" for n, e in now.numbered.items() if e.name and len(e.name) < 80 and not e.editable and not _commits(e) and not _BROWSER_PART.match(e.name)
+            and names.plain(e.name) not in opened and words & (set(names.plain(e.name).split()) - before)][:4]  # fmt: skip
+
+
+_EVERYWHERE = frozenset("open show read tell what each with from that this then them they your have page list says message messages save change changes switch click the and all".split())
 _AT = {"type": "integer", "minimum": 0, "maximum": knowhow.MOST}  # which step of THE WAY
 
 

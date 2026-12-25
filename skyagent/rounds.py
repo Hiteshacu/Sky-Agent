@@ -19,7 +19,7 @@ MOST_ROWS = 8  # of a list are opened one after the other
 _MONTH = re.compile(r"\b(" + "|".join(rf"{m[:3]}(?:{m[3:]})?" for m in MONTHS) + r")\.?,? (\d{4})\b", re.IGNORECASE)
 _ONWARD = re.compile(r"(?:(?:go to )?(?:the )?next(?: month)?|month forward|forward|[›»→>])\W*", re.IGNORECASE)
 _BACKWARD = re.compile(r"(?:(?:go to )?(?:the )?prev(?:ious)?(?: month)?|month back(?:ward)?|[‹«←<])\W*", re.IGNORECASE)
-_WAY_BACK = re.compile(r"\W*(?:(?:go )?back(?: to (?:the |all |my )?[\w ]{1,30})?|return to (?:the )?[\w ]{1,30}|(?:show |see )?all (?:results|offers))\W*", re.IGNORECASE)
+WAY_BACK = re.compile(r"\W*(?:(?:go )?back(?: to (?:the |all |my )?[\w ]{1,30})?|return to (?:the )?[\w ]{1,30}|(?:show |see )?all (?:results|offers))\W*", re.IGNORECASE)
 _OPENS = re.compile(r"\b(?:view|see|show|open|details?|seats?|rooms?|read|check|info\w*|menu|more|select|choose|timings?|options?|prices?)\b", re.IGNORECASE)
 _EACH = re.compile(r"\b(?:all|each|every|both|compare)\b", re.IGNORECASE)
 _PRICE = re.compile(r"(?:₹|\$|€|£|\brs\.?|\binr\b)\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:₹|€|inr|usd|eur)\b", re.IGNORECASE)
@@ -121,7 +121,7 @@ def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
         r.choices = r.choices and bool(now.alike)
     if not r.going:
         return None
-    back = [n for n, e in now.numbered.items() if e.kind in ("button", "link") and (e.name == r.back if r.back else _WAY_BACK.fullmatch(e.name.strip()))]
+    back = [n for n, e in now.numbered.items() if e.kind in ("button", "link") and (e.name == r.back if r.back else WAY_BACK.fullmatch(e.name.strip()))]
     return {"action": "click", "number": back[0], "text": "", "enter": False} if len(back) == 1 and r.left else None
 
 

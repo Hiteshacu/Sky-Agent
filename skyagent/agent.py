@@ -431,7 +431,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 result = self._run_routine(routine, control, steps)
             elif making and routine is None and (worked := self._make(task, control, steps)) is not None:
                 result = worked
-            elif plan is None and (coding or jobs.is_job(task) or self._next_step(task)) and (worked := self._run_job(task, control, steps)) is not None:
+            elif plan is None and (coding or jobs.is_job(task) or self._next_step(task) or self._asks_the_page(task) or self._searches_here(task)) and (worked := self._run_job(task, control, steps)) is not None:
                 result = worked
             elif coding or plan is None and self._next_step(task):
                 result = self._needs_task_ai(task, sure=True)
@@ -583,6 +583,29 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _next_step(self, task: str) -> bool:
         """"Sort by price", "the cheapest one": something to do with what the task before brought to the screen."""
         return self.graph.thread() is not None and followups.next_step(task) and (instant.parse(task) is None or bool(re.search(followups._BEST, task, re.IGNORECASE)))
+
+    def _asks_the_page(self, task: str) -> bool:
+        """"Where is my parcel, the number is ...", and the page of the parcel service is open: that is looked up there."""
+        if not jobs.on_the_page(task, task) or self._task_brain() is None:
+            return False
+        try:
+            seen = self._observe()
+        except (OSError, LookupError, ValueError):
+            return False
+        return seen.window.process in screen.BROWSER_PROCESSES and jobs.on_the_page(task, " ".join([seen.window.title, *(t for _, t in seen.texts), *(e.name for e in seen.elements)]))
+
+    def _searches_here(self, task: str) -> bool:
+        """"Search for python jobs and save the ones ...", and a page with its own search is open: it is meant for this page, not for Google."""
+        if not jobs.search_then_act(task) or self._task_brain() is None:
+            return False
+        try:
+            seen = self._observe()
+        except (OSError, LookupError, ValueError):
+            return False
+        if seen.window.process not in screen.BROWSER_PROCESSES or _SEARCH_ENGINE.search(seen.window.title):
+            return False
+        return any(e.editable and not _BROWSER_BAR.search(e.name) for e in seen.elements) and any(
+            e.kind in ("button", "edit") and not _BROWSER_BAR.search(e.name) and re.match(r"\W*(?:search|find)\b", e.name or e.near, re.IGNORECASE) for e in seen.elements)
 
     def goes_on(self, text: str) -> bool:
         """Is this nothing by itself, but clear together with the task before?"""
@@ -2545,6 +2568,8 @@ _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
 _YOU = r"(?:yourself|you|sky(?: agent)?|this (?:agent|assistant)|your ?self)"
 _UPDATES = re.compile(rf"(?:please |can you |could you )*(?:update {_YOU}(?: now)?|(?:look|check|search) for (?:an? |any |new )*(?:updates?|versions?) (?:of|for|to) {_YOU}|(?:is|are) there (?:an? |any |new |newer )*(?:updates?|versions?) (?:of|for) {_YOU}|(?:install|get) (?:the |your )?(?:new|newest|latest) version of {_YOU}|check for sky(?: agent)? updates?)(?: please)?", re.IGNORECASE)
 _MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
+_SEARCH_ENGINE = re.compile(r"\b(?:google|bing|duckduckgo|new tab|startpage|ecosia)\b", re.IGNORECASE)
+_BROWSER_BAR = re.compile(r"address|search bar|omnibox|search or enter", re.IGNORECASE)
 _HANDED_ON = {"answer_choices", "play", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
 _SEARCHES = {"bus_search", "visit_site", "web_search", "open_app", "play"}  # may be done again without harm
 _BEGINS_TASK = _SEARCHES | {"open_profile", "open_url", "calendar_event", "compose", "email", "message", "form", "answer_choices", "switch_window"}

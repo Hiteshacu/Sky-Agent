@@ -136,7 +136,7 @@ class LastOne(unittest.TestCase):
         seen: list[str] = []
         price, farm = len(self.rows) - 1, len(self.rows)
         r = self.run_task("choose the 6 pm show and fill in Birch Farm", test_v15.step("type", price, "Birch Farm"), lambda shown: seen.append(shown) or test_v15.step("type", farm, "Birch Farm"), test_v15.step("finished", text="Filled in."), {**test_v15.WHOLE, "result": "Filled in."})
-        self.assertIn("“Price per kg” is for a number", seen[0])
+        self.assertIn("does not belong into “Price per kg”", seen[0])
         self.assertEqual({k: v for k, v in self.values.items() if v}, {"Farm": "Birch Farm"}, r)
 
     def test_choosing_is_a_click(self) -> None:

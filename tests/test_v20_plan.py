@@ -224,7 +224,7 @@ class Pictures(unittest.TestCase):
 
     def test_who_can_see(self) -> None:
         eyes._blind.clear()
-        for model, sees in (("claude-opus-5-6", True), ("nvidia/nemotron-3.5-super-vl-120b-a12b", True), ("gpt-6.2-sol", True), ("nvidia/nemotron-3-super-120b-a12b", False), ("deepseek-r2", False)):
+        for model, sees in (("claude-opus-5-6", True), ("nvidia/nemotron-3.5-super-vl-120b-a12b", True), ("gpt-6.2-sol", True), ("nvidia/nemotron-3-super-120b-a12b", False), ("deepseek-r2", False), ("nvidia/nemotron-3.5-lightning-30b-a3b", True)):  # the last one: a picture goes to Super VL
             self.assertEqual(eyes.can_see(mock.Mock(model=model, exact=False, service="nvidia")), sees, model)
 
 

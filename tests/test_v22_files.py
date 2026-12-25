@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from skyagent import filepick, instant, jobs, proof, safety, screen, tasker
+from skyagent import filepick, instant, jobs, pickout, proof, safety, screen, tasker
 from skyagent.winapi import Rect, WindowInfo
 
 
@@ -127,6 +127,128 @@ class Nearest(unittest.TestCase):
         self.assertEqual([0.9, 2.3, 4.8, 12.4], [far for far, _ in proof.by_distance(self.LINES)])
         self.assertIn("Orchid Screens", proof.by_distance(self.LINES)[2][1])
         self.assertEqual("", proof.nearest(["Lido Hall 2.3 km away", "no distance here"]))
+
+    def test_a_farther_one_is_held_before_the_click(self) -> None:
+        self.assertIn("Lido Hall", proof.farther("book the nearest cinema", self.LINES, 5))
+        self.assertEqual("", proof.farther("book the nearest cinema", self.LINES, 6))
+        self.assertEqual("", proof.farther("book a cinema", self.LINES, 5))
+        self.assertEqual("", proof.farther("book the nearest cinema", self.LINES, 77))
+
+    def test_booked_is_only_said_when_the_screen_says_so(self) -> None:
+        steps = ["clicked “Book tickets” -> new on the screen: Select language", "clicked “6:40 PM” -> new on the screen: Terms", "NOT done: confirm was tried"]
+        self.assertTrue(proof.never_done("book a ticket for King here", steps, '[1] text "Terms and conditions" [2] button "Accept"'))
+        self.assertFalse(proof.never_done("book a ticket for King here", steps, '[1] text "Seat C4" [2] button "Pay ₹236"'))
+        self.assertFalse(proof.never_done("book a table", steps, 'text "Your table is booked"'))
+
+    def test_nothing_is_called_booked_before_the_payment(self) -> None:
+        page = '[5] text "Seats C4" [57] button "Pay ₹236"'
+        for said in ("1 ticket booked for King at Lido Hall", "The ticket has been booked.", "Your seat is successfully reserved"):
+            told = proof.not_paid_yet(said, page)
+            self.assertIn("Nothing is booked or paid yet: the page waits at “Pay ₹236”", told)
+            self.assertNotRegex(told.split("Nothing is")[0], r"(?<!not )\b(?:booked|reserved)")
+        self.assertEqual("1 ticket booked", proof.not_paid_yet("1 ticket booked", 'text "Booking id 77"'))
+        self.assertEqual("Seat C4 is chosen", proof.not_paid_yet("Seat C4 is chosen", page))
+
+    def test_a_button_meant_by_press(self) -> None:
+        button, other = element("Accept"), element("Cancel")
+        now = tasker.View([], {4: other, 5: button})
+        self.assertEqual((5, 5, 0), (tasker._named("Accept", None, now), tasker._named("accept", button, now), tasker._named("down", None, now)))
+
+    def test_what_the_user_forbade_is_never_clicked(self) -> None:
+        for rule, label, no in (("do not apply", "Apply at Birch Data", True), ("do not order yet", "Place order", True), ("don't submit it", "Submit", True), ("do not apply", "Save Birch Data", False),
+                                ("do not add anything to the basket", "Add steel bottle", True), ("do not open the settings", "Open the menu", False), ("never delete a file", "Back", False)):  # fmt: skip
+            self.assertEqual(no, bool(proof.forbidden([rule], label)), (rule, label))
+
+    def test_what_is_beyond_the_limit_is_held_back(self) -> None:
+        texts = [((100, 20), "₹8 lakh a year · experience 0 to 2 years"), ((100, 100), "₹12 lakh a year · experience 5 to 8 years"), ((100, 180), "experience 2 to 4 years")]
+        for asked, y, held in (("save the ones for people with less than 3 years of experience", 90, True), ("save the ones for people with less than 3 years of experience", 10, False),
+                               ("less than 3 years", 170, False), ("at least 4 years of experience", 10, True), ("no more than 5 years", 90, False), ("save them", 90, False)):  # fmt: skip
+            self.assertEqual(held, bool(proof.beyond_limit(asked, (400, y), texts)), (asked, y))
+        self.assertTrue(proof.beyond_limit("add one under ₹2,000", (400, 50), [((100, 50), "₹2,499"), ((100, 150), "₹1,799")]))
+        self.assertFalse(proof.beyond_limit("add one under ₹2,000", (400, 100), [((100, 50), "₹2,499"), ((100, 150), "₹1,799")]))  # which one is it?
+
+    def test_the_amount_between_minus_and_plus_is_seen(self) -> None:
+        def button(n: int, name: str, x: int) -> screen.Element:
+            return screen.Element(n, "button", name, Rect(x, 100, x + 60, 120))
+
+        seen = screen.Observation(WindowInfo(1, "Shop", "", "msedge.exe", 1), Rect(0, 0, 900, 600), Rect(0, 0, 900, 600), [button(1, "Less of Milk", 100), button(2, "More of Milk", 300), button(3, "5", 600)], "", None,
+                                  [(Rect(200, 100, 210, 120), "2"), (Rect(610, 102, 620, 118), "5")])  # fmt: skip
+        shown = tasker.view(seen, []).text()
+        self.assertRegex(shown, r'"Less of Milk"\s+2\s+\[2\]')
+        self.assertEqual(1, shown.count("5"))
+
+    def test_each_row_is_judged_once(self) -> None:
+        def button(n: int, name: str, y: int) -> screen.Element:
+            return screen.Element(n, "button", name, Rect(400, y, 460, y + 20))
+
+        task = "search for remote python jobs and save the ones for people with less than 3 years of experience, do not apply"
+        there = {i: button(i, name, y) for i, name, y in ((1, "Search jobs", 0), (2, "Save tester at Maple Works", 100), (3, "Apply at Maple Works", 100), (4, "Save analyst at Birch Data", 200),
+                                                          (5, "Apply at Birch Data", 200), (6, "Save coder at Cedar Labs", 300), (7, "Apply at Cedar Labs", 300))}  # fmt: skip
+        texts = [(Rect(20, y, 200, y + 20), t) for y, t in ((110, "Pune, 1 to 2 years"), (210, "Remote, 0 to 1 year"), (310, "Remote, 5 to 8 years"))]
+        rows = pickout.rows(there, texts, task)
+        self.assertEqual([(2, "Pune, 1 to 2 years"), (4, "Remote, 0 to 1 year"), (6, "Remote, 5 to 8 years")], [(r.number, r.text) for r in rows])
+        told, form = pickout.question(task, rows)
+        self.assertEqual(7, len(form["required"]))
+        picked = pickout.Picked()
+        self.assertIn("Save analyst at Birch Data", pickout.judged(picked, rows, {"fits_1": "no", "fits_2": "yes", "fits_3": "no"}).partition("do not fit")[0])
+        step = picked.ahead(there, texts, task)
+        self.assertEqual(4, step["number"] if step else 0)
+        self.assertIsNone(picked.ahead(there, texts, task))
+        self.assertEqual([2, 6], [r.number for r in pickout.rows({n: e for n, e in there.items() if n != 4}, texts, task, 1)])  # never the "Apply" buttons
+        self.assertFalse(pickout.wanted("open the settings and save it"))
+
+    def test_amounts_are_added_up(self) -> None:
+        part = "put 2 litres of milk, one brown bread and a dozen eggs in the basket"
+        self.assertIn("1.5 l of milk", proof.never_done(part, ["clicked “Add Milk 1 l”"], '[8] text "1 × Milk 1 l" [9] text "1 × Milk 500 ml"'))
+        self.assertEqual("", proof.amount_off(part, '[8] text "2 × Milk 1 l"'))
+        self.assertEqual("", proof.amount_off(part, 'text "Milk 1 l"'))
+        self.assertEqual({"Milk 1 l": (2, "2 litres of milk"), "Eggs, 12 pieces": (1, "a dozen eggs")}, proof.packs(part, ["Milk 1 l", "Milk 500 ml", "Brown bread", "Eggs, 6 pieces", "Eggs, 12 pieces"]))
+        self.assertIn("1.5 l of milk", proof.amount_off(part, '[8] text "Milk 1 l"   [10] button "Less of Milk 1 l"   1   [11] button "More"\n[12] text "Milk 500 ml"   [14] button "Less of it"   1   [15] button "More"'))
+        self.assertTrue(proof.same_thing("2 litres of milk", '[12] text "Milk 500 ml"') and not proof.same_thing("2 litres of milk", '[12] text "Brown bread"'))
+        self.assertTrue(proof.found_there("milk", ["Add Milk 1 l"]))
+        self.assertFalse(proof.found_there("eggs dozen 12 pieces", ["Basket (4)"]))
+        self.assertEqual("eggs", proof.shorter_search("eggs dozen 12 pieces", part))
+        self.assertEqual("", proof.shorter_search("eggs", part))
+
+    def test_switched_off_needs_a_switch(self) -> None:
+        self.assertTrue(proof.never_done("switch off the newsletter", ["clicked “Language” -> new on the screen: Show pages in"], 'button "Language"'))
+        self.assertFalse(proof.never_done("switch off the newsletter", ["clicked “Monthly newsletter” -> “Monthly newsletter” is off now"], ""))
+        self.assertFalse(proof.never_done("switch off the newsletter", [], '[7] checkbox "Monthly newsletter" (off)'))
+
+    def test_a_search_on_the_open_page(self) -> None:
+        self.assertTrue(jobs.search_then_act("search for remote python jobs and save the ones for people with less than 3 years of experience"))
+        for text in ("search google for python jobs and open the first one", "search for the weather in Mysore", "search for python jobs and tell me about the company"):
+            self.assertFalse(jobs.search_then_act(text), text)
+
+    def test_sentences_about_an_account_are_tasks(self) -> None:
+        for text in ("cancel my membership here, it costs too much", "renew my library book", "how much is my latest electricity bill and when is it due, and download the bill for November"):
+            self.assertTrue(jobs.is_job(text), text)
+        for text in ("cancel", "cancel that", "stop the music", "what is my name", "how much is 12 times 7"):
+            self.assertFalse(jobs.is_job(text), text)
+        page = "Swift Parcel | Track a parcel | Tracking number"
+        self.assertTrue(jobs.on_the_page("where is my parcel, the tracking number is SP 11", page))
+        self.assertFalse(jobs.on_the_page("what is my name", "Your name | Email") or jobs.on_the_page("where is my parcel", "Weather in Mysore"))
+
+    def test_the_wrong_box_and_the_range(self) -> None:
+        self.assertTrue(proof.wrong_box("date", "7:30 pm"))
+        self.assertFalse(proof.wrong_box("date", "26 December 2026") or proof.wrong_box("date", "26") or proof.wrong_box("date and time", "7:30 pm"))
+        self.assertEqual("18 to 60", proof.in_range("25", ["Under 18", "18 to 60", "Over 60"]))
+        self.assertEqual("60+", proof.in_range("71", ["0-17", "18-59", "60+"]))
+        self.assertEqual("", proof.in_range("Mysore", ["18 to 60"]))
+
+    def test_the_best_seats_of_a_hall(self) -> None:
+        plan = [(f"{row}{n}", 100 + 40 * n, 100 + 40 * i) for i, row in enumerate("FEDCBA") for n in range(1, 9) if f"{row}{n}" not in ("D4", "D5", "E5")]
+        below = [("Classic ₹236", 180), ("Screen this way", 400)]
+        self.assertIn(proof.best_seats("book a ticket for King", plan, below, 1)[0], ("C4", "C5"))
+        self.assertEqual(["C4", "C5"], proof.best_seats("book 2 tickets", plan, below, 2))
+        self.assertIn(proof.best_seats("book a ticket", plan, [("STAGE", 20)], 1)[0], ("C4", "C5"))
+        self.assertEqual([], proof.best_seats("book seat F2", plan, below, 1) + proof.best_seats("book the cheapest seat", plan, below, 1) + proof.best_seats("book a ticket", plan, [], 1) + proof.best_seats("book a ticket", plan[:8], below, 1))
+
+    def test_how_many(self) -> None:
+        for asked, count in (("book a ticket for King", 1), ("book two movie tickets", 2), ("3 seats please", 3), ("book tickets for King", 0), ("find a bus and the seats", 0)):
+            self.assertEqual(count, proof.how_many(asked), asked)
+        self.assertTrue(proof.other_count("book a ticket", "2 seats"))
+        self.assertFalse(proof.other_count("book a ticket", "1 seat") or proof.other_count("book tickets", "2 seats") or proof.other_count("book a ticket", "Select seats"))
 
     def test_a_farther_one_was_taken(self) -> None:
         note = proof.nearest(self.LINES)

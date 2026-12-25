@@ -55,8 +55,8 @@ class Online(unittest.TestCase):
     def test_nemotron_is_asked_first(self) -> None:
         mind = taskbrain.choose(Settings(nvidia_api_key="nv-key", task_ai="online"))
         assert mind is not None
-        self.assertEqual(mind.model, SUPER)
-        self.assertIn("nemotron-3.5-super-vl-120b-a12b at NVIDIA (online)", mind.title)
+        self.assertEqual(mind.model, "nvidia/nemotron-3.5-lightning-30b-a3b")
+        self.assertIn("nemotron-3.5-lightning-30b-a3b at NVIDIA (online)", mind.title)
         other = taskbrain.choose(Settings(nvidia_api_key="nv-key", task_ai="online", task_model="qwen/qwen4-35b-a3b"))
         assert other is not None
         self.assertEqual(other.model, "qwen/qwen4-35b-a3b")
@@ -75,7 +75,7 @@ class Online(unittest.TestCase):
 
     def test_a_model_that_is_gone_is_replaced_by_the_next_one(self) -> None:
         _, sent = self.ask(busy(404), WAIT)
-        self.assertEqual([s["model"] for s in sent], list(providers.PROVIDERS["nvidia"].models[:2]))
+        self.assertEqual([s["model"] for s in sent], [SUPER, providers.PROVIDERS["nvidia"].models[0]])
 
     def test_a_model_without_the_switch_for_thinking(self) -> None:
         _, sent = self.ask(busy(400), busy(400), WAIT)  # the first thing that is left out is the form as a rule
