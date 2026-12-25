@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 _BEGIN = r"^\W*(?:(?:new|and|then|also|please|now|finally|after that)\W+)*"
 _FAMILIES = tuple((re.compile(rf"{_BEGIN}(?:{verb})\b", re.IGNORECASE), re.compile(rf"\b(?:{shown})\b", re.IGNORECASE)) for verb, shown in (
     ("save|store", r"sav(?:e|es|ed|ing)|stor(?:e|ed)|keep|kept|appl(?:y|ied)|ok|done|updated?|confirm(?:ed)?|create|add(?:ed)?|download(?:ed)?|export(?:ed)?|bookmark|later|favou?rites?|like|star|pin|list|ctrl\+s"),
+    (r"send (?:[^,;]{0,60}? )?back", r"return(?:ed|s)?|exchange[ds]?|refund(?:ed)?|sen[dt]|repl(?:y|ied)|answer(?:ed)?|submit(?:ted)?|enter"),  # goods go back too, not only letters
     ("send|mail|post|share", r"sen[dt]|post(?:ed)?|publish(?:ed)?|repl(?:y|ied)|submit(?:ted)?|shared?|forward(?:ed)?|deliver(?:ed)?|enter|ctrl\+enter"),
     ("submit|hand in|turn in", r"submit(?:ted)?|hand(?:ed)? in|turn(?:ed)? in|send|sent|finish(?:ed)?|done|check|complete[d]?|enter"),
     ("delete|remove|erase", r"delet(?:e|ed|es)|remov(?:e|ed|es)|eras(?:e|ed)|trash|bin|clear(?:ed)?|discard(?:ed)?|unpin|empty|emptied|minus|decrease|backspace|x|0"),

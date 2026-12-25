@@ -229,6 +229,14 @@ class Nearest(unittest.TestCase):
         self.assertTrue(jobs.on_the_page("where is my parcel, the tracking number is SP 11", page))
         self.assertFalse(jobs.on_the_page("what is my name", "Your name | Email") or jobs.on_the_page("where is my parcel", "Weather in Mysore"))
 
+    def test_goods_go_back_too(self) -> None:
+        booked = ["clicked “Confirm return” -> new on the screen: Your return is booked"]
+        for part in ("send back the blue shirt because it is too small", "send the lamp back"):
+            self.assertEqual("", proof.never_done(part, booked, "Your return is booked"), part)
+            self.assertTrue(proof.never_done(part, ["clicked “Orders” -> new on the screen: Blue shirt"], "Blue shirt"), part)
+        self.assertEqual("", proof.never_done("send an answer back to Maple", ["clicked “Reply” -> new on the screen: Your reply is on its way"], ""))
+        self.assertTrue(proof.never_done("send it to Maple", booked, ""))  # a return is no letter
+
     def test_the_wrong_box_and_the_range(self) -> None:
         self.assertTrue(proof.wrong_box("date", "7:30 pm"))
         self.assertFalse(proof.wrong_box("date", "26 December 2026") or proof.wrong_box("date", "26") or proof.wrong_box("date and time", "7:30 pm"))
