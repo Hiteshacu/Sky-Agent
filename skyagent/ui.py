@@ -1621,7 +1621,9 @@ class App:
         self.root.destroy()
 
     def run(self) -> None:
-        if self.again:
+        if self.again and self.agent and self.agent.unfinished.fell():
+            pass  # _take_up tells it, and goes on
+        elif self.again:
             self.panel.say("Something went wrong inside me, so I started again. If you were in the middle of something, please say it once more.", bad=True)
         elif self.agent:
             self.panel.say("Hi! What shall I do?", said="Press Ctrl+Space and talk, or click here and type.", seconds=9)

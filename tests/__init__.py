@@ -25,6 +25,18 @@ memory.Memory.__init__ = _elsewhere  # type: ignore[method-assign]
 from skyagent import agent  # noqa: E402
 
 agent.Graph = lambda path, keep=lambda: True: graph.Graph(None, keep)  # type: ignore[assignment,misc]
+_left = agent.unfinished.Unfinished.__init__
+
+
+def _left_elsewhere(self, path, keep):  # type: ignore[no-untyped-def]
+    global _count
+    if Path(path).resolve().parent == (Path(__file__).resolve().parent.parent / "data"):
+        _count += 1
+        path = Path(_FOLDER.name) / f"unfinished{_count}.json"
+    _left(self, path, keep)
+
+
+agent.unfinished.Unfinished.__init__ = _left_elsewhere  # type: ignore[method-assign]
 
 
 # A test never asks a real AI for the next step, and never reaches one online. Tests of longer tasks bring their own.

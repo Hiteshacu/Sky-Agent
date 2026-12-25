@@ -11,9 +11,14 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from skyagent import providers, relay, taskbrain, tasker, unfinished
+from skyagent import agent as agent_module
+from skyagent import product, providers, relay, taskbrain, tasker, ui, unfinished
+from skyagent.config import Settings
+from skyagent.inputs import Control
 from skyagent.groq import GroqError
-from tests import REAL_ONLINE
+from tests import REAL_ONLINE, test_v15
+from tests import test_offline as base
+from tests.test_v15 import WHOLE, step
 
 FORM = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
 ASKED = [{"role": "system", "content": "You choose."}, {"role": "user", "content": "Which seat?"}]
@@ -162,6 +167,77 @@ class Remembering(unittest.TestCase):
                 self.assertIsNone(unfinished.Unfinished(path, lambda: True).work, broken)
             now.done()
             self.assertFalse(path.exists())
+
+
+class GoingOn(unittest.TestCase):
+    """A task that was cut off is taken up again, by a new agent that knows only what lies on the disk."""
+
+    setUp = test_v15.LongerTasks.setUp
+    patches = base.AgentLoopTests.setUp
+    page, click, write = test_v15.LongerTasks.page, test_v15.LongerTasks.click, test_v15.LongerTasks.write
+    CINEMA = test_v15.LongerTasks.CINEMA
+
+    def agent(self, path: Path) -> Any:
+        self.host = base.FakeHost(False)
+        self.host.ask = lambda _: None  # type: ignore[method-assign]
+        agent = agent_module.Agent(Settings(), self.host)
+        agent.unfinished = unfinished.Unfinished(path, lambda: True)
+        return agent
+
+    def run_with(self, agent: Any, said: str, *answers: Any) -> Any:
+        self.ai = test_v15.MadeUpAI(*answers)
+        with mock.patch.object(taskbrain, "choose", return_value=self.ai):
+            return agent.run(said, Control())
+
+    def test_continue_does_only_what_is_missing(self) -> None:
+        def gone(_: str) -> Any:
+            raise GroqError("The online task AI does not answer now.")
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(product, "ONLINE_AI", False):
+            path = Path(folder) / "unfinished.json"
+            result = self.run_with(self.agent(path), self.CINEMA, step("click", 1), gone)
+            self.assertFalse(result.success)
+            self.assertIn("say “continue”", result.summary)
+            again = self.agent(path)
+            result = self.run_with(again, "continue", step("click", 2), step("finished", text="Two seats at 6 pm."), WHOLE)
+            self.assertTrue(result.success, result)
+            self.assertEqual(["6:00 PM", "2 seats"], self.clicked)  # the first step was not done a second time
+            self.assertIn("6:00 PM", self.ai.steps[0].partition("the work stopped here")[0])
+            self.assertIn(self.CINEMA, self.ai.steps[0])
+            self.assertFalse(path.exists())
+
+    def test_the_program_falls_in_the_middle_of_a_click(self) -> None:
+        class Fall(BaseException):
+            pass
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(product, "ONLINE_AI", False):
+            path, seen = Path(folder) / "unfinished.json", []
+
+            def falls(_: str) -> None:
+                seen.append(path.read_text(encoding="utf-8"))
+                raise Fall
+
+            self.on_click = falls
+            with self.assertRaises(Fall):
+                self.run_with(self.agent(path), self.CINEMA, step("click", 1))
+            path.write_text(seen[0], encoding="utf-8")  # as it was at that moment: nothing tidied up after the fall
+            work = self.agent(path).unfinished.fell()
+            assert work is not None
+            self.assertEqual("click “6:00 PM”", work.about)
+            self.assertIn("it may be done or not", work.told()[-1])
+
+    def test_after_a_restart_it_goes_on_unless_something_may_have_been_sent(self) -> None:
+        for again, commits, tries, goes in ((True, False, 0, True), (True, True, 0, False), (True, False, 2, False), (False, False, 0, False)):
+            with self.subTest(again=again, commits=commits, tries=tries), tempfile.TemporaryDirectory() as folder:
+                left = unfinished.Unfinished(Path(folder) / "unfinished.json", lambda: True)
+                left.write(unfinished.Work("write to Maple Leaf", steps=["opened the chat"], about="click “Send”", commits=commits, tries=tries))
+                app = mock.Mock(again=again, open_jobs=[], era=1)
+                app.agent.unfinished = left
+                ui.App._take_up(app)
+                self.assertEqual(goes, app.add_job.called)
+                told = app.write.call_args[0][0]
+                self.assertIn("write to Maple Leaf", told)
+                self.assertEqual(commits, "Please look whether it is done" in told)
 
 
 if __name__ == "__main__":
