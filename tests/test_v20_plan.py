@@ -204,6 +204,16 @@ class Pictures(unittest.TestCase):
         self.assertEqual(max(sent.size), eyes.LONGEST)
         self.assertLess(max(sent.getpixel((sent.width // 2, sent.height // 2))), 40)
 
+    def test_after_a_step_the_question_is_whether_it_worked(self) -> None:
+        self.assertNotIn("LAST STEP", eyes.what_now("choose a seat", []))
+        first = "looked at the picture: A1 is green (2 things in it have a [number] now)"
+        self.assertNotIn("LAST STEP", eyes.what_now("choose a seat", [first]))
+        asked = eyes.what_now("choose a seat", [first, "clicked “A1” -> the picture of the window changed"])
+        self.assertIn("LAST STEP was: clicked “A1”. BEFORE it the window showed: A1 is green", asked)
+        self.assertNotIn("LAST STEP", eyes.what_now("choose a seat", [first, "clicked “A1”", "NOT done: that is not free"]))
+        longest = eyes.what_now("t" * 700, ["looked at the picture: " + "p" * 900, "clicked “" + "c" * 300])
+        self.assertLessEqual(len(longest), 1800)  # the task stands at the end and is not cut off
+
     def test_who_can_see(self) -> None:
         eyes._blind.clear()
         for model, sees in (("claude-opus-5-6", True), ("nvidia/nemotron-3.5-super-vl-120b-a12b", True), ("gpt-6.2-sol", True), ("nvidia/nemotron-3-super-120b-a12b", False), ("deepseek-r2", False)):

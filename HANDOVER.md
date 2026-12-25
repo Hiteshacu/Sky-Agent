@@ -434,12 +434,13 @@ Changed after `c646b89`: something added to a drawing that is only the old pictu
 
 **How to ask for a place in a picture (`practice/point_at.py`, tag `[point]`, Qwen3.5 9B, 9 things in 3 pictures).** The largest miss of the middle, in thousandths of the picture: "middle and size" 90, "bbox_2d as [left, top, right, bottom] from 0 to 1000" **4**, the same in pixels 156. Sky had asked for the middle and clicked beside the locker, also after a closer look; since `cde3f77` it asks for the box. Only measured with Qwen: do the same with a paid model as soon as there is a key.
 
-**The six tasks of the job `online`, by the same Qwen, one run each:** `c646b89` 4 of 6 (farms: late answer; lockers), `79e6f69` 3 of 6 (bus: stuck although the right list was there; farms: the wrong one called cheapest, the name typed into the price box; lockers), `8182e2d` 5 of 6 (lockers: named C5 and clicked nothing). So one right run proves little with a small AI. What helped was to let the program do more:
+**The six tasks of the job `online`, by the same Qwen, one run each:** `c646b89` 4 of 6 (farms: late answer; lockers), `79e6f69` 3 of 6 (bus: stuck although the right list was there; farms: the wrong one called cheapest, the name typed into the price box; lockers), `8182e2d` 5 of 6 (lockers: named C5 and clicked nothing). `cde3f77` 5 of 6 (lockers: C5 was hit at the first click for the first time; then Qwen took the blue, chosen C5 for somebody else's and clicked C4, A4 and C5 again). So one right run proves little with a small AI. What helped was to let the program do more:
 
 - `proof.ranked`: after a list was opened row by row, the program sorts the prices itself and marks what does not fit ("9 days is more than 5").
 - `proof.wrong_box`: words without a number are not typed into "Price per kg"; the AI is shown all boxes and asked which it meant (once).
 - Before it calls itself stuck, it checks whether everything is done already.
 - `proof.only_said`: "choose …" is not done if nothing was clicked or typed at all (asked once; it may be so already).
+- `eyes.what_now`: after a click in a picture the question names that click and what was seen before, and asks first whether it worked.
 - "Click the date box, 24 December" means that day, so the calendar is worked through before the next step.
 
 Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.

@@ -100,10 +100,20 @@ def _sent(image: Image.Image) -> str:
     return base64.b64encode(kept.getvalue()).decode("ascii")
 
 
+def what_now(goal: str, history: list[str]) -> str:
+    """The question for a new picture. After a step: did it work? Without that a small AI sees a locker that has turned blue, takes it for somebody else's, and goes on choosing."""
+    step = next((h for h in reversed(history) if h.startswith(("clicked", "typed", "pressed", "dragged"))), "")
+    before = next((h.partition(": ")[2] for h in reversed(history) if h.startswith("looked at the picture: ")), "")
+    if not step or not before or history[-1] != step:
+        return f"What does the window show, and what in it matters for this TASK? TASK: {goal}"
+    return (f"The LAST STEP was: {step.split(' -> ')[0][:120]}. BEFORE it the window showed: {before[:400]}\nBegin with what is different now, above all at that place, and with every sentence that is written in the picture, word for word: "
+            f"did the step do what the TASK wants? Something that looks different right after the click on it was most likely chosen by that click. Then: what is still to be done for the TASK? TASK: {goal}")  # fmt: skip
+
+
 def look(mind: TaskBrain, observation: screen.Observation, question: str, stop: Callable[[], bool]) -> tuple[str, list[Seen]]:
     """What the window shows, and the things in it with their places on the screen."""
     known = [f'"{e.name[:50]}"' for e in observation.elements if e.name and e.kind not in ("document", "text", "group", "window")][:30]
-    told = f"QUESTION: {question[:900]}\n\nWindow: “{observation.window.title[:90]}”" + (f"\nThese controls are known already, leave them out of things: {', '.join(known)}" if known else "")
+    told = f"QUESTION: {question[:1800]}\n\nWindow: “{observation.window.title[:90]}”" + (f"\nThese controls are known already, leave them out of things: {', '.join(known)}" if known else "")
     answer = mind.decide([{"role": "system", "content": LOOK}, {"role": "user", "content": told, "picture": picture(observation)}], FORM, stop, 1800)
     return " ".join(str(answer.get("shows") or "").split())[:700], things(answer, observation)
 

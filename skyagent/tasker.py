@@ -710,7 +710,7 @@ class Tasker(_Base):
                 ends += time.monotonic() - began
             if sees and here not in looked_at and _tells_little(now, observation):
                 looked_at.add(here)
-                history.append(self._look_at_picture(mind, f"What does the window show, and what in it matters for this TASK? TASK: {goal}", observation, control))
+                history.append(self._look_at_picture(mind, eyes.what_now(goal, history), observation, control))
                 sees = self._may_look(mind)
                 continue
             learned, known_at[here] = notes != known_at.get(here, notes), list(notes)
