@@ -216,6 +216,25 @@ class WhatIsLeft(unittest.TestCase):
         self.assertEqual("", proof.pages_left([f"page {i} of 40" for i in range(1, 6)], [], 5))
         self.assertEqual("", proof.pages_left(["", "Question 1 of 2"], [], 5))
 
+    def test_a_lower_price_on_the_same_screen(self) -> None:
+        shown = 'text "Green Line" text "₹540" text "Hill Queen" text "₹310" text "Royal Travels" text "₹1,465"'
+        self.assertIn("₹310", proof.cheaper_there("tell me the cheapest one", "Green Line at ₹540", shown))
+        for part, said in (("tell me the cheapest one", "Hill Queen at ₹310"), ("tell me the cheapest one", "Hill Queen ₹310, then Green Line ₹540"), ("the cheapest one that leaves after 5 pm", "Green Line ₹540"),
+                           ("tell me the best one", "Green Line ₹540"), ("tell me the cheapest one", "Green Line"), ("tell me the cheapest one", "$540")):  # fmt: skip
+            self.assertEqual("", proof.cheaper_there(part, said, shown), (part, said))
+
+    def test_every_false_ending_that_the_program_can_prove_itself(self) -> None:
+        """An AI that says yes to everything: the program still finds these, and refuses none of the right endings."""
+        import json
+        import pathlib
+        cases = {c["name"]: c for c in json.loads((pathlib.Path(__file__).parent.parent / "practice" / "checks.json").read_text("utf-8"))}
+        def found(shown: str) -> str:
+            screen_text, said = shown.partition("SCREEN:")[2].partition("ANSWER to check:")[0], shown.partition("ANSWER to check:")[2].partition("SURE")[0]
+            parts = [p.partition(". ")[2] for p in shown.partition("PARTS:")[2].partition("STEPS:")[0].splitlines() if p[:1].isdigit()]
+            return "".join(proof.still_so(p, screen_text) + proof.cheaper_there(p, said, screen_text) for p in parts)
+        self.assertTrue(found(cases["not the cheapest"]["shown"]) and found(cases["the newsletter is still on"]["shown"]))
+        self.assertEqual([], [n for n, c in cases.items() if not c["wrong"] and found(c["shown"])])
+
     def test_an_answer_that_was_never_handed_in(self) -> None:
         goal, steps = "answer all 5 questions", ["clicked “Binary search” -> “Binary search” is on now"]
         self.assertIn("question 5", proof.not_handed_in(goal, steps, ["Answers handed in: question 1, 2, 3, 4 of 5"]))

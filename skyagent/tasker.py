@@ -1141,7 +1141,8 @@ class Tasker(_Base):
             answer[f"done_{i}"], answer[f"proof_{i}"] = "no", late
             self._proofs[wanted[i - 1]] = (False, late[:110])
         best = next((n for n, p in enumerate(wanted, 1) if _WHOLE_LIST.search(p)), 0)
-        for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes))):
+        for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes)),
+                        *((n, proof.cheaper_there(p, said, now.text())) for n, p in enumerate(wanted, 1))):  # fmt: skip
             if left and left not in self._doubted:  # said once: some pages count in another way
                 self._doubted.add(left)
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", left

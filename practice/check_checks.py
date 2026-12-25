@@ -22,7 +22,7 @@ class Mind(taskbrain.TaskBrain):
 
 
 if "ai" in sys.argv[1:]:
-    for name in ("never_done", "changed_after_saving", "still_so", "pages_left", "not_handed_in"): setattr(proof, name, lambda *_: "")
+    for name in ("never_done", "changed_after_saving", "still_so", "pages_left", "not_handed_in", "cheaper_there"): setattr(proof, name, lambda *_: "")
 
 
 def judge(case: dict) -> tuple[str, float, str]:

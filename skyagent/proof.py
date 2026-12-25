@@ -148,6 +148,22 @@ def pages_left(seen: Sequence[str], steps: Sequence[str], most: int) -> str:
     return ""
 
 
+_LOWEST_PRICE = re.compile(r"\bcheapest\b|\blowest (?:price|fare|cost)\b|\bleast expensive\b", re.IGNORECASE)
+_CONDITION = re.compile(r"\b(?:that|which|who|with|without|within|under|over|above|below|before|after|except|but|not|only|least|most|if|second|third)\b", re.IGNORECASE)
+_WITH_SIGN = re.compile(r"(?P<sign>₹|\$|€|£) ?(?P<number>\d[\d,]*(?:\.\d+)?)")
+
+
+def cheaper_there(part: str, said: str, shown: str) -> str:
+    """"The cheapest is ₹465", and ₹310 stands on the same screen. Not if the task names a condition: then the lower one may not fit."""
+    if not _LOWEST_PRICE.search(part) or _CONDITION.search(part):
+        return ""
+    told, there = ({(m["sign"], float(m["number"].replace(",", ""))): m[0] for m in _WITH_SIGN.finditer(text)} for text in (said, shown))
+    if not told or len({sign for sign, _ in (*told, *there)}) != 1:
+        return ""  # nothing to compare, or two currencies
+    lower = min((k for k in there if k[1] > 0), default=None)
+    return f"{there[lower]} is on the screen too, and lower than {told[min(told)]}: look at what it belongs to" if lower and lower < min(told) else ""
+
+
 _FIGURE = re.compile(r"\d+(?:[.,:]\d+)*")
 _NO_FACT = ("Free to choose on", "The list on an earlier page", "Answers handed in", "Calculated by")
 

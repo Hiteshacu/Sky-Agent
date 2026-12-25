@@ -132,6 +132,8 @@ Read: its [code](https://github.com/NVIDIA/NOCA) (planner, executor, repair of a
 | AI, has to write down "asked" and "found" first (3 rounds) | 30, 29, 29 of 32 | 2, 3, 2 | 3.0 s |
 | **AI at once, and the program looks for itself (now)** | **32 of 32** | **0** | **2.1 s** |
 
+The same by the free Qwen3.5 9B on a PC without a graphics card (`ab750d2`): 31 of 32, one false "done" (₹465 called the cheapest beside ₹310), middle time 67 s. Since then the program compares the prices itself (`proof.cheaper_there`); Qwen has not been measured again with it.
+
 Thinking longer did not help; the program's own look did. The three new rules were written after seeing which endings slipped through, so these 32 are no independent proof for them: new false endings belong into `practice/checks.json`.
 
 ## How Skydive did in the same kind of work
