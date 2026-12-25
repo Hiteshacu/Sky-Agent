@@ -423,12 +423,17 @@ A server on this PC (Ollama, LM Studio) can be typed in as an own service: it ge
 | Everyday practice pages, the laptop way | 6 of 9 | 8 of 9 (`where` marks the wrong link in both) |
 | Office: files, tables, slides, Word | 17 of 17 | 17 of 17 |
 | Designs: mug, pen holder and two changes, hook, phone cover, case that asks, stand | 6 of 8 | 8 of 8 |
-| Drawing: a house, then "add a sun" | 2 of 2 | 1 of 2 (the sun lay over the house and had no colour) |
+| Drawing: a house, then "add a sun" | 2 of 2 | 1 of 2 (the sun lay over the house and had no colour); `f6cd281`: 2 of 2 |
 | Quizzes with code, and an error looked up | 5 of 5 | 5 of 5 |
 | A program that no AI knows, then again from memory | 2 of 2 | 2 of 2 |
-| Through the interface for online AIs | 3 of 3 (farms, shop, follow), then the two hours of the job were over | ONLINE_LATER |
+| Through the interface for online AIs | 3 of 3 (farms, shop, follow), then the two hours of the job were over | farms, shop, follow right, then the two hours were over; `c646b89`: strict and gadgets right, `lockers` wrong (C5 meant, B5 clicked), farms ended by one late answer |
 
 Changed after `8e4f80b`: a drawing leaves room beside it (`sketch.FILLS`), what is added goes beside it even if it gets small, and all its rays come along; "Question 3 of 3" is the last one, so "go to the next until all are done" is done (`proof.the_last`; Qwen had looked for a next one, called itself stuck, though all three programs were right); a rule such as "do not add anything" that no pressed button can have broken is told to the AI as kept (`proof.surely_kept`; its last sentence had claimed the opposite).
+
+Changed after `c646b89`: something added to a drawing that is only the old picture planned again goes back to the AI and is never drawn (`sketch._something_else`), and what lies across two parts, such as wall and roof, goes beside them unless the user named the place (`sketch._across`); an online answer that comes too late is asked for once more, with less thinking, before a long task is given up (`taskbrain._online`); a click in a picture is preceded by a closer look at the part around the place for small AIs, small things, and things that were clicked without effect (`eyes.aim`).
+**Not yet measured with a real AI:** the closer look and the second question after a late answer; the job `online` (tag `[online]`, one part for each task) shows them, with all that the AI saw and answered.
+
+Blender on GitHub's PC: its window ends itself now and then with code 2147942487 (0x80070057, "a wrong parameter"), four starts in a row, then the next design works. 5 of 8 at `c646b89`, 8 of 8 one push later, with nothing changed there. Sky shows the picture then. The cause is not known; look for it on a laptop with a graphics card.
 
 
 ### Safety of the loop
