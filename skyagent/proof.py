@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from datetime import date
+
+from . import dates
 
 _BEGIN = r"^\W*(?:(?:new|and|then|also|please|now|finally|after that)\W+)*"
 _FAMILIES = tuple((re.compile(rf"{_BEGIN}(?:{verb})\b", re.IGNORECASE), re.compile(rf"\b(?:{shown})\b", re.IGNORECASE)) for verb, shown in (
@@ -410,6 +413,28 @@ def wrong_number(asked: str, said: Sequence[str]) -> str:
         if there and not any(n in wanted for _, n in there):
             return f"the page has “{there[0][0]}”, and the user asked for {min(wanted)}"
     return ""
+
+
+_DATE_BOX = re.compile(r"(?:date|day|(?:travel|journey|departure|visit|event|booking|reservation) date|date of (?:the )?(?:journey|travel|visit|event|booking)|(?:pick|choose|select) a (?:date|day))\W*", re.IGNORECASE)
+_ONLY_TIME = re.compile(r"\d{1,2}(?:[:.]\d\d)?\s*(?:[ap]\.?m\.?)|\d{1,2}:\d\d", re.IGNORECASE)
+_OTHER_DAYS = re.compile(r"\b(?:if|unless|after|before|until|till|between|earliest|soonest|next free|or)\b", re.IGNORECASE)
+
+
+def wrong_day(asked: str, boxes: Sequence[tuple[str, str]], today: date) -> str:
+    """The box "Date" says "25 December" or "7:30 pm", and the user said 26 December. ``boxes``: what they are called and what is in them.
+    Only with one day in the task and one such box: a way back or a birthday is something else."""
+    said = {m[0].lower(): m[0] for m in dates.DAY.finditer(asked)}
+    mine = [(label, value.strip()) for label, value in boxes if _DATE_BOX.fullmatch(label.strip()) and value.strip()]
+    if len(said) != 1 or len(mine) != 1 or _OTHER_DAYS.search(asked):
+        return ""
+    (day,), (label, value) = said.values(), mine[0]
+    if _ONLY_TIME.fullmatch(value):
+        return f"the box “{label.strip()}” holds “{value}”, which is no day, and the user said {day}"
+    try:
+        there = dates.DAY.search(value)
+        return f"the box “{label.strip()}” says “{value}”, and the user said {day}" if there and dates.parse_day(there[0], today) != dates.parse_day(day, today) else ""
+    except ValueError:
+        return ""
 
 
 def _number(word: str) -> int:

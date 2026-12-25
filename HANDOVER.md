@@ -539,7 +539,22 @@ Asked for: the program is to run on and on with an NVIDIA key, the models of the
 | `providers.py` | Nemotron 3 Nano Omni is the fourth model. The key showed 33; the reasons are in the file |
 | `practice/long_run.py` (new) | one task after the other for as long as you say, while refusals, a missing internet, slow answers and nonsense are made on purpose, and every fourth task is cut off and continued |
 
-The long run is being measured.
+**Measured on 25 December, free NVIDIA key, model "Automatic", made-up pages, Linux with the stand-in for Windows, `eba92f7`:** `long_run.py 40` with 19 different tasks, one after the other in one process. In every five minutes the connection was disturbed for two and a half: first model full (40 s), all full (25 s), no internet (25 s), first model 20 s late (40 s), nonsense (25 s).
+
+| | |
+|---|---|
+| Tasks | 41 in 40 minutes, **37 right, none ended because of the AI or the connection** |
+| Refusals | 209 made on purpose, and 135 real ones by NVIDIA ("too busy") |
+| Who answered | Super VL 113, Lightning 98, Qwen4 56, Nano Omni 7 |
+| Waited | 15 of the 40 minutes, for the service |
+| Cut off in the middle, then "continue" | 8 times, 7 finished right. The quiz did not go on, because `choices.py` did not write its work down; mended after it, and right with the real AI |
+| Memory of the program | 72 MB at the start, 73 MB at the end |
+
+The other three wrong ones: `week` was entered as "Maple Leaf" instead of "Lunch with Maple Leaf" (mended with `proof.whole_title`, then 4 of 4 right); `jobs` twice: once a page was to be opened that nobody asked for, once a job in Pune was saved and taken back again.
+
+A second run on `c9b0c46`, 16 minutes with the same disturbances: **16 of 17 right, none ended because of the AI**, 3 of 3 went on after the cut, the quiz too; 54 real refusals. The wrong one (`table`): the AI typed "7:30 pm" into the box "Date", reserved, and told the user "on 26 December". Now `proof.wrong_day` refuses that: a time in a box for a day, or another day than the one the user said, before the button is pressed. After it `table` was right 2 times out of 2, and `bus`, `seats`, `diary` once each.
+
+**Not proven:** hours or days without a stop (the longest run was 40 minutes), a real crash on a real laptop, real sites. The service of NVIDIA can be away for longer than the 30 minutes Sky waits; then it stops, says so, and "continue" goes on. A free key is meant for testing and stays the brake: a third of the time went into waiting.
 
 ### Safety of the loop
 

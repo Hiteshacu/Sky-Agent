@@ -179,6 +179,20 @@ class Titles(unittest.TestCase):
             self.assertEqual("", whole_title(task, box, text), (task, box, text))
 
 
+class Days(unittest.TestCase):
+    def test_another_day_stands_in_the_box(self) -> None:
+        from datetime import date
+
+        from skyagent.proof import wrong_day
+        said, today = "reserve a table for 4 people on 26 December at 7:30 pm", date(2026, 12, 20)
+        for value, wrong in (("7:30 pm", True), ("19:30", True), ("25 December 2026", True), ("26 December 2026", False), ("Dec 26", False), ("26/12/2026", False), ("", False)):
+            self.assertEqual(wrong, bool(wrong_day(said, [("People", "4"), ("Date", value)], today)), value)
+        for task, boxes in ((said, [("Date of birth", "1 May 2000")]), (said, [("Date", "25 December"), ("Date", "28 December")]), (said + " or 27 December", [("Date", "27 December")]),
+                            ("a bus on 26 December and back on 28 December", [("Date", "28 December")]), ("find a table", [("Date", "25 December")]),
+                            ("a table on 26 December, and if that is full the day later", [("Date", "27 December")])):  # fmt: skip
+            self.assertEqual("", wrong_day(task, boxes, today), (task, boxes))
+
+
 class GoingOn(unittest.TestCase):
     """A task that was cut off is taken up again, by a new agent that knows only what lies on the disk."""
 

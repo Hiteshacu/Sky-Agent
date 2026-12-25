@@ -1105,7 +1105,8 @@ class Tasker(_Base):
                     continue
                 return RunResult(f"{_told_steps(steps) or 'I stopped.'} I did not click “{(element.name or element.near)[:50]}”, because you said “{rule}”.", False, steps)
             if action == "click" and element is not None and element.kind in ("button", "link") and (_commits(element) or _LOOKS_FOR.match(element.name)) and (
-                    other := proof.wrong_number(asked_for, [e.name for e in now.numbered.values() if e.kind in _PLAIN] + [f"{re.sub(r'(?: [0-9]{1,2}){2,}$', '', e.name)} {e.value}" for e in now.numbered.values() if e.value and len(e.value) < 4])):
+                    other := proof.wrong_number(asked_for, [e.name for e in now.numbered.values() if e.kind in _PLAIN] + [f"{re.sub(r'(?: [0-9]{1,2}){2,}$', '', e.name)} {e.value}" for e in now.numbered.values() if e.value and len(e.value) < 4])
+                    or proof.wrong_day(asked_for, [(e.name or e.near, e.value) for e in now.numbered.values() if e.value], date.today())):
                 miscounted += 1
                 if miscounted > 4:
                     return RunResult(f"{_told_steps(steps) or 'I stopped.'} But {other}, and I could not change that. So I stopped before “{element.name[:50]}”.", False, steps)
@@ -1144,6 +1145,10 @@ class Tasker(_Base):
                 refused += 1
                 if refused >= 4:
                     return RunResult(f"I got stuck on this page and stopped. So far: {_short(history)}.", False, steps)
+                continue
+            if action == "type" and element is not None and (other := proof.wrong_day(asked_for, [(element.name or element.near, text)], date.today())) and (weigh := f"day|{text}") not in weighed:
+                weighed.add(weigh)
+                history.append(f"NOT done: {other}.".replace(" holds ", " would hold ").replace(" says ", " would say "))
                 continue
             if action == "type" and element is not None and what not in weighed and (whole := proof.whole_title(asked_for, element.name or element.near, text)):
                 weighed.add(what)  # said once
