@@ -193,7 +193,7 @@ def look(shown):
     return step("click", "Allow this time")(shown)
 
 
-mind.answers = [step("click", "Use my current location"), look, {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}, {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}]
+mind.answers = [step("click", "Use my current location"), look, step("click", "Yes"), {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}, {"done_1": "yes", "proof_1": "it is on the screen", "result": "The place was given."}]
 say("open the cinemas here, use my current location and tell me which one is the nearest", lambda r: any(re.search(r"^(?:KNOWS|NO [23])", w.title) for w in winapi.app_windows()))  # 1 is "not allowed"; 2 and 3: allowed, but this computer has no place
 picture("location")
 print("       windows:", [(w.title[:40], w.class_name) for w in winapi.app_windows()][:8])

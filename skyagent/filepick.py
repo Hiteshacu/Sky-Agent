@@ -316,9 +316,12 @@ class FilePick(_Base):
                 if w.hwnd not in before or time.monotonic() > ends - 9 and w.hwnd == winapi.root_window(winapi.foreground_window()):  # usually a new window comes
                     winapi.focus_window(w.hwnd, timeout=1.5)
                     self._opened = w.hwnd
-                    seen = self._until(lambda o: any(e.selected and names.plain(paths[0].stem) in names.plain(e.name) for e in o.elements), control, 5)[1]
+                    new = w.hwnd not in before
+                    seen = self._until(lambda o: any(e.selected and names.plain(paths[0].stem) in names.plain(e.name) for e in o.elements), control, 5 if new else 0.1)[1]
                     if seen:
                         return "selected"
+                    if not new:
+                        continue  # an older window with the same folder: the one with the file is still coming
                     raise Unverified(f"I opened {folder.name}, but I cannot see that “{paths[0].name}” is selected")
         raise Unverified(f"I asked the file explorer for “{paths[0].name}”, but no window came")
 

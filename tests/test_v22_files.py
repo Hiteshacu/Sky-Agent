@@ -97,6 +97,12 @@ class Posting(unittest.TestCase):
         for task in ("write a post in Instagram and post it", "make a post and share it", "publish my post"):
             self.assertFalse(tasker.not_asked_for("Share", task), task)
 
+    def test_the_words_of_a_post_are_for_the_user(self) -> None:
+        box, seen = element("Write a caption...", "edit", editable=True), 'text "Birch" text "A walk in the hills"'
+        for asked, text, open_ in (("write a post on this page", "A walk in the hills", True), ("write a post in Instagram or something", "Enjoying the sun!", True), ("write a post about our garden day", "A lovely garden day with friends", False),
+                                   ("write a post about nature", "A walk in the hills", True), ("write a post here with the text Happy new year", "Happy new year", False), ("fill in the form", "A walk in the hills", False)):  # fmt: skip
+            self.assertEqual(open_, tasker.words_are_open(text, box, asked, asked, seen), asked)
+
     def test_post_in_a_menu_only_opens(self) -> None:
         menu = window(element("Post"), element("Story"), element("Search", "edit", editable=True))
         written = window(element("Post"), element("Write a caption...", "edit", editable=True))

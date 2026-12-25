@@ -396,6 +396,10 @@ def from_user(text: str, said: str) -> bool:
     return not new and all(d in digits or int(d) <= 20 for d in re.findall(r"\d+", text) if len(d) < 15)
 
 
+def _say_it(label: str) -> str:
+    return f" Say “{label.strip().lower()} it” when it is right." if re.fullmatch(r"(?:post|share|publish|tweet|send)", label.strip(), re.IGNORECASE) else ""
+
+
 def own_words(box: screen.Element, task: str) -> bool:
     """Did the user ask Sky to find the words itself, as for an answer, code or a reply? Never for a box about a person."""
     return bool(_WRITES.search(_NOT_WANTED.sub(" ", task))) and not _PERSONAL.search(f"{box.name} {box.near}")
@@ -458,6 +462,12 @@ def _site(observation: screen.Observation) -> str:
 _A_POST = re.compile(r"\b(?:write|create|make|draft|prepare|start|compose|with) (?:me )?(?:an? |the |my |this |that )?(?:new )?(?:\w+ )?posts?\b|\b(?:the|my|this|a) (?:new )?posts?\b(?= (?:should|must|has|is|says?)\b)", re.IGNORECASE)
 
 
+_TOPIC = re.compile(r"\b(?:about|on the topic|regarding|announc\w+|describ\w+|telling|that tells|to tell|to wish|wishing|invit\w+|in your own words)\b", re.IGNORECASE)
+_WHAT_IT_SAYS = "What shall the post say?"
+_ITS_WORDS = re.compile(r"\b(?:say|says|caption|text|words|write|written|about)\b", re.IGNORECASE)
+_MAKES_PUBLIC = re.compile(r"\W*(?:post|share|publish|tweet)(?: (?:it|now|post|reel|story|photo|video))?\W*", re.IGNORECASE)
+
+
 def not_asked_for(label: str, task: str) -> bool:
     """Is this a button that pays, sends, books or deletes, while the task says nothing of the kind? The user is not
     asked about such a button: the work is done before it."""
@@ -469,6 +479,13 @@ def not_asked_for(label: str, task: str) -> bool:
     groups = [g for g in _SAME_THING if g.search(label)]
     # "write a reply, but do not send it": the reply is a thing here, not something to be done
     return bool(groups) and not any(g.search(_THING.sub(" ", wanted) if g.search(unwanted) else wanted) for g in groups)
+
+
+def words_are_open(text: str, box: screen.Element, asked: str, said: str, seen: str) -> bool:
+    """"Write a post on Instagram": what it shall say is for the user. The AI finds words only if they named what it is about, and never takes them from the posts of others."""
+    if not _A_POST.search(asked) or safety.is_search_field(box) or _PERSONAL.search(f"{box.name} {box.near}") or from_user(text, said):
+        return False
+    return not _TOPIC.search(asked) or len(names.plain(text)) > 8 and names.plain(text) in names.plain(seen)
 
 
 def _commits(e: screen.Element) -> bool:
@@ -557,6 +574,7 @@ class Tasker(_Base):
         corrected = False  # was an answer with a number that stood nowhere sent back once?
         taken: dict[str, str] = {}  # a button that several rows have: the row where it was pressed
         unsaid: set[str] = set()  # words nobody gave, that were refused once
+        post_says = ""  # the words they gave for a post
         answered = ""  # what the user said to questions: "Shall I submit it?" - "Yes"
         self._allowed_answers: set[tuple[str, str, str]] = set()  # the "Submit answer" buttons the user allowed for this quiz
         self._not_a_routine()  # what was done depends on the screen: it is not a routine
@@ -877,17 +895,21 @@ class Tasker(_Base):
                 continue
             if action == "impossible":
                 return RunResult(text or "I could not find a way to do this here.", False, steps)
+            if action == "type" and element is not None and _WHAT_IT_SAYS not in asked_about and words_are_open(text, element, asked_for + "\n" + post_says, said, f"{notes} {history} {now.text()}"):
+                asked_about.add(_WHAT_IT_SAYS)
+                action, text, element, number = "ask_user", _WHAT_IT_SAYS, None, 0
             what = names.plain(element.name or element.near) if element else ""
             self._just_opens = element if action == "click" and element is not None and not filled and not self._files_given and safety.only_opens(element, observation) else None
-            if action == "click" and element is not None and what in held and _QUESTIONS.search(goal) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
-                # the AI wants it again: a whole quiz is handed in only at the user's own word, and not by a question in between
-                return RunResult(f"{_told_steps(steps) or 'It is ready.'} I stopped before “{(element.name or element.near)[:60]}”, because you did not ask for that.", not self._unsolved, steps)
+            if action == "click" and element is not None and what in held and (_QUESTIONS.search(goal) or _MAKES_PUBLIC.fullmatch(element.name) and _A_POST.search(goal)) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
+                # the AI wants it again: a whole quiz is handed in, and a post goes out, only at the user's own word, and not by a question in between
+                label = (element.name or element.near)[:60]
+                return RunResult(f"{_told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.{_say_it(label)}", not self._unsolved, steps)
             if action == "click" and element is not None and what not in held and element is not self._just_opens and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 held.add(what)
                 label = (element.name or element.near)[:60]
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
-                    return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.{f' Say “{label.lower()} it” when it is right.' if re.fullmatch(r"(?:post|share|publish|tweet|send)", label.strip(), re.IGNORECASE) else ''}", True, steps)
+                    return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.{_say_it(label)}", True, steps)
                 still, circles = missing, circles + 1
                 history.append(f"NOT done: the user did not ask for “{label}”. Still missing: {missing}. Do that, without “{label}”.")
                 continue
@@ -1013,7 +1035,10 @@ class Tasker(_Base):
             if done.startswith("the user answered"):
                 said += "\n" + done
                 question, _, answer = done.partition("” with: ")
-                answered += "\n" + (f"{question}. {answer}" if _YES.match(answer) else answer)
+                if _A_POST.search(asked_for) and _ITS_WORDS.search(question):
+                    post_says += "\n" + answer  # "Share your story" is a caption here, and no leave to press Share
+                else:
+                    answered += "\n" + (f"{question}. {answer}" if _YES.match(answer) else answer)
             if action == "click" and element is not None and hard and _ONE_ANSWER.fullmatch((element.name or element.near).strip()):
                 handing = _question_number(observation)  # it counts once the page has reacted
             last_click, acted = spot, True
@@ -1128,7 +1153,14 @@ class Tasker(_Base):
 
     def _settled_screen(self, control: Control, before: screen.Observation | None) -> screen.Observation:
         """The screen, once it has stopped changing: pages build up piece by piece."""
-        last = self._observe()
+        for left in (3, 2, 1, 0):
+            try:
+                last = self._observe()
+                break
+            except RuntimeError:  # a window that waits for a question of Windows, which is still coming, cannot be read
+                if not left or self.mode != modes.DRIVE:
+                    raise
+                control.sleep(1)
         self._expected = last.window.hwnd
         for turn in range(24):
             loading = last.window.process in screen.BROWSER_PROCESSES and not aware._page_is_there(last) if turn < 12 else False
@@ -1238,6 +1270,9 @@ class Tasker(_Base):
                 return self._plain_click(element, observation, control)
             elif re.match(r"\W*(?:always )?allow\b", label, re.IGNORECASE) and _WHERE_YOU_ARE.search(" ".join([observation.page_text[-3000:], *(e.name for e in observation.elements), *(x for _, x in observation.texts)])):
                 self._confirm(Risk(Level.ALLOW, "lets this website know where you are"))
+                self._focus_expected()
+            elif observation.window.class_name.startswith("Shell_SystemDialog") and not re.match(r"\W*(?:no|cancel|close|don.t|deny)\b", label, re.IGNORECASE):  # Windows itself asks, for example for the location
+                self._confirm(Risk(Level.ALLOW, f'clicks "{label[:60]}" where Windows asks: “{observation.window.title[:120]}”'))
                 self._focus_expected()
             elif re.match(r"\W*(?:always )?allow\b", label, re.IGNORECASE) and re.search(r"\bwants to\W*$", observation.window.title, re.IGNORECASE):  # the browser asks: camera, notes, other apps …
                 wants = " ".join(x for _, x in observation.texts)[:120]
