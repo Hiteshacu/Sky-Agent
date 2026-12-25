@@ -158,7 +158,8 @@ def by_distance(lines: list[str]) -> list[tuple[float, str]]:
     """The things on a screen that say how far away they are, nearest first: (kilometres, its line)."""
     found: list[tuple[float, str]] = []
     for i, line in enumerate(lines):
-        if len(away := list(_AWAY.finditer(line))) != 1:
+        # "2h 41m" and "8m ago" are times
+        if len(away := [m for m in _AWAY.finditer(line) if m["unit"] != "m" or float(m["n"].replace(",", ".")) >= 60 or re.match(r"\s*(?:away|from)\b", line[m.end():], re.IGNORECASE)]) != 1:
             continue
         m = away[0]
         unit, far = m["unit"].lower(), float(m["n"].replace(",", "."))

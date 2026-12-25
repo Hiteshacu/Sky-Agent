@@ -175,7 +175,9 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
         def __getattr__(s,n): return lambda *a,**k: None
         def status(s,x,st="working"): print("     .",x[:200].replace("\n"," "),flush=True) if show and not x.endswith("thinking…") else None
         def confirm(s,d,l,c): conf.append(d); print("   CONFIRM ->",yes,":",d[:200],flush=True) if show else None; return yes
-        def ask(s,x): a=ANS.pop(0) if ANS else None; asked.append((x,a)); print("   ASKED:",x.replace(chr(10)," / ")[:200],"->",a,flush=True) if show else None; return a
+        def ask(s,x):
+            fits=next((i for i,w in enumerate(ANS) if isinstance(w,str) or re.search(w[0],x,re.I)),None); a=ANS.pop(fits) if fits is not None else None; a=a if a is None or isinstance(a,str) else a[1]  # (words of the question, the answer)
+            asked.append((x,a)); print("   ASKED:",x.replace(chr(10)," / ")[:200],"->",a,flush=True) if show else None; return a
         def own_window(s,h): return False
         def say(s,x,*k): print("   SAYS:",x[:200],flush=True) if show else None
         def draw(s,shapes,*k):

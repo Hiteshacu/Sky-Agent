@@ -32,7 +32,7 @@ _NTH = {w: i for i, both in enumerate(("first|1st", "second|2nd", "third|3rd", "
 _COUNT = {w: i for i, w in enumerate("two three four five six seven eight nine ten".split(), 2)}
 _KIND = (r"(?:(?:pdf|word|excel|image|picture|video|zip) )?files?|screen ?shots?|screen captures?|pdfs?|pictures?|photos?|images?|pics|documents?|videos?|clips?|recordings?|songs?|spreadsheets?|presentations?|"
          r"invoices?|receipts?|bills?|statements?|contracts?|downloads?|zips?")
-_PLACE = r"(?:from|in|on|of|under|inside|out of) (?:the |my )?(?:folder )?(?P<where>(?!(?:file|windows) explorer\b)[\w .&-]{2,40}?)(?: folder)?"
+_PLACE = r"(?:from|in|on|of|under|inside|out of) (?:the |my )?(?:folder )?(?P<where>(?!(?:the )?(?:file|windows) explorer\b)[\w .&-]{2,40}?)(?: folder)?"
 _WHICH = re.compile(
     rf"(?:the |my |a |an )*(?:(?:(?P<n>{'|'.join(_NTH)})[ -]+(?:to |from )?(?:the )?)?(?P<new>latest|last|newest|most recent|recent|oldest)(?: (?P<count>[2-9]|10|{'|'.join(_COUNT)}))? (?P<kind>{_KIND})|(?P<but>last but one) (?P<kind2>{_KIND}))"
     rf"(?: (?:that )?(?:i |you )?(?:have )?(?:just )?(?:took|taken|made|downloaded|saved|got))?(?: {_PLACE})?(?: (?:in|on|from) (?:the )?(?:file |windows )explorer)?", re.IGNORECASE)  # fmt: skip
