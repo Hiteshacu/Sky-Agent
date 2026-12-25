@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, coder, dates, eyes, filepick, followups, inputs, jobs, knowhow, localai, modes, names, pickout, planning, proof, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, eyes, filepick, followups, hours, inputs, jobs, knowhow, localai, modes, names, pickout, planning, proof, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -634,6 +634,7 @@ class Tasker(_Base):
         every_row: list[str] = []  # "read all my mails": the rows of that list, and those that were opened
         rows_opened: list[str] = []
         read_all = rounds.reads_all(goal)
+        that_day = hours.Hours(asked_for, datetime.now().date())  # "1 pm, and if I am not free the next free hour"
         miscounted = 0  # clicks on "Reserve" while the page still had another number of people
         checked = refused = circles = 0
         held: set[str] = set()  # buttons that nobody asked for
@@ -828,6 +829,8 @@ class Tasker(_Base):
                 again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
             if read_all and not rounds.named(asked_for, every_row) and (each := rounds.the_list(now)):
                 again = "\n\nThe rows of the list on this screen, each one opens by a click: " + "; ".join(f"[{n}] {r[:70]}{'' if rounds.unopened([r], rows_opened) else ' (opened already)'}" for n, r in each[:20]) + "." + again
+            that_day.read([e.name for e in now.numbered.values()])
+            again = that_day.told() + again
             messages = [
                 {"role": "system", "content": _instructions(mind.online, sees)},
                 {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}{stages.told() if stages else ''}\n\nSTEPS SO FAR:\n{_numbered(history, 420 if mind.online else 170, 24 if mind.online else 14)}{_noted(notes, 30 if mind.online else 12)}\n\nSCREEN:\n{now.text()}{again}{guide.told(f'{observation.window.title} {now.text()}') if guide else ''}\n\nThe next step:"},
@@ -1077,6 +1080,12 @@ class Tasker(_Base):
                 if miscounted > 4:
                     return RunResult(f"{_told_steps(steps) or 'I stopped.'} But {other}, and I could not change that. So I stopped before “{element.name[:50]}”.", False, steps)
                 history.append(f"NOT done: {other}. A note in a box does not change that: choose the right number where the page asks for it; if it is not on this screen, go back to where it is. “{element.name[:50]}” comes after that.")
+                continue
+            if element is not None and that_day.there and (other := that_day.wrong(_hour_meant(action, text, element, now))):
+                miscounted += 1
+                if miscounted > 4:
+                    return RunResult(f"{_told_steps(steps) or 'I stopped.'} But {other}, and I could not change that. So I stopped there.", False, steps)
+                history.append(f"NOT done: {other}. Choose that hour where the page asks for it, then go on.")
                 continue
             if action == "click" and element is not None and free and proof.SEAT.fullmatch(element.name) and element.name not in free and _BETTER_SEAT not in weighed:
                 weighed.add(_BETTER_SEAT)
@@ -1789,6 +1798,15 @@ def _enough(element: screen.Element, number: int, now: View, packs: Mapping[str,
 
 
 _COUNTS_UP = re.compile(r"^\W*(?:more|less|fewer|plus|minus|increase|decrease|add one|remove one)\b|^\W*[+−–-]\W*$", re.IGNORECASE)
+
+
+def _hour_meant(action: str, text: str, element: screen.Element, now: View) -> str:
+    """The hour that this step chooses, or that stands in the form when it is saved. The first list with an hour: the second one is the end."""
+    if action == "type":
+        return text
+    if element.kind == "button" and (_commits(element) or _LOOKS_FOR.match(element.name) or _KEEPS.match(element.name)):
+        return next((e.value for e in now.numbered.values() if e.kind in ("combobox", "edit") and e.value and hours.minutes(e.value) is not None), "")
+    return element.name if element.kind in ("button", "listitem", "radio", "link") else ""
 
 
 def _names_an_option(text: str, element: screen.Element) -> bool:

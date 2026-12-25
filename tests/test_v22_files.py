@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from skyagent import filepick, instant, jobs, pickout, proof, rounds, safety, screen, tasker
+from skyagent import filepick, hours, instant, jobs, pickout, proof, rounds, safety, screen, tasker
 from skyagent.winapi import Rect, WindowInfo
 
 
@@ -244,6 +245,31 @@ class Nearest(unittest.TestCase):
                             ("how much is my latest bill and when is it due, and download the bill for November", 2)):  # fmt: skip
             self.assertEqual(parts, len(jobs.parts(text)), jobs.parts(text))
             self.assertFalse([p for p in jobs.parts(text) if p in ("take the next free hour", "take the red one", "book the 9 pm one")])
+
+    def test_free_and_taken_hours(self) -> None:
+        today = date(2026, 12, 25)
+        page = ["Your week", "Monday 28 December", "11:00 AM: free", "12:00 PM: Dentist", "1:00 PM: Call with Birch Data", "2:00 PM: free", "3:00 PM: free",
+                "Tuesday 29 December", "11:00 AM: free", "1:00 PM: Gym", "2:00 PM: Bank"]  # fmt: skip
+        there = hours.Hours("put lunch into my calendar on Monday at 1 pm, and if I am not free then take the next free hour", today)
+        there.read(page)
+        self.assertIn("free: 11:00 AM, 2:00 PM, 3:00 PM; taken: 12:00 PM (Dentist), 1:00 PM (Call with Birch Data). So the right hour is 2:00 PM.", there.told())
+        self.assertIn("is taken (“Call with Birch Data”); the right hour is 2:00 PM", there.wrong("1 pm"))
+        self.assertIn("right hour is 2:00 PM", there.wrong("11:00 AM"))
+        for right in ("2:00 PM", "14:00", "Lunch with Maple Leaf", "2"):
+            self.assertEqual("", there.wrong(right), right)
+        week_before = hours.Hours("lunch on Monday at 1 pm, or the next free hour", date(2026, 12, 20))  # the page shows only one Monday
+        week_before.read(page)
+        self.assertIn("(Monday 28 December)", week_before.told())
+        there.read([*page[:5], "2:00 PM: Lunch with Maple Leaf"])  # its own event does not make the hour taken
+        self.assertEqual("", there.wrong("2:00 PM"))
+        for asked, lines in (("put lunch into my calendar on Monday at 1 pm", page),  # the user did not ask to look: that is their choice
+                             ("put lunch into my calendar on Friday at 1 pm if I am not busy, else the next free hour", page),  # another day
+                             ("answer Birch at 1 pm when I am free", ["10:42 AM Hi, are you free?", "10:44 AM Yes"])):  # fmt: skip
+            other = hours.Hours(asked, today)
+            other.read(lines)
+            self.assertEqual(("", ""), (other.told(), other.wrong("1:00 PM")), asked)
+        for text, minute in (("1 pm", 780), ("12:30 a.m.", 30), ("13.15", 795), ("1:00 PM – 2:00 PM", 780), ("4", None), ("Room 13:15 b", None)):
+            self.assertEqual(minute, hours.minutes(text), text)
 
     def test_an_option_of_a_list(self) -> None:
         box = screen.Element(8, "combobox", "Starts at", Rect(0, 0, 90, 20), value="11:00 AM")

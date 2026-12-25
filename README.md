@@ -324,6 +324,7 @@ skyagent/
   filepick.py  "the third latest screenshot": in the window "Open" and in the file explorer
   eyes.py      a picture of a window for an AI that can see
   rounds.py    one row of a list after the other, days in a calendar
+  hours.py     free and taken hours of a day on a page: which one is right
   pickout.py   "save the ones that ...": every row judged once, the fitting ones clicked
   workshop.py  making things with files and programs
   design.py    real objects: sizes from the web, plan, corrections; places.py puts openings where they belong, solid.py builds and measures, blender/ shows it
