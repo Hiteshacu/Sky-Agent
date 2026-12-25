@@ -486,6 +486,8 @@ class Tasker(_Base):
         if mind is None and self.settings.task_ai == "laptop" and localai.program() and localai.wake():  # Ollama was not running
             taskbrain.on_this_pc(fresh=True)
             mind = taskbrain.choose(self.settings)
+        if mind is not None:
+            mind.told_busy = self.host.status
         return mind
 
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
@@ -493,6 +495,7 @@ class Tasker(_Base):
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
         self._unseen, self._why_unseen = 0, ""  # how often in a row no picture could be looked at
         self._doubted: set[str] = set()  # parts that were only spoken of, asked about once
+        self._pages: list[str] = []  # "Page 1 of 2", as each screen said it
         self._untrue = ""  # what the AI says is done, and no step did it
         self._coded: list[coder.Coded] = []  # the coding questions that were worked on
         self._no_button: set[str] = set()  # questions with a box for code and nothing to run it with
@@ -666,6 +669,7 @@ class Tasker(_Base):
             before = observation
             self._where = _site(observation) or self._where
             last_view, now = now, view(observation, self._words(observation) + self._still_seen(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
+            self._pages.append(" ".join(m[0] for m in proof.PAGE.finditer(now.text())))
             figures |= set(_NUMBER.findall(proof.per_unit(f"{now.text()} {observation.page_text}")))
             if (rows := _gone_list(last_view, now)) and rows not in notes and not (last_view and advice.get("|".join(last_view.alike))):
                 notes.append(rows)
@@ -1113,7 +1117,7 @@ class Tasker(_Base):
         facts += [f"the user asked for a suggestion and chooses after it: “{p}” is done here if the right place, day and number of people were set and the ANSWER lists what there is. That nothing was taken or booked yet is right" for p in proof.theirs_to_choose(wanted, goal)] if said else []
         shown += "\n\nSURE (checked by the program):\n" + "\n".join(f"- {f}" for f in facts) if facts else ""
         with control.thinking():
-            answer = mind.decide([{"role": "system", "content": _CHECK + (_MORE_CHECK if mind.online else "")}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=True)
+            answer = mind.decide([{"role": "system", "content": _CHECK + (_MORE_CHECK if mind.online else "")}, {"role": "user", "content": shown}], form, lambda: control.stopped, 80 * len(wanted) + (600 if _TELLS.search(goal) else 160), deep=getattr(mind, "checks_better_by_thinking", True))
         self._proofs, answer = {}, dict(answer)
         for i, part in enumerate(wanted, 1):  # the AI only proposes: a proof with a number or a quotation that stands nowhere is none
             if proof.nothing_next(part, now.text()) and all(str(answer.get(f"done_{j}")).lower() == "yes" for j, p in enumerate(wanted, 1) if not proof.nothing_next(p, now.text())):
@@ -1129,11 +1133,19 @@ class Tasker(_Base):
                 self._untrue = part
             elif self._untrue == part:
                 self._untrue = ""
+            if str(answer.get(f"done_{i}")).lower() == "yes" and (wrong := proof.still_so(part, now.text())):
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "no", wrong
             self._proofs[part] = (str(answer.get(f"done_{i}")).lower() == "yes", str(answer.get(f"proof_{i}") or "").strip()[:110])
         if wanted and (late := proof.changed_after_saving(history, now.text())):
             i = next((n for n, p in enumerate(wanted, 1) if re.search(r"\bsav(?:e|ing)\b", p, re.IGNORECASE)), len(wanted))
             answer[f"done_{i}"], answer[f"proof_{i}"] = "no", late
             self._proofs[wanted[i - 1]] = (False, late[:110])
+        best = next((n for n, p in enumerate(wanted, 1) if _WHOLE_LIST.search(p)), 0)
+        for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes))):
+            if left and left not in self._doubted:  # said once: some pages count in another way
+                self._doubted.add(left)
+                answer[f"done_{i}"], answer[f"proof_{i}"] = "no", left
+                self._proofs[wanted[i - 1]] = (False, left[:110])
         for i, rule in enumerate(self._forbidden, 1):
             if rule in kept or str(answer.get(f"kept_{i}") or "yes").lower() != "no":
                 self._proofs[rule] = (True, "")

@@ -97,6 +97,57 @@ def only_said(part: str, steps: Sequence[str]) -> bool:
     return bool(_HANDS.match(part)) and not any(not s.startswith(_NOT_A_STEP) for s in steps)
 
 
+_SWITCH = re.compile(rf"{_BEGIN}(?:(?P<verb>switch|turn)(?: (?P<first>on|off))? (?P<what>.+?)(?: (?P<last>on|off))?|(?P<other>enable|activate|tick|disable|deactivate|untick|uncheck) (?P<thing>.+?))(?: (?:and|then|in|on|for|at)\b.*)?\W*$", re.IGNORECASE)
+_STANDS = re.compile(r'\] (?:checkbox|switch|togglebutton|toggle|radio|menuitem) "(?P<name>[^"\n]+)"[^\n\[]*?\((?P<state>on|off)\)')
+_SMALL = {"the", "a", "an", "my", "all", "this", "that", "please", "of", "for", "to", "box", "option", "switch", "setting"}
+
+
+def still_so(part: str, shown: str) -> str:
+    """"Switch off the newsletter", and the screen still shows it as on: an AI that reads that something else was switched off takes it for done."""
+    m = _SWITCH.match(part)
+    if m is None or m["verb"] and bool(m["first"]) == bool(m["last"]):
+        return ""
+    want = (m["first"] or m["last"]).lower() if m["verb"] else "on" if m["other"].lower() in ("enable", "activate", "tick") else "off"
+    words = set(re.findall(r"\w+", (m["what"] or m["thing"]).lower())) - _SMALL
+    meant = {(s["name"], s["state"]) for s in _STANDS.finditer(shown) if words and words <= set(re.findall(r"\w+", s["name"].lower()))}
+    if len(meant) != 1:
+        return ""  # nothing of that name, or several: then it is for the AI to tell
+    name, state = next(iter(meant))
+    return f"“{name[:60]}” is still {state} on the screen" if state != want else ""
+
+
+_HANDED = re.compile(r"^Answers handed in: question (?P<these>[\d, ]+) of (?P<all>\d+)")
+_ALL_OF_THEM = re.compile(r"\b(?:all|every|each|until|whole|complete)\b", re.IGNORECASE)
+
+
+def not_handed_in(goal: str, steps: Sequence[str], notes: Sequence[str]) -> str:
+    """"Answer all 5 questions": the ones whose answer was chosen but, unlike those of the others, never handed in."""
+    m = next((m for n in reversed(notes) if (m := _HANDED.match(n))), None)
+    if m is None or not _ALL_OF_THEM.search(goal):
+        return ""
+    solved = {int(n) for n in m["these"].split(",")} | {int(n) for s in steps for n in re.findall(r"\banswered question (\d+)", s)}
+    left = [str(n) for n in range(min(solved), int(m["all"]) + 1) if n not in solved]  # the user may have done the first ones
+    return f"the answer to question {', '.join(left[:6])} was not handed in" if left else ""
+
+
+PAGE = re.compile(r"\bpage (\d{1,3}) ?(?:of|/) ?(\d{1,3})\b", re.IGNORECASE)
+_SORTED = re.compile(r"\bsort|\border by|\b(?:price|rating|duration|time|departure|date|newest|cheapest|lowest|highest|fastest)\b", re.IGNORECASE)
+
+
+def pages_left(seen: Sequence[str], steps: Sequence[str], most: int) -> str:
+    """The cheapest of a list with two pages, and the second was never opened. ``seen``: what the screens showed. Not if the list was sorted."""
+    if any(_SORTED.search(label) for s in steps for label in _CLICKED.findall(s.split(" -> ")[0])):
+        return ""
+    read: dict[int, set[int]] = {}
+    for text in seen:
+        for n, of in PAGE.findall(text):
+            read.setdefault(int(of), set()).add(int(n))
+    for of, there in read.items():
+        if left := [str(n) for n in range(max(there) + 1, min(of, most) + 1)]:  # who is on page 2 came past page 1
+            return f"page {', '.join(left)} of {of} of the list was not looked at"
+    return ""
+
+
 _FIGURE = re.compile(r"\d+(?:[.,:]\d+)*")
 _NO_FACT = ("Free to choose on", "The list on an earlier page", "Answers handed in", "Calculated by")
 

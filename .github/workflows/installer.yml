@@ -265,3 +265,21 @@ jobs:
       - name: Run on open source model
         run: python practice/get_model.py qwen3.5:9b
       - run: python -u practice/point_at.py qwen3.5:9b
+
+  # Does the model see whether a task is really done? 16 right endings and 16 false ones.
+  checks:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[checks]')
+    runs-on: windows-latest
+    timeout-minutes: 110
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run on open source model
+        run: python practice/get_model.py qwen3.5:9b
+      - run: python -u practice/check_checks.py

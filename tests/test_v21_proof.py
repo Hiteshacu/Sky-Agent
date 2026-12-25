@@ -164,6 +164,16 @@ class Slow(unittest.TestCase):
         with mock.patch.object(taskbrain.TaskBrain, "_body", lambda *a: deep.append(a[4]) or {}), mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_: left.pop(0)):
             return REAL_ONLINE(ai, [{"role": "user", "content": "x"}], lambda: False, 100, True), deep
 
+    def test_a_busy_service_is_asked_again_soon_and_the_user_is_told(self) -> None:
+        busy, good, told = (429, "Too Many Requests", 0.0), (200, {"choices": [{"message": {"content": "yes"}}]}, 0.0), list[str]()
+        self.assertLessEqual(sum(taskbrain.AGAIN[:3]), 5)
+        self.assertLessEqual(sum(taskbrain.AGAIN), 60)
+        with mock.patch.object(taskbrain, "AGAIN", (0.01,) * 4), mock.patch.object(taskbrain.TaskBrain, "told_busy", staticmethod(told.append), create=True):
+            self.assertEqual("yes", self.ask(busy, busy, busy, good)[0])
+            self.assertIn("very busy", told[0])
+            with self.assertRaisesRegex(taskbrain.GroqError, "too many requests"):
+                self.ask(*[busy] * 5)
+
     def test_one_late_answer_does_not_end_a_long_task(self) -> None:
         good = (200, {"choices": [{"message": {"content": "yes"}}]}, 0.0)
         late = (0, "TimeoutError", 0.0)
@@ -184,3 +194,33 @@ class Pupil(test_v16_office.Folder):
             r = a.run("teach me how to change the language to Hindi", Control())
         self.assertTrue(r.success, r)
         self.assertEqual(a.host.messages, ["1. Click Language.", "2. Choose Hindi."])  # type: ignore[attr-defined]
+
+
+class WhatIsLeft(unittest.TestCase):
+    """What an AI passes over although the program can see it."""
+
+    def test_a_switch_that_still_stands_the_other_way(self) -> None:
+        shown = '[7] checkbox "Monthly newsletter" (on)\n[8] checkbox "Text messages" (off)'
+        for part in ("switch off the newsletter", "turn the newsletter off", "disable the monthly newsletter in the settings", "untick newsletter"):
+            self.assertIn("still on", proof.still_so(part, shown), part)
+        self.assertIn("still off", proof.still_so("turn on text messages", shown))
+        for part in ("switch on the newsletter", "turn it to landscape", "switch to the next tab", "switch off the lamp", "check the newsletter", "switch off the text messages", "go on to the next one"):
+            self.assertEqual("", proof.still_so(part, shown), part)
+        two = shown + '\n[9] checkbox "Weekly newsletter" (on)'
+        self.assertEqual("", proof.still_so("switch off the newsletter", two))  # which one? the AI has to tell
+
+    def test_a_page_of_the_list_that_nobody_opened(self) -> None:
+        self.assertIn("page 2 of 2", proof.pages_left(["Page 1 of 2"], ["clicked “Lemon rice”"], 5))
+        self.assertEqual("", proof.pages_left(["Page 1 of 2", "", "Page 2 of 2"], ["clicked “Next page”"], 5))
+        self.assertEqual("", proof.pages_left(["Page 1 of 9"], ["clicked “Price” -> nothing changed"], 5))  # sorted: the first page is enough
+        self.assertEqual("", proof.pages_left([f"page {i} of 40" for i in range(1, 6)], [], 5))
+        self.assertEqual("", proof.pages_left(["", "Question 1 of 2"], [], 5))
+
+    def test_an_answer_that_was_never_handed_in(self) -> None:
+        goal, steps = "answer all 5 questions", ["clicked “Binary search” -> “Binary search” is on now"]
+        self.assertIn("question 5", proof.not_handed_in(goal, steps, ["Answers handed in: question 1, 2, 3, 4 of 5"]))
+        self.assertEqual("", proof.not_handed_in(goal, steps, ["Answers handed in: question 1, 2, 3, 4, 5 of 5. That is all of them."]))
+        self.assertEqual("", proof.not_handed_in(goal, ["answered question 2: the code is written", "answered question 4: it was run"], ["Answers handed in: question 1, 3 of 4"]))
+        self.assertEqual("", proof.not_handed_in("answer this question", steps, ["Answers handed in: question 1 of 5"]))
+        self.assertEqual("", proof.not_handed_in(goal, steps, []))
+        self.assertEqual("", proof.not_handed_in(goal, steps, ["Answers handed in: question 3, 4, 5 of 5"]))  # the user had done the first two

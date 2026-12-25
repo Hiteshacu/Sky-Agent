@@ -96,6 +96,15 @@ Read: its [code](https://github.com/NVIDIA/NOCA) (planner, executor, repair of a
 | Several machines at once | yes | no | no |
 | KiCad, Overleaf, SolveSpace, photos | examples | not tried | not tried |
 
+**Read once more on 25 December** (version 0.0.2, its newest state of 23 December, commit 0807956). New for Sky:
+
+| In NOCA | In Sky |
+|---|---|
+| Its own settings for Nemotron 3.5 Super VL: places on a grid from 0 to 1000, one action at a time, a strict form for plans, answers mended by code | the same four already; nothing to change |
+| The last check compares with "the original request's literal wording, not the plan's interpretation" | was there (`_MORE_CHECK`) |
+| "An earlier observation cannot establish a final-state requirement if later actions invalidated it" | was there, and since today a program checks it too (`proof.still_so`, `changed_after_saving`) |
+| "A conclusion is a claim to assess against its evidence" | the same. NOCA checks that a proof was named; Sky's program also looks whether it can be true |
+
 ## What makes instructions for an AI good
 
 | Found | Where | What Sky does with it |
@@ -107,6 +116,23 @@ Read: its [code](https://github.com/NVIDIA/NOCA) (planner, executor, repair of a
 | Words before the picture, about 1280 dots wide, no grid drawn over it | [Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) | the same; places from 0 to 1000, so the size does not matter |
 | Goals still open, traps and what counts as success, handed on in long tasks | [Skill-guided continuation](https://arxiv.org/html/2606.18890) | the plan and up to 30 notes go with every step |
 | One good run proves little | [reliability of such agents](https://arxiv.org/pdf/2604.17849v1) | open: most tasks here ran once in each version |
+
+## Does an agent know whether it is done?
+
+- [Overclaiming, September 2026](https://arxiv.org/abs/2609.20812): twelve models were asked to read all files. In 67.9 % of the runs they did not, and in 80.4 % of these the answer hid it or said the opposite. More reading did not make the answers more honest. So the words of an AI about its own work are no proof.
+- [VeriCUA, October 2026](https://arxiv.org/abs/2610.40578): a checker that goes and looks for proof, and may say "not decided", beats one that only reads what is there.
+- [Two small watchers, April 2026](https://arxiv.org/abs/2604.27151): a strong model is only asked when the work is stuck or a part is done. Up to 45.8 % less waiting with about the same success.
+
+**Measured here** (`practice/check_checks.py`, 16 right endings and 16 false ones of made-up tasks, Nemotron 3.5 Super VL, 25 December):
+
+| How the last look is done | Right | False "done" let through | Middle time |
+|---|---|---|---|
+| AI, thinks first (before) | 30 of 32 | 2 | 17.5 s |
+| AI, answers at once (4 rounds) | 30, 30, 30, 29 of 32 | 2, 2, 2, 3 | 2.0 s |
+| AI, has to write down "asked" and "found" first (3 rounds) | 30, 29, 29 of 32 | 2, 3, 2 | 3.0 s |
+| **AI at once, and the program looks for itself (now)** | **32 of 32** | **0** | **2.1 s** |
+
+Thinking longer did not help; the program's own look did. The three new rules were written after seeing which endings slipped through, so these 32 are no independent proof for them: new false endings belong into `practice/checks.json`.
 
 ## How Skydive did in the same kind of work
 

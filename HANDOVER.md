@@ -457,6 +457,14 @@ Also seen, in a single run of prefs, and the worst of all: **"saved" was said an
 
 What the program does itself since then: `proof.changed_after_saving`, `proof.with_facts` (an answer never loses the figures that were noted), `proof.theirs_to_choose` ("suggest" means the user chooses, nothing is booked), `tasker._new_list` and `_in_the_list` (a click opened a list: how to choose in it, and at once if the option was named already), and no question to the AI about what is surely not done yet.
 
+**The last look at a finished task (25 December, later).** Asked for: use NVIDIA's speed, NOCA again, better instructions in and out. NOCA had nothing new that Sky lacks (see [RESEARCH.md](RESEARCH.md#noca-by-nvidia)). The slow part was the check, 15 s each. `practice/check_checks.py` now measures it with 32 endings, 16 of them false (`practice/checks.json`):
+
+- Nemotron tells them apart as well without thinking first (30 of 32 both ways), in 2 s instead of 17. So `TaskBrain.checks_better_by_thinking` is off for NVIDIA, and stays on for the services that were not measured.
+- What it let through, the program sees now: `proof.still_so` ("switch off X", and the screen shows X as on), `proof.pages_left` (the cheapest, but page 2 was never opened), `proof.not_handed_in` (an answer of a quiz that was chosen and not handed in). With them 32 of 32. They were written after seeing those misses; add new false endings before trusting the number.
+- The laptop model on the same 32: tag `[checks]`, workflow "Installer".
+
+**NVIDIA's free service is often busy.** On 25 December from about 04:45 UTC it refused most questions with 429 and `Nvcf-Error-Source: upstream_status`, also single ones with nothing else running, and said yes a second later. Sky had waited 5, 10 and 15 s; now it asks again after 1, 1, 2, 3, 5 … s, at most a minute in all (`taskbrain.AGAIN`), and says "NVIDIA is very busy. I try again…" (`told_busy`). Five tasks at once made it worse, so measure times with one task at a time.
+
 Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.
 
 

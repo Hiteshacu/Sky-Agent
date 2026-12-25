@@ -35,6 +35,7 @@ _no_form: set[str] = set()  # models that do not take the form of the answer as 
 _says_no: dict[str, int] = {}  # how many of the extras a model refused, so that each is offered only once
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
+AGAIN = (1.0, 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 15.0)  # seconds until a service that has too much to do is asked again; a free one often says no and a second later yes
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
@@ -121,6 +122,12 @@ class TaskBrain:
         """Who gets what is asked, for the user."""
         return self._at if self.online else "this laptop"
 
+    @property
+    def checks_better_by_thinking(self) -> bool:
+        """Should the last look at a finished task be thought about first? Measured with practice/check_checks.py: Nemotron tells right
+        from false endings as well without it, in 2 seconds instead of 17. The other services are not measured, so they think."""
+        return self.service != "nvidia"
+
     # ------------------------------------------------------------------ asking
 
     def decide(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any], stop: Callable[[], bool], most: int = 260, deep: bool = False) -> dict[str, Any]:
@@ -168,6 +175,7 @@ class TaskBrain:
 
         threading.Thread(target=work, name="sky-task-warm", daemon=True).start()
 
+    told_busy: Callable[[str], object] | None = None  # told when the service lets us wait, so that nobody thinks that Sky hangs
     progress: Callable[[int], None] | None = None  # told how many words are written, for long texts
 
     def _laptop(self, messages: Sequence[Mapping[str, Any]], form: Mapping[str, Any] | None, stop: Callable[[], bool], most: int) -> str:
@@ -263,9 +271,11 @@ class TaskBrain:
                 elif "TimeoutError" in str(reply) and not status and not late and (self.exact or not waiting):
                     late, deep = True, False  # one slow answer does not end a long task: once more, with less thinking
                     continue
-                elif (status == 429 and waited < 3) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
+                elif (status == 429 and waited < len(AGAIN)) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
                     waited += 1  # busy, or the line was gone for a moment
-                    ends = time.monotonic() + min(pause or (5.0 if status == 429 else 2.0) * waited, 30)
+                    ends = time.monotonic() + min(pause or (AGAIN[waited - 1] if status == 429 else 2.0 * waited), 30)
+                    if self.told_busy and status and waited > 1:
+                        self.told_busy(f"{self._at} is very busy. I try again…")
                     while time.monotonic() < ends and not stop():
                         time.sleep(0.1)
                     continue

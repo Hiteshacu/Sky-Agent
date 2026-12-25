@@ -172,15 +172,16 @@ class LongerTasks(unittest.TestCase):
     def test_questions_with_options_need_one_answer_each(self) -> None:
         """Solve, choose, hand in, next: the AI is asked once for a question, not for each of the clicks."""
         self.quiz()
+        self.news[0] = self.news[0].replace("2 of 5", "2 of 3")
         self.rows.append(("button", "Next question"))
 
         def click(name: str) -> None:
             if name == "Next question":
-                self.news[:], self.chosen[:] = ["Question 3 of 5", "Which SQL command adds a row to a table?"], []
+                self.news[:], self.chosen[:] = ["Question 3 of 3", "Which SQL command adds a row to a table?"], []
                 self.rows[:] = [("radio", "INSERT"), ("radio", "APPEND"), ("button", "Submit answer")]
             elif name == "Submit answer":
                 self.news.append("Your answer is saved.")
-                self.rows[-1] = ("button", "Next question") if "2 of 5" in self.news[0] else ("button", "Close")
+                self.rows[-1] = ("button", "Next question") if "2 of 3" in self.news[0] else ("button", "Close")
             else:
                 self.chosen.append(name)
 
@@ -188,7 +189,7 @@ class LongerTasks(unittest.TestCase):
         self.rows.pop()
         self.run_task("read each exercise, solve it and go to the next one until all of them are done", {"why": "DROP", "answer": "B"}, {"why": "INSERT", "answer": "A"}, step("finished", text="Done."), WHOLE, approve=True)
         self.assertEqual(self.clicked, ["DROP", "Submit answer", "Next question", "INSERT", "Submit answer"])
-        self.assertIn("Answers handed in: question 2, 3 of 5", self.ai.steps[-1])
+        self.assertIn("Answers handed in: question 2, 3 of 3", self.ai.steps[-1])
 
     def test_a_second_look_before_finished(self) -> None:
         result = self.run_task(self.CINEMA, step("click", 1), step("finished", text="Done."), {**YES, "proof_2": "two seats", "done_2": "no"}, step("click", 2), step("finished", text="All done."), WHOLE)
