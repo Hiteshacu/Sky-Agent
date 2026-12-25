@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from skyagent import filepick, instant, jobs, pickout, proof, safety, screen, tasker
+from skyagent import filepick, instant, jobs, pickout, proof, rounds, safety, screen, tasker
 from skyagent.winapi import Rect, WindowInfo
 
 
@@ -236,6 +236,23 @@ class Nearest(unittest.TestCase):
             self.assertTrue(proof.never_done(part, ["clicked “Orders” -> new on the screen: Blue shirt"], "Blue shirt"), part)
         self.assertEqual("", proof.never_done("send an answer back to Maple", ["clicked “Reply” -> new on the screen: Your reply is on its way"], ""))
         self.assertTrue(proof.never_done("send it to Maple", booked, ""))  # a return is no letter
+
+    def test_all_means_every_row(self) -> None:
+        for text, yes in (("read all my mails here and tell me what they say", True), ("give me one short line about each", True), ("open every message", True),
+                          ("read the mail from the library", False), ("save all the changes", False)):  # fmt: skip
+            self.assertEqual(yes, rounds.reads_all(text), text)
+        now, places = tasker.View(), [("City Library", "Your book is due"), ("Maple Leaf", "Lunch?"), ("Shop News", "Big sale")]
+        for i, (who, about) in enumerate(places):
+            top = 100 + i * 40
+            now.numbered[2 * i + 1] = screen.Element(2 * i + 1, "text", who, Rect(20, top, 120, top + 20))
+            now.numbered[2 * i + 2] = screen.Element(2 * i + 2, "text", about, Rect(300, top, 420, top + 20))
+        now.numbered[7] = screen.Element(7, "button", "Delete all messages", Rect(20, 40, 150, 60))
+        rows = rounds.alike_rows(now, 3)
+        self.assertEqual(["Maple Leaf | Lunch?", "City Library | Your book is due", "Shop News | Big sale"], rows)
+        self.assertEqual(["Shop News | Big sale"], rounds.unopened(rows, ["Maple Leaf | Lunch?", "City Library | Your book is due | read"]))
+        self.assertEqual([], rounds.alike_rows(now, 7))
+        self.assertTrue(rounds.named("open the mail from the library and the one from Maple, and tell me what each says", rows[:1]))
+        self.assertFalse(rounds.named("read all my mails here and give me one short line about each", rows))
 
     def test_the_wrong_box_and_the_range(self) -> None:
         self.assertTrue(proof.wrong_box("date", "7:30 pm"))

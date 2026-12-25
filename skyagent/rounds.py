@@ -125,6 +125,46 @@ def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
     return {"action": "click", "number": back[0], "text": "", "enter": False} if len(back) == 1 and r.left else None
 
 
+_READ_ALL = re.compile(
+    r"\b(?:read|open|check|go (?:through|over)|look (?:at|through|into)|summari[sz]e|review|compare|tell me (?:about|what))\b[^.;\n]{0,40}\b(?:all|each|every|both)\b"
+    r"|\babout (?:each|every|all)\b", re.IGNORECASE)  # fmt: skip
+
+
+def reads_all(goal: str) -> bool:
+    """"Read all my mails": each row of the list has to be opened, not only the first ones."""
+    return bool(_READ_ALL.search(goal))
+
+
+def alike_rows(now: View, number: int) -> list[str]:
+    """What stands in the row of this control, and then in each other row that looks the same; [] if there is no such list."""
+    me = now.numbered.get(number)
+    if me is None or me.editable or not me.name or me.kind in ("checkbox", "radio", "combobox", "slider", "tab"):
+        return []
+
+    def row(e: screen.Element) -> str:
+        return " | ".join(o.name for o in now.numbered.values() if o.name and not o.editable and abs(o.center[1] - e.center[1]) < max(e.rect.height, 8) / 2)[:120]
+
+    same = [e for e in now.numbered.values() if e.kind == me.kind and e.name and not e.editable and abs(e.rect.left - me.rect.left) < 6 and abs(e.rect.height - me.rect.height) < 6]
+    cells = row(me).count(" | ")
+    rows = list(dict.fromkeys(r for e in same if (r := row(e)).count(" | ") == cells and r != row(me)))
+    return [row(me), *rows] if len(rows) >= 1 else []
+
+
+def unopened(rows: list[str], opened: list[str]) -> list[str]:
+    """The rows that were never opened. A row may change a little once it was read ("Unread, ..."), so most of its words count."""
+    done = [set(names.plain(r).split()) for r in opened]
+    return [r for r in rows if (words := set(names.plain(r).split())) and not any(len(words & d) >= 0.7 * min(len(words), len(d)) for d in done if d)]
+
+
+_COMMON = frozenset("read open check tell what each every both with from about this that these those them they your have short line list mail mails email emails message messages page pages".split())
+
+
+def named(asked: str, opened: list[str]) -> bool:
+    """"Open the mails from the library and the service team and tell me what each says": the rows are named, so the others are not meant."""
+    words = {w for w in names.plain(asked).split() if len(w) > 3} - _COMMON
+    return any(words & set(names.plain(r).split()) for r in opened)
+
+
 def over(r: Round) -> bool:
     return r.going and not r.left
 

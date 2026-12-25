@@ -631,6 +631,9 @@ class Tasker(_Base):
         known_at: dict[int, list[str]] = {}  # the notes when it was there last
         last_here = 0
         opened: set[str] = set()  # names of what was clicked
+        every_row: list[str] = []  # "read all my mails": the rows of that list, and those that were opened
+        rows_opened: list[str] = []
+        read_all = rounds.reads_all(goal)
         checked = refused = circles = 0
         held: set[str] = set()  # buttons that nobody asked for
         tour: rounds.Round | None = None  # opening one row of a list after the other
@@ -969,6 +972,10 @@ class Tasker(_Base):
                     weighed.add("unopened")
                     history.append(f"NOT finished yet: the TASK names more to open, and it was not opened: {', '.join(left)}. Open it, or say finished again if it is not meant.")
                     continue
+                if (rest := rounds.unopened(every_row, rows_opened)) and not rounds.named(asked_for, rows_opened) and f"rows|{len(rest)}" not in weighed:
+                    weighed.add(f"rows|{len(rest)}")
+                    history.append(f"NOT finished yet: the TASK is about all of them, and only {len(rows_opened)} were opened. Not opened yet: {'; '.join(f'“{r[:60]}”' for r in rest[:6])}. Open and read each one; say finished again only if the TASK does not mean them.")
+                    continue
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control, text) if checked < 2 else ("", "")
                 if missing:
                     checked, still, circles = checked + 1, missing, circles + 1
@@ -1156,6 +1163,9 @@ class Tasker(_Base):
             if guide:
                 guide.did(action, element, text, done.endswith("and pressed Enter"))
             hint = ""
+            if read_all and action == "click" and (alike := rounds.alike_rows(now, number)) and (not every_row or alike[0] in every_row or not rounds.unopened(alike[:1], every_row)):
+                every_row += [r for r in alike if r not in every_row]
+                rows_opened.append(alike[0])
             if action == "click" and element is not None and what and not now.beside.get(number) and not _GOES_ON.search(element.name or element.near):
                 if what in opened and onward is None and not (tour and tour.here):  # the way back from each row of a list is the same button
                     hint = f" again{_not_opened(now, opened)}"
