@@ -162,8 +162,21 @@ Looked up on 25 December 2026, to choose the new practice pages.
 | [Menlo Ventures](https://menlovc.com/wp-content/uploads/2026/09/menlo_ventures_consumer_ai_report-2026.pdf) | half of the people compare prices with it | `headphones`, `shop`, `farms` |
 | [Online-Mind2Web](https://arxiv.org/html/2504.01382v4) | 300 tasks on 136 real sites; those with several conditions fail most | `jobs`, `headphones`, `table`: conditions are checked by the program where it can |
 | [A test of ChatGPT agent with five everyday tasks](https://www.tomsguide.com/ai/i-tested-chatgpt-agent-on-5-everyday-tasks-heres-what-happened), [NN/g on the same](https://www.nngroup.com/articles/impressions-chatgpt-agent/) | slow, and people want to see and stop what it does | every step is shown, and asked about before anything final |
-| [NVIDIA forum on "Too Many Requests"](https://forums.developer.nvidia.com/t/429-too-many-requests-below-the-documented-40-rpm-limit/379374) | refused below the 40 a minute as well | measured here too; see `_keep_pace` and `_full_until` |
+| [NVIDIA forum on "Too Many Requests"](https://forums.developer.nvidia.com/t/429-too-many-requests-below-the-documented-40-rpm-limit/379374) | refused below the 40 a minute as well | measured here too; see `_keep_pace` and `relay.py` |
 | [NVIDIA forum on the trial](https://forums.developer.nvidia.com/t/clarification-on-trial-api-use/334275) | the free key is for testing only | not for customers |
+
+## Going on without a break, with several models
+
+Looked up on 25 December 2026. Ideas only, no code taken over.
+
+| Source | What it says | In Sky |
+|---|---|---|
+| [LiteLLM on reliability](https://docs.litellm.ai/docs/router/learn/reliability) | a model that refused gets a rest; the time the service names comes first; then the next model | `relay.py`: longer rests for troubles in a row, back to the first model afterwards |
+| [Performance drift from model switching](https://arxiv.org/html/2603.03111), [The Handoff Tax](https://www.alphaxiv.org/abs/2608.24358) | another model in the middle of a talk does worse if it inherits the raw talk; it leans on what the one before said | no talk is handed on. Every question holds the task, the instructions, the steps with what the screen showed after each, and the facts. "Finished" is still checked by the program |
+| [Handoff Debt](https://arxiv.org/html/2606.02875), [AgentBaton](https://alphaxiv.org/abs/2610.35959) | hand over what was done, what was found and what is open, in writing | older steps and facts are shortened, no longer left out (`tasker._numbered`, `_noted`) |
+| [Arize on checkpoints](https://arize.com/glossary/checkpointing-agents/), [Pydantic AI on durable execution](https://pydantic.dev/articles/harness-aws-lambda) | keep the state after every step, outside of the program | `unfinished.py` |
+| [Agents need idempotency before checkpoints](https://hackernoon.com/durable-agent-workflows-need-idempotency-before-they-need-checkpoints) | a step that was cut off between doing and noting must be looked at, not done again: else a mail is sent twice | the step is written down before it is done; if it sends, books or deletes, the user is asked |
+| [NVIDIA forum on limits](https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-200-rpm/382866) | about 40 questions a minute for one key | the pace is kept for all models together; a second model is asked beside a slow one only while there is room |
 
 ## Not done yet
 

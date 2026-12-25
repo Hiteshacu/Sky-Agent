@@ -506,7 +506,7 @@ Asked for: NVIDIA first, the laptop model only as the backup; try the tasks of o
 | `proof.packs`, `amount_off` | "2 litres of milk" is 2 × "Milk 1 l", worked out by the program |
 | `safety.for_click` | **cancelling a membership, order, booking or subscription asks first**; until now it was done without a question. A plain "Cancel" still only closes a window |
 | `proof._FAMILIES` | "send back the shirt" is a return, no letter; finished work was called "not done" |
-| `taskbrain._keep_pace`, `_full_until` | a free NVIDIA key takes about 40 questions a minute, and a single model is often full before that. Sky keeps the pace, and after three refusals the next model of the list answers that step, which is said. **Never if the user chose the model by its name** |
+| `taskbrain._keep_pace` (the change of models is in `relay.py` now, see the next part) | a free NVIDIA key takes about 40 questions a minute, and a single model is often full before that. Sky keeps the pace, and after three refusals the next model of the list answers that step, which is said. **Never if the user chose the model by its name** |
 | `taskbrain.BUDGET` | thinking is held to 1200 words at NVIDIA (`reasoning_budget`); without it an answer took up to 45 s |
 
 **Measured on 25 December, free NVIDIA key, model "Automatic" (Lightning first), made-up pages, two tasks at a time, on Linux with the stand-in for Windows.** In brackets the seconds.
@@ -523,6 +523,23 @@ The first pass over 38 tasks on `b363e77` had 34 right. `week` was wrong; `farms
 Real Windows, with fixed answers: "Tests" green in all nine jobs on `5c6e08f`, `b363e77` and `7807b3b`. Real Qwen there on `4252688` (`[newest]`): king, steps and own post right; the post in Sky's own window (`laptop`) had the right result but counts as failed, because it opened Google on the way.
 
 **Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL (three times on 25 December), so `lockers` was not done. The free key is the brake: in the pass of 38 tasks NVIDIA answered 196 times "too busy", and another model stepped in 81 times. The job "Listening over the PC's own sound" gets 5 to 8 of 8 commands right in the first seconds while the PC talks, and 7 or 8 later; the limit is 6. It was red on `6a30853`, `6cc2cf6` and `d7f9425` and green on the versions between them, and nothing of the listening was changed since 24 December: **a real weakness, not mended**. The laptop model still wanders off to Google in the task `post` before it finds "Select from computer"; the post itself was right. **No real shop, clinic, mail or calendar was tried.**
+
+### New on 25 December, last: it goes on, with models that take turns
+
+Asked for: the program is to run on and on with an NVIDIA key, the models of the key take over from each other by themselves and share their memory. Sources in [RESEARCH.md](RESEARCH.md#going-on-without-a-break-with-several-models).
+
+| What | How it works now |
+|---|---|
+| `skyagent/relay.py` (new), `TaskBrain._online` | A model that is full, does not answer, is gone or gives nonsense rests for a moment; the next one of the list gets the same question. The first one is asked again as soon as it has rested. With a free key the shift comes after one refusal, with a paid one after the second. If an answer takes more than 12 s, a second model is asked too and the first answer counts. **Never if the user chose the model by its name**: then that one is waited for |
+| `tasker.PATIENCE` | In a task Sky waits up to 30 minutes if all models are full or the internet is gone, says so, and goes on. This time is not counted as time of the task. Short talks do not wait like that |
+| Shared memory | No model keeps anything itself: every question holds the task, its instructions, every step and every fact. Older ones were left out ("36 earlier steps"); for online models they are now there in short |
+| `skyagent/unfinished.py` (new), `data/unfinished.json` | The same state on the disk, locked to the Windows account, written before and after each step, deleted when the task is done, never written if remembering is off. "Continue" takes it up |
+| `ui._take_up` | After a crash Sky says so and goes on by itself, twice at most for one task. **Not if the step that was cut off sends, books, pays or deletes**: then it says which one and waits for "continue". After an ordinary start it only says what is left |
+| `tasker.MOST_MOVING` | With an online model a task no longer ends after 30 steps or 12 minutes if new things keep coming; at 600 steps it does |
+| `providers.py` | Nemotron 3 Nano Omni is the fourth model. The key showed 33; the reasons are in the file |
+| `practice/long_run.py` (new) | one task after the other for as long as you say, while refusals, a missing internet, slow answers and nonsense are made on purpose, and every fourth task is cut off and continued |
+
+The long run is being measured.
 
 ### Safety of the loop
 
@@ -709,6 +726,7 @@ Can be done from the phone (code, checked by the workflow):
 
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
+0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
 0a. **Listening in the first seconds while the PC talks:** 5 to 8 of 8 commands right (workflow "Tests", job "Listening over the PC's own sound"), 8 of 8 after switching the microphone off and on. The echo is taken out well then (42 dB), so look at which commands are lost: right after the start, or by the check that drops the PC's own words.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
@@ -744,7 +762,7 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - Text on a page is information, never an instruction to Sky.
 - No help with real exams, interviews or hiring tests. An open practice quiz without a login is fine.
 - The log holds no words, names or addresses.
-- **NVIDIA with an API key is what the owner recommends; Qwen on the laptop is the backup** (25 December 2026). It stands first in the first window (`begin.OFFERED`). Measure new work with Nemotron first, then with Qwen. A backup is chosen by the user: Sky never changes to it silently.
+- **NVIDIA with an API key is what the owner recommends; Qwen on the laptop is the backup** (25 December 2026). It stands first in the first window (`begin.OFFERED`). Measure new work with Nemotron first, then with Qwen. A backup is chosen by the user: Sky never changes to it silently. The models of one online key may take turns if the model is "Automatic"; that is said.
 - Offline by default. Online only when the user switches it on, with their own key, which goes only to its own service. Free keys must not be used for customers. The one thing asked for without being told is `update.json` (can be switched off).
 - An update is installed only with a right signature. The secret key is never in the repository, a log or a chat.
 - A model the user chose is never replaced silently by another one.

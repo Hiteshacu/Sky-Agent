@@ -27,6 +27,8 @@ Simple commands ("open Chrome", "scroll down") work without either.
 
 **It keeps running.** A small second process watches the program and starts it again after a crash. Only one copy runs at a time. The keyboard shortcuts, the microphone and Ollama are brought back if they get lost. `logs/crash.log` says where something went wrong, never what you said.
 
+**The work goes on with an API key.** With the model on "Automatic", the models of your key take turns: if one is full, slow or gives an answer that makes no sense, the next one gets the same question with everything that was done and read so far, and the first one comes back when it is free. If all are full, or the internet is gone, Sky waits up to half an hour, says so, and goes on by itself. Every step of a task lies in `data/unfinished.json`, locked to your Windows account, until the task is done: after a crash Sky goes on after the last step, or asks you first if that step may have sent or booked something. After "stop" or a restart of the PC say **"continue"**. A model you chose by name is never replaced. Nothing is kept if remembering is switched off.
+
 **It updates itself** (the installed version): it looks for a new version twice a day, downloads it quietly and installs it when you quit or start it the next time, never in the middle of your work. ⋯ → "Look for updates" does it at once, and so does "update yourself". Settings → Updates: automatic, ask me, or off. Only versions signed by the makers are installed.
 
 Its symbol appears at the top centre of the screen with a small white pill under it. Answers and questions appear as **speech bubbles**.
@@ -349,6 +351,8 @@ skyagent/
   bench.py     the folder of a piece of work, the programs that may run, their results
   knowhow/     advice for each sort of work, one page each
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
+  relay.py     which model of the key answers now, and which one has to rest
+  unfinished.py every step of the task that is being done, for the next model and after a crash
   updates.py   new versions of the program: look, check the signature, download, install
   choices.py, question_intent.py   practice questions with several answers
   travel.py, events.py, dates.py   bus and film sites, calendar entries, dates in words
