@@ -237,6 +237,15 @@ class Nearest(unittest.TestCase):
         self.assertEqual("", proof.never_done("send an answer back to Maple", ["clicked “Reply” -> new on the screen: Your reply is on its way"], ""))
         self.assertTrue(proof.never_done("send it to Maple", booked, ""))  # a return is no letter
 
+    def test_an_option_of_a_list(self) -> None:
+        box = screen.Element(8, "combobox", "Starts at", Rect(0, 0, 90, 20), value="11:00 AM")
+        for text, yes in (("2:00 PM", True), ("", False), ("Starts at", False), ("11:00 AM", False), ("open the list", False)):
+            self.assertEqual(yes, tasker._names_an_option(text, box), text)
+        now = tasker.View(numbered={8: box, 10: screen.Element(10, "button", "Store it", Rect(0, 40, 90, 60))})
+        step = {"action": "click", "name": "Store it", "text": ""}
+        self.assertIsNone(tasker._planned([dict(step)], now, ["clicked “Starts at” -> new on the screen: 11:00 AM | 2:00 PM"], False, False, set()))
+        self.assertEqual(10, (tasker._planned([dict(step)], now, ["chose “2:00 PM” in “Starts at” -> the screen changed"], False, False, set()) or {})["number"])
+
     def test_the_number_of_people_on_the_page(self) -> None:
         table = "reserve a table for 4 people on 26 December at 7:30 pm in the name Maple Leaf"
         for asked, said, wrong in ((table, ["2 people, 26 December 2026, 7:30 PM"], True), (table, ["People 2"], True), (table, ["Party of 2"], True),

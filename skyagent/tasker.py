@@ -1013,6 +1013,8 @@ class Tasker(_Base):
                 if after is not None:
                     plan, action, number, text = plan[1:], after["action"], after["number"], after["text"]
                     element = now.numbered[number]
+            if action == "click" and element is not None and element.kind == "combobox" and _names_an_option(text, element):
+                action = "type"  # click the list "Starts at" with the text "2:00 PM": that option is meant, not only opening it
             wrong_bar = action == "click" and element is not None and is_address(element, observation)  # a wrong number: a click there does nothing
             if action == "click" and element is not None and plan and history and (wrong_bar or element.kind in _PLAIN or names.plain(element.name or element.near) in opened and (element.kind == "combobox" or history[-1].endswith(NOTHING))):
                 after = _planned(list(plan), now, ["clicked"], bool(offered), hard, opened)  # that was clicked already: the next step it named is on the screen
@@ -1789,6 +1791,12 @@ def _enough(element: screen.Element, number: int, now: View, packs: Mapping[str,
 _COUNTS_UP = re.compile(r"^\W*(?:more|less|fewer|plus|minus|increase|decrease|add one|remove one)\b|^\W*[+−–-]\W*$", re.IGNORECASE)
 
 
+def _names_an_option(text: str, element: screen.Element) -> bool:
+    """Is this what to choose in the list, and not its own name once more?"""
+    words, own = names.plain(text), [names.plain(n) for n in (element.name, element.near) if n]
+    return bool(words) and len(text) < 60 and words != names.plain(element.value or "") and not any(n.startswith(words) or words.startswith(n) for n in own) and "list" not in words.split()
+
+
 def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool, opened: set[str]) -> dict[str, Any] | None:
     """The next step the AI named ahead, if the screen is as it expected: the control is there, once, and the step before did
     something. Otherwise the AI looks again. A button that commits to something always gets a fresh look."""
@@ -1813,6 +1821,9 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
         return None  # "More of milk" once more: the number that stands there now has to be read first
     if not types and not quiz and names.plain(label) in opened and not _GOES_ON.search(label):
         return None  # that was clicked already
+    before = re.match(r"clicked “([^”]*)”", history[-1])
+    if before and element.kind == "button" and any(e.kind == "combobox" and before[1] in (e.name, e.near) for e in now.numbered.values()):
+        return None  # a list was only opened, and nothing chosen in it: no "Save" now
     if _commits(element) and not (quiz and _ONE_ANSWER.fullmatch(label)) or types and element.value and names.plain(element.value) == names.plain(text):
         return None
     return {"action": action, "number": found[0], "text": text if types else "", "enter": False}
