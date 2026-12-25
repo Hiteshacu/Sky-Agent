@@ -102,6 +102,10 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(safety.for_click(element(1, "button", "Delete chat")).level, Level.ALLOW)
         self.assertEqual(safety.for_click(element(1, "button", "Buy now")).level, Level.ALLOW)
         self.assertEqual(safety.for_click(element(1, "link", "Images")).level, Level.NONE)
+        for label in ("Finish cancellation", "Cancel booking", "Yes, cancel", "Cancel my appointment", "End subscription"):
+            self.assertEqual(safety.for_click(element(1, "button", label)).level, Level.ALLOW, label)
+        for label in ("Cancel", "Keep my membership", "Cancellation policy", "Stop", "Stop video"):  # these end nothing
+            self.assertEqual(safety.for_click(element(1, "button", label)).level, Level.NONE, label)
         self.assertEqual(safety.for_click(None).level, Level.NONE)
 
     def test_enter(self) -> None:

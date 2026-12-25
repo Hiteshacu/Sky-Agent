@@ -55,7 +55,9 @@ _DANGER = re.compile(
     r"\b(delete|remove|erase|discard|trash|uninstall|pay|payment|buy|purchase|order|"
     r"checkout|check out|transfer|withdraw|donate|subscribe|unsubscribe|sign out|log ?out|"
     r"deactivate|close account|reset|format|empty|block|accept|agree|install|"
-    r"confirm|authorize|approve|permanently)\b|\breport\b(?!$)|(?:^|\b(?:a|the|this|and|or|to|file|abuse) )report$",  # not "Stock Report"
+    r"confirm|authorize|approve|permanently)\b|\breport\b(?!$)|(?:^|\b(?:a|the|this|and|or|to|file|abuse) )report$|"  # not "Stock Report"
+    r"\b(?:finish|complete|submit|request|proceed with|continue with) (?:the |my |your )?cancell?ation\b|^\W*yes\W+(?:please )?cancel\b|"  # a plain "Cancel" only closes a window
+    r"^\W*(?:cancel|end|stop|terminate) (?:(?:the|my|your|this|entire|whole) )*(?:\w+ )?(?:membership|subscription|plan|policy|contract|booking|reservation|appointment|order|tickets?|trip|flight|ride|class|event|meeting)\b",
     re.IGNORECASE,
 )
 _SEARCH_FIELD = re.compile(
