@@ -1,6 +1,6 @@
 # Hand-over note
 
-Written on 23 December 2026 and brought up to date on 24 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 25 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
@@ -488,7 +488,7 @@ Tests: `tests/test_v22_files.py`; pages `king` (ticket up to the payment), `post
 
 **Not tried:** the real BookMyShow and the real Instagram. Signing in, seats that are only a drawing (then the picture way of `eyes.py` is needed) and other names of buttons may still stop it there. Paying is for the user, always.
 
-**Measured so far:** fixed answers 3 of 3 pages; real Windows 24 of 26 on `9e73bba`, both misses mended after it (`ff22926`, its result is in the workflow "Tests"). With the real Qwen: `steps` failed on `cd2cc8a` as told above; the runs on `ff22926` (workflow "Installer", jobs `newest`) are still to be read.
+**Measured so far:** fixed answers 3 of 3 pages; real Windows 24 of 26 on `9e73bba`, both misses mended after it (`ff22926`, its result is in the workflow "Tests"). With the real Qwen: `steps` failed on `cd2cc8a` as told above; the runs on `ff22926` (workflow "Installer", jobs `newest`) were followed by later ones, see the next section.
 
 ### New on 25 December, later: everyday tasks with Nemotron 3.5 Lightning
 
@@ -497,7 +497,11 @@ Asked for: NVIDIA first, the laptop model only as the backup; try the tasks of o
 | What | How it works now |
 |---|---|
 | `skyagent/pickout.py` (new) | "save the ones for less than 3 years": every row is judged once by the AI, with its conditions written down first, and the program clicks the button in the rows that fit. For online models |
-| `rounds.reads_all`, `alike_rows`, `unopened` | "read all my mails": the program knows which rows were opened and does not take "finished" before. The AI had opened two of four and made up the other two from their titles |
+| `rounds.begins_with_rows`, `the_list`, `unopened` | "read all my mails": the AI clicks the first one, the program opens all others by itself and keeps what they say; "finished" is not taken before. The AI alone had opened two of four and made up the other two from their titles |
+| `proof.wrong_number` | the page is about to book for "2 people" and the user said 4: the button is not pressed until that is right, and after four tries Sky stops and says so. The AI had booked for 2, written "4 people" into the box for wishes and told the user "for 4 people" |
+| `skyagent/hours.py` (new) | "Monday at 1 pm, and if I am not free the next free hour": the program reads the free and taken hours from the page, tells the AI which one is right and refuses the others. The AI had noted "1 PM is taken", booked 1 PM all the same and told the user "you were free" |
+| `jobs._CONDITION` | "if I am not free, then take the next hour" stays one instruction. Cut in two, the second half was done in any case |
+| `tasker._names_an_option` | "click the list Starts at, 2:00 PM" means that option; and no "Save" while a list was only opened. The lunch had been saved at 11 AM that way |
 | `proof.forbidden` | "do not apply": such a button is never clicked, whatever the AI says |
 | `proof.packs`, `amount_off` | "2 litres of milk" is 2 × "Milk 1 l", worked out by the program |
 | `safety.for_click` | **cancelling a membership, order, booking or subscription asks first**; until now it was done without a question. A plain "Cancel" still only closes a window |
@@ -505,9 +509,20 @@ Asked for: NVIDIA first, the laptop model only as the backup; try the tasks of o
 | `taskbrain._keep_pace`, `_full_until` | a free NVIDIA key takes about 40 questions a minute, and a single model is often full before that. Sky keeps the pace, and after three refusals the next model of the list answers that step, which is said. **Never if the user chose the model by its name** |
 | `taskbrain.BUDGET` | thinking is held to 1200 words at NVIDIA (`reasoning_budget`); without it an answer took up to 45 s |
 
-@@RESULTS@@
+**Measured on 25 December, free NVIDIA key, model "Automatic" (Lightning first), made-up pages, two tasks at a time, on Linux with the stand-in for Windows.** In brackets the seconds.
 
-**Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL, so `lockers` was not tried. The sound test on Windows gets 5 to 8 of 8 commands right in the first seconds while the PC talks (8 of 8 later); on `6a30853` it was 5 and red, on the next two versions green, and nothing was changed there. **No real shop, clinic, mail or calendar was tried.**
+| Level | Tasks |
+|---|---|
+| Daily | mail (5), where (2), tunes (3), shop (9), fares (10), gadgets (15), lookup (16), notes (17), power bill (28), parcel (23) |
+| On a page | refund (22), strict (25), doctor (35), grocery (38), headphones (39), diary (43), bus (47), form (56), leave (61), table (61), prefs (126) |
+| Several conditions, whole lists | teach (29), week (30), jobs (34), unknown (35), summary (39), quiz (42), stuck (51), recipes (53), cinema (54), again (65), farms (68), king (71), seats (78), inbox (83), follow (86) |
+| Long, with files or code | post (78), runner (88), steps (98), coder (115), broken (180), own (84) |
+
+The first pass over 38 tasks on `b363e77` had 34 right. `week` was wrong; `farms`, `post` and `steps` ran into the limit of 135 s because NVIDIA was full (`steps` had done everything by then). After the mending (`d7f9425`) `week` was right 4 times out of 4 (before: wrong 3 times out of 4), and `farms`, `post`, `steps`, `power`, `doctor`, `table`, `runner`, `coder`, `broken`, `own` were right at the first try. So the table is from two versions; the tasks in it were not all run again on the last one.
+
+Real Windows, with fixed answers: "Tests" green in all nine jobs on `5c6e08f`, `b363e77` and `7807b3b`. Real Qwen there on `4252688` (`[newest]`): king, steps and own post right; the post in Sky's own window (`laptop`) had the right result but counts as failed, because it opened Google on the way.
+
+**Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL (three times on 25 December), so `lockers` was not done. The free key is the brake: in the pass of 38 tasks NVIDIA answered 196 times "too busy", and another model stepped in 81 times. The job "Listening over the PC's own sound" gets 5 to 8 of 8 commands right in the first seconds while the PC talks, and 7 or 8 later; the limit is 6. It was red on `6a30853`, `6cc2cf6` and `d7f9425` and green on the versions between them, and nothing of the listening was changed since 24 December: **a real weakness, not mended**. The laptop model still wanders off to Google in the task `post` before it finds "Select from computer"; the post itself was right. **No real shop, clinic, mail or calendar was tried.**
 
 ### Safety of the loop
 
@@ -694,6 +709,8 @@ Can be done from the phone (code, checked by the workflow):
 
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
+0a. **Listening in the first seconds while the PC talks:** 5 to 8 of 8 commands right (workflow "Tests", job "Listening over the PC's own sound"), 8 of 8 after switching the microphone off and on. The echo is taken out well then (42 dB), so look at which commands are lost: right after the start, or by the check that drops the PC's own words.
+0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
 2. Pictures are sent now when needed (`eyes.py`), but only made-up answers and Qwen were behind it. With a real key: `python practice/check_pages.py lockers` has the made-up ones, `SKY_ONLINE=claude python practice/run_tasks.py lockers farms` the real AI. Look whether it hits small things.
