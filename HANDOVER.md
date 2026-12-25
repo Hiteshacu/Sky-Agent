@@ -465,6 +465,8 @@ What the program does itself since then: `proof.changed_after_saving`, `proof.wi
 
 **NVIDIA's free service is often busy.** On 25 December from about 04:45 UTC it refused most questions with 429 and `Nvcf-Error-Source: upstream_status`, also single ones with nothing else running, and said yes a second later. Sky had waited 5, 10 and 15 s; now it asks again after 1, 1, 2, 2, 3, 3 … s, at most a minute in all (`taskbrain.AGAIN`; refusals came by chance, two of three, up to nine in a row, however long the pause was), and says "NVIDIA is very busy. I try again…" (`told_busy`). Five tasks at once made it worse, so measure times with one task at a time.
 
+**The 28 tasks without pictures, on this version:** five groups at once, 18 right and 10 stopped at the limit of 110 s, in the traces that were read only from waiting for the busy service. These 10 again, one after the other and with the shorter pauses: all right (broken failed once more in between, with the pauses in their first form). In all, each of the 28 was right once. The check takes 2 s now (middle of the first 10; before 15 s). Three more pictures: refused again (503, or 429).
+
 Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.
 
 
