@@ -25,6 +25,7 @@ _NOT_A_STEP = ("NOT ", "I thought", "I came back", "the user said")
 _PER = re.compile(r"(?P<money>(?:₹|\$|€|£|rs\.? ?|inr |usd |eur )?)(?P<number>\d[\d,]*(?:\.\d+)?)(?P<after> ?(?:₹|€|rupees|dollars|euros?|rs))? ?(?:per|/|for|a) ?(?P<much>\d+(?:\.\d+)?) ?(?P<unit>kg|g|grams?|ml|cl|l|lit(?:er|re)s?)\b(?! ?\(=)", re.IGNORECASE)
 _WHOLE = {"g": ("kg", 1000.0), "gram": ("kg", 1000.0), "grams": ("kg", 1000.0), "kg": ("kg", 1.0), "ml": ("l", 1000.0), "cl": ("l", 100.0), "l": ("l", 1.0)}
 
+_SEARCH = re.compile(rf"{_BEGIN}(?:search|look up)\b", re.IGNORECASE)
 _RULE = re.compile(r"^\W*(?:please )?(?:do not|don['’]?t|dont|never|without|not)(?: ever| yet)? (?P<verb>\w+)", re.IGNORECASE)
 _COMMITS = re.compile(r"\b(?:add|buy|order|pay|book|purchase|checkout|check out|proceed|submit|hand|finish|send|post|publish|share|reply|forward|delete|remove|erase|empty|save|sign|subscribe|confirm|apply|ok|yes|allow|continue|next|done|accept)", re.IGNORECASE)
 _COUNTED = re.compile(r"\b(?:question|q|page|step|part|slide|item|task|exercise|problem|lesson|section|record|image|photo)\W{0,2}(\d{1,4}) ?(?:of|/) ?(\d{1,4})\b", re.IGNORECASE)
@@ -55,6 +56,8 @@ def surely_kept(rule: str, steps: Sequence[str]) -> bool:
 
 def never_done(part: str, steps: Sequence[str], shown: str) -> str:
     """What is missing for "save it as a draft" if nothing was pressed that could save it and nothing says that it is saved; else ""."""
+    if _SEARCH.match(part) and not any(not s.startswith(_NOT_A_STEP) for s in steps):
+        return "nothing was searched for yet"
     family = next((f for f in _FAMILIES if f[0].match(part)), None)
     if family is None:
         return ""

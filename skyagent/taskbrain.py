@@ -225,7 +225,7 @@ class TaskBrain:
             known = f"{self._base} {model}"
             refused = _says_no.get(known, 0)
             formless = known in _no_form
-            waited = 0
+            waited, late = 0, False
             while True:
                 if stop():
                     raise GroqError("Cancelled")
@@ -259,6 +259,9 @@ class TaskBrain:
                     continue
                 elif status in (400, 422) and refused < 2:  # this model does not know the switch for thinking, or only the newer names
                     refused += 1
+                    continue
+                elif "TimeoutError" in str(reply) and not status and not late and (self.exact or not waiting):
+                    late, deep = True, False  # one slow answer does not end a long task: once more, with less thinking
                     continue
                 elif (status == 429 and waited < 3) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
                     waited += 1  # busy, or the line was gone for a moment

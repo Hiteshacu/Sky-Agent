@@ -363,6 +363,25 @@ def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[
     return [s for s in fresh if s in kept]
 
 
+_PLACE = re.compile(r"\b(?:on|in|at|over|onto|into|across|through|under|behind|before|front|above|below|beside|next|between|around|inside|to|near)\b", re.IGNORECASE)
+
+
+def _shared(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def _across(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> bool:
+    """Does one shape of it lie half over the wall and half over the roof? A door lies in one part and a chimney at one; what lies across two is in the way, unless the user named the place."""
+    if _PLACE.search(what):
+        return False
+    size = {b: max((b[2] - b[0]) * (b[3] - b[1]), 1e-6) for b in map(_bounds, [*old, *new])}
+    for shape in (_bounds(s) for s in new if s.closed):
+        under = [b for b in map(_bounds, old) if _shared(shape, b) > 0.15 * size[shape]]
+        if any(_shared(a, b) < 0.2 * min(size[a], size[b]) for i, a in enumerate(under) for b in under[i + 1 :]):
+            return True
+    return False
+
+
 def _something_else(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[str]:
     """A small AI that is asked for a sun may plan the house once more. If no part is called after what was asked, and some are called like what is there, that is so."""
     own = {w.rstrip("s") for s in new for w in names.plain(s.name.replace("_", " ")).split()}
@@ -488,7 +507,7 @@ class Sketching(_Base):
             there_already = {s.name.lower() for s in old.strokes}
             own = {n.split()[0] for x in there_already if (n := names.plain(x))}  # "roof left" belongs to the roof that is there
             strokes = [s for s in strokes if (s.name.lower() not in there_already and (names.plain(s.name).split() or [""])[0] not in own) or names.plain(s.name).split()[0] in names.plain(w.what).split()]
-            strokes = on_the_sheet(strokes, old.strokes, old.range(), str(answer.get("goes")) == _WHERE) if strokes else strokes
+            strokes = on_the_sheet(strokes, old.strokes, old.range(), str(answer.get("goes")) == _WHERE or _across(strokes, old.strokes, w.what)) if strokes else strokes
         if not strokes:
             return RunResult("The task AI planned no drawing that I can use.", False, steps)
         self._expected = now.window.hwnd

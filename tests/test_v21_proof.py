@@ -4,10 +4,10 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from skyagent import proof, tasker
+from skyagent import proof, taskbrain, tasker
 from skyagent.inputs import Control
 
-from . import test_v15, test_v16_office
+from . import REAL_ONLINE, test_v15, test_v16_office
 
 
 class Proof(unittest.TestCase):
@@ -20,6 +20,11 @@ class Proof(unittest.TestCase):
         for part in ("find the save button", "compare the prices", "keep the music low"):
             self.assertEqual(proof.never_done(part, steps, ""), "", part)
         self.assertTrue(proof.never_done("delete the last message", ["NOT done: delete was refused", "I thought it was finished, but this is missing: deleted"], ""))
+
+    def test_searched_without_a_single_step(self) -> None:
+        self.assertTrue(proof.never_done("Search for a bottle here", [], "Steel bottle 349"))
+        self.assertTrue(proof.never_done("search for a bottle", ["NOT done: that number is not on the screen"], ""))
+        self.assertEqual(proof.never_done("Search for a bottle here", ['typed "bottle" into edit \'Search\''], ""), "")
 
     def test_a_form_that_was_left(self) -> None:
         self.assertTrue(proof.left_unsaved(["Ash Farm", "120"], "All farms", "Ash Farm\n120", ""))
@@ -59,6 +64,22 @@ class LastOne(unittest.TestCase):
         answers = {"proof_1": "it was clicked", "done_1": "yes", "proof_2": "there is no such button", "done_2": "no", "result": "All three are answered."}
         r = self.run_task("choose the 6 pm show and go to the next page until all are done", test_v15.step("click", 1), test_v15.step("finished", text="All three are answered."), answers)
         self.assertTrue(r.success, r)
+
+
+class Slow(unittest.TestCase):
+    def ask(self, *answers: tuple[int, object, float]) -> tuple[str, list[bool]]:
+        ai = taskbrain.TaskBrain.__new__(taskbrain.TaskBrain)
+        ai.__dict__.update(model="maple-1", exact=True, _service="own", _base="https://ai.example.com/v1", _key="", _at="maple", _nearby=False, _cut=False)
+        left, deep = list(answers), []
+        with mock.patch.object(taskbrain.TaskBrain, "_body", lambda *a: deep.append(a[4]) or {}), mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_: left.pop(0)):
+            return REAL_ONLINE(ai, [{"role": "user", "content": "x"}], lambda: False, 100, True), deep
+
+    def test_one_late_answer_does_not_end_a_long_task(self) -> None:
+        good = (200, {"choices": [{"message": {"content": "yes"}}]}, 0.0)
+        late = (0, "TimeoutError", 0.0)
+        self.assertEqual(self.ask(late, good), ("yes", [True, False]))  # once more, with less thinking
+        with self.assertRaisesRegex(taskbrain.GroqError, "does not answer now"):
+            self.ask(*[late] * 9)
 
 
 class Pupil(test_v16_office.Folder):

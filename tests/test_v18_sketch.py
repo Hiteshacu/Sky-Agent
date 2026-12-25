@@ -206,6 +206,16 @@ class AsTheUserSaid(unittest.TestCase):
         self.assertEqual(sketch._something_else([sketch.Stroke("wall", ((1, 1), (9, 9)))], there, "a wall on the right"), [])
         self.assertEqual(sketch._something_else(again, [], "a house"), [])
 
+    def test_what_lies_across_two_parts_is_in_the_way(self):
+        def box(name, a, b, c, d):
+            return sketch.Stroke(name, ((a, b), (c, b), (c, d), (a, d)), closed=True)
+
+        house = [box("wall", 20, 60, 80, 100), box("window", 30, 70, 45, 85), box("roof", 20, 30, 80, 60)]
+        self.assertTrue(sketch._across([box("sun_face", 40, 50, 60, 70), sketch.Stroke("sun_ray", ((50, 40), (50, 30)))], house, "a sun"))
+        for name, *at in (("door", 55, 75, 65, 100), ("chimney", 60, 20, 66, 45), ("curtain", 28, 68, 47, 87), ("tree", 82, 40, 95, 100)):
+            self.assertFalse(sketch._across([box(name, *at)], house, f"a {name}"), name)
+        self.assertFalse(sketch._across([box("cross", 30, 40, 70, 90)], house, "a cross over the house"))  # the user named the place
+
     def test_a_sun_as_large_as_the_house_goes_beside_it(self):
         house = [sketch.Stroke("wall", ((20, 40), (80, 40), (80, 80), (20, 80)), fill="yellow", closed=True)]
         sun = [sketch.Stroke("sun_body", ((37, 40), (83, 40), (83, 80), (37, 80)), fill="yellow", closed=True), sketch.Stroke("ray_top", ((50, 39.5), (50, 28))), sketch.Stroke("ray_far", ((50, 92), (50, 99)))]
