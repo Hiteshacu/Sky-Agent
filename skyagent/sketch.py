@@ -363,6 +363,14 @@ def only_asked(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[
     return [s for s in fresh if s in kept]
 
 
+def _something_else(new: Sequence[Stroke], old: Sequence[Stroke], what: str) -> list[str]:
+    """A small AI that is asked for a sun may plan the house once more. If no part is called after what was asked, and some are called like what is there, that is so."""
+    own = {w.rstrip("s") for s in new for w in names.plain(s.name.replace("_", " ")).split()}
+    there = {w.rstrip("s") for s in old for w in names.plain(s.name.replace("_", " ")).split() if len(w) > 2}
+    asked = {w.rstrip("s") for w in names.plain(what).split() if len(w) > 2}
+    return [f"these are the parts that are there already, and none of them is {what}; plan only {what}"] if own & there and not own & asked else []
+
+
 def on_the_sheet(new: Sequence[Stroke], old: Sequence[Stroke], room: tuple[float, float, float, float], apart: bool = False) -> list[Stroke]:
     """What was planned beside the sheet is moved onto it, where the least is drawn, as near to its place as that goes. ``apart``: so is what covers something it does not belong to."""
 
@@ -458,17 +466,22 @@ class Sketching(_Base):
         now = self._to_a_sheet(w, control)
         old = self._drawing if w.more and self._drawing and self._drawing.around == now.window_rect else None
         self.host.status(f"{mind.title} plans the drawing…")
-        there = "\n\nALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) + _free(old) if old else ""
+        there = "ALREADY DRAWN, do not draw it again. The new parts have to fit to it:\n" + "\n".join(f"{s.name}: x {min(p[0] for p in s.points):.0f} to {max(p[0] for p in s.points):.0f}, y {min(p[1] for p in s.points):.0f} to {max(p[1] for p in s.points):.0f}" for s in old.strokes) + "\nThe sheet goes from x {:.0f} to {:.0f} and y {:.0f} to {:.0f} now; nothing may lie outside.".format(*(old.range()[i] for i in (0, 2, 1, 3))) + _free(old) if old else ""
+        asks = f"{there}\n\nDraw only this now: {w.what}. Every part belongs to it and is called after it." if old else f"Draw: {w.what}"
         form = _MORE_FORM if old else _FORM
         with control.thinking():
-            answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": f"Draw: {w.what}{there}"}], form, lambda: control.stopped, 2600, deep=mind.online)
+            answer = mind.decide([{"role": "system", "content": f"{_RULES}\n\nEXAMPLE, a snowman:\n{taskbrain.json.dumps(EXAMPLE)}"}, {"role": "user", "content": asks}], form, lambda: control.stopped, 2600, deep=mind.online)
             strokes, wrong = as_said(strokes_of(answer["parts"]), w.what)
+            wrong += _something_else(strokes, old.strokes if old else (), w.what)
             if wrong and strokes:
                 self.host.status(f"Checked the plan: {wrong[0]}. {mind.title} corrects it…")
-                again = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"Draw: {w.what}{there}\n\nYou planned: {taskbrain.json.dumps(answer['parts'])}\n\nWRONG: {'; '.join(wrong)}. Plan it again, whole."}], form, lambda: control.stopped, 2600, deep=mind.online)
+                again = mind.decide([{"role": "system", "content": _RULES}, {"role": "user", "content": f"{asks}\n\nYou planned: {taskbrain.json.dumps(answer['parts'])}\n\nWRONG: {'; '.join(wrong)}. Plan it again, whole."}], form, lambda: control.stopped, 2600, deep=mind.online)
                 better, still = as_said(strokes_of(again["parts"]), w.what)
+                still += _something_else(better, old.strokes if old else (), w.what)
                 if better and len(still) < len(wrong):
-                    strokes, wrong = better, still
+                    strokes, wrong, answer = better, still, again
+        if other := _something_else(strokes, old.strokes if old else (), w.what):
+            return RunResult(f"I drew nothing: {mind.title} planned what is there already, and not “{w.what}”. Please say it again in other words.", False, [*steps, *other])
         if old and strokes:
             strokes = only_asked(strokes, old.strokes, w.what)
         if old:  # a small AI plans the whole picture once more: what is there stays as it is

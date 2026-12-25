@@ -197,6 +197,15 @@ class AsTheUserSaid(unittest.TestCase):
         self.assertIn("no part “door”", sketch.as_said(plan, "a green door")[1][0])
         self.assertEqual(sketch.as_said(plan, "a house")[1], [])
 
+    def test_the_house_once_more_is_no_sun(self):
+        there = [sketch.Stroke("wall", ((20, 60), (80, 100))), sketch.Stroke("roof", ((20, 60), (80, 30)))]
+        again = [sketch.Stroke("left_wall", ((-30, 20), (17, 90))), sketch.Stroke("roof", ((19, 30), (81, 64)))]
+        self.assertIn("plan only a sun", sketch._something_else(again, there, "a sun")[0])
+        self.assertEqual(sketch._something_else([sketch.Stroke("sun_body", ((1, 1), (9, 9)))], there, "a sun"), [])
+        self.assertEqual(sketch._something_else([sketch.Stroke("sun_body", ((1, 1), (9, 9)))], there, "eine Sonne"), [])  # another language
+        self.assertEqual(sketch._something_else([sketch.Stroke("wall", ((1, 1), (9, 9)))], there, "a wall on the right"), [])
+        self.assertEqual(sketch._something_else(again, [], "a house"), [])
+
     def test_a_sun_as_large_as_the_house_goes_beside_it(self):
         house = [sketch.Stroke("wall", ((20, 40), (80, 40), (80, 80), (20, 80)), fill="yellow", closed=True)]
         sun = [sketch.Stroke("sun_body", ((37, 40), (83, 40), (83, 80), (37, 80)), fill="yellow", closed=True), sketch.Stroke("ray_top", ((50, 39.5), (50, 28))), sketch.Stroke("ray_far", ((50, 92), (50, 99)))]
