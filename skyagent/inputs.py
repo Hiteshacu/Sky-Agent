@@ -285,6 +285,18 @@ def click(x: int, y: int, control: Control, button: str = "left", count: int = 1
                 time.sleep(0.06)
 
 
+def click_as_well(x: int, y: int, control: Control) -> None:
+    """A click with Ctrl held: one more in a list, and what is selected stays so."""
+    move_to(x, y, control)
+    with control.whole():
+        _send(_vk_event(0x11, False))
+        try:
+            time.sleep(0.05)
+            click(x, y, control)
+        finally:
+            _send(_vk_event(0x11, True))
+
+
 def drag(x1: int, y1: int, x2: int, y2: int, control: Control) -> None:
     with control.whole():
         move_to(x1, y1, control)

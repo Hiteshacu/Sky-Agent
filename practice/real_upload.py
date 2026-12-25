@@ -78,6 +78,7 @@ def seen():
     now = screen.observe(None)
     print("       window:", now.window.title[:60], now.window.class_name, now.window.process)
     print("       texts:", [t for _, t in now.texts][:12], "| boxes:", [(e.kind, e.value, e.editable) for e in now.elements if e.automation_id == "1148"])
+    print("       list:", [(e.name[:24], e.selected) for e in now.elements if e.kind == "listitem"][-12:])
     print("       seen:", [(e.kind, e.name[:30], e.automation_id, (e.value or "")[:40], e.selected, e.rect.left, e.rect.top) for e in now.elements][-45:])
     return now
 
@@ -183,6 +184,9 @@ say("go to the screenshots folder in the file explorer", lambda r: front().proce
 say("select the third latest screenshot", lambda r: any(e.selected and "Screenshot (2)" in e.name for e in screen.observe(None).elements))
 say("go to screenshots in the file explorer and select the second latest screenshot", lambda r: any(e.selected and "Screenshot (7)" in e.name for e in screen.observe(None).elements))
 picture("explorer")
+
+say("select the latest two screenshots", lambda r: [n for e in screen.observe(None).elements if e.kind == "listitem" and e.selected and (n := e.name[12:13])] == ["5", "7"])
+print("       in the list:", [(e.name, e.selected) for e in screen.observe(None).elements if e.kind == "listitem"][-12:])
 
 print("\n== a page asks where the user is")
 program = edge("/where", "Places")

@@ -209,6 +209,11 @@ def open_dialog(observation: screen.Observation) -> screen.Element | None:
     return next((e for e in observation.elements if e.automation_id == NAME_BOX and (e.editable or e.kind == "edit")), None)
 
 
+def _row(observation: screen.Observation, path: Path) -> screen.Element | None:
+    """The line of a file in the file explorer, which shows names with or without their ending."""
+    return next((e for e in observation.elements if e.kind == "listitem" and e.name.strip().lower() in (path.name.lower(), path.stem.lower())), None)
+
+
 def _told(paths: list[Path], wanted: Which | None) -> str:
     what = " and ".join(f"“{p.name}”" for p in paths[:3]) + (f" and {len(paths) - 3} more" if len(paths) > 3 else "")
     said = re.sub(r"^(?:the|my|a|an) ", "", wanted.said, flags=re.IGNORECASE) if wanted and not wanted.name else ""
@@ -317,13 +322,27 @@ class FilePick(_Base):
                     winapi.focus_window(w.hwnd, timeout=1.5)
                     self._opened = w.hwnd
                     new = w.hwnd not in before
-                    seen = self._until(lambda o: any(e.selected and names.plain(paths[0].stem) in names.plain(e.name) for e in o.elements), control, 5 if new else 0.1)[1]
-                    if seen:
-                        return "selected"
-                    if not new:
+                    seen = self._until(lambda o: (e := _row(o, paths[0])) and e.selected, control, 2 if new else 0.1)[1]
+                    if not seen and not new:
                         continue  # an older window with the same folder: the one with the file is still coming
-                    raise Unverified(f"I opened {folder.name}, but I cannot see that “{paths[0].name}” is selected")
+                    self._expected = w.hwnd
+                    for i, path in enumerate(paths):  # the explorer selects only one, and sometimes shows the folder without that
+                        if i or not seen:
+                            self._select_row(path, control, i > 0)
+                    return "selected"
         raise Unverified(f"I asked the file explorer for “{paths[0].name}”, but no window came")
+
+    def _select_row(self, path: Path, control: Control, as_well: bool) -> None:
+        row = _row(self._observe(), path)
+        if row is None:
+            raise Unverified(f"I opened {path.parent.name}, but I do not see “{path.name}” there")
+        self.host.point(*row.center)
+        if as_well:
+            inputs.click_as_well(*row.center, control)
+        else:
+            inputs.click(*row.center, control)
+        if not self._until(lambda o: (e := _row(o, path)) and e.selected, control, 3)[1]:
+            raise Unverified(f"I opened {path.parent.name}, but I cannot see that “{path.name}” is selected")
 
     # --------------------------------------------------- the window "Open"
 
