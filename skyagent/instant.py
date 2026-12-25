@@ -427,6 +427,8 @@ def _letter(text: str) -> Command | None:
         text = shorter
     if re.fullmatch(r"(?:yes )?send (?:it|this|that|(?:the|this|my) (?:message|mail|e-?mail|draft|text|reply))(?: now| please)?[.!?]?|send(?: now| please)?[.!?]?", text, re.IGNORECASE):
         return Command("send")
+    if re.fullmatch(r"(?:yes )?(?:post|share|publish|tweet) (?:it|this|that|(?:the|this|my) (?:post|photo|picture|image|video|story|reel|tweet))(?: now| please)?[.!?]?|(?:post|publish)(?: now| please)[.!?]?", text, re.IGNORECASE):
+        return Command("send", {"how": "post"})
     if mail := letters.email(text):
         return Command("email", {"to": mail.to, "subject": mail.subject, "body": mail.body, "exact": mail.exact, "app": mail.app, **({"told": True} if mail.told else {})})
     if note := letters.message(text):

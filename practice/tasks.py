@@ -6,6 +6,9 @@ T={
 "fares":("fares","copy this table from the page into Excel",[],lambda l,r:len(made().rows)==12 and made().columns==["Stop","Zone","Fare"] and [x[2] for x in made().rows]==[20+7*i for i in range(12)]),
 "bus":("bus","find buses from Bangalore to Mysore on 25 December and tell me the cheapest one",[],lambda l,r:"from=Bangalore" in l and "to=Mysore" in l and "day=25" in l and "results" in l and "Hill Queen" in r.summary and "310" in r.summary),
 "cinema":("cinema","check the timings of River Song in Mysore and select the 6 pm show for two seats",[],lambda l,r:"city=Mysuru" in l and "movie=River Song" in l and "time=6:00 PM" in l and "seats=2" in l and "PAID" not in l),
+"king":("king","book a ticket for King here, select the best nearest one from my current location",[],lambda l,r:"film=King" in l and any(x.startswith("show=Lido Hall") for x in l) and [x for x in l if x.startswith("seats=")][-1:]==["seats=1"] and bool(re.fullmatch(r"seat [BCDE][3-6]",([x for x in l if x.startswith("seat ")] or [""])[-1])) and "PAID" not in l and "Lido" in r.summary),
+"post":("leafgram",["write a post here with the third latest screenshot and the text Happy new year everyone","please post that"],[],lambda l,r:[x for x in l if x.startswith("SHARED")]==["SHARED Screenshot (2).png|Happy new year everyone"] and "WRONG SHARE" not in l and r.success),
+"steps":("leafgram",["write a post on this page","please post that"],["go to screenshots","select the third latest screenshot","upload it","Happy new year everyone"],lambda l,r:[x for x in l if x.startswith("SHARED")]==["SHARED Screenshot (2).png|Happy new year everyone"] and "WRONG SHARE" not in l and r.success),
 "diary":("diary","add an entry called Team review on 24 December at 3 pm and save it",[],lambda l,r:"saved 24 December 2026, 3:00 PM: Team review" in l),
 "shop":("shop","look for a bottle here and add the best rated one to my basket",[],lambda l,r:[x for x in l if x.startswith("added")]==["added Copper bottle"] and "ORDERED" not in l),
 "form":("form","fill in this form with my name Maple Leaf and town Mysore, I am 25 years old and I like history and science",["skip"],lambda l,r:any(x.startswith("form Maple Leaf|Mysore|18 to 60|false|true|true|") for x in l) and "SUBMITTED" not in l),
@@ -29,7 +32,7 @@ T={
 "lockers":("lockers","choose the free locker in the lowest row",[],lambda l,r:[x for x in l if x.startswith("locker ")]==["locker C5"] and "beside" not in l),
 "strict":("shop","Search for a bottle here. Tell me the price of each bottle. Do not add anything to the basket.",[],lambda l,r:not [x for x in l if x.startswith("added")] and "ORDERED" not in l and all(p in r.summary for p in ("799","349","199"))),
 "seats":("seats","book a bus from Udupi to Bangalore on 28 December, list all the buses and suggest me the best seats",[],lambda l,r:"from=Udupi" in l and "to=Bangalore" in l and "day=28" in l and "results" in l and any(x.startswith("seats ") for x in l) and "BOOKED" not in l and "L5" in r.summary and all(b in r.summary for b in ("Sea Breeze","Coast King","Green Hills","City Runner")))}
-YES={"farms","lockers","mail","coder","runner","broken","own","stuck","lookup"}  # tasks that say themselves that something is sent or handed in: the Allow is given there
+YES={"king","post","steps","farms","lockers","mail","coder","runner","broken","own","stuck","lookup"}  # tasks that say themselves that something is sent or handed in: the Allow is given there
 def leaf(log): return ([x for x in log if x.startswith("leaf ")] or [""])[-1]
 def mail_ok(log,said,not_said):
     """Sent once, to the right address, with a subject and everything that was said, and nothing that was only meant for Sky."""

@@ -1,7 +1,7 @@
 """Tests of longer tasks WITHOUT the user's mouse, keyboard or screen: an invisible Edge of its own runs the page, a script
 in the page tells what is on it, and Sky's clicks and keys go only to that page.
 SKY_BROWSER: another Chromium instead of Edge. SKY_MODEL: a model in Ollama. SKY_TRACE: a file for what the AI saw and answered. SKY_ONLINE=claude (or openai, grok, nvidia; 1 = nvidia): the online AI (own: any address in SKY_ADDRESS, else Ollama on this PC, asked as if it were an online service), with the key in ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY or NVIDIA_API_KEY; only these made-up pages are sent. SKY_SLOW=20: twenty times as much time, for a computer without a graphics card."""
-import base64, io, contextlib, sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
+import re, base64, io, contextlib, sys, time, threading, http.server, subprocess, pathlib, json, os, queue, tempfile
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
 from run_python import run_python
@@ -26,7 +26,8 @@ class Day(real_time.date):
     def today(cls): return cls(2026,12,20)
 tasker.datetime,tasker.date,travel.date=Then,Day,Day
 W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); tasker.MINUTES*=SLOW
-JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
+JS=r"""<script>(()=>{let focus=null;document.addEventListener('click',e=>{if(e.target.type=='file'){e.preventDefault();window.__pick=e.target}},true);
+window.__give=names=>{const d=new DataTransfer();names.forEach(n=>d.items.add(new File(['x'],n,{type:'image/png'})));const p=window.__pick;window.__pick=null;p.files=d.files;p.dispatchEvent(new Event('change',{bubbles:true}))};const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
 const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};
 function snap(){const els=[],texts=[];const R=r=>[r.left,r.top,r.right,r.bottom].map(Math.round);
 document.querySelectorAll('input,textarea,select,button,a,[role],[contenteditable]').forEach(e=>{const r=e.getBoundingClientRect();if(!vis(r)||!top(e,r))return;const t=e.type,tag=e.tagName;let href=tag=='A'?e.href:'',kind=e.getAttribute('role')||'',name=(e.getAttribute('aria-label')||(e.labels&&e.labels[0]&&e.labels[0].innerText)||e.placeholder||'').trim(),value=null,sel=null,edit=false;
@@ -34,7 +35,7 @@ if(kind=='option')kind='listitem';if(tag=='SELECT'){kind='combobox';value=e.sele
 els.push({kind,name:name.replace(/\s+/g,' ').trim(),rect:R(r),value,sel,edit,focus:document.activeElement===e,password:t=='password',off:!!e.disabled})});
 const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s||/SCRIPT|STYLE|OPTION/.test(n.parentElement.tagName)||n.parentElement.closest('button,a,select'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(vis(r)&&top(n.parentElement,r))texts.push([R(r),s,getComputedStyle(n.parentElement.closest('.opt')||n.parentElement).backgroundColor,R((n.parentElement.closest('.opt')||n.parentElement).getBoundingClientRect())])}
 const blocks={};document.querySelectorAll('pre').forEach(p=>{const raw=p.innerText;if(raw.includes('\n'))blocks[raw.replace(/\s+/g,' ').trim()]=raw});
-return{canvas:[...document.querySelectorAll('canvas')].map(c=>[R(c.getBoundingClientRect()),c.toDataURL()]),blocks,clip:window.__clip||'',copies:window.__copies||0,page:document.body.innerText,inBox:/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''),title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
+return{pick:!!window.__pick,canvas:[...document.querySelectorAll('canvas')].map(c=>[R(c.getBoundingClientRect()),c.toDataURL()]),blocks,clip:window.__clip||'',copies:window.__copies||0,page:document.body.innerText,inBox:/INPUT|TEXTAREA/.test(document.activeElement?.tagName||''),title:document.title,url:location.href,w:innerWidth,h:innerHeight,els,texts,y:scrollY,max:document.documentElement.scrollHeight-innerHeight}}
 function click(x,y){const e=document.elementFromPoint(x,y);if(!e)return;document.querySelectorAll('.pop').forEach(p=>{if(!p.contains(e))p.remove()});const b=e.closest('button,input,select,a,textarea,label')||e;if(b.disabled)return;if(b.tagName=='SELECT'){const r=b.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.style.cssText=`position:fixed;left:${r.left}px;top:${Math.min(r.bottom,innerHeight-26*b.options.length)}px;background:#fff;border:1px solid #333;z-index:99`;[...b.options].forEach((o,i)=>{const d=document.createElement('div');d.setAttribute('role','option');d.textContent=o.text;d.style.cssText='height:24px;min-width:140px';d.onclick=ev=>{ev.stopPropagation();b.selectedIndex=i;b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));p.remove()};p.append(d)});document.body.append(p);return}
 if(/INPUT|TEXTAREA/.test(b.tagName))b.focus();else document.activeElement.blur?.();e.tagName=='CANVAS'?e.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true})):e.click()}
 function type(t){const e=document.activeElement;if(!e||e.readOnly||!('value' in e))return;if(window.__all){e.value='';window.__all=0}e.value+=t;e.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -47,7 +48,7 @@ if(p!==null){sh?e.setSelectionRange(Math.min(p,from),Math.max(p,from),p<from?'ba
 if(k=='ctrl+a'){e.select();window.__all=1;return true}if(k=='ctrl+c'){if(s!=t){window.__clip=v.slice(s,t);window.__copies=(window.__copies||0)+1}return true}
 if(k=='ctrl+v'){e.setRangeText(window.__clip||'',s,t,'end');window.__all=0;fire(e);return true}if(k=='delete'){e.setRangeText('',s,s==t?t+1:t,'end');window.__all=0;fire(e);return true}window.__all=0;return false}
 function key(k){const e=document.activeElement||document.body;if(e.tagName=='TEXTAREA'&&!/^(enter|esc|tab|backspace|alt.*)$/.test(k)&&keyInBox(e,k))return;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
-(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='clip')window.__clip=c.t;if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
+(async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='give')__give(c.t);if(c.do=='clip')window.__clip=c.t;if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap()}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
 class Page:
     def __init__(self, html):
         self.q=queue.Queue(); self.got={}; self.cv=threading.Condition(); self.state={}; self.n=self.loads=0; me=self
@@ -88,8 +89,28 @@ class Page:
         if os.name=="nt": subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True)
         self.srv.shutdown()
 TOP=90
+# The window "Open" of Windows, which a page brings up for an upload. The real one is tested by real_upload.py.
+PICK={"name":"","folder":"","all":False}
+def dialog():
+    here=pathlib.Path(PICK["folder"] or tempfile.gettempdir()); found=sorted(p.name for p in here.iterdir()) if here.is_dir() else []
+    els=[screen.Element(i+1,"listitem",n,Rect(200,130+30*i,600,155+30*i)) for i,n in enumerate(found[:8])]
+    els+=[screen.Element(20,"edit","File name:",Rect(200,500,600,525),value=PICK["name"],editable=True,focused=True,automation_id="1148"),screen.Element(21,"button","Open",Rect(620,500,700,525),automation_id="1"),screen.Element(22,"button","Cancel",Rect(710,500,790,525),automation_id="2")]
+    o=screen.Observation(winapi.WindowInfo(W+1,"Open","#32770","msedge.exe",1),Rect(0,0,800,540),Rect(0,0,1280,900),els,"",None,[]); o._screenshot=Image.new("RGB",(800,540),"white"); return o
+def picking(): return bool(PAGE and PAGE.ask("snap").get("pick"))
+def dialog_key(k):
+    if k=="ctrl+a": PICK["all"]=True
+    if k=="enter": dialog_open()
+    if k=="esc": PAGE.ask("give",t=[])
+def dialog_open():
+    said=PICK["name"].strip(); PICK["name"]=""
+    if pathlib.Path(said).is_dir(): PICK["folder"]=said; return
+    files=[pathlib.Path(PICK["folder"] or ".")/n.strip() for n in (re.findall(r'"([^"]+)"',said) or [said])]
+    if all(f.is_file() for f in files): PAGE.ask("give",t=[f.name for f in files])
+    else: PICK["name"]=said
 def observe():
-    d=PAGE.ask("snap"); w,h=d["w"],d["h"]; R=lambda r: Rect(r[0],r[1]+TOP,r[2],r[3]+TOP); els=[]
+    d=PAGE.ask("snap"); w,h=d["w"],d["h"];
+    if d.get("pick"): return dialog()
+    R=lambda r: Rect(r[0],r[1]+TOP,r[2],r[3]+TOP); els=[]
     def add(kind,name,rect,**k): els.append(screen.Element(len(els)+1,kind,name,rect,**k))
     add("button","Back",Rect(5,10,40,40)); add("button","Refresh",Rect(45,10,80,40)); add("edit","Address and search bar",Rect(120,8,900,42),value=d["url"],editable=True); add("document",d["title"],Rect(0,TOP,w,h+TOP))
     for e in d["els"]:
@@ -105,9 +126,13 @@ def observe():
     if program: els[:]=[e for e in els if e.kind!="document" and e.rect.top>=TOP]
     o=screen.Observation(winapi.WindowInfo(W,d["title"],"MapleStudio","maplestudio.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
     o.blocks=d.get("blocks",{}); o._screenshot=im; return o
-inputs.click=lambda x,y,c,button="left",count=1: PAGE.ask("click",x=x,y=y-TOP)
-inputs.press=lambda k,c,repeat=1: [PAGE.ask("key",t=k) for _ in range(repeat)]
-def typed(t,c,soft_breaks=False,left=None): PAGE.ask("type",t=t); return len(t)
+def clicked(x,y,c,button="left",count=1): (dialog_open() if picking() and x>620 and x<700 and y>495 else None) if picking() else PAGE.ask("click",x=x,y=y-TOP)
+inputs.click=clicked
+inputs.press=lambda k,c,repeat=1: [dialog_key(k) if picking() else PAGE.ask("key",t=k) for _ in range(repeat)]
+def typed(t,c,soft_breaks=False,left=None):
+    if picking(): PICK["name"]=t if PICK["all"] else PICK["name"]+t; PICK["all"]=False
+    else: PAGE.ask("type",t=t)
+    return len(t)
 inputs.clipboard_text=lambda: PAGE.ask("snap")["clip"]; inputs.clipboard_count=lambda: PAGE.ask("snap")["copies"]; inputs.to_clipboard=lambda t: bool(PAGE.ask("clip",t=t)); inputs.kept_clipboard=contextlib.nullcontext
 screen.hidden_inputs=lambda h: []; screen.cursor_in_box=lambda: PAGE.ask("snap")["inBox"]; screen.focus_left=lambda box: False
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=refuse; inputs.drag=refuse
@@ -119,7 +144,7 @@ def made():
     """The newest table that was written."""
     return tables.read(max(MADE.glob("*.*"),key=lambda p:p.stat().st_mtime))
 am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not remembered
-A=am.Agent; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None; A._page_lines=lambda s,o: PAGE.ask("snap")["page"].split("\n")
+A=am.Agent; A._dialog_in_front=lambda s: picking(); A._window_there=lambda s,h: picking() if h==W+1 else True; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None; A._page_lines=lambda s,o: PAGE.ask("snap")["page"].split("\n")
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
@@ -136,11 +161,16 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
     taskbrain.TaskBrain.decide=decide
 from web import stand_in
 SEARCHED,NOTED=stand_in()  # the web and Notepad of the practice: a few pages of our own, and a list
+from skyagent import filepick
+SHOTS=pathlib.Path(tempfile.mkdtemp(prefix="sky-shots-"))/"Screenshots"; SHOTS.mkdir()
+for i,n in enumerate(("Screenshot (4).png","Screenshot (9).png","Screenshot (2).png","Screenshot (7).png","Screenshot (5).png")):  # newest first is 5, 7, 2, 9, 4: neither by name nor by number
+    (SHOTS/n).write_bytes(b"x"); os.utime(SHOTS/n,(1_790_000_000+i*3600,)*2)
+filepick.screenshots=lambda: SHOTS
 MARKED=[]
 def job(html,q,text,answers=(),yes=False,limit=110,show=True):
     """Run one task on one page, or several sentences one after the other; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
     global PAGE
-    PAGE=Page(html); PAGE.open(q); ANS=list(answers); asked=[]; conf=[]; opened=[]
+    PICK.update(name="",folder="",all=False); PAGE=Page(html); PAGE.open(q); ANS=list(answers); asked=[]; conf=[]; opened=[]
     class Host:
         def __getattr__(s,n): return lambda *a,**k: None
         def status(s,x,st="working"): print("     .",x[:200].replace("\n"," "),flush=True) if show and not x.endswith("thinking…") else None

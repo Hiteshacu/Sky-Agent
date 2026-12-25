@@ -132,6 +132,16 @@ def for_click(element: Element | None) -> Risk:
     return SAFE
 
 
+_SORT_OF_POST = re.compile(r"\W*(?:(?:new|create|add|make|a|upload) )*(?:(?:photo|video|text|image) )?(?:post|tweet|upload)(?: (?:an? )?(?:photos?|videos?|files?|images?|pictures?|media)(?:/videos?)?)?\W*", re.IGNORECASE)
+
+
+def only_opens(element: Element, observation: Observation) -> bool:
+    """"Post" in the menu "Create", beside "Story": nothing is written on this screen, so there is nothing that it could send."""
+    if not _SORT_OF_POST.fullmatch(element.name.strip()):
+        return False
+    return not any((e.editable or e.kind == "edit") and not is_search_field(e) for e in observation.elements)
+
+
 def for_enter(field: Element | None, observation: Observation) -> Risk:
     """Pressing Enter: harmless in search boxes and documents, a send in chats and forms."""
     process = observation.window.process

@@ -109,6 +109,27 @@ jobs:
           name: chat
           path: pictures
           retention-days: 5
+  upload:  # the window "Open" that a site brings up, and the file explorer
+    name: Choosing a file for a website
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: The third latest screenshot, step by step and in one sentence
+        run: python -u practice/real_upload.py pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upload
+          path: pictures
+          retention-days: 5
   code:  # coding questions in the editors that sites use: written, run, and only the wrong lines mended
     runs-on: windows-latest
     timeout-minutes: 25

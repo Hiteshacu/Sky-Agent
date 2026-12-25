@@ -148,6 +148,47 @@ def pages_left(seen: Sequence[str], steps: Sequence[str], most: int) -> str:
     return ""
 
 
+NEAR = re.compile(r"\b(?:near(?:est|by)?|closest|close to (?:me|here|my)|(?:my|the|from(?: the)?) current location|where i am|around me|around here)\b", re.IGNORECASE)
+_AWAY = re.compile(r"(?<![\w.,])(?P<n>\d+(?:[.,]\d+)?) ?(?P<unit>kms?|kilomet(?:er|re)s?|m|met(?:er|re)s?|mi|miles?)\b(?!\s*(?:/|per\b|²|an hour))", re.IGNORECASE)
+_NOT_FREE = re.compile(r"\b(?:sold out|housefull|house full|fully booked|closed|no (?:seats|shows|rooms|tickets)|not available|unavailable)\b", re.IGNORECASE)
+_ANY_WORD = re.compile(r"[^\W\d_]{3,}")
+
+
+def by_distance(lines: list[str]) -> list[tuple[float, str]]:
+    """The things on a screen that say how far away they are, nearest first: (kilometres, its line)."""
+    found: list[tuple[float, str]] = []
+    for i, line in enumerate(lines):
+        if len(away := list(_AWAY.finditer(line))) != 1:
+            continue
+        m = away[0]
+        unit, far = m["unit"].lower(), float(m["n"].replace(",", "."))
+        far *= 1.609 if unit.startswith("mi") else 0.001 if unit == "m" or unit.startswith("met") else 1.0
+        words = re.sub(r"\[\d+\] ?\w*:? ?", "", line)
+        if not _ANY_WORD.search(re.sub(r"\b(?:away|distance|from|you|here)\b", "", _AWAY.sub("", words), flags=re.IGNORECASE)) and i:  # the name stands above its distance
+            words = f"{re.sub(r'\[\d+\] ?\w*:? ?', '', lines[i - 1])} {words}"
+        found.append((round(far, 3), " ".join(words.replace('"', " ").split())[:110]))
+    return sorted(found) if len(found) > 1 else []
+
+
+def nearest(lines: list[str]) -> str:
+    """A note with the order, calculated here: small AIs compare 12 km and 2.3 km wrongly."""
+    told = "; ".join(f"{far:g} km: {line}" for far, line in by_distance(lines)[:6])
+    return f"Calculated by the program, nearest first: {told}" if told else ""
+
+
+def nearer_left(part: str, note: str, done: str) -> str:
+    """"The nearest one", and the nearest that still has something free comes up in no step."""
+    if not note or not re.search(r"\b(?:nearest|closest)\b", part, re.IGNORECASE):
+        return ""
+    for one in note.partition(": ")[2].split("; "):
+        line = one.partition(": ")[2]
+        if _NOT_FREE.search(line):
+            continue
+        name = [w.lower() for w in _ANY_WORD.findall(_AWAY.sub("", line))][:2]
+        return "" if not name or all(w in done.lower() for w in name) else f"nearer is {line[:60]}, and no step says why another one was taken"
+    return ""
+
+
 _LOWEST_PRICE = re.compile(r"\bcheapest\b|\blowest (?:price|fare|cost)\b|\bleast expensive\b", re.IGNORECASE)
 _CONDITION = re.compile(r"\b(?:that|which|who|with|without|within|under|over|above|below|before|after|except|but|not|only|least|most|if|second|third)\b", re.IGNORECASE)
 _WITH_SIGN = re.compile(r"(?P<sign>₹|\$|€|£) ?(?P<number>\d[\d,]*(?:\.\d+)?)")

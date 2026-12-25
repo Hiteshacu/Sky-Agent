@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from . import instant, media, talk
+from . import apps, instant, media, talk
 from .dates import DAY
 
 _GOAL = re.compile(
@@ -96,9 +96,25 @@ _ON_THE_PAGE = re.compile(
     r"(?:write|create|make|draft) (?:a |an |the )?(?:new )?(?:post|comment|review|reply) (?:here|on this (?:page|site)|in this (?:group|channel))\b.*)[ .!]*$", re.IGNORECASE)  # fmt: skip
 
 
+# "Write a post in Instagram", "upload my latest photo to Facebook": for a site that is not a chat.
+_POST = re.compile(
+    r"^(?:(?:please|now|okay|ok|so|then|can you|could you|i (?:want|need) you to)[\s,]+)*(?:write|create|make|draft|prepare|upload|add|share|publish|post|put) .{0,160}?\b(?:post|story|reel|tweet|caption|photo|picture|image|screenshot|video|file|pdf|document)s?\b"
+    r".{0,80}?\b(?:in|on|to|into) (?:my |the )?(?P<site>[a-z][\w.]*(?: [\w.]+)?)", re.IGNORECASE)  # fmt: skip
+_CHATS = re.compile(r"whats\s?app|telegram|messenger|slack|discord|teams|g?mail|outlook|signal", re.IGNORECASE)
+
+
+def for_a_site(text: str) -> bool:
+    if not (m := _POST.match(text)) or _CHATS.search(m["site"]):
+        return False
+    first = m["site"].split()[0]
+    return bool(apps.site_name(m["site"]) or apps.site_name(first)) or "." in first.strip(".")
+
+
 def is_job(text: str) -> bool:
     """Does this need several steps that depend on what the screen shows? Clear single commands stay as fast as they are."""
     words = text.split()
+    if for_a_site(text):
+        return True
     if _ON_THE_PAGE.match(text) and instant.parse(text) is None:
         return True
     if _SOLVE.match(text) and instant.parse(text) is None:

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from . import apps, aware, coder, dates, eyes, followups, inputs, jobs, knowhow, localai, modes, names, planning, proof, rounds, safety, screen, skills, taskbrain, travel
+from . import apps, aware, coder, dates, eyes, filepick, followups, inputs, jobs, knowhow, localai, modes, names, planning, proof, rounds, safety, screen, skills, taskbrain, travel
 from .fields import is_address
 from .groq import GroqError
 from .inputs import Interrupted, Stopped
@@ -132,6 +132,10 @@ _CHOICE_FORM: dict[str, Any] = {
 _ADVICE = re.compile(r"\b(?:suggest\w*|recommend\w*|advi[sc]e\w*|best|good|nice|comfortable)\b", re.IGNORECASE)
 _KEYS = {"enter": "enter", "return": "enter", "esc": "esc", "escape": "esc", "tab": "tab", "down": "down", "up": "up", "backspace": "backspace", "left": "left", "right": "right", "space": "space"}
 # Beyond safety.py: in a task the user did not name each button, so what commits to something is asked too.
+_NEAR_HOW = ("\n(Nearest: let the page sort by distance, or compare the kilometres it shows. If it offers to find the location itself, use that. If no distance is written anywhere, use search_web with the thing and “near me”, "
+             "which shows them. Not known at all: ask_user for the part of the town. Leave out what is sold out or closed.)")  # fmt: skip
+_WHEN_NOW = re.compile(r"\b(?:tickets?|shows?|showtimes?|movies?|films?|cinemas?|theat(?:re|er)s?|tonight|now|today|open (?:now|until)|next (?:bus|train|flight|show|slot))\b", re.IGNORECASE)
+_WHERE_YOU_ARE = re.compile(r"\b(?:your|current|precise|device) location\b|\bwhere you are\b", re.IGNORECASE)
 _COMMITS = re.compile(r"\b(?:book now|reserve|rsvp|place (?:the |my |your )?order|proceed to (?:pay\w*|check\s?out|book)|continue to pay\w*|complete (?:the |my |your )?(?:booking|order|purchase|payment)|"
                       r"apply now|submit|register|enrol+|sign up|create (?:an? |my )?account|start (?:my |your )?(?:free )?trial|i agree|donate|bid|recharge|top ?up)\b", re.IGNORECASE)  # fmt: skip
 # Words for one and the same thing. A button with one of them is only for a task that names that thing too.
@@ -450,6 +454,10 @@ def _site(observation: screen.Observation) -> str:
     return re.sub(r"^\w+://", "", address).split("/")[0].lower()
 
 
+# "Write a post in Instagram" makes one; it goes out only with "and post it", "publish it" or the like.
+_A_POST = re.compile(r"\b(?:write|create|make|draft|prepare|start|compose|with) (?:me )?(?:an? |the |my |this |that )?(?:new )?(?:\w+ )?posts?\b|\b(?:the|my|this|a) (?:new )?posts?\b(?= (?:should|must|has|is|says?)\b)", re.IGNORECASE)
+
+
 def not_asked_for(label: str, task: str) -> bool:
     """Is this a button that pays, sends, books or deletes, while the task says nothing of the kind? The user is not
     asked about such a button: the work is done before it."""
@@ -457,6 +465,7 @@ def not_asked_for(label: str, task: str) -> bool:
     unwanted = " ".join(m.group() for m in _NOT_WANTED.finditer(task))
     if _ONE_ANSWER.fullmatch(label.strip()) and _QUESTIONS.search(wanted):
         return False  # "answer the questions": the button that takes one answer belongs to it, the one that hands in the whole quiz does not
+    wanted = _A_POST.sub(" ", wanted)
     groups = [g for g in _SAME_THING if g.search(label)]
     # "write a reply, but do not send it": the reply is a thing here, not something to be done
     return bool(groups) and not any(g.search(_THING.sub(" ", wanted) if g.search(unwanted) else wanted) for g in groups)
@@ -474,6 +483,7 @@ class Tasker(_Base):
     """Part of the agent."""
 
     _guide: knowhow.Guide | None = None
+    _just_opens: screen.Element | None = None  # a button that sounds like sending, while there is nothing yet to send
     _where: str  # the site or program the task is in
     _changed_task: str
     _request: str
@@ -533,8 +543,13 @@ class Tasker(_Base):
         if self._heard_as[0] == task and self._heard_as[1]:
             goal += "\n(This was spoken, and speech recognition writes wrong words that sound alike. Another one wrote: " + " / ".join(self._heard_as[1])[:300] + ". Take the words that make sense with the SCREEN.)"
             said += "\n" + "\n".join(self._heard_as[1])
+        asked_for, self._files_given = task, 0  # the user's own words
         wanted = jobs.parts(task) or [task]
         self._forbidden = jobs.rules(task)
+        if proof.NEAR.search(task):
+            goal += _NEAR_HOW
+        if _WHEN_NOW.search(task):
+            goal += f"\n(Now it is {datetime.now():%A, %d %B %Y, %H:%M}.)"
         earlier = self.graph.for_ai() if self._follows or _POINTS.search(task) else ""
         if self._follows:  # the towns and the day that were said before count as said by the user
             said += f"\n{self._follows.goal}"
@@ -611,6 +626,7 @@ class Tasker(_Base):
                 return RunResult(f"I stopped after {int((MINUTES * most) / STEPS)} minutes. So far: {_short(history)}", False, steps)
             for message in control.take_messages():
                 said += "\n" + message
+                asked_for += "\n" + message
                 if changed := followups.merged(message, self._request):  # "make it Friday": one task, with the other day in it
                     goal, self._request = goal.replace(self._request, changed) if self._request in goal else f"{goal}\nNEW INSTRUCTION from the user, it comes first: {changed}", changed
                     self._changed_task = changed
@@ -667,12 +683,34 @@ class Tasker(_Base):
                         continue
             acted = False
             before = observation
+            if filepick.open_dialog(observation) is not None:  # a page asks for a file: that is chosen by the words of the user, not by the AI
+                began = time.monotonic()
+                try:
+                    done = self._file_for_task(asked_for, control)
+                except Declined as no:
+                    return RunResult(f"{no}. {_told_steps(steps)}".replace("..", ".").strip(), False, steps)
+                except (Interrupted, safety.Unverified, OSError, ValueError, LookupError) as error:
+                    control.checkpoint()
+                    refused += 1
+                    history.append(f"choosing the file failed: {error}"[:220])
+                    if refused >= 3:
+                        return RunResult(f"I could not give the file to the page: {error}", False, steps)
+                    continue
+                ends += time.monotonic() - began
+                history.append(done)
+                steps.append(done[:400])
+                self.host.status(done[:160])
+                self._done.append("click")
+                acted, key, typed, action = True, "", "", "file"
+                continue
             self._where = _site(observation) or self._where
             last_view, now = now, view(observation, self._words(observation) + self._still_seen(observation), pages < MOST_PAGES and bool(_WHOLE_LIST.search(goal)), mind.online)
             self._pages.append(" ".join(m[0] for m in proof.PAGE.finditer(now.text())))
             figures |= set(_NUMBER.findall(proof.per_unit(f"{now.text()} {observation.page_text}")))
             if (rows := _gone_list(last_view, now)) and rows not in notes and not (last_view and advice.get("|".join(last_view.alike))):
                 notes.append(rows)
+            if proof.NEAR.search(asked_for) and (near := proof.nearest(now.lines)) and near not in notes:
+                notes = [n for n in notes if not n.startswith(near[:44])] + [near]
             onward = rounds.follow(tour, now, history[-1].partition("new on the screen: ")[2] if history else "") if tour else None
             if tour and rounds.over(tour):
                 missing, result = self._all_seen(mind, goal, wanted, history, notes, advice, now, tour, control)
@@ -840,15 +878,16 @@ class Tasker(_Base):
             if action == "impossible":
                 return RunResult(text or "I could not find a way to do this here.", False, steps)
             what = names.plain(element.name or element.near) if element else ""
+            self._just_opens = element if action == "click" and element is not None and not filled and not self._files_given and safety.only_opens(element, observation) else None
             if action == "click" and element is not None and what in held and _QUESTIONS.search(goal) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 # the AI wants it again: a whole quiz is handed in only at the user's own word, and not by a question in between
                 return RunResult(f"{_told_steps(steps) or 'It is ready.'} I stopped before “{(element.name or element.near)[:60]}”, because you did not ask for that.", not self._unsolved, steps)
-            if action == "click" and element is not None and what not in held and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
+            if action == "click" and element is not None and what not in held and element is not self._just_opens and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 held.add(what)
                 label = (element.name or element.near)[:60]
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
                 if not missing:
-                    return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.", True, steps)
+                    return RunResult(f"{result or _told_steps(steps) or 'It is ready.'} I stopped before “{label}”, because you did not ask for that.{f' Say “{label.lower()} it” when it is right.' if re.fullmatch(r"(?:post|share|publish|tweet|send)", label.strip(), re.IGNORECASE) else ''}", True, steps)
                 still, circles = missing, circles + 1
                 history.append(f"NOT done: the user did not ask for “{label}”. Still missing: {missing}. Do that, without “{label}”.")
                 continue
@@ -1142,7 +1181,8 @@ class Tasker(_Base):
             self._proofs[wanted[i - 1]] = (False, late[:110])
         best = next((n for n, p in enumerate(wanted, 1) if _WHOLE_LIST.search(p)), 0)
         for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes)),
-                        *((n, proof.cheaper_there(p, said, now.text())) for n, p in enumerate(wanted, 1))):  # fmt: skip
+                        *((n, proof.cheaper_there(p, said, now.text())) for n, p in enumerate(wanted, 1)),
+                        *((n, proof.nearer_left(p, next((x for x in notes if "nearest first" in x), ""), "\n".join([*history, said]))) for n, p in enumerate(wanted, 1))):  # fmt: skip
             if left and left not in self._doubted:  # said once: some pages count in another way
                 self._doubted.add(left)
                 answer[f"done_{i}"], answer[f"proof_{i}"] = "no", left
@@ -1193,14 +1233,12 @@ class Tasker(_Base):
                     self._confirm(Risk(Level.ALLOW, f'clicks "{label[:60]}" after each question of this practice quiz, not only once'))
                     self._allowed_answers.add(place)
                     self._focus_expected()
-                self._expected = observation.window.hwnd
-                self._ensure_target()
-                now = self._still_there(element, self._observe())
-                x, y = now.center
-                self.host.point(x, y)
-                inputs.click(x, y, control)
-                self._done.append("click")
-                return f"clicked “{label[:60]}”"
+                return self._plain_click(element, observation, control)
+            elif element is self._just_opens:
+                return self._plain_click(element, observation, control)
+            elif re.match(r"\W*(?:always )?allow\b", label, re.IGNORECASE) and _WHERE_YOU_ARE.search(" ".join([observation.page_text[-3000:], *(e.name for e in observation.elements), *(x for _, x in observation.texts)])):
+                self._confirm(Risk(Level.ALLOW, "lets this website know where you are"))
+                self._focus_expected()
             elif _COMMITS.search(label) and safety.for_click(element).level == Level.NONE:
                 self._confirm(Risk(Level.ALLOW, f'clicks "{label[:80]}"'))
                 self._focus_expected()
@@ -1247,6 +1285,17 @@ class Tasker(_Base):
         if action == "ask_user":
             return f"the user answered “{text[:120]}” with: {self._question(text or 'What should I do here?')}"
         raise ValueError(f"unknown action {action}")
+
+    def _plain_click(self, element: screen.Element, observation: screen.Observation, control: Control) -> str:
+        """A click that needs no question: it was allowed before, or it only opens something."""
+        self._expected = observation.window.hwnd
+        self._ensure_target()
+        now = self._still_there(element, self._observe())
+        x, y = now.center
+        self.host.point(x, y)
+        inputs.click(x, y, control)
+        self._done.append("click")
+        return f"clicked “{(element.name or element.near)[:60]}”"
 
     def _type_in_picture(self, box: screen.Element, text: str, enter: bool, said: str, goal: str, context: Any, control: Control) -> str:
         """A box that only the picture shows: click into it, and type where the cursor stands then."""

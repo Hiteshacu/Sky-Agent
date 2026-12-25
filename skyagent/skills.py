@@ -39,6 +39,8 @@ COMPOSE = {
 _WHEN = re.compile(
     r"\s+(?:\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?|yesterday|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(?=\s|$).*$", re.IGNORECASE | re.DOTALL)
 _POLITE_WORDS = frozenset(["sir", "madam", "team", "regards", "dear", "hello", "hi", "thank", "thanks", "wishes", "sincerely", "faithfully", "best", "kind", "yours", "please", "good", "morning", "afternoon", "evening"])
+_POST = re.compile(r"(?:post|share|publish|tweet)(?: (?:it|now|post|reel|story|photo|video))?$", re.IGNORECASE)
+_POSTED = re.compile(r"\b(?:(?:post|photo|video|reel|story|tweet|update) (?:has been |have been |was |is )?(?:now )?(?:shared|posted|published|sent|live)|(?:shared|posted|published) (?:successfully|just now)|successfully (?:shared|posted|published))\b", re.IGNORECASE)
 _MAIL_SENT = re.compile(r"\b(?:message|mail|email)(?: has been| was)? sent\b", re.IGNORECASE)
 SURE = 0.8  # a chat's name has to fit at least this well
 
@@ -362,15 +364,15 @@ class Skills(_Base):
             raise Unverified(f"I pressed Send for the message{whom}, but I cannot see it in the chat. Please check; I do not send it twice")
         return f'sent "{words[:80]}"{whom}'
 
-    def _send_button(self, now: screen.Observation) -> screen.Element | None:
+    def _send_button(self, now: screen.Observation, like: re.Pattern[str] = _SEND, title: str = "Send") -> screen.Element | None:
         """The Send button that belongs to the box with the words; the user is asked if several could be meant."""
-        found = [e for e in now.elements if e.kind in ("button", "splitbutton") and _SEND.match(e.name)]
+        found = [e for e in now.elements if e.kind in ("button", "splitbutton", *(("link",) if like is _POST else ())) and like.match(e.name.strip())]
         if len(found) < 2:
             return found[0] if found else None
         focused = self._in_draft(now)
         box = focused if focused is not None and focused.editable and not safety.is_search_field(focused) else composer(now)
         if box is None:
-            return self._which(found[:9], "Send", now)
+            return self._which(found[:9], title, now)
         b = box
 
         def far(e: screen.Element) -> float:
@@ -379,10 +381,32 @@ class Skills(_Base):
             return float(dx + dy)
 
         found.sort(key=far)
-        return found[0] if far(found[0]) + 40 < far(found[1]) else self._which(found[:9], "Send", now)
+        return found[0] if far(found[0]) + 40 < far(found[1]) else self._which(found[:9], title, now)
 
-    def _do_send(self, _: dict[str, Any], __: Any, control: Control) -> str:
+    def _post_it(self, control: Control) -> str:
+        """"Please post that": the button of the page that makes the post public, whatever it is called there. Never clicked twice."""
+        now = self._observe()
+        self._expected = self._expected or now.window.hwnd
+        button = self._send_button(now, _POST, "Post")
+        if button is None:
+            raise LookupError("I see no button here that posts it")
+        try:
+            fresh = self._approved(Risk(Level.COUNTDOWN, f'clicks "{button.name.strip()}", so that others can see it'), now.window.hwnd, button) or now
+        except Declined as no:
+            raise Declined("Not posted. Everything is still there.", final=True) from no
+        button, before = self._still_there(button, fresh), len(_POSTED.findall(fresh.page_text))
+        x, y = button.center
+        self.host.point(x, y)
+        inputs.click(x, y, control)
+        told = self._until(lambda o: next((m[0] for m in list(_POSTED.finditer(o.page_text))[before:]), "") or next((m[0] for _, t in o.texts if (m := _POSTED.search(t)) and t not in fresh.page_text), ""), control, 25, "Waiting until the page says that it is posted…")[1]
+        if not told:
+            raise Unverified(f"I clicked “{button.name.strip()}”, but the page does not say that it was posted. Please look; I do not click it a second time")
+        return f"posted it: the page says “{told}”"
+
+    def _do_send(self, args: dict[str, Any], __: Any, control: Control) -> str:
         """"Send it": what already stands in the message box or the email in front."""
+        if args.get("how") == "post":
+            return self._post_it(control)
         now = self._observe()
         self._expected = self._expected or now.window.hwnd
         hwnd, box, button = now.window.hwnd, composer(now), self._send_button(now)
