@@ -54,7 +54,7 @@ def rules(text: str) -> list[str]:
     return [m["rule"].strip(" ,.;") for piece in _pieces(text) for m in _RULE.finditer(piece)] + [m[0].strip(" ,.;") for m in _WITHOUT.finditer(text)]
 
 
-_CONDITION = re.compile(r"(?:^\s*|[,;.]\s*|\b(?:and|but|or|then)\s+)(?:only )?(?:if|unless|in case|as long as|when)\b[^,;.]*$", re.IGNORECASE)
+_CONDITION = re.compile(r"(?:^\s*|[,;.]\s*|\b(?:and|but|or|then)\s+)(?:only )?(?:if|unless|in case|as long as|when(?! (?:is|are|was|were|will|does|do|did|can|must|should)\b))\b[^,;.]*$", re.IGNORECASE)
 
 
 def _pieces(text: str) -> list[str]:

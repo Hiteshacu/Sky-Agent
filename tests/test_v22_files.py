@@ -240,7 +240,8 @@ class Nearest(unittest.TestCase):
     def test_a_condition_keeps_what_follows_from_it(self) -> None:
         for text, parts in (("put lunch into my calendar on Monday at 1 pm, and if I am not free then take the next free hour", 1),
                             ("if the blue one is sold out then take the red one and add it to the cart", 2), ("if it rains tomorrow, remind me to take an umbrella and then open the news", 2),
-                            ("book the 7 pm show and if it is full then book the 9 pm one, then tell me the price", 2), ("search for shoes, then open the first one and then add it to the cart", 3)):  # fmt: skip
+                            ("book the 7 pm show and if it is full then book the 9 pm one, then tell me the price", 2), ("search for shoes, then open the first one and then add it to the cart", 3),
+                            ("how much is my latest bill and when is it due, and download the bill for November", 2)):  # fmt: skip
             self.assertEqual(parts, len(jobs.parts(text)), jobs.parts(text))
             self.assertFalse([p for p in jobs.parts(text) if p in ("take the next free hour", "take the red one", "book the 9 pm one")])
 
