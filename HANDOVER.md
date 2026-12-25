@@ -443,7 +443,7 @@ Changed after `c646b89`: something added to a drawing that is only the old pictu
 - `eyes.what_now`: after a click in a picture the question names that click and what was seen before, and asks first whether it worked.
 - "Click the date box, 24 December" means that day, so the calendar is worked through before the next step.
 
-**The newest runs of the same six by Qwen:** `024bad8` 4 of 6 (lockers right for the first time, one click; strict: the prices were missing in the answer; follow: time over), `ff60859` **6 of 6**.
+**The newest runs of the same six by Qwen:** `024bad8` 4 of 6 (lockers right for the first time, one click; strict: the prices were missing in the answer; follow: time over), `ff60859` **6 of 6**, `fcba334` **6 of 6** (gadgets 58 s, lockers 676 s, shop 1009 s, farms 1182 s, follow 2356 s, strict 3060 s; no graphics card).
 
 **Nemotron with a real key (25 December, free NVIDIA key, `nvidia/nemotron-3.5-super-vl-120b-a12b`, made-up pages, on Linux with the stand-in for Windows).** Three rounds of the 28 tasks that need no picture, mended in between, so the rounds are not the same version:
 
@@ -461,7 +461,8 @@ What the program does itself since then: `proof.changed_after_saving`, `proof.wi
 
 - Nemotron tells them apart as well without thinking first (30 of 32 both ways), in 2 s instead of 17. So `TaskBrain.checks_better_by_thinking` is off for NVIDIA, and stays on for the services that were not measured.
 - What it let through, the program sees now: `proof.still_so` ("switch off X", and the screen shows X as on), `proof.pages_left` (the cheapest, but page 2 was never opened), `proof.not_handed_in` (an answer of a quiz that was chosen and not handed in). With them 32 of 32. They were written after seeing those misses; add new false endings before trusting the number.
-- The laptop model on the same 32: tag `[checks]`, workflow "Installer".
+- The laptop model on the same 32: tag `[checks]`, workflow "Installer"; the first run is that of `ab750d2`.
+- Windows tests of `ab750d2` and `19b2061`: all green.
 
 **NVIDIA's free service is often busy.** On 25 December from about 04:45 UTC it refused most questions with 429 and `Nvcf-Error-Source: upstream_status`, also single ones with nothing else running, and said yes a second later. Sky had waited 5, 10 and 15 s; now it asks again after 1, 1, 2, 2, 3, 3 … s, at most a minute in all (`taskbrain.AGAIN`; refusals came by chance, two of three, up to nine in a row, however long the pause was), and says "NVIDIA is very busy. I try again…" (`told_busy`). Five tasks at once made it worse, so measure times with one task at a time.
 
