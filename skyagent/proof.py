@@ -7,7 +7,7 @@ words on the screen that go with it. That is not yet a proof, but without it the
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 _BEGIN = r"^\W*(?:(?:new|and|then|also|please|now|finally|after that)\W+)*"
 _FAMILIES = tuple((re.compile(rf"{_BEGIN}(?:{verb})\b", re.IGNORECASE), re.compile(rf"\b(?:{shown})\b", re.IGNORECASE)) for verb, shown in (
@@ -78,6 +78,47 @@ def left_unsaved(typed: Sequence[str], label: str, before: str, now: str) -> boo
         return False
     was, there = before.lower(), now.lower()
     return any(t.lower() in was for t in typed) and not any(t.lower() in there for t in typed if len(t) > 1) and not re.search(r"\b(?:saved|sent|submitted)\b", _NOT_SO.sub(" ", there))
+
+
+_CHEAPEST = re.compile(r"\b(?:cheap\w*|(?:lowest|least|smallest|best) (?:price|cost|fare|rate)|least expensive|lowest)\b", re.IGNORECASE)
+_DEAREST = re.compile(r"\b(?:most expensive|dearest|highest (?:price|cost|fare|rate))\b", re.IGNORECASE)
+_MONEY = re.compile(r"(?P<of>= )?(?P<said>(?:₹|\$|€|£|\brs\.?|\binr|\busd|\beur) ?(?P<a>\d[\d,]*(?:\.\d+)?)|(?P<b>\d[\d,]*(?:\.\d+)?) ?(?:₹|€|rupees|dollars|euros?|rs|inr|usd|eur)\b)(?P<unit> per (?:kg|l)\b)?", re.IGNORECASE)
+_LIMIT = re.compile(r"\b(?:within|in|at most|no more than|not more than|up to|maximum|max|less than|under) (?P<n>\d+) (?P<unit>minute|hour|day|week|month|km|mile|star)s?\b", re.IGNORECASE)
+
+
+def ranked(rows: Mapping[str, str], goal: str) -> str:
+    """"the cheapest farm that delivers within 5 days": the rows in the order of their one price, and which are beyond the limit. "" if that is not clear."""
+    if len(rows) < 2 or not (_CHEAPEST.search(goal) or _DEAREST.search(goal)):
+        return ""
+    prices: dict[str, tuple[float, str, str]] = {}
+    for name, text in rows.items():
+        found = list(_MONEY.finditer(per_unit(text)))
+        found = [m for m in found if m["of"]] or found  # the one that was calculated for a whole kg or litre
+        if len({m["said"] for m in found}) != 1:
+            return ""
+        m = found[0]
+        prices[name] = (float((m["a"] or m["b"]).replace(",", "")), m["said"], m["unit"] or "")
+    if len({unit.lower() for _, _, unit in prices.values()}) != 1:
+        return ""  # one per kg and one for a box cannot be compared
+    beyond: dict[str, str] = {}
+    for limit in _LIMIT.finditer(goal):
+        for name, text in rows.items():
+            has = re.findall(rf"\b(\d+) {limit['unit']}s?\b", text, re.IGNORECASE)
+            if len(has) == 1 and int(has[0]) > int(limit["n"]):
+                beyond[name] = f"{has[0]} {limit['unit'].lower()}s is more than {limit['n']}"
+    order = sorted(prices, key=lambda n: prices[n][0], reverse=not _CHEAPEST.search(goal))
+    told = "; ".join(f"{n} {prices[n][1]}{prices[n][2]}" + (f" (does not fit: {beyond[n]})" if n in beyond else "") for n in order)
+    first = next((n for n in order if n not in beyond), "")
+    return f"Calculated by the program, {'cheapest' if _CHEAPEST.search(goal) else 'most expensive'} first: {told}." + (f" So the first one that fits: {first}" if first else "")
+
+
+_FOR_A_NUMBER = re.compile(r"\b(?:price|amount|quantity|qty|number of|how many|how much|total|cost|weight|age)\b", re.IGNORECASE)
+_NUMBERS = re.compile(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|hundred|none|zero|half)\b", re.IGNORECASE)
+
+
+def wrong_box(label: str, text: str) -> bool:
+    """A name in the box "Price per kg": the box beside it was meant."""
+    return bool(_FOR_A_NUMBER.search(label)) and not _NUMBERS.search(text)
 
 
 def per_unit(text: str) -> str:

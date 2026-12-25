@@ -197,7 +197,8 @@ class LongerTasks(unittest.TestCase):
 
     def test_a_step_that_changes_nothing_is_not_repeated(self) -> None:
         self.on_click = lambda _: None
-        result = self.run_task(self.CINEMA, *[step("click", 1)] * 5)
+        nothing_seen = {**YES, "done_1": "no", "done_2": "no", "proof_1": "", "proof_2": ""}
+        result = self.run_task(self.CINEMA, *[step("click", 1)] * 4, nothing_seen, step("click", 1))  # before it gives up it looks whether all is done
         self.assertFalse(result.success)
         self.assertEqual(self.clicked, ["6:00 PM"])
         self.assertIn("NOT done", self.ai.steps[-1])

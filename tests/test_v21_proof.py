@@ -32,6 +32,20 @@ class Proof(unittest.TestCase):
         self.assertFalse(proof.left_unsaved(["Ash Farm"], "Fruit", "Ash Farm", "Ash Farm"))
         self.assertFalse(proof.left_unsaved([], "All farms", "", ""))
 
+    def test_the_cheapest_is_calculated(self) -> None:
+        farms = {"Ash Farm": "Apples: ₹120 per kg; Delivery in 3 days", "Birch Farm": "Apples: ₹55 per 500 g; Delivery in 4 days", "Cedar Farm": "Apples: ₹98 per kg; Delivery in 9 days", "Elm Farm": "Apples: ₹115 per kg; Delivery in 2 days"}
+        told = proof.ranked(farms, "choose the cheapest farm that delivers within 5 days")
+        self.assertIn("cheapest first: Cedar Farm ₹98 per kg (does not fit: 9 days is more than 5); Birch Farm ₹110 per kg; Elm Farm ₹115 per kg; Ash Farm ₹120 per kg.", told)
+        self.assertTrue(told.endswith("So the first one that fits: Birch Farm"), told)
+        self.assertTrue(proof.ranked({"A": "$1,200", "B": "$900"}, "which is the most expensive").endswith("first one that fits: A"))
+        for rows, goal in ((farms, "open each farm"), ({"A": "₹10; ₹20", "B": "₹5"}, "the cheapest"), ({"A": "₹10 per kg", "B": "₹5"}, "the cheapest"), ({"A": "₹10", "B": "sold out"}, "the cheapest")):
+            self.assertEqual(proof.ranked(rows, goal), "")  # not clear: then the AI compares
+
+    def test_a_name_in_the_box_for_a_price(self) -> None:
+        self.assertTrue(proof.wrong_box("price per kg", "Birch Farm"))
+        for label, text in (("price per kg", "110"), ("farm", "Birch Farm"), ("how many", "two"), ("full name", "Maple Leaf")):
+            self.assertFalse(proof.wrong_box(label, text), label)
+
     def test_there_is_nothing_after_the_last_one(self) -> None:
         self.assertEqual(proof.the_last("Quiz\nQuestion 3 of 3\nRun"), "Question 3 of 3")
         for shown in ("Question 2 of 3", "Page 3 of 3 | Question 1 of 5", "3 of 3 stars", ""):
@@ -64,6 +78,22 @@ class LastOne(unittest.TestCase):
         answers = {"proof_1": "it was clicked", "done_1": "yes", "proof_2": "there is no such button", "done_2": "no", "result": "All three are answered."}
         r = self.run_task("choose the 6 pm show and go to the next page until all are done", test_v15.step("click", 1), test_v15.step("finished", text="All three are answered."), answers)
         self.assertTrue(r.success, r)
+
+
+    def test_a_name_goes_not_into_the_box_for_a_number(self) -> None:
+        self.rows += [("edit", "Price per kg"), ("edit", "Farm")]
+        seen: list[str] = []
+        price, farm = len(self.rows) - 1, len(self.rows)
+        r = self.run_task("choose the 6 pm show and fill in Birch Farm", test_v15.step("type", price, "Birch Farm"), lambda shown: seen.append(shown) or test_v15.step("type", farm, "Birch Farm"), test_v15.step("finished", text="Filled in."), {**test_v15.WHOLE, "result": "Filled in."})
+        self.assertIn("“Price per kg” is for a number", seen[0])
+        self.assertEqual({k: v for k, v in self.values.items() if v}, {"Farm": "Birch Farm"}, r)
+
+    def test_stuck_because_all_is_done(self) -> None:
+        self.on_click = lambda _: None
+        again = [test_v15.step("click", 2)] * 4
+        r = self.run_task("choose the 6 pm show and tell me the price", test_v15.step("click", 1), *again, {**test_v15.WHOLE, "result": "It is 120."})
+        self.assertTrue(r.success, r)
+        self.assertEqual(r.summary.splitlines()[0], "It is 120.")
 
 
 class Slow(unittest.TestCase):

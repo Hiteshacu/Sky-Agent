@@ -551,6 +551,8 @@ class Tasker(_Base):
         asked_about: set[str] = set()  # what is on the page and was asked for nevertheless
         before: screen.Observation | None = None
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
+        not_numbers: set[str] = set()  # words for a box that takes a number: said once
+        asked_stuck = False
         missed: set[str] = set()  # things of a picture that were clicked, and nothing came: perhaps the place was wrong
         led_to: dict[str, str] = {}  # and what came of it
         pages = 0  # how often a list was opened further
@@ -843,6 +845,8 @@ class Tasker(_Base):
                 empty_handed.add(here)
                 history.append(f"NOT done: no answer is chosen yet, every option is still off: {' | '.join(free)[:300]}. Click the right one first, then “{element.name or element.near}”.")
                 continue
+            if action == "click" and element is not None and not element.editable and element.kind in ("edit", "combobox", "button") and (when := _a_day(text)) and not re.search(rf"\b{when.day}\b", element.name):
+                action = "type"  # "click the date box, 24 December": that day is meant, and not only the box
             if action == "type" and element is not None and not element.editable and (when := _a_day(text)):
                 action, text, day = "click", "", when  # a box that opens a calendar
                 if history and history[-1].startswith("clicked") and names.plain(element.name or element.near) in opened and not history[-1].endswith(NOTHING):
@@ -853,6 +857,10 @@ class Tasker(_Base):
                     refused += 1
                     history.append(f"NOT done: nobody gave “{text[:40]}”, so it must not go into “{element.name or element.near}”. Leave that box empty and go on; ask_user only if the page insists on it.")
                     continue
+            if action == "type" and element is not None and element.editable and proof.wrong_box(what, text) and f"{what}|{text}" not in not_numbers and len(boxes := [f"[{n}] {e.name or e.near}" for n, e in now.numbered.items() if e.editable and (e.name or e.near) and not is_address(e, observation)]) > 1:
+                not_numbers.add(f"{what}|{text}")
+                history.append(f"NOT done: “{element.name or element.near}” is for a number, and “{text[:40]}” is none. The boxes here: {', '.join(boxes)[:260]}. Which one is meant?")
+                continue
             row = now.rows.get(number, "") if action == "click" else ""
             if row and element is not None and taken.get(what, row) != row and not _wanted_too(goal, taken[what], row):
                 missing, result = self._check(mind, goal, wanted, history, notes, now, control)
@@ -889,6 +897,12 @@ class Tasker(_Base):
             if came == NOTHING and action != "wait" or tried[key] > 2:
                 refused += 1
                 history.append(f"NOT done: {f"{action} {what or text}".strip()} was tried on this same screen already{came.replace(' ->', ' and' if came == NOTHING else ':', 1)}. Choose something else{_not_opened(now, opened)}.")
+                if refused >= 3 and not asked_stuck and any(h.startswith(("clicked", "typed", "opened", "chose", "answered")) for h in history):
+                    asked_stuck = True  # nothing changes any more: perhaps because everything is done
+                    missing, result = self._check(mind, goal, wanted, history, notes, now, control)
+                    if not missing and result and not _cut_off(result):
+                        return RunResult(_with_advice(result, advice), True, steps)
+                    still = missing or still
                 if refused >= 4 and another_way(history[-1]):
                     continue
                 if refused >= 4:
@@ -1041,6 +1055,8 @@ class Tasker(_Base):
             except GroqError:
                 control.checkpoint()
         notes += [line[:300] for line in answer.splitlines()] if answer else [proof.per_unit(f"{row}: {'; '.join(tour.found[row])}")[:420] for row in tour.rows]
+        if order := proof.ranked({row: "; ".join(tour.found[row]) for row in tour.rows}, goal):
+            notes.append(order[:500])
         open_parts = [w for w in wanted if not _TOLD_PART.match(w)] if answer else wanted  # telling and suggesting is done with the answer itself
         if answer and not open_parts:
             return "", answer
