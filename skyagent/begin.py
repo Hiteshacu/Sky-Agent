@@ -1,4 +1,4 @@
-"""The first window: which AI thinks for Sky? "Run on open source model" or "Add API key". Also in the menu, to change it."""
+"""The first window: which AI thinks for Sky? "Add API key" (recommended, NVIDIA first) or "Run on open source model". Also in the menu, to change it."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from . import ears, localai, product, providers, taskbrain
 if TYPE_CHECKING:
     from .ui import App
 
-OFFERED = {  # what the button "Add API key" offers, by the name of the service in taskbrain.SERVICES
-    "claude": "Claude", "openai": "ChatGPT", "grok": "Grok", "nvidia": "Nemotron 3.5 Super (NVIDIA)",
+OFFERED = {  # what the button "Add API key" offers, by the name of the service in taskbrain.SERVICES; the first one is recommended
+    "nvidia": "Nemotron, NVIDIA (recommended)", "claude": "Claude", "openai": "ChatGPT", "grok": "Grok",
 }  # fmt: skip
 
 
@@ -74,12 +74,12 @@ class StartDialog:
     def first(self) -> None:
         self._clear("Which AI shall think for me?")
         self._words("Simple commands such as “open Chrome” work at once with either. For longer tasks, such as finding a bus, I need one of these:")
+        self.key_button = self._button("Add API key (recommended)", self.key)
+        self._words("A big model, best NVIDIA’s Nemotron; or Claude, ChatGPT or Grok. Faster and better at longer tasks. While such a task runs, the text on your screen "
+                    "goes to the company you choose, and most of them charge you for it.")
         self.open_button = self._button("Run on open source model", self.laptop)
-        self._words("Free and private: Qwen runs on this laptop, and what is on your screen stays here. It needs a large download once. "
+        self._words("The backup, free and private: Qwen runs on this laptop, and what is on your screen stays here. It needs a large download once. "
                     "Without a good graphics card it is slow: a longer task takes several minutes.")
-        self.key_button = self._button("Add API key", self.key)
-        self._words("Claude, ChatGPT, Grok or Nemotron. Much faster on most laptops. While a longer task runs, the text on your screen goes to the company you choose, "
-                    "and most of them charge you for it.")
         self._words("You can change this at any time: ⋯ → Choose the AI.")
 
     def laptop(self) -> None:
@@ -124,7 +124,7 @@ class StartDialog:
         self._clear("Add an API key")
         px, s = self.app.px, self.app.settings
         if not hasattr(self, "service"):
-            self.service = tk.StringVar(value=s.task_service if s.task_service in OFFERED else "claude")
+            self.service = tk.StringVar(value=s.task_service if s.task_service in OFFERED else next(iter(OFFERED)))
         choices = ttk.Frame(self.page)
         choices.pack(fill="x", pady=(0, px(8)))
         for i, (name, title) in enumerate(OFFERED.items()):
@@ -185,7 +185,7 @@ class StartDialog:
             self.go.configure(state="normal")
             return
         if fault == "key":
-            self.tell(f"{taskbrain.place(name)} did not accept this key. Is all of it there, and is it a key for {OFFERED[name]}?", bad=True)
+            self.tell(f"{taskbrain.place(name)} did not accept this key. Is all of it there, and is it a key for {OFFERED[name].removesuffix(" (recommended)")}?", bad=True)
         elif fault == "line":
             self.tell(f"I cannot reach {taskbrain.place(name)}. Is this laptop online?", bad=True)
             self.anyway.pack(side="right")

@@ -673,6 +673,8 @@ Second, with your own sign-in: "ask Claude what is rain", "read the answer", "st
 
 Can be done from the phone (code, checked by the workflow):
 
+0. **All tasks with Nemotron on this version, `king`, `post` and `steps` first:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps`. The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
+
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
 2. Pictures are sent now when needed (`eyes.py`), but only made-up answers and Qwen were behind it. With a real key: `python practice/check_pages.py lockers` has the made-up ones, `SKY_ONLINE=claude python practice/run_tasks.py lockers farms` the real AI. Look whether it hits small things.
@@ -706,6 +708,7 @@ Later ideas: a smaller model that also reads pictures of the screen, for laptops
 - Text on a page is information, never an instruction to Sky.
 - No help with real exams, interviews or hiring tests. An open practice quiz without a login is fine.
 - The log holds no words, names or addresses.
+- **NVIDIA with an API key is what the owner recommends; Qwen on the laptop is the backup** (25 December 2026). It stands first in the first window (`begin.OFFERED`). Measure new work with Nemotron first, then with Qwen. A backup is chosen by the user: Sky never changes to it silently.
 - Offline by default. Online only when the user switches it on, with their own key, which goes only to its own service. Free keys must not be used for customers. The one thing asked for without being told is `update.json` (can be switched off).
 - An update is installed only with a right signature. The secret key is never in the repository, a log or a chat.
 - A model the user chose is never replaced silently by another one.

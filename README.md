@@ -20,8 +20,8 @@ The first time, it sets itself up and downloads the offline AI (560 MB) and the 
 
 | Button | What happens |
 |---|---|
-| **Run on open source model** | Installs [Ollama](https://ollama.com) and downloads Qwen3.5 (9B with 16 GB of memory, 4B with 8 GB; about 9 or 6 GB in all, once). It goes on where it stopped if the internet is lost. Without a good graphics card a longer task takes several minutes |
-| **Add API key** | Claude, ChatGPT, Grok or Nemotron: paste the key, then **choose the model**: automatic, one of the list of your key, or any other by typing its name. It is tested, done. While a longer task runs, and when you talk with it, your words, the text on the screen and what it remembers about you go to that company, which charges you for it. Your voice stays here. The key is locked to your Windows account |
+| **Add API key** (recommended) | NVIDIA's Nemotron first, or Claude, ChatGPT or Grok: paste the key, then **choose the model**: automatic, one of the list of your key, or any other by typing its name. It is tested, done. While a longer task runs, and when you talk with it, your words, the text on the screen and what it remembers about you go to that company, which charges you for it. Your voice stays here. The key is locked to your Windows account |
+| **Run on open source model** | The backup. Installs [Ollama](https://ollama.com) and downloads Qwen3.5 (9B with 16 GB of memory, 4B with 8 GB; about 9 or 6 GB in all, once). It goes on where it stopped if the internet is lost. Without a good graphics card a longer task takes several minutes |
 
 Simple commands ("open Chrome", "scroll down") work without either.
 
