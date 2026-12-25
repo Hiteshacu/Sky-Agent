@@ -1145,6 +1145,10 @@ class Tasker(_Base):
                 if refused >= 4:
                     return RunResult(f"I got stuck on this page and stopped. So far: {_short(history)}.", False, steps)
                 continue
+            if action == "type" and element is not None and what not in weighed and (whole := proof.whole_title(asked_for, element.name or element.near, text)):
+                weighed.add(what)  # said once
+                history.append(f"NOT done: “{text[:40]}” alone does not say what it is. The TASK says “{whole}”: type that as the title.")
+                continue
             if action == "type" and element is not None and element.editable and text.lower() not in unsaid and not from_user(text, said) and not safety.is_search_field(element) and not own_words(element, goal) \
                     and not from_user(text, f"{notes} {history} {now.text()}"):  # fmt: skip
                 unsaid.add(text.lower())  # refused once; if the AI is sure, the user is asked in the next step

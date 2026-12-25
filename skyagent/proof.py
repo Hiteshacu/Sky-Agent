@@ -535,3 +535,14 @@ def per_unit(text: str) -> str:
         return f"{m[0]} (= {m['money']}{round(float(m['number'].replace(',', '')) / much, 2):g}{m['after'] or ''} per {name})"
 
     return _PER.sub(whole, text)
+
+
+_TITLE = re.compile(r"(?:event |entry |meeting |appointment |add )?(?:title|subject|summary|what|name of the (?:event|entry|meeting))\b", re.IGNORECASE)
+
+
+def whole_title(task: str, box: str, text: str) -> str:
+    """"put lunch with Maple Leaf into my calendar", and the AI types only "Maple Leaf" as the title: what is it about, then? The words of the task."""
+    if not text.strip() or not _TITLE.match(box.strip()):
+        return ""
+    m = re.search(rf"\b((?!(?:a|an|the|my|me|it|that|this|one|and|go|meet|along|together|filled?)\b)[\w-]+ with {re.escape(' '.join(text.split()))})\b", task, re.IGNORECASE)
+    return m[1][:1].upper() + m[1][1:] if m else ""

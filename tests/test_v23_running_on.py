@@ -169,6 +169,16 @@ class Remembering(unittest.TestCase):
             self.assertFalse(path.exists())
 
 
+class Titles(unittest.TestCase):
+    def test_a_name_alone_is_no_title(self) -> None:
+        from skyagent.proof import whole_title
+        said = "put lunch with Maple Leaf into my calendar on Monday at 1 pm"
+        self.assertEqual("Lunch with Maple Leaf", whole_title(said, "Title", "Maple Leaf"))
+        for task, box, text in ((said, "Title", "Lunch with Maple Leaf"), (said, "Guests", "Maple Leaf"), (said, "Title", "Lunch"), ("fill it with Maple Leaf", "Title", "Maple Leaf"),
+                                ("search for Maple Leaf", "What", "Maple Leaf")):  # fmt: skip
+            self.assertEqual("", whole_title(task, box, text), (task, box, text))
+
+
 class GoingOn(unittest.TestCase):
     """A task that was cut off is taken up again, by a new agent that knows only what lies on the disk."""
 

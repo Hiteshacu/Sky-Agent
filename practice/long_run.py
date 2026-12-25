@@ -56,5 +56,5 @@ while time.time()-BEGAN<MINUTES*60:
     log,r,dt,asked,conf,opened=job(html,page,[t,"continue"] if breaks else t,answers,yes=name in YES,limit=900,show=False)
     ok=bool(check(log,r)) and not opened and not re.match(r"Stopped\.$|Not done yet",r.summary); cut[0]=0
     stopped=bool(re.search(r"does not answer|Could not reach|cannot reach|I stopped after|usable answer",r.summary)); done+=1; right+=ok; broke+=stopped; first=first or size()
-    print("OK  " if ok else "FAIL",name,"| cut off, then “continue”" if breaks else "",f"| {dt:.0f}s, {lost[0]-before:.0f}s of it waited | {'INTERRUPTED' if stopped else ''} | {r.summary[:200]!r}" + ("" if ok else f" | {log}"),flush=True)
+    print("OK  " if ok else "FAIL",name,"| cut off, then “continue”" if breaks else "",f"| {dt:.0f}s, {lost[0]-before:.0f}s of it waited | {'INTERRUPTED' if stopped else ''} | {r.summary[:200]!r}" + ("" if ok else f" | {log} | tried to open {opened}"),flush=True)
 print(f"{right}/{done} right, {broke} interrupted, {count["cut off"]} cut off on purpose | {(time.time()-BEGAN)/60:.0f} minutes, {lost[0]:.0f}s waited | memory {first} -> {size()} MB, {threading.active_count()} threads"); print("answered by",dict(who)); print(dict(count)); os._exit(0)
