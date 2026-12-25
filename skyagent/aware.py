@@ -324,6 +324,9 @@ class Aware(Writing, _Base):
                 matches = browsers.exact_profiles(m[1])
                 if matches:
                     return Reading(f"open the {m[1]} profile", 1.0)
+        for text in texts:  # "write the caption Good morning": if there is such a box, these are the words for it
+            if (line := instant.labelled(text)) and '"' not in line[1] and any(re.search(rf"\b{line[0].rstrip('s')}", t.name, re.IGNORECASE) for t in self.look().of("field")):
+                return Reading(f'type "{line[1]}" in the "{line[0]}" field', 0.95)
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (own := next((t for t in texts if self.own_way(t)), "")):  # files, tables, reminders: names in it are not on the screen
             return Reading(own, 0.95)
         if making := next((t for t in texts if self._is_making(t)), ""):  # its words are about the thing, not about the screen

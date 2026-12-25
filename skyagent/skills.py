@@ -41,6 +41,7 @@ _WHEN = re.compile(
 _POLITE_WORDS = frozenset(["sir", "madam", "team", "regards", "dear", "hello", "hi", "thank", "thanks", "wishes", "sincerely", "faithfully", "best", "kind", "yours", "please", "good", "morning", "afternoon", "evening"])
 _POST = re.compile(r"(?:post|share|publish|tweet)(?: (?:it|now|post|reel|story|photo|video))?$", re.IGNORECASE)
 _POSTED = re.compile(r"\b(?:(?:post|photo|video|reel|story|tweet|update) (?:has been |have been |was |is )?(?:now )?(?:shared|posted|published|sent|live)|(?:shared|posted|published) (?:successfully|just now)|successfully (?:shared|posted|published))\b", re.IGNORECASE)
+_CAPTION = re.compile(r"\b(?:caption|what(?:.s| is) (?:on your mind|happening)|say something|write (?:something|a post)|start a post|want to talk about)\b", re.IGNORECASE)
 _MAIL_SENT = re.compile(r"\b(?:message|mail|email)(?: has been| was)? sent\b", re.IGNORECASE)
 SURE = 0.8  # a chat's name has to fit at least this well
 
@@ -390,8 +391,10 @@ class Skills(_Base):
         button = self._send_button(now, _POST, "Post")
         if button is None:
             raise LookupError("I see no button here that posts it")
+        empty = [e for e in now.elements if e.editable and _CAPTION.search(e.name) and not (words_in(e, now) or "").strip()]
+        without = f". No words are written in “{empty[0].name.strip()[:40]}”" if empty else ""
         try:
-            fresh = self._approved(Risk(Level.COUNTDOWN, f'clicks "{button.name.strip()}", so that others can see it'), now.window.hwnd, button) or now
+            fresh = self._approved(Risk(Level.COUNTDOWN, f'clicks "{button.name.strip()}", so that others can see it{without}'), now.window.hwnd, button) or now
         except Declined as no:
             raise Declined("Not posted. Everything is still there.", final=True) from no
         button, before = self._still_there(button, fresh), len(_POSTED.findall(fresh.page_text))

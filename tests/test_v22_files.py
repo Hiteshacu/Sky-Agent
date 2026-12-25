@@ -106,6 +106,14 @@ class Posting(unittest.TestCase):
             self.assertFalse(safety.only_opens(element(name), menu), name)
 
 
+class TheWordsOfAPost(unittest.TestCase):
+    def test_the_exact_words(self) -> None:
+        for text in ("write the caption Happy new year everyone", "add the caption: Happy new year everyone", "the caption should be Happy new year everyone.", "write a caption that says Happy new year everyone", "please write the caption as Happy new year everyone"):
+            self.assertEqual(("caption", "Happy new year everyone"), instant.labelled(text), text)
+        for text in ("write a caption about the new year", "write the caption for this photo", "write the caption", "the title is wrong", "make the title bold", "add the caption Hello and post it", "write a comment", "write the description of my shop"):
+            self.assertIsNone(instant.labelled(text), text)
+
+
 class Nearest(unittest.TestCase):
     LINES = ['[4] text "Plaza Grand"   text "12.4 km away"   [5] "5:10 PM"', '[6] text "Lido Hall"   text "2.3 km away"', "Corner Talkies 900 m away Sold out", "Orchid Screens", "4.8 km", "2h 41m, action", "limit 60 km/h"]
 

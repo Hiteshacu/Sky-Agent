@@ -165,7 +165,7 @@ for turn in (1, 2):  # twice: what goes right once may still be luck
     say("upload it", lambda r: "file Screenshot (2).png" in told())
     say("click on next", lambda r: r.success)
     say("click on next", lambda r: r.success)
-    say("type Happy new year everyone in the caption", lambda r: told()[-1] == "caption Happy new year everyone")
+    say("write the caption Happy new year everyone" if turn == 1 else "type Happy new year everyone in the caption", lambda r: told()[-1] == "caption Happy new year everyone")
     say("please post that", lambda r: r.success and [x for x in told() if x.startswith("SHARED")] == shared and "WRONG SHARE" not in told())
     end(program)
 

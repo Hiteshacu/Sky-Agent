@@ -478,6 +478,25 @@ _FORMAT = re.compile(
     r"(?:double|single|1\.5|one point five|one and a half) (?:line )?spac(?:ing|ed)|(?:line )?spacing (?:to )?(?:double|single|1\.5)|double|single|1\.5|justified|left aligned|right aligned|align(?:ed)? (?:left|right)|(?:bigger|larger|smaller) text)")
 
 
+_LABEL = r"(?P<field>caption|title|headline|description|bio|tagline|hashtags?|tags|location|comment)"
+_SAYS = r"(?:[:,]| as| to| that says| which says| saying| with the (?:words|text))"
+_LABELLED = tuple(re.compile(p, re.IGNORECASE | re.DOTALL) for p in (
+    rf"(?:write|type|add|put|enter|give it|set|make)(?: down| in)? (?:the|my) {_LABEL}{_SAYS}? (?P<text>.+)",
+    rf"(?:write|type|add|put|enter|give it|set) an? {_LABEL}(?:[:,]| that says| which says| saying| with the (?:words|text)) (?P<text>.+)",
+    rf"(?:the|my) {_LABEL} (?:should|must|shall|has to|needs to|will) (?:be|say|read):? (?P<text>.+)"))
+_NO_WORDS = re.compile(r"(?:about|for|of|in|into|on|under|with|from|by|and|so|then|there|here|please|now|again|yourself|field|box|too|bigger|smaller|bold|short(?:er)?|long(?:er)?|wrong|missing|not|too)\b"
+                       r"|.*\b(?:and|then) (?:please )?(?:post|share|send|publish|save|submit|click|press)\b", re.IGNORECASE | re.DOTALL)
+
+
+def labelled(text: str) -> tuple[str, str] | None:
+    """"Write the caption Good morning": the box and the exact words for it. None if the words are only described ("a caption about rain")."""
+    t = re.sub(r"^(?:(?:please|now|okay|ok|and|then|just|later)[, ]+)+", "", text.strip().rstrip("."), flags=re.IGNORECASE)
+    m = next((m for p in _LABELLED if (m := p.fullmatch(t))), None)
+    if m is None or _NO_WORDS.match(m["text"]):
+        return None
+    return m["field"].lower(), m["text"].strip().strip('"“”')
+
+
 def _field_name(said: str) -> str:
     """The "To" line of an email is heard as "two" or "tool"."""
     low = " ".join(said.lower().split())
