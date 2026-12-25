@@ -137,6 +137,14 @@ class InTheLoop(unittest.TestCase):
         self.assertEqual(self.places, [(150, 150)], result)
         self.assertEqual(len([c for c in self.host.confirms if "picture" in str(c)]), 1)
 
+    def test_no_picture_can_be_looked_at(self) -> None:
+        self.drawn()
+        with mock.patch.object(eyes, "look", side_effect=GroqError("The service does not answer now (error 503).")):
+            result = self.run_task("choose the free seat", step("look", text="Which seat is free?"), approve=True)
+        self.assertFalse(result.success)
+        self.assertIn("does not take pictures at the moment: The service does not answer now (error 503).", result.summary)
+        self.assertEqual(self.places, [])
+
     def test_a_click_beside_it_is_aimed_again(self) -> None:
         self.drawn()
         wrong = {"shows": "A1 is free", "things": [{"name": "A1", "kind": "item", "bbox_2d": [300, 200, 400, 400]}]}
@@ -232,12 +240,13 @@ class SameForTheLaptop(unittest.TestCase):
 
     def test_a_busy_service_is_not_blind(self) -> None:
         eyes._blind.clear()
-        doer = mock.Mock(settings=mock.Mock(task_eyes="on"), _in_picture=[])
+        doer = mock.Mock(settings=mock.Mock(task_eyes="on"), _in_picture=[], _unseen=0)
         mind = mock.Mock(model="claude-made-up", online=True)
         for error, blind in (("The service does not answer now (error 503).", False), ("It does not take this (error 400).", True)):
             with mock.patch.object(eyes, "look", side_effect=GroqError(error)):
                 self.assertIn("NOT looked at", tasker.Tasker._look_at_picture(doer, mind, "?", mock.Mock(), mock.MagicMock(has_messages=False)))
             self.assertEqual("claude-made-up" in eyes._blind, blind)
+        self.assertEqual(doer._unseen, 2)
 
 
 

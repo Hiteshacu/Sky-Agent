@@ -491,6 +491,7 @@ class Tasker(_Base):
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
+        self._unseen, self._why_unseen = 0, ""  # how often in a row no picture could be looked at
         self._doubted: set[str] = set()  # parts that were only spoken of, asked about once
         self._untrue = ""  # what the AI says is done, and no step did it
         self._coded: list[coder.Coded] = []  # the coding questions that were worked on
@@ -745,7 +746,10 @@ class Tasker(_Base):
                 ahead = rounds.day_step(now, observation, day) if history and not history[-1].endswith(NOTHING) else None
                 plan = plan if ahead else []  # no calendar that I can read: the AI has to look
                 day = day if ahead and not re.search(rf"\b{day.day}\b", now.numbered[ahead["number"]].name) else None  # an arrow: the day is still to come
-            ahead = ahead or _planned(plan, now, history, bool(offered), hard, opened)
+            new_list = _new_list(now, history) if history and history[-1].startswith("clicked") else 0
+            if new_list:
+                history[-1] += f". Choose in the list [{new_list}] with the action type: its number, and the option as text"
+            ahead = ahead or _in_the_list(plan, new_list, now, goal) or _planned(plan, now, history, bool(offered), hard, opened)
             try:
                 if ahead is None:
                     plan = []
@@ -795,6 +799,8 @@ class Tasker(_Base):
                 tried[f"look||||{here}"] = tried.get(f"look||||{here}", 0) + 1
                 looked_at.add(here)
                 history.append(self._look_at_picture(mind, f"{text}\nThe TASK it is for: {goal}", observation, control))
+                if self._unseen > 1 and _tells_little(now, observation):  # nothing to read and nothing to be seen: more tries only cost time
+                    return RunResult(f"This window is only a picture to me, and {mind.where} does not take pictures at the moment: {self._why_unseen[:160]} Try again later, or choose another AI (⋯, “Choose the AI”).", False, steps)
                 sees = self._may_look(mind)
                 continue
             if action == "look_up":
@@ -1122,6 +1128,10 @@ class Tasker(_Base):
             elif self._untrue == part:
                 self._untrue = ""
             self._proofs[part] = (str(answer.get(f"done_{i}")).lower() == "yes", str(answer.get(f"proof_{i}") or "").strip()[:110])
+        if wanted and (late := proof.changed_after_saving(history, now.text())):
+            i = next((n for n, p in enumerate(wanted, 1) if re.search(r"\bsav(?:e|ing)\b", p, re.IGNORECASE)), len(wanted))
+            answer[f"done_{i}"], answer[f"proof_{i}"] = "no", late
+            self._proofs[wanted[i - 1]] = (False, late[:110])
         for i, rule in enumerate(self._forbidden, 1):
             if rule in kept or str(answer.get(f"kept_{i}") or "yes").lower() != "no":
                 self._proofs[rule] = (True, "")
@@ -1262,7 +1272,9 @@ class Tasker(_Base):
             control.checkpoint()
             if not control.has_messages and re.search(r"error 4(?:00|04|13|15|22)\b|no usable answer", str(error)):  # not when the service is only busy
                 eyes._blind.add(mind.model)
+            self._unseen, self._why_unseen = self._unseen + 1, str(error)
             return f"NOT looked at: this AI could not use the picture ({error})"[:300]
+        self._unseen = 0
         return f"looked at the picture: {shows or 'nothing clear'}" + (f" ({len(self._in_picture)} things in it have a [number] now)" if self._in_picture else "")
 
     def _closer(self, mind: taskbrain.TaskBrain, element: screen.Element, observation: screen.Observation, control: Control) -> screen.Element:
@@ -1444,6 +1456,27 @@ def _made_up(text: str, box: screen.Element, said: str, seen: str) -> bool:
     """A phone number, a code or an address for a box about a person that neither the user nor any page ever gave."""
     bare = re.sub(r"[\s().+-]", "", text)
     return bool(_PERSONAL.search(f"{box.name} {box.near}") and re.search(r"\d{5}|@", bare)) and not from_user(text, said) and bare.lower() not in re.sub(r"[\s().+-]", "", f"{said} {seen}").lower()
+
+
+def _new_list(now: View, history: list[str]) -> int:
+    """The one closed list that the last click brought to the screen. Its options are not on the screen, so a small AI looks for them with the same click again."""
+    came = history[-1].partition("new on the screen: ")[2]
+    if not came or "Choose in the list" in came:
+        return 0
+    found = [n for n, e in now.numbered.items() if e.kind == "combobox" and (label := names.plain(e.name or e.near)) and label in [names.plain(part) for part in came.split(" | ")]]
+    return found[0] if len(found) == 1 else 0
+
+
+def _in_the_list(plan: list[dict[str, Any]], number: int, now: View, goal: str) -> dict[str, Any] | None:
+    """The AI planned "click Hindi", and the click before brought a list: Hindi, a word of the task, is an option of it."""
+    if not number or not plan or plan[0].get("action") not in ("click", "type"):
+        return None
+    option = str(plan[0].get("text") or plan[0].get("name") or "").strip()
+    words = names.plain(option)
+    if not words or f" {words} " not in f" {names.plain(goal)} " or _COMMITS.search(option) or _GOES_ON.search(option) or any(words in names.plain(f"{e.name} {e.near}") for e in now.numbered.values()):
+        return None
+    plan.pop(0)
+    return {"action": "type", "number": number, "text": option, "enter": False}
 
 
 def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered: bool, quiz: bool, opened: set[str]) -> dict[str, Any] | None:

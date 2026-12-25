@@ -2,10 +2,12 @@
 
 import unittest
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 from skyagent import proof, taskbrain, tasker
 from skyagent.inputs import Control
+from skyagent.screen import Element, Rect
 
 from . import REAL_ONLINE, test_v15, test_v16_office
 
@@ -25,6 +27,15 @@ class Proof(unittest.TestCase):
         self.assertTrue(proof.never_done("Search for a bottle here", [], "Steel bottle 349"))
         self.assertTrue(proof.never_done("search for a bottle", ["NOT done: that number is not on the screen"], ""))
         self.assertEqual(proof.never_done("Search for a bottle here", ['typed "bottle" into edit \'Search\''], ""), "")
+
+    def test_changed_after_the_saving(self) -> None:
+        page = '[7] checkbox "Monthly newsletter" (off)\n[9] text "Your changes are saved."\n[12] button "Save changes"'
+        saved = ["clicked “Hindi” -> “Show pages in” is “Hindi” now", "clicked “Save changes” -> new on the screen: Your changes are saved."]
+        off = "clicked “Monthly newsletter” -> “Monthly newsletter” is off now"
+        self.assertEqual(proof.changed_after_saving([*saved, off], page), "“Monthly newsletter” was changed after the last saving; press “Save changes” once more")
+        self.assertIn("“Town” was changed", proof.changed_after_saving([*saved, 'typed "Mysore" into edit \'Town\''], page))
+        for steps, shown in ((saved, page), ([*saved, off, saved[1]], page), ([off], page), ([*saved, off], "no button here"), ([*saved, 'typed "tea" into edit \'Search\''], page)):
+            self.assertEqual(proof.changed_after_saving(steps, shown), "", steps)
 
     def test_who_asks_for_a_suggestion_chooses(self) -> None:
         parts = ["book a bus from Udupi to Bangalore on 28 December", "list all the buses"]
@@ -79,6 +90,27 @@ class Proof(unittest.TestCase):
         for said, told in (("Apples ₹55 per 500 g, 4 days", "Apples ₹55 per 500 g (= ₹110 per kg), 4 days"), ("$1.50 / 100ml", "$1.50 / 100ml (= $15 per l)"), ("₹120 per kg", "₹120 per kg"), ("90 rupees for 2 kg", "90 rupees for 2 kg (= 45 rupees per kg)"), ("at 5 for 3 people", "at 5 for 3 people")):
             self.assertEqual(proof.per_unit(said), told)
             self.assertEqual(proof.per_unit(told), told)  # once is enough
+
+
+class NewList(unittest.TestCase):
+    """A click brought a closed list; its options are not on the screen."""
+
+    def seen(self, *more: Any) -> Any:
+        rows = [Element(1, "button", "Language", Rect(1, 1, 90, 20)), Element(2, "combobox", "Show pages in", Rect(1, 40, 90, 60), value="English"), Element(3, "button", "Save changes", Rect(1, 80, 90, 99)), *more]
+        return mock.Mock(numbered={e.id: e for e in rows})
+
+    def test_which_list(self) -> None:
+        came = "clicked “Language” -> new on the screen: Show pages in"
+        self.assertEqual(tasker._new_list(self.seen(), [came]), 2)
+        self.assertEqual(tasker._new_list(self.seen(), ["clicked “Language” -> nothing changed"]), 0)
+        self.assertEqual(tasker._new_list(self.seen(), [came + ". Choose in the list [2] with the action type"]), 0)  # told once
+
+    def test_the_planned_option_is_chosen_there(self) -> None:
+        goal = "change the language to Hindi and save the changes"
+        self.assertEqual(tasker._in_the_list([{"action": "click", "name": "Hindi"}], 2, self.seen(), goal), {"action": "type", "number": 2, "text": "Hindi", "enter": False})
+        for name in ("Save", "Tamil", ""):  # a button of the page, and what nobody asked for
+            self.assertIsNone(tasker._in_the_list([{"action": "click", "name": name}], 2, self.seen(), goal), name)
+        self.assertIsNone(tasker._in_the_list([{"action": "click", "name": "Hindi"}], 0, self.seen(), goal))
 
 
 class LastOne(unittest.TestCase):

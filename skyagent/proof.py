@@ -72,6 +72,23 @@ def never_done(part: str, steps: Sequence[str], shown: str) -> str:
     return "no step did that, and nothing on the screen says so"
 
 
+_SAVES = re.compile(r"\W*(?:save|apply|update)\b|.*\bctrl\+s\b", re.IGNORECASE)
+_NOW_SET = re.compile(r"(?:^| -> |; )“(?P<what>[^”]+)” is (?:“[^”]*”|on|off) now")
+_TYPED_INTO = re.compile(r"typed \"[^\n]*\" into \w+ '(?P<what>[^']+)'")
+_SAVE_BUTTON = re.compile(r'button "(?P<label>\W*(?:save|apply|update)\b[^"\n]*)"', re.IGNORECASE)
+
+
+def changed_after_saving(steps: Sequence[str], shown: str) -> str:
+    """Saved, then something was switched or typed, and not saved again. The page often still says "Your changes are saved" of the time before."""
+    done = [s for s in steps if not s.startswith(_NOT_A_STEP)]
+    last = max((i for i, s in enumerate(done) if any(_SAVES.match(label) for label in (*_CLICKED.findall(s.split(" -> ")[0]), *_PRESSED.findall(s)))), default=None)
+    button = _SAVE_BUTTON.search(shown)
+    if last is None or button is None:
+        return ""
+    later = [m["what"] for s in done[last + 1:] for m in (*_NOW_SET.finditer(s), *_TYPED_INTO.finditer(s)) if not re.search(r"search|find|filter|sort", m["what"], re.IGNORECASE)]
+    return f"“{later[-1][:60]}” was changed after the last saving; press “{button['label'][:40]}” once more" if later else ""
+
+
 _HANDS = re.compile(rf"{_BEGIN}(?:choose|select|pick|click|tick|press|mark|type|fill|put|drag)\b", re.IGNORECASE)
 
 
