@@ -137,6 +137,15 @@ class InTheLoop(unittest.TestCase):
         self.assertEqual(self.places, [(150, 150)], result)
         self.assertEqual(len([c for c in self.host.confirms if "picture" in str(c)]), 1)
 
+    def test_a_click_beside_it_is_aimed_again(self) -> None:
+        self.drawn()
+        wrong = {"shows": "A1 is free", "things": [{"name": "A1", "kind": "item", "x": 350, "y": 300, "w": 100, "h": 200}]}
+        put, hit = base.agent_module.inputs.click.side_effect, []  # type: ignore[attr-defined]
+        base.agent_module.inputs.click.side_effect = lambda x, y, *a, **k: put(x, y) if x < 200 else hit.append((x, y))  # type: ignore[attr-defined]
+        result = self.run_task("choose the free seat", wrong, self.on("A1"), self.on("A1"), {"there": "yes", "x": 100, "y": 500, "w": 200, "h": 400}, {"shows": "A1 is yours", "things": []}, step("finished", text="Seat A1."), test_v15.WHOLE, approve=True)
+        self.assertEqual((hit, len(self.places)), ([(350, 150)], 1), result)
+        self.assertTrue(result.success, result)
+
     def test_no_means_no_picture(self) -> None:
         self.drawn()
         shown: list[str] = []
@@ -160,6 +169,28 @@ class Pictures(unittest.TestCase):
         self.assertEqual([(s.element.name, s.element.rect) for s in found], [("Green", Rect(1000, 500, 1200, 600))])
         self.assertTrue(eyes.still(found[0], self.window(colour="yellow")), "only its own place counts")
         self.assertFalse(eyes.still(found[0], self._without()))
+
+    def test_a_closer_look_finds_the_exact_place(self) -> None:
+        seen = self.window()
+        wrong = eyes.things({"things": [{"name": "Green", "kind": "button", "x": 500, "y": 380, "w": 100, "h": 100}]}, seen)[0]  # one row too high
+        sent: list[Any] = []
+
+        def decide(messages: Any, form: Any, *_: Any) -> dict[str, Any]:
+            sent.append(messages[-1])
+            image = Image.open(io.BytesIO(base64.b64decode(messages[-1]["picture"]))).convert("RGB")
+            spots = [(x, y) for x in range(0, image.width, 4) for y in range(0, image.height, 4) if (p := image.getpixel((x, y)))[1] > 90 and p[0] < 60]  # type: ignore[index,operator]
+            (x, y) = (sum(s[i] for s in spots) / len(spots) for i in (0, 1))
+            return {"there": "yes", "x": round(x * 1000 / image.width), "y": round(y * 1000 / image.height), "w": 200, "h": 200}
+
+        found = eyes.aim(mock.Mock(decide=decide), seen, wrong, lambda: False)
+        assert found is not None
+        self.assertLess(max(abs(found.element.center[0] - 1100), abs(found.element.center[1] - 550)), 8)
+        self.assertEqual((found.element.id, found.element.name), (wrong.element.id, "Green"))
+        self.assertTrue(eyes.still(found, seen))
+        self.assertIsNone(eyes.aim(mock.Mock(decide=lambda *_: {"there": "no", "x": 5, "y": 5, "w": 5, "h": 5}), seen, wrong, lambda: False))
+        big, small = wrong.element, eyes.things({"things": [{"name": "Dot", "x": 100, "y": 100, "w": 9, "h": 9}]}, seen)[0].element
+        paid = mock.Mock(online=True, _nearby=False)
+        self.assertEqual([eyes.unsure(paid, big, seen, set()), eyes.unsure(paid, big, seen, {"Green"}), eyes.unsure(paid, small, seen, set()), eyes.unsure(mock.Mock(online=True, _nearby=True), big, seen, set())], [False, True, True, True])
 
     def _without(self) -> Observation:
         seen = self.window()

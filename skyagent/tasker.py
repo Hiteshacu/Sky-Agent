@@ -551,9 +551,11 @@ class Tasker(_Base):
         asked_about: set[str] = set()  # what is on the page and was asked for nevertheless
         before: screen.Observation | None = None
         tried: dict[str, int] = {}  # how often something was done on one and the same screen
+        missed: set[str] = set()  # things of a picture that were clicked, and nothing came: perhaps the place was wrong
         led_to: dict[str, str] = {}  # and what came of it
         pages = 0  # how often a list was opened further
         key = typed = action = what = ""
+        element: screen.Element | None = None
         filled: list[str] = []  # what was typed into boxes and nothing has saved or sent yet
         offered: list[screen.Element] = []  # what the page suggested for the words that were just typed
         notes: list[str] = []  # facts from earlier screens
@@ -631,6 +633,10 @@ class Tasker(_Base):
                 history[-1] += came
                 last_click = "" if came == NOTHING else last_click
                 led_to[key] = came
+                if came == NOTHING and action == "click" and element is not None and element.id >= eyes.FIRST and not eyes.unsure(mind, element, before, missed):
+                    missed.add(element.name)
+                    led_to[key] = ""
+                    history[-1] += ". Perhaps its place was not exact: click it again, and I look closer first"
                 if guide and came == NOTHING:
                     guide.nothing_came()
                 refused = refused if came == NOTHING else max(0, refused - 1)
@@ -891,6 +897,8 @@ class Tasker(_Base):
                 continue
             led_to.setdefault(key, NOTHING)  # until the next look shows more; it stays so if the step fails or is not allowed
             try:
+                if action == "click" and element is not None and element.id >= eyes.FIRST and eyes.unsure(mind, element, observation, missed):
+                    element = self._closer(mind, element, observation, control)
                 done = self._one_step(action, text, bool(choice.get("enter")), element, said, TurnContext(observation), control, goal)
             except Stopped:
                 raise
@@ -1231,6 +1239,20 @@ class Tasker(_Base):
                 eyes._blind.add(mind.model)
             return f"NOT looked at: this AI could not use the picture ({error})"[:300]
         return f"looked at the picture: {shows or 'nothing clear'}" + (f" ({len(self._in_picture)} things in it have a [number] now)" if self._in_picture else "")
+
+    def _closer(self, mind: taskbrain.TaskBrain, element: screen.Element, observation: screen.Observation, control: Control) -> screen.Element:
+        """The thing of the picture at its exact place, after a second look at the part around it."""
+        at = next((i for i, s in enumerate(self._in_picture) if s.element is element), None)
+        if at is None:
+            return element
+        self.host.status(f"Looking closer at “{element.name[:40]}”…")
+        with control.thinking():
+            found = eyes.aim(mind, observation, self._in_picture[at], lambda: control.stopped or control.has_messages)
+        if found is None:
+            del self._in_picture[at]
+            raise LookupError("a closer look shows that it is not at that place. Use look again, with a question about where it is")
+        self._in_picture[at] = found
+        return found.element
 
     _no_look = False  # the user said no to pictures, for this task
 

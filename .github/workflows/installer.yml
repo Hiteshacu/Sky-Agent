@@ -242,4 +242,8 @@ jobs:
           SKY_MODEL: qwen3.5:9b
           SKY_ONLINE: own
           SKY_SLOW: "30"
+          SKY_TRACE: trace.jsonl
         run: python -u practice/run_tasks.py ${{ matrix.tasks }}
+      - name: What it saw and answered
+        if: always()
+        run: if (Test-Path trace.jsonl) { Get-Content trace.jsonl }
