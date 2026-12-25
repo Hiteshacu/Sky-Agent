@@ -52,12 +52,13 @@ from . import (
     safety,
     sayings,
     screen,
-    sight,
     sense,
+    sight,
     skills,
     talk,
     taskbrain,
     teacher,
+    unfinished,
     winapi,
     wishes,
 )
@@ -273,6 +274,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._waiting = False  # it ended with a question that the next sentence answers
         self._changed_task = ""  # the task with what the user changed while it was being done
         self._settled_details = ""  # what the user answered on the way: "from Barkur to Bangalore on 28 December"
+        self.unfinished = unfinished.Unfinished(DATA_DIR / "unfinished.json", lambda: self.settings.remember_talk)  # the work that is being done now
         self.later = later.Later(DATA_DIR / "later.json")  # reminders, timers and what is awaited
         self.watcher = later.Watcher(self._words_in, lambda watch, fresh: later.saw(self, watch, fresh), lambda: files.place("downloads"))
         self._made: Path | None = None  # the last table, document or slides
@@ -385,6 +387,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         self._recorded = []
         self._done = []
         self._follows, self._where, self._waiting, self._settled_details, self._changed_task = None, "", False, "", ""
+        self._takes_up = None
         first_words, whole = task, ""
         control.on_resume = self._after_takeover
         ignored = False
@@ -402,6 +405,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 if isinstance(went_on := self._belongs(task), RunResult):
                     return went_on
                 task = self._request = whole = went_on
+            going_on = self._takes_up is not None  # nothing of its words is to be worked out anew
             self.host.clear_drawings()
             self._expected = 0
             self._design_was_last = self._design_was_last and own is not None and own[0] == "design"
@@ -412,15 +416,17 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 self._focus_target()
             elif self.mode == modes.BACKGROUND:
                 self._expected = self.host.target_window()
-            if plan is None and not product.ONLINE_AI and not making and not coding and own is None and not sense.explicit(task):
+            if plan is None and not product.ONLINE_AI and not making and not coding and own is None and not going_on and not sense.explicit(task):
                 task = self._request = self.mind.fill(self._meant_before(self.mind.learned(task) or task))
-            routine = self.routines.find(task) if plan is None else None
-            if not product.ONLINE_AI and plan is None and routine is None and not making and not coding and own is None and self.mode != modes.GUIDE:
+            routine = self.routines.find(task) if plan is None and not going_on else None
+            if not product.ONLINE_AI and plan is None and routine is None and not going_on and not making and not coding and own is None and self.mode != modes.GUIDE:
                 if not spoken and task not in self._doubts:
                     task = self._typed_task(task)
                 task = self._request = self._settled(task, lambda: control.stopped)
             if explicit and explicit.action == "read_question" and plan is None:
                 result = self._run_instant([explicit], control, steps)
+            elif self._takes_up is not None and (worked := self._run_job(task, control, steps)) is not None:
+                result = worked
             elif own is not None:
                 if (worked := self._go_own_way(own, control, steps)) is None:
                     return self.run(task, control, None, spoken, mode)
@@ -560,6 +566,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
 
     def _belongs(self, task: str) -> str | RunResult:
         """Does this go on with the task before? "From Barkur to Bangalore" is put into it; "sort by price" is its next step."""
+        if followups.resumes(task) == "" and instant.parse(task) is None and (work := self.unfinished.work):
+            self.host.status(f"Going on with: {work.task[:120]}")
+            self._takes_up = work
+            return work.task
         if (what := followups.resumes(task)) is not None and instant.parse(task) is None and (old := self.graph.resume(what)):
             if self.graph.once_only(old.goal):
                 return RunResult(f"That was: “{old.goal[:160]}”. I do not do that a second time by myself. Please say what comes next.", True, [])
@@ -639,6 +649,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 return self.show_memory()
             if memory._FORGET_ALL.fullmatch(bare):
                 count = self.graph.clear()
+                self.unfinished.done()
                 reply = self.mind.command(task) or ""
                 return reply + (f" Also the {count} things we did." if count else "")
             if (m := memory._FORGET.fullmatch(bare)) and (reply := self.mind.command(task)) and reply.startswith(("I remember nothing", "There is nothing")):

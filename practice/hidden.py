@@ -144,6 +144,7 @@ def made():
     """The newest table that was written."""
     return tables.read(max(MADE.glob("*.*"),key=lambda p:p.stat().st_mtime))
 am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not remembered
+LEFT=pathlib.Path(tempfile.mkdtemp(prefix="sky-left-"))/"unfinished.json"; _kept=am.unfinished.Unfinished; am.unfinished.Unfinished=lambda path,keep: _kept(LEFT,lambda: True)  # and what is left of a task not in data/
 A=am.Agent; A._dialog_in_front=lambda s: picking(); A._window_there=lambda s,h: picking() if h==W+1 else True; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None; A._page_lines=lambda s,o: PAGE.ask("snap")["page"].split("\n")
 def scroll(s,a,ctx,c):
     d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")

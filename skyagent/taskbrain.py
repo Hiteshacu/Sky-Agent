@@ -11,6 +11,7 @@ import collections
 import contextlib
 import http.client
 import json
+import queue
 import re
 import socket
 import threading
@@ -21,7 +22,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from . import answers, groq, providers
+from . import answers, groq, providers, relay
 from .config import Settings
 from .groq import ChatReply, GroqError
 
@@ -38,9 +39,10 @@ _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
 # Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
-_full_until: dict[str, float] = {}  # a model that was too busy: when to try it first again
+_works: set[str] = set()  # addresses where the key was accepted: a later "no" is about one model
 _asked: dict[str, collections.deque[float]] = {}  # when each service was asked, in the last minute
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
+HEDGE = 12.0  # seconds after which a second model of a free key is asked too; answers mostly take 1 to 5
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 BUDGET = 1200  # words Nemotron may think before a hard answer
@@ -111,6 +113,18 @@ class Fell(GroqError):
     """The model on this laptop broke off in the middle, for example because the memory was full."""
 
 
+class _Asks:
+    """What is known about one model while one question is asked."""
+
+    def __init__(self, refused: int, formless: bool, deep: bool) -> None:
+        self.refused, self.formless, self.deep = refused, formless, deep
+        self.busy = self.failed = self.late = 0
+
+    def spent(self, others: bool) -> bool:
+        """Without patience: was it asked often enough?"""
+        return self.busy > (2 if others else len(AGAIN)) or self.failed > 2 or self.late > (0 if others else 1)
+
+
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
@@ -160,6 +174,8 @@ class TaskBrain:
             else:
                 fault = answers.faults(text, form)
                 again = f"Your last answer was not used: {fault}. Nothing was done. Answer again with the whole JSON object, mended, and nothing before or after it."
+            if self.online and not self.exact and self.last and not self._cut:  # another model does better, perhaps
+                relay.trouble(f"{self._base} {self.last}", relay.POOR)
             said = [{"role": "assistant", "content": text.strip()[:1500]}] if text.strip() and not self._cut else []
             told = [*asked, *said, {"role": "user", "content": again}]
         raise GroqError(f"The task AI gave no usable answer: {fault}." if fault else "The task AI gave no usable answer.")
@@ -225,89 +241,169 @@ class TaskBrain:
             line.close()
         return "".join(words)
 
+    patience = 0.0  # seconds to wait for a service that is full or not reached, before the work ends; tasks have much (tasker.PATIENCE)
+    lost = 0.0  # seconds that were waited for such a service: they do not count as time of the task
+    last = ""  # the model that gave the last answer
+    _told_at = -1e9
+
     def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool, form: Mapping[str, Any] | None = None) -> str:
-        """The chosen model; if it is gone or too busy, the other ones of the same service."""
-        why = "no answer"
-        others = providers.PROVIDERS[self._service].models if self._service in providers.PROVIDERS and not self.exact else ()
+        """The first model of the service that can answer now. One that is full, slow or gone is replaced for this question by the next
+        one, which gets the same question with the whole state of the work in it. If none of them can, it waits as long as ``patience`` says."""
+        provider = providers.PROVIDERS.get(self._service)
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
-        blind = shows and not self.exact and self._service in providers.PROVIDERS and self.model not in providers.PROVIDERS[self._service].seeing
-        waiting = list(dict.fromkeys((*(() if blind else (self.model,)), *(m for m in others if not shows or m in providers.PROVIDERS[self._service].seeing)))) or [self.model]
-        if not self.exact:  # one that was full a moment ago comes last; a model the user chose is never replaced
-            waiting.sort(key=lambda m: _full_until.get(f"{self._base} {m}", 0.0) > time.monotonic())
-        gone = 0  # models this service does not know (any more)
-        tried: set[str] = set()
-        while waiting:
-            model = waiting.pop(0)
-            tried.add(model)
-            known = f"{self._base} {model}"
-            refused = _says_no.get(known, 0)
-            formless = known in _no_form
-            waited, late = 0, False
+        others = provider.models if provider and not self.exact else ()
+        blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
+        models = list(dict.fromkeys((*(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
+        free = bool(provider and provider.a_minute)  # a free key: another model costs nothing, so it is asked sooner
+        asks = {m: _Asks(_says_no.get(f"{self._base} {m}", 0), f"{self._base} {m}" in _no_form, deep) for m in models}
+        gone: set[str] = set()  # this service does not know them (any more), or they do not take this question
+        flying: dict[str, float] = {}  # the models that are asked right now, and since when
+        landed: queue.Queue[tuple[str, bool, tuple[int, Any, float]]] = queue.Queue()
+        over = threading.Event()
+        began, why, line_down, looked = time.monotonic(), "no answer", 0, False
+
+        def ask(model: str) -> None:
+            mine = asks[model]
+            self._keep_pace(stop)
+            held = None if mine.formless else form  # held to the form by the service itself
+            body = self._body(model, messages, mine.refused, mine.deep, most, held)
+            patience = (SLOWEST if mine.deep else QUICKEST) * (8 if self._nearby else 1)
+            flying[model] = time.monotonic()
+
+            def fly() -> None:
+                try:
+                    got = self._post(body, lambda: over.is_set() or stop(), patience)
+                except GroqError:
+                    got = (0, "Cancelled", 0.0)
+                except Exception as error:  # noqa: BLE001 - whatever it is, somebody waits for this answer
+                    got = (0, type(error).__name__, 0.0)
+                landed.put((model, bool(held), got))
+
+            threading.Thread(target=fly, name="sky-task-ask", daemon=True).start()
+
+        try:
             while True:
                 if stop():
                     raise GroqError("Cancelled")
-                self._keep_pace(stop)
-                began = time.monotonic()
-                held = None if formless else form  # held to the form by the service itself
-                status, reply, pause = self._post(self._body(model, messages, refused, deep, most, held), stop, (SLOWEST if deep else QUICKEST) * (8 if self._nearby else 1))
+                patient = time.monotonic() - began < self.patience
+                left = [m for m in models if m not in gone and m not in flying and (patient or not asks[m].spent(len(models) > 1))]
+                ready = [m for m in left if relay.ready(f"{self._base} {m}")]
+                if not flying:
+                    if not left:
+                        if gone >= set(models) and others and not looked:  # the names in this program are too old: what is there now?
+                            looked = True
+                            new = [m for m in self.offered(stop) if m not in gone and m[:4] == others[0][:4]][:2]
+                            models += new
+                            asks.update({m: _Asks(0, False, deep) for m in new})
+                            if new:
+                                continue
+                        break
+                    if not ready:
+                        self._wait(min(relay.rest(f"{self._base} {m}") for m in left), stop, began, len(models) > 1)
+                        continue
+                    ask(ready[0])
+                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else HEDGE) and self._room():
+                    ask(ready[0])  # the first one lets us wait: whoever answers first is taken
+                try:
+                    model, held, (status, reply, pause) = landed.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                took = time.monotonic() - flying.pop(model)
+                mine, known = asks[model], f"{self._base} {model}"
                 if status == 200:
-                    _says_no[known] = refused
+                    line_down = 0
+                    _says_no[known] = mine.refused
                     if isinstance(reply, dict) and reply.get("stop_reason") == "refusal":
                         raise GroqError(f"{self._at} declined to help with this.")
                     text, cut = _words_of(reply)
                     if text.strip():
-                        if formless:  # only now is it sure that the form was what it did not take
+                        if mine.formless:  # only now is it sure that the form was what it did not take
                             _no_form.add(known)
-                        self._cut = cut
+                        relay.good(known)
+                        _works.add(self._base)
+                        self._cut, self.last = cut, model
+                        self.lost += max(0.0, time.monotonic() - began - took)
                         return text
-                    if cut and deep:  # it used up all its words for thinking
-                        deep = False
-                        continue
-                    if held:  # "schema_enforcement_failed", or a model that cannot do both, think and keep to a form
-                        formless = True
-                        continue
-                    why = "an empty answer"
+                    if cut and mine.deep:  # it used up all its words for thinking
+                        mine.deep = False
+                    elif held:  # "schema_enforcement_failed", or a model that cannot do both, think and keep to a form
+                        mine.formless = True
+                    else:
+                        why = "an empty answer"
+                        mine.failed += 1
+                        relay.trouble(known, relay.POOR)
                 elif status and _NO_MONEY.search(str(reply)):
-                    page = providers.PROVIDERS[self._service].key_page if self._service in providers.PROVIDERS else ""
+                    page = provider.key_page if provider else ""
                     raise GroqError(f"There is no credit left at {self._at}. Please add some there" + (f" ({urllib.parse.urlsplit(page).hostname})" if page else "") + ", or choose another AI in Settings, Tasks.")
-                elif status in (401, 403):
+                elif status == 401 or status == 403 and (self._base not in _works or self.exact or len(models) - len(gone) < 2):
                     raise GroqError(f"{self._at} did not accept the key. Please check it in Settings, Tasks.")
                 elif status in (400, 422) and held:  # this one does not take a form: from now on it gets it in words only
-                    formless = True
-                    continue
-                elif status in (400, 422) and refused < 2:  # this model does not know the switch for thinking, or only the newer names
-                    refused += 1
-                    continue
-                elif "TimeoutError" in str(reply) and not status and not late and (self.exact or not waiting):
-                    late, deep = True, False  # one slow answer does not end a long task: once more, with less thinking
-                    continue
-                elif status == 429 and not self.exact and waiting and waited >= 2:  # this model is full, and the next one mostly is not
-                    _full_until[known] = time.monotonic() + 20
-                    why = "too many requests a minute"
-                    if self.told_busy:
-                        self.told_busy(f"{model.split('/')[-1]} is very busy at {self._at}. {waiting[0].split('/')[-1]} answers this step…")
-                elif (status == 429 and waited < len(AGAIN)) or (status >= 500 and waited < 2) or (not status and waited < 2 and time.monotonic() - began < 8):
-                    waited += 1  # busy, or the line was gone for a moment
-                    ends = time.monotonic() + min(pause or (AGAIN[waited - 1] if status == 429 else 2.0 * waited), 30)
-                    if self.told_busy and status and waited > 1:
-                        self.told_busy(f"{self._at} is very busy. I try again…")
-                    while time.monotonic() < ends and not stop():
-                        time.sleep(0.1)
-                    continue
-                elif not status and "URLError" in str(reply):
-                    raise GroqError(f"I cannot reach {self._at}. Is this laptop online?")
-                else:
-                    gone += status == 404
+                    mine.formless = True
+                elif status in (400, 422) and mine.refused < 2:  # this model does not know the switch for thinking, or only the newer names
+                    mine.refused += 1
+                elif status in (400, 403, 404, 422):
                     if status == 404 and self.exact:
                         raise GroqError(f"{self._at} has no model “{model}” that I can use with your key{_told(reply, self._key)}. Is the name spelled right? You can choose another one: ⋯ → Choose the AI.")
-                    if status in (400, 422) and self.exact:
+                    if self.exact:
                         raise GroqError(f"{self._at} does not take my questions for the model “{model}”{_told(reply, self._key)}. Please choose another one: ⋯ → Choose the AI.")
+                    why = f"error {status}"
+                    gone.add(model)
+                elif not status and "URLError" in str(reply):  # no line at all: that is no fault of the model
+                    line_down += 1
+                    if not patient and line_down > 2:
+                        raise GroqError(f"I cannot reach {self._at}. Is this laptop online?")
+                    if line_down == 3 and self.told_busy:
+                        self.told_busy(f"I cannot reach {self._at}. I wait and go on by myself as soon as the internet is back.")
+                    self._rest(min(2.0 * line_down, 15.0), stop)
+                elif not status and "TimeoutError" in str(reply):  # one slow answer does not end a long task: another one, or with less thinking
+                    why, mine.late, mine.deep = str(reply), mine.late + 1, False
+                    if len(models) > 1 or mine.late > 1:
+                        relay.trouble(known, relay.SLOW if patient or len(models) > 1 else 0.0)
+                    self._shifts(model, [m for m in models if m not in gone and m != model], "does not answer")
+                else:  # too many questions, or a fault of the service or of the line
                     why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
-                break
-            if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
-                waiting = [m for m in self.offered(stop) if m not in tried and m[:4] == others[0][:4]][:2]
-        full = " Or choose “Automatic”: ⋯ → Choose the AI. Then another model helps out when this one is full." if self.exact and "too many requests" in why and self._service in providers.PROVIDERS else ""
-        raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.{full}")
+                    mine.busy += status == 429
+                    mine.failed += status != 429
+                    again = AGAIN[min(mine.busy, len(AGAIN)) - 1] if status == 429 else 2.0 * mine.failed
+                    if pause and pause <= 2 or not free and mine.busy + mine.failed <= 2:  # it is free in a moment, or the next one may cost more: the same again
+                        self._rest(pause or again, stop)
+                    else:
+                        relay.trouble(known, min(pause, 60.0) or again)
+                        self._shifts(model, [m for m in models if m not in gone and m != model], "is very busy")
+                    if self.told_busy and len(models) == 1 and mine.busy + mine.failed > 1:
+                        self._tell(f"{self._at} is very busy. I try again…")
+        finally:
+            over.set()
+        self.lost += time.monotonic() - began
+        full = " Or choose “Automatic”: ⋯ → Choose the AI. Then another model helps out when this one is full." if self.exact and "too many requests" in why and provider else ""
+        waited = f" I waited {round(self.patience / 60)} minutes." if self.patience >= 60 else ""
+        raise GroqError(f"The online task AI does not answer now ({why}).{waited} Please try again in a minute.{full}")
+
+    def _rest(self, seconds: float, stop: Callable[[], bool]) -> None:
+        ends = time.monotonic() + seconds
+        while time.monotonic() < ends and not stop():
+            time.sleep(min(0.1, seconds))
+
+    def _wait(self, seconds: float, stop: Callable[[], bool], began: float, several: bool) -> None:
+        """None of the models can be asked right now."""
+        if time.monotonic() - began > 8:
+            self._tell(f"{'All models' if several else 'The model'} at {self._at} {'are' if several else 'is'} busy. Nothing is lost: I wait and go on by myself…")
+        self._rest(max(0.02, min(seconds, 5.0)), stop)
+
+    def _shifts(self, model: str, rest: list[str], what: str) -> None:
+        if after := next((m for m in rest if relay.ready(f"{self._base} {m}")), ""):
+            self._tell(f"{model.split('/')[-1]} {what} at {self._at}. {after.split('/')[-1]} goes on with the same work…")
+
+    def _tell(self, text: str) -> None:
+        """Told to the user, but not again and again."""
+        if self.told_busy and time.monotonic() - self._told_at > 10:
+            self._told_at = time.monotonic()
+            self.told_busy(text)
+
+    def _room(self) -> bool:
+        """May one more question be asked in this minute without a wait?"""
+        now, most = time.monotonic(), providers.PROVIDERS[self._service].a_minute
+        return sum(now - t <= 60 for t in list(_asked.get(self._base, ()))) < most - 4
 
     def _keep_pace(self, stop: Callable[[], bool]) -> None:
         """A free key may ask so many questions a minute. A short wait before that is better than being refused again and again after it."""

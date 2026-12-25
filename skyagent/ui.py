@@ -40,6 +40,7 @@ from . import (
     sense,
     sound,
     taskbrain,
+    unfinished,
     updates,
     voice,
     winapi,
@@ -321,6 +322,7 @@ class App:
         except GroqError as error:
             self.write(str(error), "bad")
         if not product.ONLINE_AI:
+            self.root.after(3000, self._take_up)
             self._prepare_offline()
             self.better_hearing()
             if self.settings.setting_up:
@@ -329,6 +331,23 @@ class App:
                 threading.Thread(target=localai.wake, name="sky-ollama", daemon=True).start()
             if not self.settings.chosen:
                 self.root.after(600, self.choose_ai)
+
+    def _take_up(self) -> None:
+        """The program ended in the middle of a task. After a crash it goes on by itself, unless the last step may have sent or booked
+        something: that is for the user to look at. After an ordinary start it only says what is left."""
+        work = self.agent.unfinished.fell() if self.agent and not self.open_jobs else None
+        if not work or not self.agent:
+            return
+        self.panel.fold(False)
+        if self.again and not work.commits and work.tries < unfinished.BY_ITSELF:
+            self.write(f"I was started again in the middle of: “{work.task[:200]}”. I go on after step {len(work.steps)}. Say “stop” if I should not.")
+            work.tries += 1
+            self.agent.unfinished.write(work)
+            self.add_job(Job("continue", era=self.era))
+            return
+        self.agent.unfinished.rest()
+        sure = f" I was just doing this: {work.about}. Please look whether it is done." if work.commits else ""
+        self.write(f"Not finished yet: “{work.task[:200]}” ({len(work.steps)} steps done).{sure} Say “continue”, and I go on from there.")
 
     def _watch_plan(self) -> None:
         """A customer's plan is looked up now and then; without internet it goes on for some days."""

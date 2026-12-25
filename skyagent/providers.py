@@ -41,8 +41,10 @@ PROVIDERS: dict[str, Provider] = {
         # not answer within 50 seconds (a queue), and again on 2026-12-25, so they are not here.
         # The owner chose Nemotron 3.5 Lightning on 25 December 2026: it answered 10 of 10 questions in 0.2 to 0.5 s, while the
         # larger Super VL, their choice of 23 December, was refused most of the time ("Too Many Requests"). Super VL can see pictures.
+        # Asked the same 14 recorded screens on 25 December: Nano Omni answered all in about 2 s and is the fourth to help out. Laguna and
+        # Inkling 2 mini needed 16 to 19 s or did not answer; of the 33 models of the key the others are no longer there or never answered.
         ("nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b",
-         "qwen/qwen4-35b-a3b"),
+         "qwen/qwen4-35b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         "For trying things out, not for business use; NVIDIA may keep what is sent.", a_minute=36,  # the limit is about 40
     ),

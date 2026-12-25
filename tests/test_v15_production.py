@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from skyagent import brain, config, guard, hooks, localai, lock, providers, taskbrain, voice
+from skyagent import brain, config, guard, hooks, localai, lock, providers, relay, taskbrain, voice
 from skyagent.config import Settings
 from skyagent.groq import GroqError
 from tests import REAL_ONLINE, REAL_WAKE
@@ -56,6 +56,7 @@ class WithService(unittest.TestCase):
     def setUp(self) -> None:
         taskbrain._says_no.clear()
         taskbrain._no_form.clear()
+        relay.clear()
         Service.plan, Service.got, Service.models = [], [], []
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
         threading.Thread(target=server.serve_forever, daemon=True).start()

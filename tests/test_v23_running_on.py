@@ -1,0 +1,168 @@
+"""The work goes on: models take turns, outages are waited out, and nothing that was done is forgotten. No AI and no service is asked."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from skyagent import providers, relay, taskbrain, tasker, unfinished
+from skyagent.groq import GroqError
+from tests import REAL_ONLINE
+
+FORM = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+ASKED = [{"role": "system", "content": "You choose."}, {"role": "user", "content": "Which seat?"}]
+NVIDIA = providers.PROVIDERS["nvidia"].models
+
+
+def good(text: str = "L5") -> tuple[int, Any, float]:
+    return 200, {"choices": [{"message": {"content": json.dumps({"answer": text})}}]}, 0.0
+
+
+class TakingTurns(unittest.TestCase):
+    """``plan``: what each model answers, one after the other; the last one stays."""
+
+    def setUp(self) -> None:
+        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works, taskbrain._asked):
+            known.clear()  # type: ignore[attr-defined]
+        relay.clear()
+        self.asked: list[str] = []
+        self.told: list[str] = []
+        patches = [mock.patch.object(taskbrain.TaskBrain, "_online", REAL_ONLINE), mock.patch.object(taskbrain, "AGAIN", (0.02,) * 22), mock.patch.object(relay, "SLOW", 0.05),
+                   mock.patch.object(relay, "POOR", 0.05), mock.patch.object(taskbrain, "HEDGE", 0.3), mock.patch.object(taskbrain.TaskBrain, "_keep_pace", lambda *_: None)]  # fmt: skip
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(relay.clear)
+
+    def mind(self, plan: dict[str, list[Any]], patience: float = 0.0, exact: bool = False) -> taskbrain.TaskBrain:
+        mind = taskbrain.TaskBrain(NVIDIA[0], True, "test-key", "nvidia", exact=exact)
+        mind.patience, mind.told_busy = patience, self.told.append
+
+        def post(body: Any, stop: Any, _: float) -> Any:
+            model = body["model"]
+            self.asked.append(model)
+            answers = plan[model]
+            answer = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(answer, float):  # it lets us wait so long, and then it is good
+                ends = time.monotonic() + answer
+                while time.monotonic() < ends:
+                    if stop():
+                        raise GroqError("Cancelled")
+                    time.sleep(0.01)
+                return good("late")
+            return answer
+
+        mind._post = post  # type: ignore[method-assign, assignment]
+        return mind
+
+    def ask(self, mind: taskbrain.TaskBrain) -> str:
+        return str(mind.decide(ASKED, FORM, lambda: False)["answer"])
+
+    def test_the_next_model_answers_the_same_question(self) -> None:
+        for trouble in ((429, "Too Many Requests", 0.0), (503, "", 0.0), (0, "TimeoutError", 0.0), (404, "", 0.0), (0, "ConnectionResetError", 0.0)):
+            with self.subTest(trouble):
+                relay.clear()
+                self.asked.clear()
+                self.assertEqual("L5", self.ask(self.mind({m: [trouble] if m == NVIDIA[0] else [good()] for m in NVIDIA})))
+                self.assertEqual(list(NVIDIA[:2]), self.asked)
+
+    def test_it_comes_back_to_the_first_one(self) -> None:
+        mind = self.mind({m: [(429, "", 0.0), good()] if m == NVIDIA[0] else [good()] for m in NVIDIA})
+        self.ask(mind)
+        time.sleep(0.05)
+        self.ask(mind)
+        self.assertEqual([NVIDIA[0], NVIDIA[1], NVIDIA[0]], self.asked)
+        self.assertEqual(NVIDIA[0], mind.last)
+
+    def test_a_slow_one_does_not_hold_up_the_work(self) -> None:
+        began = time.monotonic()
+        self.assertEqual("L5", self.ask(self.mind({m: [5.0] if m == NVIDIA[0] else [good()] for m in NVIDIA})))
+        self.assertLess(time.monotonic() - began, 2)
+
+    def test_all_are_full_for_a_while(self) -> None:
+        full = (429, "Too Many Requests", 0.0)
+        mind = self.mind({m: [full] * 6 + [good()] for m in NVIDIA}, patience=20)
+        self.assertEqual("L5", self.ask(mind))
+        self.assertGreater(mind.lost, 0)  # the task does not pay for that
+        with self.assertRaisesRegex(GroqError, "too many requests"):  # without patience, for a short talk
+            relay.clear()
+            self.ask(self.mind({m: [full] for m in NVIDIA}))
+
+    def test_the_internet_is_gone_for_a_while(self) -> None:
+        with mock.patch.object(taskbrain.TaskBrain, "_rest", lambda *_: None):
+            mind = self.mind({m: [(0, "URLError", 0.0)] for m in NVIDIA}, patience=20)
+            back = iter([(0, "URLError", 0.0)] * 6 + [good()])
+            mind._post = lambda *_: next(back)  # type: ignore[method-assign, assignment]
+            self.assertEqual("L5", self.ask(mind))
+            self.assertIn("go on by myself as soon as the internet is back", " ".join(self.told))
+            self.assertTrue(all(relay.ready(f"{mind._base} {m}") for m in NVIDIA))  # that was no fault of the models
+            with self.assertRaisesRegex(GroqError, "Is this laptop online"):
+                self.ask(self.mind({m: [(0, "URLError", 0.0)] for m in NVIDIA}))
+
+    def test_a_model_the_user_chose_is_never_replaced(self) -> None:
+        mind = self.mind({m: [(429, "", 0.0)] * 5 + [good()] if m == NVIDIA[0] else [good("other")] for m in NVIDIA}, patience=5, exact=True)
+        self.assertEqual("L5", self.ask(mind))
+        self.assertEqual({NVIDIA[0]}, set(self.asked))
+
+    def test_stop_ends_the_waiting_at_once(self) -> None:
+        stop = threading.Event()
+        threading.Timer(0.3, stop.set).start()
+        began = time.monotonic()
+        with self.assertRaisesRegex(GroqError, "Cancelled"):
+            self.mind({m: [(429, "", 30.0)] for m in NVIDIA}, patience=600).decide(ASKED, FORM, stop.is_set)
+        self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_key_that_is_wrong_is_no_reason_to_wait(self) -> None:
+        for status in (401, 403):
+            with self.assertRaisesRegex(GroqError, "did not accept the key"):
+                self.ask(self.mind({m: [(status, "", 0.0)] for m in NVIDIA}, patience=600))
+        taskbrain._works.add(providers.PROVIDERS["nvidia"].base)  # the key works, but not for this one model
+        self.assertEqual("L5", self.ask(self.mind({m: [(403, "", 0.0)] if m == NVIDIA[0] else [good()] for m in NVIDIA})))
+
+    def test_answers_that_cannot_be_used_go_to_another_model(self) -> None:
+        nonsense = (200, {"choices": [{"message": {"content": "I think so!"}}]}, 0.0)
+        self.assertEqual("L5", self.ask(self.mind({m: [nonsense] if m == NVIDIA[0] else [good()] for m in NVIDIA})))
+        self.assertEqual(list(NVIDIA[:2]), self.asked)
+
+
+class Remembering(unittest.TestCase):
+    def test_an_online_ai_gets_every_step_and_fact(self) -> None:
+        history = [f"clicked “Row {i}” -> new on the screen: a long text" for i in range(60)]
+        shown = tasker._numbered(history, kept=24)
+        self.assertTrue(all(f"“Row {i}”" in shown for i in range(60)))
+        self.assertLess(len(shown), 9000)
+        self.assertNotIn("“Row 3”", tasker._numbered(history, kept=14))  # the laptop has no room for that
+        noted = tasker._noted([f"fact {i}." for i in range(80)], 30)
+        self.assertTrue(all(f"fact {i}." in noted for i in range(80)))
+
+    def test_it_is_kept_and_goes_away(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path, keep = Path(folder) / "unfinished.json", [True]
+            now = unfinished.Unfinished(path, lambda: keep[0])
+            now.write(unfinished.Work("write to Maple Leaf", ["opened the chat"], ["Maple is away"], ["opened the chat"], about="click “Send”", commits=True))
+            later = unfinished.Unfinished(path, lambda: keep[0])
+            work = later.fell()
+            assert work is not None
+            self.assertEqual(("write to Maple Leaf", ["Maple is away"], True), (work.task, work.notes, work.commits))
+            self.assertIn("click “Send” was just being done: it may be done or not", work.told()[-1])
+            later.rest()
+            self.assertIsNone(unfinished.Unfinished(path, lambda: True).fell())  # that was no crash
+            self.assertIsNotNone(unfinished.Unfinished(path, lambda: True).work)
+            keep[0] = False  # remembering is switched off
+            self.assertIsNone(unfinished.Unfinished(path, lambda: False).work)
+            self.assertFalse(path.exists())
+            for broken in ("", "{", '{"task": 5}', '{"task": "x", "history": [1]}', "[]"):
+                path.write_text(broken, encoding="utf-8")
+                self.assertIsNone(unfinished.Unfinished(path, lambda: True).work, broken)
+            now.done()
+            self.assertFalse(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
