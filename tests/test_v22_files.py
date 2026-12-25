@@ -237,6 +237,14 @@ class Nearest(unittest.TestCase):
         self.assertEqual("", proof.never_done("send an answer back to Maple", ["clicked “Reply” -> new on the screen: Your reply is on its way"], ""))
         self.assertTrue(proof.never_done("send it to Maple", booked, ""))  # a return is no letter
 
+    def test_the_number_of_people_on_the_page(self) -> None:
+        table = "reserve a table for 4 people on 26 December at 7:30 pm in the name Maple Leaf"
+        for asked, said, wrong in ((table, ["2 people, 26 December 2026, 7:30 PM"], True), (table, ["People 2"], True), (table, ["Party of 2"], True),
+                                   (table, ["4 people, 26 December 2026"], False), (table, ["Seen by 12 people today", "up to 6 people"], False),
+                                   ("book two tickets for King", ["Tickets: 1"], True), ("book two tickets for King", ["1 seat", "2 seats"], False),
+                                   ("a room for 3 nights for two adults", ["1 night", "2 adults"], True), ("book a ticket", ["14 seats left"], False)):  # fmt: skip
+            self.assertEqual(wrong, bool(proof.wrong_number(asked, said)), (asked, said))
+
     def test_all_means_every_row(self) -> None:
         for text, yes in (("read all my mails here and tell me what they say", True), ("give me one short line about each", True), ("open every message", True),
                           ("read the mail from the library", False), ("save all the changes", False)):  # fmt: skip
@@ -251,6 +259,16 @@ class Nearest(unittest.TestCase):
         self.assertEqual(["Maple Leaf | Lunch?", "City Library | Your book is due", "Shop News | Big sale"], rows)
         self.assertEqual(["Shop News | Big sale"], rounds.unopened(rows, ["Maple Leaf | Lunch?", "City Library | Your book is due | read"]))
         self.assertEqual([], rounds.alike_rows(now, 7))
+        self.assertEqual([(1, "City Library | Your book is due"), (3, "Maple Leaf | Lunch?"), (5, "Shop News | Big sale")], rounds.the_list(now))
+        tour = rounds.begins_with_rows(now, 1, "read all my mails here")
+        assert tour is not None
+        self.assertEqual("City Library | Your book is due", tour.here)
+        self.assertIsNone(rounds.begins_with_rows(now, 1, "read the mail of the library and of Maple and tell me what each says"))
+        opened = tasker.View(numbered={1: screen.Element(1, "button", "Back to the list", Rect(0, 0, 90, 20))})
+        self.assertEqual(1, (rounds.follow(tour, opened, "It is due on 4 January.") or {})["number"])  # back
+        self.assertEqual(3, (rounds.follow(tour, now, "") or {})["number"])  # the next mail
+        self.assertEqual(["It is due on 4 January."], tour.found["City Library | Your book is due"])
+        self.assertEqual(5, (rounds.follow(tour, now, "Lunch on Friday?") or {})["number"])  # shown beside the list: not opened once more
         self.assertTrue(rounds.named("open the mail from the library and the one from Maple, and tell me what each says", rows[:1]))
         self.assertFalse(rounds.named("read all my mails here and give me one short line about each", rows))
 

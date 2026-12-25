@@ -53,7 +53,7 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 
 | File | What it does | State |
 |---|---|---|
-| `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA (Nemotron 3.5 Super VL) if switched on | works with Ollama. Online: NVIDIA is reached, the model is on its list and a wrong key is reported; with a real key all 28 practice tasks without pictures were done, see "Nemotron with a real key"; pictures not yet |
+| `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA (Nemotron 3.5 Lightning first, the owner's choice of 25 December) if switched on | works with Ollama. Online: NVIDIA is reached, the model is on its list and a wrong key is reported; with a real key all 28 practice tasks without pictures were done, see "Nemotron with a real key"; pictures not yet |
 | `skyagent/tasker.py` | the loop, its limits and its safety rules | works on practice pages, see the results |
 | `skyagent/jobs.py` | one clear command, or a job? | counts the parts of a sentence (actions, names, times, values); 100 sentences in `practice/phrases/jobs.txt` |
 | `skyagent/agent.py`, `aware.py`, `choices.py` | send jobs to the loop; practice questions use the task AI | done |
@@ -490,6 +490,25 @@ Tests: `tests/test_v22_files.py`; pages `king` (ticket up to the payment), `post
 
 **Measured so far:** fixed answers 3 of 3 pages; real Windows 24 of 26 on `9e73bba`, both misses mended after it (`ff22926`, its result is in the workflow "Tests"). With the real Qwen: `steps` failed on `cd2cc8a` as told above; the runs on `ff22926` (workflow "Installer", jobs `newest`) are still to be read.
 
+### New on 25 December, later: everyday tasks with Nemotron 3.5 Lightning
+
+Asked for: NVIDIA first, the laptop model only as the backup; try the tasks of ordinary people, from daily to advanced, and mend what fails. What people want from such an agent was looked up ([RESEARCH.md](RESEARCH.md#what-ordinary-people-want-done)); eleven new practice pages came out of it: groceries, a table, a dentist, a parcel, an electricity bill, cancelling a membership, headphones with four conditions, jobs that fit, a calendar entry with "if I am not free", sending a shirt back, a line about every mail.
+
+| What | How it works now |
+|---|---|
+| `skyagent/pickout.py` (new) | "save the ones for less than 3 years": every row is judged once by the AI, with its conditions written down first, and the program clicks the button in the rows that fit. For online models |
+| `rounds.reads_all`, `alike_rows`, `unopened` | "read all my mails": the program knows which rows were opened and does not take "finished" before. The AI had opened two of four and made up the other two from their titles |
+| `proof.forbidden` | "do not apply": such a button is never clicked, whatever the AI says |
+| `proof.packs`, `amount_off` | "2 litres of milk" is 2 × "Milk 1 l", worked out by the program |
+| `safety.for_click` | **cancelling a membership, order, booking or subscription asks first**; until now it was done without a question. A plain "Cancel" still only closes a window |
+| `proof._FAMILIES` | "send back the shirt" is a return, no letter; finished work was called "not done" |
+| `taskbrain._keep_pace`, `_full_until` | a free NVIDIA key takes about 40 questions a minute, and a single model is often full before that. Sky keeps the pace, and after three refusals the next model of the list answers that step, which is said. **Never if the user chose the model by its name** |
+| `taskbrain.BUDGET` | thinking is held to 1200 words at NVIDIA (`reasoning_budget`); without it an answer took up to 45 s |
+
+@@RESULTS@@
+
+**Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL, so `lockers` was not tried. The sound test on Windows gets 5 to 8 of 8 commands right in the first seconds while the PC talks (8 of 8 later); on `6a30853` it was 5 and red, on the next two versions green, and nothing was changed there. **No real shop, clinic, mail or calendar was tried.**
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -673,7 +692,7 @@ Second, with your own sign-in: "ask Claude what is rain", "read the answer", "st
 
 Can be done from the phone (code, checked by the workflow):
 
-0. **All tasks with Nemotron on this version, `king`, `post` and `steps` first:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps`. The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
+0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.

@@ -392,6 +392,30 @@ def other_count(asked: str, label: str) -> str:
     return f"the user asked for {wanted}, and this is {m[1]}" if wanted and m and int(m[1]) != wanted else ""
 
 
+_SORTS = {  # words for the same thing that is counted
+    "people": r"people|persons?|guests?|diners?|passengers?|travell?ers?|pax|party(?: size)?|covers", "adults": r"adults?", "children": r"child(?:ren)?|kids?",
+    "nights": r"nights?", "rooms": r"rooms?", "tickets": r"tickets?|seats?", "copies": r"cop(?:y|ies)", "bags": r"(?:bags?|suitcases?)",
+}  # fmt: skip
+
+
+def wrong_number(asked: str, said: Sequence[str]) -> str:
+    """The page is about to book for "2 people", and the user said "4 people". ``said``: the lines of the page and its boxes ("People 2"),
+    without what was typed: "4 people" in a box for wishes changes nothing. Only a part of a line that says nothing else counts, so not "seen by 12 people"."""
+    parts = [p.strip() for line in said for p in re.split(r"[,;·•|\n]| – | - ", line)]
+    for words in _SORTS.values():
+        wanted = {_number(m[1]) for m in re.finditer(rf"\b(\d{{1,2}}|{'|'.join(_COUNTS)}) (?:{words})\b", asked, re.IGNORECASE)}
+        if len(wanted) != 1:
+            continue
+        there = [(p, _number(m[1] or m[2])) for p in parts if (m := re.fullmatch(rf"(?:for )?(\d{{1,2}}) (?:{words})|(?:number of )?(?:{words})(?: of)?:? (\d{{1,2}})", p, re.IGNORECASE))]
+        if there and not any(n in wanted for _, n in there):
+            return f"the page has “{there[0][0]}”, and the user asked for {min(wanted)}"
+    return ""
+
+
+def _number(word: str) -> int:
+    return int(word) if word.isdigit() else _COUNTS[word.lower()]
+
+
 _LOWEST_PRICE = re.compile(r"\bcheapest\b|\blowest (?:price|fare|cost)\b|\bleast expensive\b", re.IGNORECASE)
 _CONDITION = re.compile(r"\b(?:that|which|who|with|without|within|under|over|above|below|before|after|except|but|not|only|least|most|if|second|third)\b", re.IGNORECASE)
 _WITH_SIGN = re.compile(r"(?P<sign>₹|\$|€|£) ?(?P<number>\d[\d,]*(?:\.\d+)?)")

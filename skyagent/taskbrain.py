@@ -306,7 +306,8 @@ class TaskBrain:
                 break
             if not waiting and gone == len(tried) and others:  # the names in this program are too old: what is there now?
                 waiting = [m for m in self.offered(stop) if m not in tried and m[:4] == others[0][:4]][:2]
-        raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.")
+        full = " Or choose “Automatic”: ⋯ → Choose the AI. Then another model helps out when this one is full." if self.exact and "too many requests" in why and self._service in providers.PROVIDERS else ""
+        raise GroqError(f"The online task AI does not answer now ({why}). Please try again in a minute.{full}")
 
     def _keep_pace(self, stop: Callable[[], bool]) -> None:
         """A free key may ask so many questions a minute. A short wait before that is better than being refused again and again after it."""

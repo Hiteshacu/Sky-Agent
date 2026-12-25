@@ -198,7 +198,7 @@ class StartDialog:
         self.there, self.fault = names, fault
         self._clear("Choose the model")
         at = taskbrain.place(name)
-        self._words(f"{at} offers {len(names)} models for this key. “Automatic” is a good choice: it takes the best one I know, and another one if that is gone." if names else
+        self._words(f"{at} offers {len(names)} models for this key. “Automatic” is a good choice: it takes the best one I know, and another one if that is gone or too busy." if names else
                     f"{at} did not tell me its models, so these are the ones I know. “Automatic” is a good choice.")
         self.search = tk.StringVar()
         if len(names) > 12:

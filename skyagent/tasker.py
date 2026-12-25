@@ -634,6 +634,7 @@ class Tasker(_Base):
         every_row: list[str] = []  # "read all my mails": the rows of that list, and those that were opened
         rows_opened: list[str] = []
         read_all = rounds.reads_all(goal)
+        miscounted = 0  # clicks on "Reserve" while the page still had another number of people
         checked = refused = circles = 0
         held: set[str] = set()  # buttons that nobody asked for
         tour: rounds.Round | None = None  # opening one row of a list after the other
@@ -763,7 +764,11 @@ class Tasker(_Base):
             free = proof.best_seats(asked_for, [(e.name, *e.center) for e in now.numbered.values() if e.kind in _CHOSEN_KINDS], [(e.name, e.center[1]) for e in now.numbered.values() if e.kind in _PLAIN], proof.how_many(asked_for) or 1)
             if free and (told := f"Calculated by the program, the best free seat{'s' if len(free) > 1 else ''} here (middle of a row, a little behind the centre): {', '.join(free)}") not in notes:
                 notes = [n for n in notes if not n.startswith(told[:44])] + [told]
-            onward = rounds.follow(tour, now, history[-1].partition("new on the screen: ")[2] if history else "") if tour else None
+            news = history[-1].partition("new on the screen: ")[2] if history else ""
+            if tour and not tour.button:  # a mail is longer than what is told of a step
+                cells = {c for r in tour.rows for c in r.split(" | ")}
+                news = " | ".join(t for t in dict.fromkeys(t for _, t in observation.texts) if t and t not in cells) if news else ""
+            onward = rounds.follow(tour, now, news) if tour else None
             if tour and rounds.over(tour):
                 missing, result = self._all_seen(mind, goal, wanted, history, notes, advice, now, tour, control)
                 if not missing and result:
@@ -821,6 +826,8 @@ class Tasker(_Base):
                 again = "\n\nYou have been on this very screen before. If NOTES and SCREEN hold what the TASK asks for, say finished now, with the whole answer. If not, do something you have not done yet."
             if still or again:
                 again += (f"\n\nStill missing: {still}." if still else "") + _not_opened(now, opened).replace(" (", "\n(", 1)
+            if read_all and not rounds.named(asked_for, every_row) and (each := rounds.the_list(now)):
+                again = "\n\nThe rows of the list on this screen, each one opens by a click: " + "; ".join(f"[{n}] {r[:70]}{'' if rounds.unopened([r], rows_opened) else ' (opened already)'}" for n, r in each[:20]) + "." + again
             messages = [
                 {"role": "system", "content": _instructions(mind.online, sees)},
                 {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}{stages.told() if stages else ''}\n\nSTEPS SO FAR:\n{_numbered(history, 420 if mind.online else 170, 24 if mind.online else 14)}{_noted(notes, 30 if mind.online else 12)}\n\nSCREEN:\n{now.text()}{again}{guide.told(f'{observation.window.title} {now.text()}') if guide else ''}\n\nThe next step:"},
@@ -1062,6 +1069,13 @@ class Tasker(_Base):
                 if refused < 8:
                     continue
                 return RunResult(f"{_told_steps(steps) or 'I stopped.'} I did not click “{(element.name or element.near)[:50]}”, because you said “{rule}”.", False, steps)
+            if action == "click" and element is not None and element.kind in ("button", "link") and (_commits(element) or _LOOKS_FOR.match(element.name)) and (
+                    other := proof.wrong_number(asked_for, [e.name for e in now.numbered.values() if e.kind in _PLAIN] + [f"{re.sub(r'(?: [0-9]{1,2}){2,}$', '', e.name)} {e.value}" for e in now.numbered.values() if e.value and len(e.value) < 4])):
+                miscounted += 1
+                if miscounted > 4:
+                    return RunResult(f"{_told_steps(steps) or 'I stopped.'} But {other}, and I could not change that. So I stopped before “{element.name[:50]}”.", False, steps)
+                history.append(f"NOT done: {other}. A note in a box does not change that: choose the right number where the page asks for it; if it is not on this screen, go back to where it is. “{element.name[:50]}” comes after that.")
+                continue
             if action == "click" and element is not None and free and proof.SEAT.fullmatch(element.name) and element.name not in free and _BETTER_SEAT not in weighed:
                 weighed.add(_BETTER_SEAT)
                 history.append(f"NOT done: “{element.name}”: better and free: {', '.join(free)}. Take that, unless the TASK gives a reason against it.")
@@ -1166,6 +1180,8 @@ class Tasker(_Base):
             if read_all and action == "click" and (alike := rounds.alike_rows(now, number)) and (not every_row or alike[0] in every_row or not rounds.unopened(alike[:1], every_row)):
                 every_row += [r for r in alike if r not in every_row]
                 rows_opened.append(alike[0])
+                if tour is None and onward is None and not hard and element is not None and not _commits(element):
+                    tour = rounds.begins_with_rows(now, number, asked_for)
             if action == "click" and element is not None and what and not now.beside.get(number) and not _GOES_ON.search(element.name or element.near):
                 if what in opened and onward is None and not (tour and tour.here):  # the way back from each row of a list is the same button
                     hint = f" again{_not_opened(now, opened)}"
@@ -1270,7 +1286,7 @@ class Tasker(_Base):
 
     def _all_seen(self, mind: taskbrain.TaskBrain, goal: str, wanted: list[str], history: list[str], notes: list[str], advice: dict[str, str], now: View, tour: rounds.Round, control: Control) -> tuple[str, str]:
         """Every row of the list was opened: (what is still missing for the task, the answer)."""
-        history.append(f"opened “{tour.button}” in all {len(tour.rows)} rows of the list and read what is there")
+        history.append(f"opened {f'“{tour.button}” in ' if tour.button else ''}all {len(tour.rows)} rows of the list and read what is there")
         notes[:] = [n for n in notes if not n.startswith(("Free to choose on an earlier page", "The list on an earlier page"))]  # all of that is told below, row by row
         answer = ""
         if tour.choices and _ADVICE.search(goal):
@@ -1281,7 +1297,7 @@ class Tasker(_Base):
                     answer = rounds.answer_of(tour, mind.decide([{"role": "system", "content": _CHOOSE}, {"role": "user", "content": f"TASK: {goal}\n\n{text}"}], form, lambda: control.stopped or control.has_messages, 900), of_row)
             except GroqError:
                 control.checkpoint()
-        notes += [line[:300] for line in answer.splitlines()] if answer else [proof.per_unit(f"{row}: {'; '.join(tour.found[row])}")[:420] for row in tour.rows]
+        notes += [line[:300] for line in answer.splitlines()] if answer else [proof.per_unit(f"{row}: {'; '.join(tour.found[row])}")[: 420 if tour.button else 1000] for row in tour.rows]
         if order := proof.ranked({row: "; ".join(tour.found[row]) for row in tour.rows}, goal):
             notes.append(order[:500])
         open_parts = [w for w in wanted if not _TOLD_PART.match(w)] if answer else wanted  # telling and suggesting is done with the answer itself
@@ -1804,6 +1820,9 @@ def _planned(plan: list[dict[str, Any]], now: View, history: list[str], offered:
 
 _KEEPS = re.compile(r"(?:save|apply|update|confirm|done|ok)\b", re.IGNORECASE)
 _KEPT = re.compile(r"\b(?:saved|updated|applied|confirmed)\b", re.IGNORECASE)
+_LOOKS_FOR = re.compile(r"\W*(?:search|find|show|see|check|look for|continue|next|proceed|reserve|book)\b", re.IGNORECASE)
+
+
 def _named_unopened(asked: str, now: View, opened: set[str]) -> list[str]:
     """"Open the messages from the library and from the service team": the library is on the screen, and was never opened."""
     words = {w for w in names.plain(asked).split() if len(w) > 3} - _EVERYWHERE

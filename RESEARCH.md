@@ -151,6 +151,20 @@ Sizes used as a check: [iPhone 18 Pro, 150.0 × 71.9 × 8.75 mm](https://support
 | [A look into its ticket flow](https://personal-site-3ed.pages.dev/blog/bookmyshow) (one person's blog) | the seat map comes encrypted, so its author clicked by position | not used; Sky works only with what is on the screen, and by a picture if the seats are drawn |
 | [Location in Edge](https://learn.microsoft.com/troubleshoot/microsoft-edge/development/edge-geolocation-not-working), [in Chrome from version 144](https://developer.chrome.com/blog/changes-location-permissions-windows) | after the question of the site, Windows may ask a second one; location must be on in Windows | seen on real Windows too; both are pressed only after the user's yes |
 
+## What ordinary people want done
+
+Looked up on 25 December 2026, to choose the new practice pages.
+
+| Source | What it says | In Sky |
+|---|---|---|
+| [Survey by Howdy](https://www.howdy.com/blog/ai-privacy-concern-statistics) | would let an AI: look up information 55 %, sum up mails 54 %, find deals 41 %, keep schedules 39 %, plan meals 32 %, book restaurants 27 %, order groceries 19 % | pages `summary`, `inbox`, `headphones`, `week`, `recipes`, `table`, `grocery` |
+| [Channel V Media](https://channelvmedia.com/blog/state-of-ai-adoption-2026/) | really handed over so far: restaurants 12.1 %, groceries 11 %, smart home 10 % | the same pages; no smart home |
+| [Menlo Ventures](https://menlovc.com/wp-content/uploads/2026/09/menlo_ventures_consumer_ai_report-2026.pdf) | half of the people compare prices with it | `headphones`, `shop`, `farms` |
+| [Online-Mind2Web](https://arxiv.org/html/2504.01382v4) | 300 tasks on 136 real sites; those with several conditions fail most | `jobs`, `headphones`, `table`: conditions are checked by the program where it can |
+| [A test of ChatGPT agent with five everyday tasks](https://www.tomsguide.com/ai/i-tested-chatgpt-agent-on-5-everyday-tasks-heres-what-happened), [NN/g on the same](https://www.nngroup.com/articles/impressions-chatgpt-agent/) | slow, and people want to see and stop what it does | every step is shown, and asked about before anything final |
+| [NVIDIA forum on "Too Many Requests"](https://forums.developer.nvidia.com/t/429-too-many-requests-below-the-documented-40-rpm-limit/379374) | refused below the 40 a minute as well | measured here too; see `_keep_pace` and `_full_until` |
+| [NVIDIA forum on the trial](https://forums.developer.nvidia.com/t/clarification-on-trial-api-use/334275) | the free key is for testing only | not for customers |
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

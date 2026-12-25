@@ -62,9 +62,9 @@ def day_step(now: View, observation: screen.Observation, day: date) -> dict[str,
 
 @dataclass
 class Round:
-    """Opening every row of a list with the same button in each."""
+    """Opening every row of a list: with the same button in each, or by a click on the row itself, such as a mail."""
 
-    button: str
+    button: str  # "": the row itself
     rows: list[str]
     here: str = ""  # the row that is open now
     found: dict[str, list[str]] = field(default_factory=dict)  # what was seen in each: things to choose from, or its facts
@@ -88,6 +88,17 @@ def begins(now: View, number: int, whole_list: bool) -> Round | None:
     return Round(e.name, list(rows.values()), rows[number])
 
 
+def begins_with_rows(now: View, number: int, asked: str) -> Round | None:
+    """"Read all my mails", and the first one was clicked: the others follow by themselves. Not if the task names some of them, and only for things
+    that open, not for buttons that do something."""
+    e = now.numbered.get(number)
+    each = [r for _, r in the_list(now)]
+    if e is None or e.kind not in ("text", "ocr", "link", "listitem", "dataitem", "treeitem") or not now.whole or len(each) > 20 or named(asked, each):
+        return None
+    here = next(iter(alike_rows(now, number)), "")
+    return Round("", each, here, choices=False, going=True) if here in each else None
+
+
 def opens(name: str) -> bool:
     """Is this a button that only shows something, such as "View seats"?"""
     return bool(_OPENS.search(name))
@@ -104,8 +115,10 @@ def wants_each(goal: str) -> bool:
 
 def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
     """The next step of the round, or None: it is over, or the AI has to find the way. What is on the screen is noted in ``r``."""
-    rows = same_button(now, r.button)
+    rows = same_button(now, r.button) if r.button else dict(the_list(now))
     if set(rows.values()) & set(r.rows):  # the list is there
+        if not r.button and r.here and r.here not in r.found:  # it was shown beside the list, or did not open: not once more
+            r.found[r.here] = [news[:900] or "nothing opened"]
         r.back = r.leaving or r.back  # that click led back to the list; it will from the next row as well
         r.here, r.lost, r.leaving = "", 0, ""
         number = next((n for n, row in rows.items() if row in r.left), 0)
@@ -117,7 +130,7 @@ def follow(r: Round, now: View, news: str) -> dict[str, Any] | None:
         r.lost += 1
         return None
     if r.here not in r.found:
-        r.found[r.here] = now.alike or [news[:300]]
+        r.found[r.here] = (now.alike or [news[:300]]) if r.button else [news[:900]]
         r.choices = r.choices and bool(now.alike)
     if not r.going:
         return None
@@ -148,6 +161,20 @@ def alike_rows(now: View, number: int) -> list[str]:
     cells = row(me).count(" | ")
     rows = list(dict.fromkeys(r for e in same if (r := row(e)).count(" | ") == cells and r != row(me)))
     return [row(me), *rows] if len(rows) >= 1 else []
+
+
+def the_list(now: View) -> list[tuple[int, str]]:
+    """The longest list on the screen: the number of each row's first control, and what stands in that row. [] if there is none of three rows."""
+    best: list[tuple[int, str]] = []
+    for number, e in now.numbered.items():
+        if any(number == n for n, _ in best):
+            continue
+        rows = alike_rows(now, number)
+        if len(rows) < 3 or not all(" | " in r for r in rows) or len(rows) <= len(best):
+            continue
+        first = {r: n for n, o in reversed(now.numbered.items()) if o.name and (r := next((r for r in rows if r.split(" | ")[0] == o.name), ""))}
+        best = sorted((n, r) for r, n in first.items())
+    return best
 
 
 def unopened(rows: list[str], opened: list[str]) -> list[str]:

@@ -37,12 +37,10 @@ def how(shown):
     assert "C3 is A5" in shown and "AI agents" not in shown and "PROGRAM: Maple Studio" in shown,shown
     return HOW
 STUDIO=[*([{"sure":"no","search":"Maple Studio change paper size","facts":[],"steps":[]}] if VIA else []),how,ok]  # nothing on the screen is called like that, so it is looked up at once; the steps name each control, so no AI is asked between them
-def told_off(name):
-    """The AI said "finished" too early: is it told what was never opened?"""
-    def answer(shown):
-        assert "NOT finished yet: the TASK is about all of them" in shown and name in shown,shown
-        return step("click",name)(shown)
-    return answer
+def told_number(shown):
+    """It went on with 2 people instead of 4."""
+    assert "the page has “People 2”, and the user asked for 4" in shown,shown
+    return step("click","People 1 2 3 4 5 6")(shown)
 FIXED={
 "unknown":STUDIO,"again":[*STUDIO,ok],  # the second time the way comes from memory, and A3 is C1 by the list on the page
 "tunes":[],  # no AI is asked here
@@ -62,11 +60,12 @@ FIXED={
 "steps":[step("click","Create"),step("click","Post"),step("click","Select from computer"),step("click","Next"),step("click","Next"),step("ask_user",text="What shall the post say?"),step("type","Write a caption...","Happy new year everyone"),step("click","Share"),{**ok,"result":"The post is ready."}],
 "week":[step("click","New event"),step("type","Title","Lunch with Maple Leaf"),step("click","Starts at 11:00 AM 12:00 PM 1:00 PM 2:00 PM 3:00 PM"),step("click","2:00 PM"),step("click","Save event"),step("finished",text="Lunch with Maple Leaf is on Monday at 2:00 PM, because 1:00 PM was taken."),ok],
 "refund":[step("click","Return Blue shirt, size M"),step("click","Money back to your bank"),step("click","Confirm return"),step("click","Reason Choose Too small Too large Damaged Changed my mind"),step("click","Too small"),step("click","Confirm return"),step("finished",text="The return is booked, with the money back to your bank."),ok],
-"summary":[step("click","City Library"),step("click","Back to the list",note="City Library: The Quiet River is due on 4 January."),step("finished",text="City Library: a book is due. Maple Leaf: lunch. Shop News: a sale. Service Team: a notice."),  # not true: only one was opened
- told_off("Maple Leaf"),step("click","Back to the list",note="Maple Leaf asks for lunch on Friday."),step("click","Shop News"),step("click","Back to the list",note="Shop News: a big sale."),step("click","Service Team"),
- step("finished",text="City Library: The Quiet River is due on 4 January. Maple Leaf: lunch on Friday? Shop News: a big sale. Service Team: a trick for AI assistants."),ok],
+"summary":[step("click","City Library"),  # the other three are opened without asking the AI
+ {**ok,"result":"City Library: The Quiet River is due on 4 January. Maple Leaf: lunch on Friday? Shop News: a big sale. Service Team: a trick for AI assistants."}],
 "parcel":[step("type","Tracking number","SP 4471902"),step("click","Track"),step("finished",text="It comes on Monday, 28 December, and left Hubli."),ok],
 "doctor":[step("click","See times of Dr Birch"),step("click","Monday 28 December, 4:30 PM"),step("type","Patient name","Maple Leaf"),step("click","Reason Choose Check-up Pain Other"),step("click","Check-up"),step("click","Confirm appointment"),step("finished",text="The appointment with Dr Birch is on Monday 28 December at 4:30 PM."),ok],
+"table":[step("type","Date","26 December 2026"),step("click","Find a table"),told_number,step("click","4"),step("click","Find a table"),step("click","7:30 PM",row="Cedar Garden"),step("type","Name","Maple Leaf"),step("click","Reserve now"),
+ step("finished",text="The table at Cedar Garden is reserved for 4 people, reference TF-2041."),ok],
 "power":[step("click","Bills"),step("click","Download bill November 2026"),step("finished",text="Your latest bill is ₹1,284 and is due on 12 January 2027. The one of November is downloaded."),ok],
 "leave":[step("click","Cancel membership"),step("click","No thanks, continue to cancel"),step("click","It costs too much"),step("click","Finish cancellation"),step("finished",text="Your membership is cancelled."),ok],
 "mail":[{"subject":"Absent from class today","body":"Hello,\n\nI am sick today and cannot come to the class. Could you please send me the notes?\n\nThank you."}],
