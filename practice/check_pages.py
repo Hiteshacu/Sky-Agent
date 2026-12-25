@@ -67,8 +67,8 @@ FIXED={
  mend("name in the message letter for letter","9| ",9,9,"    return sign * result"),mend("expected: 321","7| ",7,7,"        result = result * 10 + digit"),ok],
 "lookup":[lambda shown:(solved if "opencv-python" in shown and "Traceback" in shown and shown.count("\n[")==3 else shown)],"notes":[lambda shown:solved],
 "farms":[step("click","Open",row="Ash Farm",note="Ash Farm: 120 per kg, 3 days",stage=1),step("click","All farms",stage=1),  # the other three are opened without asking the AI, and the way back is known
- lambda shown:{**ok,"done_3":"no","done_4":"no","done_5":"no","kept_1":"yes"} if all(x in shown for x in ("55 per 500 g","98 per kg","115 per kg","9 days")) else shown,
- step("click","All farms"),step("click","New order",note="Best: Birch Farm, 110 per kg, 4 days. Cedar Farm comes too late",stage=4),
+ # that nothing is saved yet is sure without asking the AI; the program has sorted the prices itself
+ lambda shown:step("click","All farms")(shown) if all(x in shown for x in ("55 per 500 g","98 per kg","115 per kg","9 days","first one that fits: Birch Farm")) else {}[shown],step("click","New order",note="Best: Birch Farm, 110 per kg, 4 days. Cedar Farm comes too late",stage=4),
  step("type","Farm","Birch Farm",stage=3,then=[{"action":"type","name":"Price per kg","text":"110"},{"action":"type","name":"Amount in kg","text":"5"},{"action":"click","name":"Save draft","text":""}]),step("finished",text="The draft with Birch Farm, 110 per kg and 5 kg is saved."),{**ok,"kept_1":"yes"}],
 **({"lockers":[green,step("click","C5"),{"shows":"Locker C5 is yours, it is blue now.","things":[]},step("finished",text="Locker C5 is yours."),ok]} if VIA else {}),  # only an AI that can see
 "seats":[step("type","From","Udupi",then=[{"action":"type","name":"To","text":"Bangalore"},{"action":"click","name":"Choose a day","text":""},{"action":"type","name":"Choose a day","text":"28 December"},{"action":"click","name":"Search buses","text":""}]),
