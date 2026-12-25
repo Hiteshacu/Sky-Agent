@@ -1,14 +1,16 @@
 """How exactly does an AI that can see point at things in a picture?  python practice/point_at.py [model in Ollama]
+SKY_ONLINE=nvidia (or openai, grok): that service instead, with the key from its environment variable or kept by the network.
 Draws made-up windows whose places are known, asks for them in several ways, and prints how far each answer is from the middle, in
-thousandths of the picture. Sends nothing but these drawings, and only to Ollama on this PC."""
-import base64, io, json, pathlib, random, sys, time, urllib.request
+thousandths of the picture. Sends nothing but these drawings, to Ollama on this PC or to the service that was named."""
+import base64, io, json, os, pathlib, random, sys, time, urllib.request
 
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from skyagent import eyes  # noqa: E402
+from skyagent import answers, eyes, providers  # noqa: E402
 
-MODEL = sys.argv[1] if len(sys.argv) > 1 else "qwen3.5:9b"
+ONLINE = os.environ.get("SKY_ONLINE", "")
+MODEL = sys.argv[1] if len(sys.argv) > 1 else providers.PROVIDERS[ONLINE].models[0] if ONLINE else "qwen3.5:9b"
 FONT = ImageFont.load_default(24)
 BOX = {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}
 
@@ -47,6 +49,14 @@ WAYS = [
 def ask(image: Image.Image, names: list[str], told: str, fields: dict[str, object]) -> list[dict[str, object]]:
     form = {"type": "object", "properties": {"things": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, **fields}, "required": ["name", *fields]}}}, "required": ["things"]}
     kept = io.BytesIO(); image.save(kept, "JPEG", quality=88)
+    if ONLINE:
+        p = providers.PROVIDERS[ONLINE]; key = os.environ.get(p.key_names[0]) or "kept-by-the-network"
+        picture = f"data:image/jpeg;base64,{base64.b64encode(kept.getvalue()).decode()}"
+        question = f"Where in this picture are these things: {', '.join(names)}?\nAnswer only with JSON: {{\"things\": [...]}}, for each its name as given and {told}."
+        asked = {"model": MODEL, "max_tokens": 6000, "messages": [{"role": "user", "content": [{"type": "text", "text": question}, {"type": "image_url", "image_url": {"url": picture}}]}]}
+        request = urllib.request.Request(p.base + "/chat/completions", json.dumps(asked).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(request, timeout=300) as reply: words = json.loads(reply.read())["choices"][0]["message"]["content"] or ""
+        return (answers.read(words, form) or {"things": []})["things"]
     body = {"model": MODEL, "stream": False, "think": False, "format": form, "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 700}, "messages": [{"role": "user", "content": f"Where in this picture are these things: {', '.join(names)}?\nAnswer with JSON: things, for each its name as given and {told}.", "images": [base64.b64encode(kept.getvalue()).decode()]}]}
     request = urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=1500) as reply: return json.loads(json.loads(reply.read())["message"]["content"])["things"]
