@@ -1067,6 +1067,8 @@ class Tasker(_Base):
         open_parts = [w for w in wanted if not _TOLD_PART.match(w)] if answer else wanted  # telling and suggesting is done with the answer itself
         if answer and not open_parts:
             return "", answer
+        if to_do := next((f"{p} ({why})" for p in open_parts if (why := proof.never_done(p, history, now.text()))), ""):
+            return to_do, ""  # that is sure without asking the AI, which may take a minute for it
         missing, result = self._check(mind, goal, open_parts, history, notes, now, control, answer)
         if answer and proof.theirs_to_choose(open_parts, goal):
             answer += "\nNothing is booked yet. Which one shall I take?"
@@ -1137,7 +1139,7 @@ class Tasker(_Base):
                 self._proofs[rule] = (True, "")
             else:
                 self._proofs[rule] = (False, "please look at it yourself")
-        return _unproven(answer, wanted), str(answer.get("result") or "").strip()
+        return _unproven(answer, wanted), proof.with_facts(str(answer.get("result") or "").strip(), said, notes) if _TELLS.search(goal) else str(answer.get("result") or "").strip()
 
     def _needs_task_ai(self, words: str, sure: bool = False) -> Any:
         """A job, but nobody here who can do it: say so, instead of guessing one click out of a long sentence."""

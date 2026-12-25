@@ -5,7 +5,7 @@ import base64, io, contextlib, sys, time, threading, http.server, subprocess, pa
 S=pathlib.Path(__file__).resolve().parent; sys.path.insert(0,str(S.parent))
 from PIL import Image, ImageDraw
 from run_python import run_python
-from skyagent import graph, apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, winapi, ocr
+from skyagent import graph, apps, aware, agent as am, config, inputs, media, screen, sight, skills, providers, taskbrain, tasker, travel, winapi, ocr
 from skyagent.winapi import Rect
 from skyagent.inputs import Control
 def refuse(*a,**k): raise AssertionError("a real input was about to be sent")
@@ -17,6 +17,14 @@ def go_online(s):  # a cloud session may add the key itself on the way
 real_online=taskbrain.TaskBrain._online
 if not ONLINE: taskbrain.TaskBrain._online=refuse
 ocr.lines=lambda *a,**k: []
+import datetime as real_time  # the made-up pages show December 2026: on the day after, "24 December" would rightly mean the next year
+class Then(real_time.datetime):
+    @classmethod
+    def now(cls,tz=None): return cls.combine(real_time.date(2026,12,20),real_time.datetime.now().time())
+class Day(real_time.date):
+    @classmethod
+    def today(cls): return cls(2026,12,20)
+tasker.datetime,tasker.date,travel.date=Then,Day,Day
 W=900001; PAGE=None; PAGE_NOTES=[]; SLOW=float(os.environ.get('SKY_SLOW','1')); tasker.MINUTES*=SLOW
 JS=r"""<script>(()=>{let focus=null;const vis=r=>r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
 const top=(e,r)=>{const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)),t=document.elementFromPoint(x,y);return t&&(e===t||e.contains(t)||t.contains(e))};

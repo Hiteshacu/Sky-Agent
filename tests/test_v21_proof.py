@@ -28,6 +28,13 @@ class Proof(unittest.TestCase):
         self.assertTrue(proof.never_done("search for a bottle", ["NOT done: that number is not on the screen"], ""))
         self.assertEqual(proof.never_done("Search for a bottle here", ['typed "bottle" into edit \'Search\''], ""), "")
 
+    def test_the_figures_are_told(self) -> None:
+        notes = ["Steel bottle: ₹349, Glass bottle: ₹199"]
+        self.assertEqual(proof.with_facts("Prices identified (Notes)", "", notes), "Prices identified (Notes)\nSteel bottle: ₹349, Glass bottle: ₹199")
+        self.assertEqual(proof.with_facts("Prices identified", "Steel ₹349, glass ₹199", notes), "Steel ₹349, glass ₹199")
+        for result, known in (("The steel one costs ₹349.", notes), ("It is open.", []), ("", notes)):
+            self.assertEqual(proof.with_facts(result, "", known), result)
+
     def test_changed_after_the_saving(self) -> None:
         page = '[7] checkbox "Monthly newsletter" (off)\n[9] text "Your changes are saved."\n[12] button "Save changes"'
         saved = ["clicked “Hindi” -> “Show pages in” is “Hindi” now", "clicked “Save changes” -> new on the screen: Your changes are saved."]

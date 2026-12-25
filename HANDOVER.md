@@ -53,7 +53,7 @@ sentence -> jobs.is_job()? -> tasker._run_job()
 
 | File | What it does | State |
 |---|---|---|
-| `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA (Nemotron 3.5 Super VL) if switched on | works with Ollama. Online: NVIDIA is reached, the model is on its list and a wrong key is reported; **no task was done with a real key yet** |
+| `skyagent/taskbrain.py` | asks the task AI: a model in Ollama on this laptop, or NVIDIA (Nemotron 3.5 Super VL) if switched on | works with Ollama. Online: NVIDIA is reached, the model is on its list and a wrong key is reported; with a real key all 28 practice tasks without pictures were done, see "Nemotron with a real key"; pictures not yet |
 | `skyagent/tasker.py` | the loop, its limits and its safety rules | works on practice pages, see the results |
 | `skyagent/jobs.py` | one clear command, or a job? | counts the parts of a sentence (actions, names, times, values); 100 sentences in `practice/phrases/jobs.txt` |
 | `skyagent/agent.py`, `aware.py`, `choices.py` | send jobs to the loop; practice questions use the task AI | done |
@@ -443,6 +443,20 @@ Changed after `c646b89`: something added to a drawing that is only the old pictu
 - `eyes.what_now`: after a click in a picture the question names that click and what was seen before, and asks first whether it worked.
 - "Click the date box, 24 December" means that day, so the calendar is worked through before the next step.
 
+**The newest runs of the same six by Qwen:** `024bad8` 4 of 6 (lockers right for the first time, one click; strict: the prices were missing in the answer; follow: time over), `ff60859` **6 of 6**.
+
+**Nemotron with a real key (25 December, free NVIDIA key, `nvidia/nemotron-3.5-super-vl-120b-a12b`, made-up pages, on Linux with the stand-in for Windows).** Three rounds of the 28 tasks that need no picture, mended in between, so the rounds are not the same version:
+
+| Round | Right | What was wrong, and what was changed |
+|---|---|---|
+| 1 | 25 of 28 | bus: "find" allowed an Enter in a form with several boxes, which has to be asked about. seats: the finished list was thrown away because "nothing is booked". stuck: solved at once, the test wanted a search (test mended) |
+| 2 | 26 of 28 | prefs: clicked "Language" again and again instead of choosing in the list that had opened. farms: one check in the middle took 81 s, time over (110 s) |
+| 3 | 27 of 28 | diary: the test was wrong, "24 December" had passed the day before (the practice pages have a fixed "today" now); right twice after that |
+
+Also seen, in a single run of prefs, and the worst of all: **"saved" was said and not true.** It had saved, switched the newsletter off after that, and the old "Your changes are saved." was still there. Now `proof.changed_after_saving` finds that without the AI; right 4 times of 4 since. Office tasks 17 of 17 (only 3 of them ask the AI), one Python program right. A step takes about 2 s, a check with thinking 10 to 80 s, a task 1 to 110 s. **lockers** (picture): not possible, the service refused all pictures; Sky says so after two tries.
+
+What the program does itself since then: `proof.changed_after_saving`, `proof.with_facts` (an answer never loses the figures that were noted), `proof.theirs_to_choose` ("suggest" means the user chooses, nothing is booked), `tasker._new_list` and `_in_the_list` (a click opened a list: how to choose in it, and at once if the option was named already), and no question to the AI about what is surely not done yet.
+
 Blender on GitHub's PC: its window ended itself in up to 5 of 8 designs, with code 0x80070057. Likely cause: Mesa, which draws there instead of a graphics card, tries Direct3D 12 first. With `GALLIUM_DRIVER=llvmpipe` in the workflow: 8 of 8 in the first run. That is one run; it had been 8 of 8 by luck before.
 
 
@@ -627,7 +641,7 @@ Second, with your own sign-in: "ask Claude what is rain", "read the answer", "st
 
 Can be done from the phone (code, checked by the workflow):
 
-1. When the owner wants the online way again: **run all practice tasks with Nemotron**, as soon as there is a key: `SKY_ONLINE=1 bash practice/on_linux/tests.sh practice/run_tasks.py mail coder seats bus recipes inbox shop diary cinema form prefs quiz`. In a cloud session, save the key as a network secret for `integrate.api.nvidia.com` in the environment `sky-agent`. Look at the time of a step, at error 429 (too many requests) and at whether thinking first makes answers better.
+1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
 2. Pictures are sent now when needed (`eyes.py`), but only made-up answers and Qwen were behind it. With a real key: `python practice/check_pages.py lockers` has the made-up ones, `SKY_ONLINE=claude python practice/run_tasks.py lockers farms` the real AI. Look whether it hits small things.
 3. Speed, still open: faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.

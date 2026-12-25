@@ -97,6 +97,21 @@ def only_said(part: str, steps: Sequence[str]) -> bool:
     return bool(_HANDS.match(part)) and not any(not s.startswith(_NOT_A_STEP) for s in steps)
 
 
+_FIGURE = re.compile(r"\d+(?:[.,:]\d+)*")
+_NO_FACT = ("Free to choose on", "The list on an earlier page", "Answers handed in", "Calculated by")
+
+
+def with_facts(result: str, said: str, notes: Sequence[str]) -> str:
+    """"Prices identified (notes)" is no answer to "tell me the prices": then the AI's own words before the check, or what was noted, is told."""
+    read = [n for n in notes if not n.startswith(_NO_FACT) and _FIGURE.search(n)]
+    known = {f for n in read for f in _FIGURE.findall(n)}
+    if not result or not known or known & set(_FIGURE.findall(result)):
+        return result
+    if known & set(_FIGURE.findall(said)):
+        return said.strip()
+    return "\n".join([result, *(n[:200] for n in read[-6:])])
+
+
 _SUGGESTS = re.compile(r"\b(?:suggest|recommend|advise)\b", re.IGNORECASE)
 _TAKES = re.compile(rf"{_BEGIN}(?:book|reserve|buy|order|get|take)\b", re.IGNORECASE)
 
