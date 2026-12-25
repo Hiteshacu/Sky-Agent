@@ -35,7 +35,9 @@ _no_form: set[str] = set()  # models that do not take the form of the answer as 
 _says_no: dict[str, int] = {}  # how many of the extras a model refused, so that each is offered only once
 _FAMILIES = re.compile(r"^(?:qwen3\.5|qwen3\.8|qwen3-vl|gemma4|ministral|gpt-oss)", re.IGNORECASE)
 _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step too often
-AGAIN = (1.0, 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 15.0)  # seconds until a service that has too much to do is asked again; a free one often says no and a second later yes
+# Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
+# chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
+AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
