@@ -1,6 +1,7 @@
 """What was mended after somebody else's sentences had been tried on Sky (practice/other_words.py), and forms that were not finished."""
 
 import unittest
+from unittest import mock
 
 from skyagent import meant, onpage, onsite, proof
 
@@ -23,6 +24,22 @@ class ReadAsMeant(unittest.TestCase):
         self.assertEqual("chess", (o := onpage.read("search for videos about chess")) and o.args["q"])
         self.assertIsNone(onpage.read("search the web for lamps"))
         self.assertEqual("views", (o := onsite.read("which post has the most views")) and o.args["what"])
+
+    def test_back_to_a_place_and_back_by_a_while(self) -> None:
+        for said, do, args in (("jump back to two minutes and thirty seconds", "goto", {"at": 150.0}), ("go back two minutes", "seek", {"by": -120.0}), ("go back 10 seconds", "seek", {"by": -10.0})):
+            order = onpage.read(said)
+            self.assertEqual((do, args), (order and order.do, order and order.args), said)
+        for said in ("like Goat School's latest post", "like that post from Goat School", "follow Goat School's account", "like Goat School's post"):
+            self.assertEqual("Goat School", (o := onsite.read(said)) and o.args["name"], said)
+
+    def test_numbers_stay_as_they_were_said(self) -> None:
+        said = meant.Meant._was_said
+        self.assertFalse(said("go forward 5 seconds", "jump to the video that comes right after this one"))
+        self.assertFalse(said("set the quality to 720p", "I need it in sharp 1080p"))
+        self.assertTrue(said("go to 2:30", "take me to two minutes and thirty seconds"))
+        self.assertTrue(said("go back 15 seconds", "I missed that bit"))
+        self.assertFalse(meant.a_longer_task("remove that offer, I don't want to sign up for the list", ["close the pop-up"]))
+        self.assertTrue(meant.a_longer_task("sign up for the list", ["press Join"]))
 
     def test_nothing_is_added_that_nobody_said(self) -> None:
         said = meant.Meant._was_said
@@ -65,6 +82,19 @@ class ReadAsMeant(unittest.TestCase):
         self.assertTrue(pressed("press Notifications", "let me see the bell thing"))
         self.assertFalse(pressed("accept all", "buy this lamp for me"))
         self.assertFalse(pressed("share this page", "please post that"))
+
+
+    def test_a_sentence_never_starts_itself_again(self) -> None:
+        """The page had a control for sorting, but not the choice that was wanted: the same sentence was begun again without end."""
+        doer = mock.Mock(_means=("put the shiny ones first", ("sort by shine",)), _not_for_page="")
+        self.assertTrue(meant.Meant.is_for_page(doer, "put the shiny ones first"))
+        doer._not_for_page = "put the shiny ones first"
+        self.assertFalse(meant.Meant.is_for_page(doer, "put the shiny ones first"))
+        doer._parts.return_value, doer._made_of_a_wish.return_value = ["sort by shine"], True
+        doer._page_way.return_value = mock.Mock(side_effect=onpage.NotHere)
+        result = onpage.OnPage._on_page(doer, "put the shiny ones first", mock.Mock(), [])
+        self.assertFalse(result.success)
+        self.assertIn("I do not see one on this page", result.summary)
 
 
 class Forms(unittest.TestCase):

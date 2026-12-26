@@ -42,7 +42,9 @@ def fair(said,check):  # the author made up a title that is nowhere on the page:
     return (lambda l,r: check(l,r) or not l and re.search(r"does(?: not|n.t)|not (?:say|about|on)",r.summary)) if made else check
 def again(self,said,*a,**k):  # one line of the talk: in the other words, and if that went wrong, plainly
     if running or not PLAN: return ran(self,said,*a,**k)
-    plain,other,check=PLAN.pop(0); check=fair(other,check) if other else check; HEARD.clear()
+    plain,other,check=PLAN.pop(0); check=fair(other,check) if other else check
+    if other and plain in ("read the comments","read the reviews") and SHOWS.search(other): check=(lambda c: lambda l,r: c(l,r) or "here are the" in r.summary.lower())(check)
+    HEARD.clear()
     faulthandler.dump_traceback_later(60)  # one that hangs shows where
     TALK[:]=[check]; n=len(R); ran(self,other or plain,*a,**k); ok=R[n]
     if other: C.append(ok)
@@ -52,6 +54,8 @@ def again(self,said,*a,**k):  # one line of the talk: in the other words, and if
     return am.RunResult("",True)
 LOOSER={"search chess":has("^search .*chess"),"search for lemon rice on YouTube":has("^search .*lemon rice"),"search for lamps":has("^search .*lamp"),  # "chess lessons" is as good
  "copy the link of this page":lambda l,r: r.success and ("copied" in r.summary.lower() or "leafbook.example" in r.summary.lower())}
+LOOSER["make the quantity 3"]=lambda l,r: "quantity 3" in l or any(x.startswith("cart ") and " x3 " in x for x in l)  # "add three lamps to my cart" does both
+SHOWS=re.compile(r"\b(?:show|see|take me|scroll|go)\b",re.IGNORECASE)  # "show me the comments": to be there is what was asked for
 lines=[(w,LOOSER.get(w,c)) for w,c in lines]
 PLAN=[(w,words.get(w,[None,None])[way] if w in words and w not in [x for x,_ in lines[:i]] else None,c) for i,(w,c) in enumerate(lines)]
 A.run=again; print("==",talk,way,flush=True)

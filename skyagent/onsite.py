@@ -14,7 +14,7 @@ from typing import Any
 from . import browse, inputs, media, names, onpage, providers, screen, taskbrain
 from .fields import is_address
 from .groq import GroqError
-from .onpage import NotHere, Order, _bare, _c, _digits, _full, _inside, browser, control, likeness, rows
+from .onpage import NotHere, Order, _bare, _c, in_figures, _full, _inside, browser, control, likeness, rows
 from .safety import Unverified
 from .screen import Element, Observation
 
@@ -31,12 +31,13 @@ _MOST = {  # what is said -> what is compared, and whether more is meant
 _SUPER = "|".join(_MOST)
 _NOUN = {"length": "length", "views": "views", "price": "price", "rating": "rating", "age": "age", "discount": "discount"}
 _BEST_ONE = _c(rf"(?:open|click|play|watch|select|choose|pick|show(?: me)?|go to|take|put on)(?: on)? (?:the )?(?:{_THING} with (?:the )?)?(?P<most>{_SUPER})(?: {_THING})?{_OF_THESE}")
-_WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)? (?:is|are|has|have|was|costs|got)(?: the)? (?P<most>{_SUPER}|least|most|lowest|highest)(?: {_THING}| views| likes| plays| price| rating| stars)?{_OF_THESE}")
+_WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)? (?:is|are|has|have|was|costs|got)(?: the)? (?P<most>{_SUPER}|least|most|lowest|highest)(?: {_THING}| views| likes| plays| price| rating| stars)?{_OF_THESE}"
+            rf"|(?:tell me )?(?:which is )?(?:the )?{_THING} with the (?P<most2>{_SUPER}){_OF_THESE}")
 _ORDINAL = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
 _NTH = rf"(?P<nth>{'|'.join(_ORDINAL)}|last|\d+(?:st|nd|rd|th))"
 
-_NEXT_PAGE = _c(r"(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:load|show|see|view)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
-_PAGE_NO = _c(r"(?:(?:go to|open|show(?: me)?|take me to|jump to) )?(?:the )?(?:results? )?page (?:number |no\.? )?(?P<n>\d+)|(?:(?:go to|open) )?(?:the )?" + _NTH + r" page")
+_NEXT_PAGE = _c(r"(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:(?:load|show|see|view|bring up|get)(?: me)? )?(?:the )?older (?:ones|posts?|results?|messages|entries|comments?)|(?:load|show|see|view|bring up|get)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
+_PAGE_NO = _c(r"(?:(?:go to|go back to|get back to|(?:take|bring) me back to|back to|return to|open|show(?: me)?|take me to|jump to) )?(?:the )?(?:results? )?page (?:number |no\.? )?(?P<n>\d+)(?: (?:back|again))?|(?:(?:go to|open) )?(?:the )?" + _NTH + r" page")
 _COOKIES = _c(r"(?P<no>reject|decline|refuse|deny|no to|say no to|block|don'?t accept|do not accept)?(?P<yes>accept|allow|agree(?: to| with)?|say yes to|ok)? ?(?:all |all the |the |these |those |only (?:the )?necessary )*cookies?(?: (?:banner|message|notice|pop-?up))?")
 _POPUP = _c(r"(?:close|dismiss|hide|remove|get rid of|shut|cancel|exit)(?: (?:the|this|that|these|all))?(?: (?:pop[ -]?up|cookies?|subscription|sign ?up|newsletter|login|log ?in|offer|promo\w*|annoying))* ?(?P<what>pop[ -]?ups?|banners?|dialog(?: box)?|overlay|message|notice|cookies?|newsletter|box on the page|window on the page|thing in front)")
 _CART = r"(?:cart|basket|bag|trolley|shopping (?:cart|bag|basket|list))"
@@ -63,13 +64,24 @@ def _nth(word: str) -> int:
     return -1 if low == "last" else _ORDINAL.get(low) or int(re.sub(r"\D", "", low))
 
 
+_ITS_PLACE = r"(?:post|photo|video|page|channel|picture|reel|account|profile|comment|story|one)"
+
+
+def whose(name: str) -> str:
+    """"Goat School's latest post", "that post from Goat School", "Goat School's account": Goat School."""
+    if m := re.fullmatch(rf"(?:the |that |this )?(?:(?:latest|newest|last|new|recent|most recent) )?{_ITS_PLACE} (?:from|by|of) (?!the\b|my\b|this\b)(?P<who>.+)", name, re.IGNORECASE):
+        return m["who"]
+    m = re.fullmatch(rf"(?P<who>.+?)['’]s?(?: (?:very )?(?:latest|newest|last|new|recent|most recent))?(?: {_ITS_PLACE})?", name, re.IGNORECASE)
+    return m["who"] if m else name
+
+
 def _compared(words: str) -> tuple[str, bool]:
     return next((what for pattern, what in _MOST.items() if re.fullmatch(pattern, words, re.IGNORECASE)), ("", True))
 
 
 def read(text: str) -> Order | None:
     """What such a sentence orders, from its words alone."""
-    t = _digits(_bare(text))
+    t = in_figures(_bare(text))
     if not t or len(t) > 160:
         return None
 
@@ -80,7 +92,7 @@ def read(text: str) -> Order | None:
         what, more = _compared(m["most"])
         return order("best", what=what, more=more, open=True) if what else None
     if m := _WHICH.fullmatch(t):
-        said = m["most"].lower()
+        said = (m["most"] or m["most2"]).lower()
         what, more = _compared(said)
         if not what:
             what = next((w for w, words in (("views", r"\b(?:views?|likes|plays|streams)\b"), ("price", r"\bprice|\bcost"), ("rating", r"\brat(?:ing|ed)|\breviews|\bstars"), ("length", r"\blength|\bduration")) if re.search(words, t, re.IGNORECASE)), "")
@@ -111,6 +123,8 @@ def read(text: str) -> Order | None:
         return order("mark" if what != "share" else "share", what=what, on=True, nth=_nth(m["nth"]))
     if m := re.fullmatch(r"(?P<w>like|follow|save|bookmark) the (?!video|this|same|one\b)(?P<name>[\w.&' -]{3,40}?)(?:'s)? (?:post|photo|picture|reel|page|channel)", t, re.IGNORECASE):
         return order("mark", what={"bookmark": "save"}.get(m["w"].lower(), m["w"].lower()), on=True, name=m["name"])
+    if (m := re.fullmatch(r"(?P<w>like|follow|save|bookmark) (?P<x>.{3,60})", t, re.IGNORECASE)) and (who := whose(m["x"])) != m["x"]:
+        return order("mark", what={"bookmark": "save"}.get(m["w"].lower(), m["w"].lower()), on=True, name=who)
     if (m := _MARK_OF.fullmatch(t)) and not re.match(r"(?:it|this|that|the|them|my|up|him|her|me|all|a|an|to|as|in|on)\b", m["name"], re.IGNORECASE):
         return order("mark", what={"bookmark": "save", "subscribe to": "follow"}.get(m["w"].lower(), m["w"].lower()), on=not m["un"], name=m["name"])
     if m := _READ_PART.fullmatch(t):

@@ -380,6 +380,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         started = time.monotonic()
         if not self._in_run:
             self._run_before, self._run_began, self._in_run = self._run_began, started, True
+            self._not_for_page = ""  # that was said of another page, or of this one a while ago
         steps: list[str] = []
         self.mode = mode if mode in modes.NAMES else self.settings.mode if self.settings.mode in modes.NAMES else modes.DRIVE
         self._changes = []

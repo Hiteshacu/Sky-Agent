@@ -59,7 +59,7 @@ _ONE_OF = re.compile(rf" (?:point|and (?:a )?half|x\b|times|percent|{_UNIT}\b)",
 _ORDINAL = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b(?! \d)", re.IGNORECASE)
 
 
-def _digits(text: str) -> str:
+def in_figures(text: str) -> str:
     """"One point five" is 1.5 and "thirty five" is 35; other words stay as they are."""
     def number(m: re.Match[str]) -> str:
         if m[0].lower() == "one" and not _ONE_OF.match(text, m.end()):
@@ -160,7 +160,7 @@ def _onoff(m: re.Match[str]) -> bool | None:
 
 def read(text: str) -> Order | None:
     """What such a sentence orders, from its words alone. None: it is something else."""
-    t = _digits(_bare(text))
+    t = in_figures(_bare(text))
     if not t or len(t) > 160:
         return None
     if _SKIP_AD.fullmatch(t):
@@ -169,7 +169,7 @@ def read(text: str) -> Order | None:
         return Order("ad", {"said": False})
     if m := _SKIP_PART.fullmatch(t):
         return Order("part", {"name": m[1].lower()})
-    if m := _SEEK.fullmatch(t):
+    if (m := _SEEK.fullmatch(t)) and not re.search(r"\b(?:back|backwards?|forwards?|ahead|go|jump|skip|move) to (?:the )?\d", t, re.IGNORECASE):  # "back to 2 minutes 30" is a place, "back 10 seconds" a way
         way = (m["way"] or m["way2"] or m["way3"] or "").lower()
         verb = (m["verb"] or "").lower()
         if way or verb not in ("go", "play", "move", "seek") and not verb.startswith(("take", "bring", "wind")):
@@ -476,6 +476,8 @@ class OnPage(_Base):
             self._moved_at = time.monotonic()
         if not done:
             self._not_for_page = task
+            if self._made_of_a_wish(task):  # it is about this page, so nothing else can be meant
+                return RunResult(f"I looked for a way to “{parts[0][:60]}”, but I do not see one on this page.", False, steps)
             return None
         said = "; ".join(done)
         return RunResult(said[:1].upper() + said[1:] + ".", True, steps)
@@ -1086,8 +1088,7 @@ class OnPage(_Base):
     def _choice(self, by: str, o: Observation) -> Element | None:
         """The control for "price: low to high", "view count", "under 500"."""
         best: tuple[float, Element] | None = None
-        words = re.sub(r"\b(?:cheapest|lowest price|low price)\b", "price low to high", by, flags=re.IGNORECASE)
-        words = re.sub(r"\b(?:most expensive|highest price|high price|dearest)\b", "price high to low", words, flags=re.IGNORECASE)
+        words = "price low to high" if re.search(r"\b(?:cheapest|lowest price|low price|cheap ones)\b", by, re.IGNORECASE) else "price high to low" if re.search(r"\b(?:most expensive|highest price|high price|dearest)\b", by, re.IGNORECASE) else by
         words = re.sub(r"\b(?:most (?:viewed|watched)|views)\b", "view count", words, flags=re.IGNORECASE)
         words = re.sub(r"\b(?:best|top|highest)[ -]?(?:rated|ratings?|reviewed|reviews|stars)\b", "rating", words, flags=re.IGNORECASE)
         words = re.sub(r"(rating|reviews?|stars|views?|view count|newest),? (?:highest|best|top|most|high to low|from (?:the )?(?:best|highest|top)(?: down)?)$", r"\1", words, flags=re.IGNORECASE)

@@ -835,7 +835,7 @@ class Aware(Writing, _Base):
     def _what_i_see(self, task: str) -> str | None:
         """"What do you see?", "is Chrome open?", "which buttons are here?": answered from the screen, not made up."""
         asked = sight.question(task)
-        if asked is None:
+        if asked is None or asked.name and re.search(r"[.!?;]\s|, ", asked.name):  # "find me the contact page? I need their address": two sentences are no name
             return None
         windows = self._windows()
         front = self.host.target_window() or winapi.root_window(winapi.foreground_window())
