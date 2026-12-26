@@ -33,6 +33,25 @@ class ReadAsMeant(unittest.TestCase):
         for said in ("like Goat School's latest post", "like that post from Goat School", "follow Goat School's account", "like Goat School's post"):
             self.assertEqual("Goat School", (o := onsite.read(said)) and o.args["name"], said)
 
+    def test_only_the_quantity_is_set_and_nothing_is_bought(self) -> None:
+        said = "I need to buy three of these lamps, so make sure the quantity is three"
+        self.assertFalse(meant.a_longer_task(said, ["set the quantity to 3"]))
+        self.assertTrue(meant.a_longer_task(said, ["add it to the cart"]))
+        self.assertTrue(meant.a_longer_task("set the quantity to three and pay", ["set the quantity to 3"]))
+
+    def test_what_nobody_said_is_not_done(self) -> None:
+        said = meant.Meant._was_said
+        for line, text, right in (("sort by rating", "sort these by how popular they are", False), ("sort by rating", "put the best rated on top", True), ("show only 4 stars and up", "top-rated lamps first", False),
+                                  ("show only 4 stars and up", "at least four stars please", True), ("show only Tiny night lamp", "just the Maple Leaf lamps", False), ("scroll down", "I am at the very end and want the older ones", False),
+                                  ("press Profile", "I need the writer's name for the byline", False), ("press Profile", "the page with my details", True), ("close the pop-up", "no tracking cookies, get rid of that prompt", False)):
+            self.assertEqual(right, said(line, text), (line, text))
+
+    def test_the_first_one_is_no_filter(self) -> None:
+        for name, right in (("4 stars & up", True), ("Under ₹500", True), ("Clay lamp", False), ("Tiny night lamp", False), ("Salt and pepper", False)):
+            self.assertEqual(right, bool(onsite.A_FILTER.fullmatch(name)), name)
+        for said, do in (("open the first result", None), ("first page", "turn"), ("next results", "turn"), ("show me the rest of the post", "unfold"), ("is that all, or are there more", "turn"), ("turn the page", "turn")):
+            self.assertEqual(do, (o := onsite.read(said)) and o.do, said)
+
     def test_a_number_the_page_does_not_know_is_typed_in(self) -> None:
         def page(words: str, value: str = "") -> screen.Observation:
             box = screen.Element(1, "edit", "Tracking number", Rect(300, 300, 600, 330), value=value, editable=True)

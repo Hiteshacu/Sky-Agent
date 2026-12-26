@@ -596,6 +596,15 @@ class Aware(Writing, _Base):
                 context.observation = self._observe()
                 found = media.found(context.observation) if films else items(context.observation, what)
             found = found or [e for e in items(context.observation, what) if not media._NO_TITLE.fullmatch(e.name)]
+            if not films and what in ("", "product", "item", "result", "article", "thing", "deal", "offer") and context.observation.window.process in screen.BROWSER_PROCESSES:
+                from . import onsite
+
+                listed = onsite.entries(context.observation)
+                sold = onsite.numbers(context.observation, listed, "price")
+                if len(goods := [e for e in listed if e.name in sold and not onsite.A_FILTER.fullmatch(e.name)]) >= 3:
+                    found = goods  # a shop: the first one is the first thing with a price, and not a filter beside the list
+                else:
+                    found = [e for e in found if not onsite.A_FILTER.fullmatch(e.name)] or found
             if 0 < len(found) < n <= 40 and context.observation.window.process in screen.BROWSER_PROCESSES:
                 return self._nth_further_down(found, what, n, context, control)
         if len(found) < abs(n):

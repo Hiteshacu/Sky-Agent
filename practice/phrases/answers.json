@@ -40,7 +40,8 @@
   ["turn on subtitles", "Can you get the transcript for this video? I need to read what they're saying.", {"wish": "show the transcript of this video", "about_this_page": true}],
   ["normal speed", "Could you reset the playback speed to default? It's running way too fast right now.", {"wish": "set the speed to 1", "about_this_page": true, "orders": ["set the speed to 1"], "that_is_all": true}],
   ["open my subscriptions", "Let me see my subscriptions page – I want to check what channels I follow.", {"wish": "Let me see my subscriptions page – I want to check what channels I follow.", "about_this_page": true, "orders": ["open the second one"], "that_is_all": true}],
-  ["sort by view count", "Can you sort these by how popular they are?", {"wish": "sort the results by popularity", "about_this_page": true, "orders": ["sort by rating"], "that_is_all": true}]
+  ["sort by view count", "Can you sort these by how popular they are?", {"wish": "sort the results by popularity", "about_this_page": true, "orders": ["sort by rating"], "that_is_all": true}],
+  ["go to the home page", "Take me back to the main page of the video site, where everything starts.", null]
  ],
  "shop": [
   ["which one is the cheapest", "Without opening a single product, tell me the one with the lowest price out of all these.", {"wish": "the one with the lowest price out of all these", "about_this_page": true, "orders": ["search for <₹199>"], "that_is_all": true}],
@@ -81,7 +82,14 @@
   ["show my orders", "I want to see my previous orders from this shop—can you pull that up?", {"wish": "see my previous orders from this shop", "about_this_page": true, "orders": ["open the second result"]}],
   ["make the quantity 3", "I'm ordering three of these lamps, so the quantity should be 3.", {"wish": "order three of these lamps", "about_this_page": true, "orders": ["set the quantity to 3"], "that_is_all": true}],
   ["go to the cart", "Hey, can you open my cart so I can see what I've got in there?", {"wish": "open my cart", "about_this_page": true, "orders": ["open the second one"], "that_is_all": true}],
-  ["take me to the contact page", "How do I get to the shop? I need its contact page so I can see the address and phone number.", {"wish": "get to the shop", "that_is_all": true}]
+  ["take me to the contact page", "How do I get to the shop? I need its contact page so I can see the address and phone number.", {"wish": "get to the shop", "that_is_all": true}],
+  ["reject the cookies", "No thanks, I don't want any tracking cookies, just get rid of that prompt.", {"wish": "reject cookies and close the pop-up", "about_this_page": true, "orders": ["reject the cookies", "close the pop-up"], "that_is_all": true}],
+  ["close this pop up", "Please stop offering me 10% off with my email — I don't want that newsletter, just make it disappear.", {"wish": "make the newsletter offer disappear", "about_this_page": true, "orders": ["reject the cookies"], "that_is_all": true}],
+  ["read the reviews", "Could you show me the reviews from people who bought this lamp?", {"wish": "show the reviews", "about_this_page": true, "orders": ["show the reviews"], "that_is_all": true}],
+  ["search for lamps", "Can you show me all the lamps you have? I need to find one for my living room.", {"wish": "show all lamps", "about_this_page": true, "orders": ["load more"]}],
+  ["sort by price low to high", "Show me the cheapest lamps at the top of the list, please.", {"wish": "the cheapest lamps at the top of the list", "about_this_page": true, "orders": ["search for <words>", "open the cheapest one"], "that_is_all": true}],
+  ["choose size medium", "There are sizes S, M, L and XL—pick the M one for me.", {"wish": "pick the M one for me", "about_this_page": true, "orders": ["choose size M"], "that_is_all": true}],
+  ["make the quantity 3", "I need to buy three of these lamps, so make sure the quantity is 3.", {"wish": "buy three of these lamps", "about_this_page": true, "orders": ["set the quantity to 3"], "that_is_all": true}]
  ],
  "article": [
   ["who wrote this article", "Who wrote 'River Levels Hit Record High'? I need the byline.", {"wish": "find the author of River Levels Hit Record High", "that_is_all": true}],
@@ -97,7 +105,9 @@
   ["who wrote this article", "I need the writer's name for the byline credit. Do you know who it is?", {"wish": "the writer's name for the byline credit", "about_this_page": true, "orders": ["press Profile"], "that_is_all": true}],
   ["when was this published", "Could you find out what day this piece was published?", {"wish": "find out what day this piece was published", "about_this_page": true, "orders": ["search for \"14 March 2026\""], "that_is_all": true}],
   ["who wrote this article", "I need the writer's name for the byline - could you look it up?", {"wish": "the writer's name for the byline", "about_this_page": true, "orders": ["open the Profile"], "that_is_all": true}],
-  ["how much does the repair cost on this page", "Can you find the repair cost for the bridge project mentioned here?", null]
+  ["how much does the repair cost on this page", "Can you find the repair cost for the bridge project mentioned here?", null],
+  ["when was this published", "I'm looking for the article's release date", null],
+  ["read the comments", "I need to scroll down and read all the replies below the news story.", {"wish": "scroll down and read all the replies below the news story", "about_this_page": true, "orders": ["scroll down"], "that_is_all": true}]
  ],
  "feed": [
   ["save the first post", "Keep the very first post here somewhere so I can come back to it.", {"wish": "save the first post", "about_this_page": true, "orders": ["save this"], "that_is_all": true}],
@@ -122,6 +132,7 @@
   ["which post has the most likes", "I need the post with the highest like count, just give me the number please.", {"wish": "the post with the highest like count", "about_this_page": true, "orders": ["which one is the best rated"], "that_is_all": true}],
   ["save the first post", "I need to save that opening post for later reading.", {"wish": "save the opening post for later reading", "about_this_page": true, "orders": ["save this"], "that_is_all": true}],
   ["see more", "Show me all of that post that's only showing a few words please.", {"wish": "see the full text of the post", "about_this_page": true, "orders": ["press See more"], "that_is_all": true}],
-  ["open messages", "Is there a new DM? I swear I saw a little envelope icon somewhere.", {"wish": "Is there a new DM?", "about_this_page": true, "orders": ["go to Profile"]}]
+  ["open messages", "Is there a new DM? I swear I saw a little envelope icon somewhere.", {"wish": "Is there a new DM?", "about_this_page": true, "orders": ["go to Profile"]}],
+  ["load more posts", "Hey, can you scroll further down these posts? I'm at the very end and want to see the older ones.", {"wish": "scroll down", "about_this_page": true, "orders": ["scroll down"], "that_is_all": true}]
  ]
 }

@@ -36,7 +36,7 @@ _WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)?
 _ORDINAL = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
 _NTH = rf"(?P<nth>{'|'.join(_ORDINAL)}|last|\d+(?:st|nd|rd|th))"
 
-_NEXT_PAGE = _c(r"(?:turn|flip) (?:the |over the )page|(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:(?:load|show|see|view|bring up|get)(?: me)? )?(?:the )?older (?:ones|posts?|results?|messages|entries|comments?)|(?:load|show|see|view|bring up|get)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
+_NEXT_PAGE = _c(r"(?:turn|flip) (?:the |over the )page|(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|(?<!first )(?<!last )results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:(?:load|show|see|view|bring up|get)(?: me)? )?(?:the )?older (?:ones|posts?|results?|messages|entries|comments?)|(?:load|show|see|view|bring up|get)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
 _PAGE_NO = _c(r"(?:(?:go to|go back to|get back to|(?:take|bring) me back to|back to|return to|open|show(?: me)?|take me to|jump to) )?(?:the )?(?:results? )?page (?:number |no\.? )?(?P<n>\d+)(?: (?:back|again))?|(?:(?:go to|open) )?(?:the )?" + _NTH + r" page")
 _COOKIES = _c(r"(?P<no>reject|decline|refuse|deny|no to|say no to|block|don'?t accept|do not accept)?(?P<yes>accept|allow|agree(?: to| with)?|say yes to|ok)? ?(?:all |all the |the |these |those |only (?:the )?necessary )*cookies?(?: (?:banner|message|notice|pop-?up))?")
 _POPUP = _c(r"(?:close|dismiss|hide|remove|get rid of|shut|cancel|exit)(?: (?:the|this|that|these|all))?(?: (?:pop[ -]?up|cookies?|subscription|sign ?up|newsletter|login|log ?in|offer|promo\w*|annoying))* ?(?P<what>pop[ -]?ups?|banners?|dialog(?: box)?|overlay|message|notice|cookies?|newsletter|box on the page|window on the page|thing in front)")
@@ -233,6 +233,9 @@ def numbers(o: Observation, found: list[Element], what: str) -> dict[str, tuple[
 _NO_ENTRY = re.compile(r"\W*(?:home|menu|cart|basket|sign ?in|log ?in|next|previous|page \d+|\d+|add to .*|like|share|save|follow|reply|comments?|more|see more|show more|sort.*|filter.*|help|contact.*|about.*|privacy.*|terms.*)\W*", re.IGNORECASE)
 
 
+A_FILTER = re.compile(r"\W*(?:\d(?:\.\d)? (?:stars?|★)(?: (?:&|and) (?:up|above|more))?|(?:under|over|above|below|up to|from) \D{0,3}\d[\d.,]*|.{1,20} (?:&|and) (?:up|above)|clear (?:all|filters?)|in stock|\d+ ?% off or more)\W*", re.IGNORECASE)  # "4 stars & up" is no thing of the list
+
+
 def _cards(o: Observation) -> list[Element]:
     """A list whose names are no links: beside each of its buttons ("Add to basket", "Book") stands a name."""
     buttons = [e for e in o.elements if e.kind in ("button", "link") and _inside(e, o)]
@@ -263,7 +266,7 @@ def entries(o: Observation) -> list[Element]:
     widest = max((r.width for r in boxes), default=o.window_rect.width)
     from .aware import items
 
-    listed = [e for e in rows(o, True) if e.kind == "link" and not _NO_ENTRY.fullmatch(e.name) and not in_a_bar(e) and e.rect.width < 0.9 * widest]
+    listed = [e for e in rows(o, True) if e.kind == "link" and not _NO_ENTRY.fullmatch(e.name) and not A_FILTER.fullmatch(e.name) and not in_a_bar(e) and e.rect.width < 0.9 * widest]
     main = items(o, "result")
     if len(listed) < 2 and len(cards := _cards(o)) > 1:
         return cards
