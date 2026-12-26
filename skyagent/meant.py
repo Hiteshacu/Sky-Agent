@@ -127,6 +127,9 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+", onpage.in_figures(text))) | set(re.findall(r"\d+", text)) | {str(n) for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1) if re.search(rf"\b{w}\b", text, re.IGNORECASE)}
 
 
+_HANDS_ON = re.compile(rf"{_CLAUSE}(?:fill|type|enter|write|upload|attach|post|publish|submit|send|run|fix|solve|correct|reply|answer (?:all|each|every|the questions?))\b(?! (?:me back|it back))", re.IGNORECASE)  # work with something of theirs: never made into one press on a guess
+
+
 def work_in(text: str) -> set[str]:
     """What kinds of work this sentence asks for: "put milk in the basket and tell me the total" is two, and no single order does that."""
     return {kind for kind, verbs in _WORK.items() if re.search(rf"{_CLAUSE}(?:{verbs})\b", text, re.IGNORECASE)}
@@ -139,7 +142,7 @@ def a_longer_task(text: str, orders: Sequence[str]) -> bool:
     if orders and all(re.match(r"set (?:the )?quantity to \w+$", o, re.IGNORECASE) for o in orders) and re.search(r"\b(?:quantity|number|how many|count)\b", text, re.IGNORECASE) and not re.search(r"\b(?:pay|check ?out|place|book|send|apply)\b", text, re.IGNORECASE):
         return False  # "I need to buy three, so make sure the quantity says three": that much is done, and nothing is bought
     text = _NOT_WANTED.sub(" ", re.sub(r"(?<!\w)['‘“\"][^'’”\"]{4,}['’”\"]?", " ", text))  # what is only quoted is no order either
-    if _BIG.search(text):
+    if _BIG.search(text) or re.search(rf"{_CLAUSE}fill (?:in|out|up)\b", text, re.IGNORECASE) or re.search(r"\b(?:each|every|one by one|until)\b", text, re.IGNORECASE) and work_in(text):
         return True
     if any(m[0].lower() not in " ".join(orders).lower() for m in _DETAILS.finditer(text)) and not all(o.startswith("answer") for o in orders):
         return True
@@ -161,7 +164,7 @@ def to_be_typed(text: str, o: Observation) -> bool:
 def _a_way_to(name: str, text: str) -> bool:
     """May this be pressed though the user did not name it? "Show me the bell thing" - "Notifications" leads somewhere, and that is all it
     does. What hands in, deletes, pays or signs must have been said, and then it is a task and no single press."""
-    if onpage.OTHERS_SEE.search(name) or re.search(r"\b(?:submit|save|send|confirm|cancel|close account|continue|next|place|book|apply|accept|agree|empty|clear|reset)\b", name, re.IGNORECASE):
+    if onpage.OTHERS_SEE.search(name) or re.search(r"\b(?:submit|save|send|confirm|cancel|close account|continue|next|place|book|apply|accept|agree|empty|clear|reset|create|post|publish|upload|run)\b", name, re.IGNORECASE):
         said = {w[:5] for w in names.plain(text).split()}
         return all(w[:5] in said for w in names.plain(name).split() if len(w) > 3)
     return True
@@ -301,7 +304,7 @@ class Meant(onsite.OnSite):
             self._simple_wish = True
             return (line,)
         first = self._asked_once(text, control)
-        if self._no_answer == text and len(text.split()) <= 30 and not a_longer_task(text, [""]):  # the service is slow: what can be told without it is done
+        if self._no_answer == text and len(text.split()) <= 30 and not a_longer_task(text, [""]) and not _HANDS_ON.search(text):  # the service is slow: what can be told without it is done
             o = self._observe()
             if not to_be_typed(text, o) and (found := self._everyday(text, o, True) or (f"answer: {text}" if _ASKS.search(text) and _A_TEXT.search(text) else "")):
                 self._no_answer = ""
@@ -310,7 +313,7 @@ class Meant(onsite.OnSite):
             return first
         about, given = self._told
         o = self._observe()
-        if a_longer_task(text, [""]) or len(text.split()) > 40 or to_be_typed(text, o):
+        if a_longer_task(text, [""]) or _HANDS_ON.search(text) or len(text.split()) > 40 or to_be_typed(text, o):
             return first
         if everyday := self._everyday(text, o, about):
             self._simple_wish = True
@@ -369,7 +372,7 @@ class Meant(onsite.OnSite):
         given = answer.get("orders") or []
         self._told = bool(answer.get("about_this_page")), [str(x) for x in given[:6]] if isinstance(given, list) else []
         asks = bool(_ASKS.search(text)) and not _A_REQUEST.match(text) and not _ASKED_TO_DO.search(text)
-        done = bool(answer.get("that_is_all")) or bool(given) and answer.get("about_this_page") is True and len(work_in(text)) < 2 and not a_longer_task(text, [str(x) for x in given] if isinstance(given, list) else [""])
+        done = bool(answer.get("that_is_all")) or bool(given) and answer.get("about_this_page") is True and work_in(text) <= {"find", "tell"} and not _HANDS_ON.search(text) and not a_longer_task(text, [str(x) for x in given] if isinstance(given, list) else [""])
         if not answer.get("about_this_page") and isinstance(given, list) and (way := next((n for x in given if (n := re.sub(r"^press ", "", str(x)).strip()) and any(e.name.strip() == n and e.kind in ("link", "tab", "menuitem") for e in o.elements)), "")
                                                                                           or not given and re.search(r"\b(?:this|these|here|my)\b", text, re.IGNORECASE) and self._names_a_control(text, o)):  # fmt: skip
             answer = {**answer, "about_this_page": True, "that_is_all": True, "orders": [f"press {way}"]}  # it named a way that is on this page, whatever it thinks of the sentence

@@ -46,6 +46,13 @@ class ReadAsMeant(unittest.TestCase):
                                   ("press Profile", "I need the writer's name for the byline", False), ("press Profile", "the page with my details", True), ("close the pop-up", "no tracking cookies, get rid of that prompt", False)):
             self.assertEqual(right, said(line, text), (line, text))
 
+    def test_work_is_never_made_into_one_press(self) -> None:
+        for said, orders in (("fill in the form with my details", ["press Account"]), ("run the code of each question and go to the next one", ["press Run", "next page"]), ("fill in this form with my name", ["press Name"])):
+            self.assertTrue(meant.a_longer_task(said, orders), said)
+        self.assertTrue(meant._HANDS_ON.search("please post that"))
+        self.assertFalse(meant.Meant._was_said("press Create", "please post that"))
+        self.assertFalse(meant.a_longer_task("show me the whole post", ["see more"]))
+
     def test_the_first_one_is_no_filter(self) -> None:
         for name, right in (("4 stars & up", True), ("Under ₹500", True), ("Clay lamp", False), ("Tiny night lamp", False), ("Salt and pepper", False)):
             self.assertEqual(right, bool(onsite.A_FILTER.fullmatch(name)), name)
