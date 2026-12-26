@@ -1,8 +1,9 @@
 """The PC's own sound taken out of a real microphone stream, on real Windows with a real (or virtual) sound card:
 
-    python practice/real_sound.py [--lower] [--starts]
+    python practice/real_sound.py [--lower] [--room] [--starts]
 
 --lower: the PC's voice gets quiet for a moment when Sky asks for it, as other programs do in daily use. Without it nothing gets quieter, which is harder.
+--room: the microphone hears it as in a room, with the echo of the walls and a fan. A virtual cable has no walls, and is easier.
 --starts: nobody speaks at all. The listening begins anew again and again, as for the first time, and each piece of the PC's voice that is
 taken for the user is explained: when it was, how loud, and how much it is like what was played.
 A Windows voice talks out of the loudspeaker all the time, and the microphone hears it: here through a virtual cable, on a desk through the
@@ -43,6 +44,24 @@ def said(text: str, which: int) -> np.ndarray:
     stream.Close()
     with wave.open(str(path)) as file:
         return np.frombuffer(file.readframes(file.getnframes()), np.int16).astype(float)
+
+
+class Room:
+    """What a cable gives, as it would sound in a room: straight from the loudspeaker, then from the walls for 0.4 seconds, always weaker."""
+
+    def __init__(self, seed: int = 2) -> None:
+        self.chance = np.random.default_rng(seed)
+        n = int(0.4 * cancel.RATE)
+        way = self.chance.standard_normal(n) * np.exp(-np.arange(n) / cancel.RATE * 15)
+        way[0] = np.sqrt((way[1:] ** 2).sum()) * 1.5
+        self.way = way / np.sqrt((way**2).sum())
+        self.rest = np.zeros(n - 1)
+
+    def __call__(self, near: array) -> array:
+        heard = np.convolve(np.frombuffer(near, np.int16).astype(float), self.way)
+        heard[: len(self.rest)] += self.rest
+        self.rest = heard[len(near) :]
+        return array("h", np.clip(heard[: len(near)] + 25 * self.chance.standard_normal(len(near)), -32768, 32767).astype(np.int16).tobytes())
 
 
 def rms(x: Any) -> float:
@@ -127,6 +146,7 @@ def starts(hearing: ears.Ears, times: int = 8, seconds: float = 11.0) -> int:
     last: dict[str, Any] = {}
 
     def block(self: cancel.Cleaner, near: array, arrived: float) -> Any:
+        near = last["room"](near) if last["room"] else near
         raw.append(np.frombuffer(near, np.int16).copy())
         last["cleaner"] = self
         return clean(self, near, arrived)
@@ -138,6 +158,7 @@ def starts(hearing: ears.Ears, times: int = 8, seconds: float = 11.0) -> int:
     cancel.Cleaner.block, voice.only_the_user = block, noted  # type: ignore[assignment, method-assign]
     for n in range(times):
         raw.clear()
+        last["room"] = Room(n) if "--room" in sys.argv else None
         got: list[tuple[bytes, Any, Any]] = []
         listener = voice.Listener(lambda data, got=got: got.append((data, last["piece"], last["cleaner"])), lambda reason: None, speech=ears.speech_detector(), playing=sound.level, played=played.Played(), room={})
         listener.start()
@@ -202,8 +223,10 @@ def main() -> int:
     clean = cancel.Cleaner.block
     queue: list[np.ndarray] = []
     state = {"user": 0.0, "blocks": 0, "ears": []}
+    walls = Room() if "--room" in sys.argv else None
 
     def block(self: cancel.Cleaner, near: array, arrived: float) -> Any:
+        near = walls(near) if walls else near
         state["ears"].append(rms(near))
         state["blocks"] += 1
         user = queue.pop(0) if queue else None

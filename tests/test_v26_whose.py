@@ -74,6 +74,19 @@ class Whose(unittest.TestCase):
             self.assertEqual(whose.only_the_user(heard, pieces(out)), heard, str(seed))
             self.assertLess(rms(whose.only_the_user(heard, pieces(out), before)), 0.3 * rms(heard), str(seed))
 
+    def test_in_a_room_with_much_echo(self) -> None:
+        """The walls smear what was played, so what is left is less like it. All of it together still tells whose it is, and the user stays."""
+        for seed in range(4):
+            chance, out = np.random.default_rng(seed), talk(3, seed, 0.2)
+            wall = chance.standard_normal(6400) * np.exp(-np.arange(6400) / RATE * 15)
+            far = np.fft.irfft(np.fft.rfft(out, 1 << 16) * np.fft.rfft(wall / np.sqrt((wall**2).sum()), 1 << 16))[: len(out)]
+            left = blocks(far * 32768 * 0.15 + chance.standard_normal(len(out)) * 25)
+            before = pieces(far)
+            self.assertLess(rms(whose.only_the_user(left, pieces(out), before)), 0.3 * rms(left), str(seed))
+            user = talk(3, 60 + seed, 0.2 * 0.5)
+            both = blocks((user + far * 0.15) * 32768)
+            self.assertGreater(rms(whose.only_the_user(both, pieces(out), pieces(far + user))), 0.95 * rms(both), str(seed))
+
     def test_a_quiet_user_stays_though_the_pc_is_much_louder(self) -> None:
         for seed in range(4):
             out, user = talk(3, seed, 0.2), talk(3, 50 + seed, 0.2 * 0.3) * 32768

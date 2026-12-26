@@ -196,16 +196,18 @@ class Canceller:
         a, b, c = like[best - 1 : best + 2]
         return most - best - float((a - c) / (2 * (a - 2 * b + c)))
 
-    def once_more(self, mic: Any, before: Any, was: Any) -> Any:
+    def once_more(self, mic: Any, before: Any, was: Any) -> tuple[Any, int]:
         """Something that was heard earlier, cleaned with what is known now. ``before``: what was played until its end, PARTS pieces more than
-        ``mic``. ``was``: how it was cleaned then. The user is in both, so of each piece the one with less in it is the better one."""
+        ``mic``. ``was``: how it was cleaned then. The user is in both, so of each piece the one with less in it is the better one.
+        Also from which sample on the place that is known now is the right one: a sound gets lost at one moment."""
         np, hop = self.np, self.hop
         way = np.fft.irfft(self.way, axis=1)[:, :hop].reshape(-1)
         size = 1 << (len(before) + len(way)).bit_length()
         rest = mic - np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) : len(before)]
         new, old, plain = ((one.reshape(-1, SHORT) ** 2).sum(1) for one in (rest, was, mic))
         got = np.where(np.repeat(new < old, SHORT), rest, was)
-        return np.where(np.repeat(plain < 0.1 * np.minimum(new, old), SHORT), mic, got)  # the microphone gave nothing for a moment
+        got = np.where(np.repeat(plain < 0.1 * np.minimum(new, old), SHORT), mic, got)  # the microphone gave nothing for a moment
+        return got, int(np.concatenate([[0.0], np.cumsum(old - new)]).argmin()) * SHORT
 
     def recall(self, before: Any) -> None:
         """What was played lately, read once more from another place."""
@@ -358,13 +360,11 @@ class Cleaner:
         mic, was, then = (np.concatenate(both) for both in zip(*self._heard, strict=True))
         long, step = PARTS * HOP, 1 + one.apart
         far = self.tape.read(began - (long + len(mic)) * step, long + len(mic), one.apart)
-        new = one.once_more(mic, far, was)
-        far = far[long:]
+        new, since = one.once_more(mic, far, was)
+        far = np.concatenate([then[:since], far[long + since :]])
         self._heard.clear()
         for i in range(0, len(mic), size):
             a = slice(i, i + size)
-            if not (new[a] != was[a]).sum() * 2 > size:  # it was better as it was, so what was played was the right piece too
-                far[a] = then[a]
             self._heard.append((mic[a], new[a], far[a]))
             self.mended.append((array("h", np.clip(new[a] * 32768, -32768, 32767).astype(np.int16).tobytes()), (far[a], mic[a])))
 
