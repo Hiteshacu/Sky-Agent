@@ -66,6 +66,25 @@ class TwoHearings(unittest.TestCase):
                 self.read(BUS, a, b)
 
 
+class TheFirstSoundIsLost(unittest.TestCase):
+    def test_the_verb_it_was(self):
+        here = World([Thing("YouTube Music", "app")], "", True, "", frozenset(["top", "the", "music", "roll", "down"]))
+        with mock.patch.object(sense.spelling, "available", return_value=False):
+            for heard, meant in (("Top the music", "stop the music"), ("ause the video", "pause the video"), ("Roll down", "scroll down")):
+                got = sense.read([heard], here)
+                self.assertEqual(got.text, meant)
+                self.assertTrue(got.sure, heard)
+
+    def test_nothing_is_typed_because_a_word_sounds_like_type(self):
+        """Any words can be typed, so "type" always seems to fit: "Top the music" wrote "Youtube Music"."""
+        here = World([Thing("YouTube Music", "app")], "text", True, "", frozenset(["top", "ten", "songs", "tope", "good", "morning"]))
+        with mock.patch.object(sense.spelling, "available", return_value=False):
+            for heard in ("top ten songs", "tope good morning"):
+                got = sense.read([heard], here)
+                self.assertFalse(got.sure and got.text.startswith("type"), got)
+            self.assertTrue(sense.read(["tight good morning"], here).sure)  # known to be written for "type"
+
+
 class NamesForTheRecogniser(unittest.TestCase):
     def test_short_names_whole_and_only_letters(self) -> None:
         told = ears.expected(["Udupi", "The Mango Song, funny comedy song", "42", "नमस्ते", "OK"]).split("/")

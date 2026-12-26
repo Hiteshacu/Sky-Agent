@@ -209,7 +209,10 @@ def _variants(clause: str, world: World) -> Iterator[tuple[str, float]]:
         for count in (1, 2):
             said = " ".join(words[:count])
             if len(words) > count:
-                begins += [(" ".join([v, *words[count:]]), 0.03 + (1 - p) * 0.4) for v in _VERBS if (p := alike(said, v)) >= 0.76]
+                # Any words can be typed, so "type" always fits: a word that people really say is not taken for it without a question.
+                begins += [(" ".join([v, *words[count:]]), 0.03 + (1 - p) * 0.4 + (0.2 if v == "type" and _a_word(said, world) else 0)) for v in _VERBS if (p := alike(said, v)) >= 0.76]
+        if len(words) > 1 and len(first) > 2 and first != "how":  # the first sound is lost easily: "top the music", "lose the tab"
+            begins += [(" ".join([v, *words[1:]]), 0.2 if _a_word(first, world) else 0.12) for v in _VERBS if v != "send" and v.endswith(first) and 0 < len(v) - len(first) <= 2]
     for text, less in begins:
         if less:
             yield text, less

@@ -74,6 +74,14 @@ class Whose(unittest.TestCase):
             self.assertEqual(whose.only_the_user(heard, pieces(out)), heard, str(seed))
             self.assertLess(rms(whose.only_the_user(heard, pieces(out), before)), 0.3 * rms(heard), str(seed))
 
+    def test_a_short_word_is_not_the_pc_by_chance(self) -> None:
+        """A third of a second is a little like anything. "Stop" has to reach the recogniser."""
+        for seed in range(40):
+            out, user = talk(1, seed, 0.2), np.zeros(RATE)
+            user[4800:10400] = talk(0.35, 200 + seed, 1500)
+            heard = blocks(user + out * 32768 * 0.005)
+            self.assertGreater(rms(whose.only_the_user(heard, pieces(out), pieces(out + user / 32768))), 0.9 * rms(heard), str(seed))
+
     def test_in_a_room_with_much_echo(self) -> None:
         """The walls smear what was played, so what is left is less like it. All of it together still tells whose it is, and the user stays."""
         for seed in range(4):

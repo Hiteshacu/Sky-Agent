@@ -229,11 +229,12 @@ def main() -> int:
 
     def block(self: cancel.Cleaner, near: array, arrived: float) -> Any:
         near = walls(near) if walls else near
-        state["ears"].append(rms(near))
+        if gain["now"] == gain["want"] == 1.0:  # the user speaks as loud as the PC does when it is not made low
+            state["ears"].append(rms(near))
         state["blocks"] += 1
         user = queue.pop(0) if queue else None
         if user is not None:
-            level = np.median(state["ears"][-100:]) / 1200 * 1.0
+            level = np.median(state["ears"][-100:] or [1200]) / 1200
             near = array("h", np.clip(np.frombuffer(near, np.int16) + user * level, -32768, 32767).astype(np.int16).tobytes())
         t = time.perf_counter()
         got = clean(self, near, arrived)

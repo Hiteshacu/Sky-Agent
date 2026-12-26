@@ -1,7 +1,7 @@
 """How well does Sky understand speech? Made-up voices say the sentences of phrases/spoken.txt, and Sky's own two recognisers and
 its own understanding (Agent.heard) work on them, with a pretended screen in front. Nothing is clicked.
 
-    python practice/listen.py [--voices 8] [--each 3] [--part 1/4] [-v]
+    python practice/listen.py [--each 3] [--set spoken.txt] [--part 1/4] [-v]
 
 Needs in SKY_VOICES the unpacked voices kokoro-multi-lang-v1_0 (Apache-2.0, from the sherpa-onnx project, "tts-models"), in SKY_SPEECH the
 recognisers of ears.py, and numpy. Four of the voices are Indian. A voice from a computer is clearer than a person: the numbers are good for
