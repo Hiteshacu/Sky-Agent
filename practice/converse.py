@@ -15,17 +15,19 @@ if not hasattr(winapi.user32,"IsIconic") or os.name!="nt": winapi.user32.IsIconi
 A._windows=lambda s: winapi.app_windows()
 from skyagent import sound
 sound.players=lambda: None; sound.is_playing=lambda *a: False; sound.pause_all=lambda: None; sound.volume=lambda: 50; _vol=[]; sound.set_volume=lambda n: _vol.append(n) or n; sound.mute=lambda on=None: on
-run=A.run; TALK=[]; R=[]
+run=A.run; TALK=[]; R=[]; running=[]
 def ran(self,said,*a,**k):
+    if running: return run(self,said,*a,**k)  # it takes the same sentence up again in another way
+    running.append(1)
     want=TALK.pop(0); before=len(hidden.PAGE.state.get("log",[])); n=asked[0]; w=len(_wins); s=time.time()
     try: r=run(self,said,*a,**k)
     except Exception as e: r=am.RunResult(f"{type(e).__name__}: {e}",False)
-    time.sleep(.25); new=hidden.PAGE.state.get("log",[])[before:]+["window "+x for x in _wins[w:]]
+    running.clear(); time.sleep(.25); new=hidden.PAGE.state.get("log",[])[before:]+["window "+x for x in _wins[w:]]
     try: ok=bool(want(new,r))
     except Exception as e: ok=False; new.append(f"check: {e}")
     R.append(ok); print("OK  " if ok else "FAIL",f"{said[:60]:60} | {new} | {r.summary[:150]!r} | {time.time()-s:.1f}s, {asked[0]-n} questions",flush=True)
     return am.RunResult("",True)
-A.run=ran
+A.run=ran; A._named_site='barnmarket.example'  # as if that shop had been opened by its name
 for name in ARGS:
     file,q,lines=TALKS[name]; TALK[:]=[c for _,c in lines]
     print("==",name,flush=True)

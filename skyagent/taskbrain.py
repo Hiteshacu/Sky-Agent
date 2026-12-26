@@ -7,7 +7,6 @@ picked the right control 15 times, which is not enough for a task of ten steps.
 
 from __future__ import annotations
 
-import collections
 import contextlib
 import http.client
 import json
@@ -40,7 +39,6 @@ _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step
 # Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
 _works: set[str] = set()  # addresses where the key was accepted: a later "no" is about one model
-_asked: dict[str, collections.deque[float]] = {}  # when each service was asked, in the last minute
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 HEDGE = 12.0  # seconds after which a second model of a free key is asked too; answers mostly take 1 to 5
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
@@ -254,7 +252,8 @@ class TaskBrain:
         others = provider.models if provider and not self.exact else ()
         blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
         models = list(dict.fromkeys((*(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
-        free = bool(provider and provider.a_minute)  # a free key: another model costs nothing, so it is asked sooner
+        most_a_minute = provider.a_minute if provider else 0
+        free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
         asks = {m: _Asks(_says_no.get(f"{self._base} {m}", 0), f"{self._base} {m}" in _no_form, deep) for m in models}
         gone: set[str] = set()  # this service does not know them (any more), or they do not take this question
         flying: dict[str, float] = {}  # the models that are asked right now, and since when
@@ -264,7 +263,7 @@ class TaskBrain:
 
         def ask(model: str) -> None:
             mine = asks[model]
-            self._keep_pace(stop)
+            relay.asks(f"{self._base} {model}")
             held = None if mine.formless else form  # held to the form by the service itself
             body = self._body(model, messages, mine.refused, mine.deep, most, held)
             patience = (SLOWEST if mine.deep else QUICKEST) * (8 if self._nearby else 1)
@@ -287,7 +286,7 @@ class TaskBrain:
                     raise GroqError("Cancelled")
                 patient = time.monotonic() - began < self.patience
                 left = [m for m in models if m not in gone and m not in flying and (patient or not asks[m].spent(len(models) > 1))]
-                ready = [m for m in left if relay.ready(f"{self._base} {m}")]
+                ready = [m for m in left if relay.ready(f"{self._base} {m}", most_a_minute)]
                 if not flying:
                     if not left:
                         if gone >= set(models) and others and not looked:  # the names in this program are too old: what is there now?
@@ -299,10 +298,10 @@ class TaskBrain:
                                 continue
                         break
                     if not ready:
-                        self._wait(min(relay.rest(f"{self._base} {m}") for m in left), stop, began, len(models) > 1)
+                        self._wait(min(relay.rest(f"{self._base} {m}", most_a_minute) for m in left), stop, began, len(models) > 1)
                         continue
                     ask(ready[0])
-                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else HEDGE) and self._room():
+                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else HEDGE):
                     ask(ready[0])  # the first one lets us wait: whoever answers first is taken
                 try:
                     model, held, (status, reply, pause) = landed.get(timeout=0.05)
@@ -319,7 +318,7 @@ class TaskBrain:
                     if text.strip():
                         if mine.formless:  # only now is it sure that the form was what it did not take
                             _no_form.add(known)
-                        relay.good(known)
+                        relay.good(known, most_a_minute)
                         _works.add(self._base)
                         self._cut, self.last = cut, model
                         self.lost += max(0.0, time.monotonic() - began - took)
@@ -363,6 +362,8 @@ class TaskBrain:
                 else:  # too many questions, or a fault of the service or of the line
                     why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
                     mine.busy += status == 429
+                    if status == 429:
+                        relay.refused(known, most_a_minute)
                     mine.failed += status != 429
                     again = AGAIN[min(mine.busy, len(AGAIN)) - 1] if status == 429 else 2.0 * mine.failed
                     if pause and pause <= 2 or not free and mine.busy + mine.failed <= 2:  # it is free in a moment, or the next one may cost more: the same again
@@ -399,26 +400,6 @@ class TaskBrain:
         if self.told_busy and time.monotonic() - self._told_at > 10:
             self._told_at = time.monotonic()
             self.told_busy(text)
-
-    def _room(self) -> bool:
-        """May one more question be asked in this minute without a wait?"""
-        now, most = time.monotonic(), providers.PROVIDERS[self._service].a_minute
-        return sum(now - t <= 60 for t in list(_asked.get(self._base, ()))) < most - 4
-
-    def _keep_pace(self, stop: Callable[[], bool]) -> None:
-        """A free key may ask so many questions a minute. A short wait before that is better than being refused again and again after it."""
-        most = providers.PROVIDERS[self._service].a_minute if self._service in providers.PROVIDERS else 0
-        if not most:
-            return
-        asked = _asked.setdefault(self._base, collections.deque())
-        while not stop():
-            now = time.monotonic()
-            while asked and now - asked[0] > 60:
-                asked.popleft()
-            if len(asked) < most:
-                break
-            time.sleep(0.1)
-        asked.append(time.monotonic())
 
     def offered(self, stop: Callable[[], bool] = lambda: False) -> list[str]:
         """The models this service has for this key, the newest first; empty if it does not say."""

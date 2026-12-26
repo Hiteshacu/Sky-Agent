@@ -1,7 +1,14 @@
 """Which model answers now? The models of one key take turns, so that work of many steps does not stop because one of them is full.
 
     ready(), rest()      may this model be asked now, and if not, in how many seconds
+    asks()               it is asked now: this counts, whatever comes of it
     good(), trouble()    what came of the last question
+    refused()            it said "too many": from now on it gets fewer a minute
+
+Measured on 26 December 2026 with a free key: the service counts for each model on its own. One model alone took 30 to 40 questions a
+minute and then refused, while the others answered at once; the four of them together took 133 in 50 seconds. So the pace is kept for
+each model, and the next one is asked before the first is full and not only after it has refused. How many a model takes changes with
+the hour: the number goes down at once when it refuses, and up again little by little with every answer.
 
 A model that refused rests for a moment, longer each time, and is the first choice again as soon as it has rested. Nothing is remembered on
 the disk: it holds for all work of this program, also for two tasks at a time.
@@ -9,6 +16,7 @@ the disk: it holds for all work of this program, also for two tasks at a time.
 
 from __future__ import annotations
 
+import collections
 import threading
 import time
 
@@ -16,21 +24,59 @@ LONGEST = 30.0  # seconds of rest after many refusals: a full model is mostly fr
 SLOW = 45.0  # after an answer that never came
 POOR = 20.0  # after answers that could not be used
 
+MINUTE = 60.0
+FEWEST = 6  # a minute: so many are always tried
+GROWS = 0.5  # with every answer that came
+
+_asked: dict[str, collections.deque[float]] = {}  # when each model was asked in the last minute
+_takes: dict[str, float] = {}  # how many a minute it takes, as far as known
 _until: dict[str, float] = {}  # "address model": when it may be asked again
 _row: dict[str, int] = {}  # troubles in a row
 _lock = threading.Lock()
 
 
-def rest(known: str) -> float:
-    return max(0.0, _until.get(known, 0.0) - time.monotonic())
+def _lately(known: str) -> collections.deque[float]:
+    asked, now = _asked.setdefault(known, collections.deque()), time.monotonic()
+    while asked and now - asked[0] > MINUTE:
+        asked.popleft()
+    return asked
 
 
-def ready(known: str) -> bool:
-    return rest(known) <= 0
-
-
-def good(known: str) -> None:
+def rest(known: str, most: int = 0) -> float:
+    """Seconds until it may be asked. ``most``: how many a minute such a model takes, 0 if nothing is known."""
     with _lock:
+        now = time.monotonic()
+        pause = max(0.0, _until.get(known, 0.0) - now)
+        takes = int(_takes.get(known, most))
+        asked = _lately(known)
+        if takes and len(asked) >= takes:
+            pause = max(pause, asked[len(asked) - takes] + MINUTE - now)
+        return pause
+
+
+def ready(known: str, most: int = 0) -> bool:
+    return rest(known, most) <= 0
+
+
+def asks(known: str) -> None:
+    with _lock:
+        _lately(known).append(time.monotonic())
+
+
+def refused(known: str, most: int = 0) -> None:
+    """Too many. If we asked a lot, that was us, and it gets fewer; else the model is full of other people's questions and only rests."""
+    with _lock:
+        n = len(_lately(known)) - 1
+        if n >= FEWEST:
+            _takes[known] = max(float(FEWEST), min(0.8 * n, _takes.get(known, float(most or n))))
+
+
+def good(known: str, most: int = 0) -> None:
+    with _lock:
+        if known in _takes:
+            _takes[known] += GROWS
+            if most and _takes[known] >= most:
+                del _takes[known]
         _until.pop(known, None)
         _row.pop(known, None)
 
@@ -46,5 +92,7 @@ def trouble(known: str, seconds: float) -> float:
 
 def clear() -> None:
     with _lock:
+        _asked.clear()
+        _takes.clear()
         _until.clear()
         _row.clear()

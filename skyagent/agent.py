@@ -92,7 +92,7 @@ from .editing import Editing
 from .inside import Inside
 from .teacher import Teacher
 from .media import Media
-from .onpage import OnPage
+from .onsite import OnSite
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -253,7 +253,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(OnPage, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(OnSite, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host

@@ -96,18 +96,6 @@ class Online(unittest.TestCase):
             _, sent = self.ask(WAIT, model=first)  # the next question goes to the free one at once
             self.assertEqual([second], [s["model"] for s in sent])
 
-    def test_it_keeps_the_pace_of_a_free_key(self) -> None:
-        mind = taskbrain.TaskBrain(SUPER, True, "nv-key")
-        most = providers.PROVIDERS["nvidia"].a_minute
-        clock = [1000.0]
-        with mock.patch.dict(taskbrain._asked, clear=True), mock.patch.object(taskbrain.time, "monotonic", lambda: clock[0]), \
-                mock.patch.object(taskbrain.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):  # fmt: skip
-            for _ in range(most):
-                mind._keep_pace(lambda: False)
-            self.assertEqual(1000.0, clock[0])
-            mind._keep_pace(lambda: False)
-            self.assertGreater(clock[0], 1060.0)
-
     def test_a_wrong_key_is_said_at_once(self) -> None:
         with self.assertRaisesRegex(GroqError, "did not accept the key"):
             self.ask(busy(401))

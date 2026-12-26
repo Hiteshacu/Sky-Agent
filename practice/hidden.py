@@ -58,7 +58,7 @@ class Page:
                 me.loads+=s.path.startswith("/x"); s.send_response(200); s.send_header("Content-Type","text/html; charset=utf-8"); s.end_headers(); s.wfile.write(html.encode()+JS.encode())
             def do_POST(s):
                 d=json.loads(s.rfile.read(int(s.headers["Content-Length"])) or b"null"); r=b""
-                if s.path=="/state": me.state.update(d)
+                if s.path=="/state": me.state.update(d if d.get("log")!=me.state.get("log",[])[:len(d.get("log") or [])] or not d.get("log") else {})  # an older report may come in later
                 elif s.path=="/run": r=json.dumps(run_python(d["code"],d.get("tests",""))).encode()
                 else:
                     if d:
@@ -147,7 +147,7 @@ am.Graph=lambda path,keep=None: graph.Graph(None)  # what is practised is not re
 LEFT=pathlib.Path(tempfile.mkdtemp(prefix="sky-left-"))/"unfinished.json"; _kept=am.unfinished.Unfinished; am.unfinished.Unfinished=lambda path,keep: _kept(LEFT,lambda: True)  # and what is left of a task not in data/
 A=am.Agent; A._dialog_in_front=lambda s: picking(); A._window_there=lambda s,h: picking() if h==W+1 else True; A._observe=lambda s: observe(); A._ensure_target=lambda s: None; A._focus_target=lambda s: None; A._log=lambda *a,**k: None; A._focus_expected=lambda s: None; A._page_lines=lambda s,o: PAGE.ask("snap")["page"].split("\n")
 def scroll(s,a,ctx,c):
-    d=PAGE.ask("scroll",t=600 if a.get("direction")!="up" else -600); return "scrolled "+a.get("direction","down")
+    d=PAGE.ask("scroll",t=(100*a["amount"] if a.get("amount") else 600)*(-1 if a.get("direction")=="up" else 1)); return "scrolled "+a.get("direction","down")
 A._do_scroll=scroll
 def open_page(s,u,b,c):
     if u.startswith(media.SITES["youtube"][:-2]) and PAGE: return PAGE.go("/x?p=tunes&q="+u.split("=",1)[1]) or apps.OpenResult("Opened.",W)  # the practice page stands for the video site
@@ -162,6 +162,12 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
     taskbrain.TaskBrain.decide=decide
 from web import stand_in
 SEARCHED,NOTED=stand_in()  # the web and Notepad of the practice: a few pages of our own, and a list
+_whole=screen.web_page
+def whole_page(hwnd,limit=0):  # as in a real browser: all of its text, also of buttons and of what is out of view
+    if found:=_whole(hwnd,limit): return found
+    d=PAGE.ask("snap") if PAGE else None
+    return screen.WebPage(d["title"],d["page"],None) if d and not d.get("pick") and not d["title"].endswith(" - Maple Studio") else None
+screen.web_page=whole_page
 from skyagent import filepick
 SHOTS=pathlib.Path(tempfile.mkdtemp(prefix="sky-shots-"))/"Screenshots"; SHOTS.mkdir()
 for i,n in enumerate(("Screenshot (4).png","Screenshot (9).png","Screenshot (2).png","Screenshot (7).png","Screenshot (5).png")):  # newest first is 5, 7, 2, 9, 4: neither by name nor by number

@@ -33,17 +33,68 @@ class TakingTurns(unittest.TestCase):
     """``plan``: what each model answers, one after the other; the last one stays."""
 
     def setUp(self) -> None:
-        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works, taskbrain._asked):
+        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works):
             known.clear()  # type: ignore[attr-defined]
         relay.clear()
         self.asked: list[str] = []
         self.told: list[str] = []
         patches = [mock.patch.object(taskbrain.TaskBrain, "_online", REAL_ONLINE), mock.patch.object(taskbrain, "AGAIN", (0.02,) * 22), mock.patch.object(relay, "SLOW", 0.05),
-                   mock.patch.object(relay, "POOR", 0.05), mock.patch.object(taskbrain, "HEDGE", 0.3), mock.patch.object(taskbrain.TaskBrain, "_keep_pace", lambda *_: None)]  # fmt: skip
+                   mock.patch.object(relay, "POOR", 0.05), mock.patch.object(taskbrain, "HEDGE", 0.3)]  # fmt: skip
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(relay.clear)
+
+    def test_a_model_is_left_before_it_is_full(self) -> None:
+        """A made-up service that takes 12 questions "a minute" from each model, one of them only 8; a minute is a second here."""
+        takes = {m: 8 if m == NVIDIA[1] else 12 for m in NVIDIA}
+        came: dict[str, list[float]] = {m: [] for m in NVIDIA}
+        refused: list[str] = []
+
+        def post(_: Any, body: Any, *__: Any) -> tuple[int, Any, float]:
+            now, m = time.monotonic(), body["model"]
+            came[m].append(now)
+            if sum(now - t < 1.0 for t in came[m]) > takes[m]:
+                refused.append(m)
+                return 429, "Too Many Requests", 0.0
+            return good()
+
+        mind = taskbrain.TaskBrain(NVIDIA[0], True, "test-key", "nvidia")
+        mind.patience, mind.told_busy = 30.0, self.told.append
+        few = mock.Mock(wraps=providers.PROVIDERS["nvidia"], a_minute=12, models=NVIDIA, seeing=())
+        with mock.patch.object(relay, "MINUTE", 1.05), mock.patch.dict(providers.PROVIDERS, {"nvidia": few}), mock.patch.object(taskbrain.TaskBrain, "_post", post):
+            began = time.monotonic()
+            for _ in range(80):
+                self.assertIn("L5", str(mind.decide(ASKED, FORM, lambda: False)))
+            took = time.monotonic() - began
+        self.assertLessEqual(len(refused), 3)  # the one that takes fewer than we thought has to say so
+        self.assertTrue(set(refused) <= {NVIDIA[1]}, refused)
+        self.assertLess(took, 8.0)
+
+    def test_the_pace_of_one_model(self) -> None:
+        clock = [1000.0]
+        with mock.patch.object(relay, "time", mock.Mock(monotonic=lambda: clock[0])):
+            for _ in range(30):
+                self.assertTrue(relay.ready("a", 30))
+                relay.asks("a")
+                clock[0] += 1
+            self.assertAlmostEqual(30.0, relay.rest("a", 30))
+            self.assertTrue(relay.ready("b", 30))  # each on its own
+            relay.asks("a")
+            relay.refused("a", 30)  # 30 before it were too many: 24 from now on
+            clock[0] += 30.5
+            self.assertFalse(relay.ready("a", 30))
+            clock[0] += 60
+            for _ in range(24):
+                self.assertTrue(relay.ready("a", 30))
+                relay.asks("a")
+            self.assertFalse(relay.ready("a", 30))
+            for _ in range(12):
+                relay.good("a", 30)  # and more again, little by little
+            self.assertTrue(relay.ready("a", 30))
+            relay.asks("c")
+            relay.refused("c")  # it was full without us: that says nothing about our pace
+            self.assertTrue(relay.ready("c"))
 
     def mind(self, plan: dict[str, list[Any]], patience: float = 0.0, exact: bool = False) -> taskbrain.TaskBrain:
         mind = taskbrain.TaskBrain(NVIDIA[0], True, "test-key", "nvidia", exact=exact)

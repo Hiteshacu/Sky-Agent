@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from . import apps, inputs, media, modes, names, safety, screen
+from . import apps, followups, inputs, media, modes, names, safety, screen
 from .fields import is_address
 
 if TYPE_CHECKING:
@@ -55,9 +55,15 @@ _FULL = r"(?:the )?full[ -]?screen(?: mode| view)?"
 _SMALL = frozenset("a an the of for from in on to with and by how is are my me your its it this that".split())
 
 
+_ONE_OF = re.compile(rf" (?:point|and (?:a )?half|x\b|times|percent|{_UNIT}\b)", re.IGNORECASE)
+_ORDINAL = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b(?! \d)", re.IGNORECASE)
+
+
 def _digits(text: str) -> str:
     """"One point five" is 1.5 and "thirty five" is 35; other words stay as they are."""
     def number(m: re.Match[str]) -> str:
+        if m[0].lower() == "one" and not _ONE_OF.match(text, m.end()):
+            return m[0]  # "the second one"
         total = 0
         for w in re.split(r"[\s-]+", m[0].lower()):
             total += _UNITS.get(w, _TENS.get(w, 0))
@@ -95,7 +101,7 @@ _FORTH = r"(?:forwards?|ahead|further|on)"
 _BACK = r"(?:back(?:wards?)?|behind)"
 _SEEK = _c(rf"(?P<verb>skip|go|jump|move|seek|fast[ -]?forward|forward|rewind|wind|scrub|take {_IT}|bring {_IT}|push {_IT}|play)(?: {_IT})?(?: (?P<way>{_FORTH}|{_BACK}))?(?: by| for| to)?(?: the)?(?: next| last| previous)?(?: about| around)? (?P<long>{_LONG})(?: (?:of {_IT} )?(?P<way2>{_FORTH}|{_BACK}))?(?: (?:in|of) {_IT})?|(?P<long2>{_LONG}) (?P<way3>{_FORTH}|{_BACK})")
 _SEEK_BIT = _c(rf"(?P<verb>rewind|fast[ -]?forward|forward|(?:go|skip|jump|move|wind)(?: {_IT})? (?P<way>{_FORTH}|{_BACK}))(?: {_IT})?(?: (?:by )?(?P<bit>a (?:little|bit|little bit|few seconds)))?")
-_GO_TO = _c(rf"(?:go|skip|jump|seek|start|play|move|take {_IT}|bring {_IT}|fast[ -]?forward|forward|rewind|watch|put {_IT}|begin)(?: {_IT})?(?: back| forward| ahead)?(?: over)? ?(?:to|from|at) {_AT}")
+_GO_TO = _c(rf"(?:go|skip|jump|seek|start|play|move|take me|take {_IT}|bring {_IT}|fast[ -]?forward|forward|rewind|watch|put {_IT}|begin)(?: {_IT})?(?: back| forward| ahead)?(?: over)? ?(?:to|from|at) {_AT}")
 _AGAIN = _c(rf"(?:restart|replay|re-?watch) {_IT}|(?:play|start|watch|run) {_IT} (?:again|over|over again|once more|one more time)(?: from {_AT})?|start(?: {_IT})? (?:all )?over(?: again)?|start again from (?:the )?(?:beginning|start)")
 _RATE = _c(rf"(?:(?:play|watch|run|set|put|change|make|turn|increase|decrease|raise|lower|reduce|speed up|slow down)(?: {_IT})?(?: (?:in|at|to|on))? ?)?(?:(?:the )?(?:playback |playing |play |video )?speed (?:of {_IT} )?(?:to |at |up to |down to )?)?(?:(?P<x>{_N}) ?(?:x|times)(?: (?:the )?(?:normal |usual )?speed)?|(?P<n>{_N})(?: (?:speed))?|(?P<word>normal|double|half|regular|original|usual|default)(?: (?:the )?(?:normal )?speed)?)(?: speed)?(?: (?:for|on) {_IT})?")
 _FASTER = _c(rf"(?:(?:play|make|run|set|watch)(?: {_IT})? )?(?:a (?:bit|little) )?(?P<way>faster|slower|quicker)(?: speed)?|(?P<up>speed up|slow down)(?: {_IT})?(?: a (?:bit|little))?|speed {_IT} up|slow {_IT} down|(?P<more>increase|raise|decrease|reduce|lower) (?:the )?(?:playback |playing |video )?speed(?: of {_IT})?(?: a (?:bit|little))?")
@@ -130,7 +136,7 @@ _HOME = _c(r"(?:(?:go|take me|come|move|get|return)(?: back)? (?:to )?|open |sho
 _SECTION = _c(r"(?:(?:go to|take me to|open|show(?: me)?|see|view)(?: back)?) (?:the |my )(?P<name>[\w&' -]{3,40}?)(?: (?:page|section|tab|menu|area))?")
 _SORT = _c(r"(?P<how>sort|order|arrange|filter|show only|only show|narrow)(?: (?:it|them|this|these|those|(?:the|these|all)(?: the)?(?: \w+)?(?: \w+)?))?(?: (?:down )?(?:by|to|for|as|with|from|in))? (?P<by>.+?)(?: (?:first|order))?")
 _SEARCH = _c(r"(?:search|look|find|do a search|make a search|type)(?: (?:here|(?:on|in) (?:this|the) (?:site|website|page|app)))?(?: (?:for|up))? (?P<q>.+?)(?P<here> (?:here|(?:on|in|using) (?:this|the|that|same)(?: same)? (?:site|website|page|app|search(?: bar| box)?|store|shop)))?(?: and (?:press|hit) enter)?")
-_ELSEWHERE = _c(r"\b(?:on|in|using|with|via|from) (?:the )?(?:google|bing|web|internet|net|duckduckgo|chrome|edge|firefox|brave|browser|online|new tab|another tab|my (?:pc|computer|laptop|files?|mails?|inbox|notes|folder|downloads|documents)|file explorer|chat ?gpt|claude|wikipedia|start menu)\b|^(?:google|the (?:web|internet)|online)\b|\bfiles?\b.*\b(?:pc|computer|folder)\b")
+_ELSEWHERE = _c(r"\b(?:on|in|using|with|via|from) (?:the )?(?:google|bing|web|internet|net|duckduckgo|chrome|edge|firefox|brave|browser|online|new tab|another tab|(?:my|this|the) (?:pc|computer|laptop|files?|mails?|inbox|notes|folder|downloads|documents)|file explorer|chat ?gpt|claude|wikipedia|start menu)\b|^(?:google|the (?:web|internet)|online|(?:for |through |in )?my (?:pc|computer|laptop|files?|mails?|e-?mails?|inbox|notes|folders?|downloads|documents|chats?|messages|contacts))\b|\bfiles?\b.*\b(?:pc|computer|folder)\b")
 _THEN_ACT = re.compile(r"(?:[,.;]\s*|\s)(?:and|then|and then|after that)\s+(?:please |just )*(?:open|close|click|play|select|choose|pick|watch|tell|show|scroll|save|like|add|buy|book|send|write|type|skip|pause|sort|filter|go|read|give|find|compare|download|copy|start|make|put|list|summari[sz]e|check)\b", re.IGNORECASE)
 _SPLIT = re.compile(r"\s*[,;.]?\s+(?:and then|then|and|after that)\s+|\s*[,;]\s+|\.\s+", re.IGNORECASE)
 _ON_SITE = _c(r"(?P<q>.+) (?:on|in) (?P<site>[\w. ]{2,20}?)(?: (?:app|website|site))?")
@@ -210,16 +216,16 @@ def read(text: str) -> Order | None:
         best = (m["best"] or "").lower()
         to = f"{m['p']}p" if m["p"] else {"4": "2160p", "8": "4320p"}[m["k"]] if m["k"] else "1080p" if m["hd"] and "full" in m["hd"].lower() else "720p" if m["hd"] else "auto" if best.startswith("auto") else "low" if best in ("lowest", "worst", "minimum") else "high"
         return Order("quality", {"to": to})
-    if m := _LIKE.fullmatch(t):
+    if (m := _LIKE.fullmatch(t)) and not _ORDINAL.search(t):
         what = (m["w"] or m["w2"] or m["w3"]).lower()
         if t.lower() not in ("like that", "like it", "like this") or m["w2"]:
             return Order("mark", {"what": "dislike" if what in ("dislike", "downvote", "thumbs down") else "like", "on": not (m["un"] or m["w3"])}, player=False)
-    if m := _FOLLOW.fullmatch(t):
+    if (m := _FOLLOW.fullmatch(t)) and not _ORDINAL.search(t):
         return Order("mark", {"what": "follow", "on": not m["un"]}, player=False)
     if (m := _SAVE.fullmatch(t)) and m["list"]:
         name = re.sub(r"(?i)\s*(?:playlist|list)$", "", m["list"])
         return Order("collect", {"list": "Watch later" if "later" in name.lower() or name.lower() == "watch" else re.sub(r"(?i)^(?:the|my) ", "", name)})
-    if m := _KEEP.fullmatch(t):
+    if (m := _KEEP.fullmatch(t)) and not _ORDINAL.search(t):
         return Order("mark", {"what": "save", "on": not m["un"]}, player=False)
     if _SHARE.fullmatch(t):
         return Order("share", player=False)
@@ -229,12 +235,12 @@ def read(text: str) -> Order | None:
         return Order("results", player=False)
     if _HOME.fullmatch(t):
         return Order("home", player=False)
-    if m := _SORT.fullmatch(t):
+    if (m := _SORT.fullmatch(t)) and not re.search(r"\b(?:files?|folders?|downloads|documents|table|rows?|columns?|desktop|sheet|cells?|a to z in)\b", t, re.IGNORECASE):
         return Order("sort", {"by": m["by"], "how": "sort" if m["how"].lower() in ("sort", "order", "arrange") else "filter"}, player=False)
     if (m := _SEARCH.fullmatch(t)) and (m["here"] or not t.lower().startswith("type")) and not _THEN_ACT.search(t) and not _NOT_A_QUERY.fullmatch(m["q"]) and not _ELSEWHERE.search(t[m.start("q"):]):
         said = _bare(text)  # numbers as they were said
         q = _SEARCH.fullmatch(said)
-        return Order("search", {"q": (q or m)["q"].strip(" \"“”'"), "here": bool(m["here"]), "find": t.lower().startswith("find")}, player=False)
+        return Order("search", {"q": re.sub(r"^(?:an?|some) (?=\w)", "", (q or m)["q"].strip(" \"“”'"), flags=re.IGNORECASE), "here": bool(m["here"]), "find": t.lower().startswith("find")}, player=False)
     return None
 
 
@@ -413,10 +419,13 @@ class OnPage(_Base):
     _clicked: Any  # agent.py
     _not_for_page = ""  # a sentence that this page has nothing for
 
+    def _read_order(self, text: str) -> Order | None:
+        return read(text)
+
     def is_for_page(self, task: str) -> bool:
         """Is this an order for the page in front, or several of them?"""
-        if task == self._not_for_page:
-            return False
+        if task == self._not_for_page or self.unfinished.work and followups.resumes(task) is not None:
+            return False  # "continue" is meant for the task that was cut short
         return self._page_way(task) is not None or bool(self._in_a_row(task))
 
     def _in_a_row(self, task: str) -> list[str]:
@@ -424,7 +433,7 @@ class OnPage(_Base):
         from . import instant
 
         parts = [p.strip() for p in _SPLIT.split(task) if p and p.strip()]
-        known = 1 < len(parts) <= 5 and any(read(p) or named(p) for p in parts) and all(read(p) or named(p) or instant.parse(p) for p in parts)
+        known = 1 < len(parts) <= 5 and all(self._read_order(p) or named(p) or instant.parse(p) for p in parts)
         return parts if known and self._page_way(parts[0]) is not None else []
 
     def _on_page(self, task: str, control: Control, steps: list[str]) -> Any:
@@ -462,7 +471,7 @@ class OnPage(_Base):
 
     def _page_way(self, text: str) -> Callable[[Control], str] | None:
         """How this sentence is done on the page in front; None if it is not about it."""
-        order, called = read(text), named(text)
+        order, called = self._read_order(text), named(text)
         if order is None and called is None:
             return None
         try:
@@ -886,6 +895,17 @@ class OnPage(_Base):
         found = self._mark_button(what, o)
         if not found:
             raise LookupError("I see no button for that on this page")
+        found.sort(key=lambda f: (f.rect.top // 30, f.rect.left))
+        if nth := int(args.get("nth") or 0):
+            if len(found) < abs(nth):
+                raise LookupError(f"I count only {len(found)} here")
+            found = [found[nth - 1 if nth > 0 else nth]]
+        elif name := str(args.get("name") or ""):  # "follow Birch": the button that stands with this name
+            spots = [(sum(likeness(name, t)), r) for r, t in [*o.texts, *((x.rect, x.name) for x in o.elements if x.kind in ("link", "text", "heading"))] if likeness(name, t)[0] >= 0.85]
+            if not spots:
+                raise NotHere
+            at = max(spots, key=lambda s: s[0])[1]
+            found = [min(found, key=lambda f: abs(f.center[1] - at.center[1]) * (1 if f.rect.top >= at.top - 12 else 2) + 0.3 * abs(f.center[0] - at.center[0]))]
         e = found[0] if len(found) == 1 or watching(o) and what != "save" and max(f.rect.top for f in found) - found[0].rect.top > 0 else self._which(found, what, o)
         already = {"like": "liked", "dislike": "disliked", "follow": "followed", "save": "saved"}[what]
         if self._marked(what, e) is on:
@@ -936,10 +956,13 @@ class OnPage(_Base):
         _, sure = self._then(lambda n: (x := entry(n)) is None or x.selected, c, 2)
         return f"saved it to “{name}”" if sure else f"clicked “{name}”; I cannot see whether it is saved"
 
-    def _page_share(self, _: dict[str, Any], c: Control) -> str:
+    def _page_share(self, args: dict[str, Any], c: Control) -> str:
         """Only the panel is opened: to whom it goes is for the user to say."""
         o = self._observe()
         button = control(o, r"share\b", ("button", "splitbutton", "link"))
+        if nth := int(args.get("nth") or 0):
+            every = sorted((e for e in o.elements if e.kind in ("button", "link") and re.match(r"\W*share\b", e.name, re.IGNORECASE) and _inside(e, o)), key=lambda e: e.rect.top)
+            button = every[nth - 1 if nth > 0 else nth] if len(every) >= abs(nth) else None
         if button is None:
             raise LookupError("I see no button to share this")
         writes = any((e.editable or e.kind == "edit") and not safety.is_search_field(e) and not is_address(e, o) for e in o.elements)
@@ -1044,7 +1067,11 @@ class OnPage(_Base):
         choice = self._choice(by, o)
         if choice is None:
             opener = control(o, r"(?:sort|order)\b" if args["how"] == "sort" else r"(?:search |all )?(?:filters?|refine)\b") or control(o, r"(?:sort|filters?|search filters|order|all filters|refine)\b")
-            if opener is None or opener.kind == "combobox":
+            lists = [e for e in o.elements if e.kind == "combobox" and _inside(e, o) and re.search(r"\b(?:sort|order(?:ed)? by|arrange)\b", f"{e.name} {e.near or ''}", re.IGNORECASE)
+                     or e.kind == "combobox" and re.match(r"(?:relevance|featured|popular\w*|recommended|newest|best match|most relevant|default)\b", e.value or "", re.IGNORECASE)]
+            if lists and args["how"] == "sort":
+                opener = lists[0]
+            if opener is None:
                 raise NotHere
             self._hit(opener, o, c)
             o, choice = self._then(lambda n: self._choice(by, n), c, 3)
@@ -1091,10 +1118,17 @@ class OnPage(_Base):
         self._ensure_target()
         inputs.press("enter", c)
 
+        shown = {t for _, t in o.texts if t != q}
+
         def changed(n: Observation) -> bool:
-            return (media._address(n), n.window.title) != before[:2] or tuple(e.name for e in n.elements if e.kind == "link") != before[2]
+            if (media._address(n), n.window.title) != before[:2] or tuple(e.name for e in n.elements if e.kind == "link") != before[2]:
+                return True
+            return len(shown ^ {t for _, t in n.texts if t != q}) > 0.25 * len(shown)  # a list without links; a clock or a counter alone is no result
 
         now, sure = self._then(changed, c, 5)
+        words = re.sub(r"\W+", " ", q.lower())
+        if not sure and words in re.sub(r"\W+|%20", " ", f"{before[0]} {before[1]}".lower()):
+            sure = True  # it was searched already, and the same list is there again
         if not sure and (button := control(now, r"(?:search|go|find)\b", ("button", "splitbutton"))):
             self._hit(button, now, c)
             now, sure = self._then(changed, c, 6)

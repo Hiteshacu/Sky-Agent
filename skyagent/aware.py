@@ -585,13 +585,15 @@ class Aware(Writing, _Base):
                 context.observation = self._observe()
             else:
                 raise LookupError("I cannot read this page yet. Please say it again in a moment")
-            found = (media.found(context.observation) if what in ("video", "song") else []) or items(context.observation, what)
+            films = what in ("video", "song")
+            found = media.found(context.observation) if films else items(context.observation, what)
             for _ in range(10):  # the frame of a page is there before its list
                 if found or context.observation.window.process not in screen.BROWSER_PROCESSES:
                     break
                 control.sleep(0.25)
                 context.observation = self._observe()
-                found = (media.found(context.observation) if what in ("video", "song") else []) or items(context.observation, what)
+                found = media.found(context.observation) if films else items(context.observation, what)
+            found = found or [e for e in items(context.observation, what) if not media._NO_TITLE.fullmatch(e.name)]
             if 0 < len(found) < n <= 40 and context.observation.window.process in screen.BROWSER_PROCESSES:
                 return self._nth_further_down(found, what, n, context, control)
         if len(found) < abs(n):
