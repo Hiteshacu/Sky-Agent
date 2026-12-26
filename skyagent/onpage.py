@@ -436,13 +436,16 @@ class OnPage(_Base):
         known = 1 < len(parts) <= 5 and all(self._read_order(p) or named(p) or instant.parse(p) for p in parts)
         return parts if known and self._page_way(parts[0]) is not None else []
 
+    def _parts(self, task: str) -> list[str]:
+        return [task] if self._page_way(task) else self._in_a_row(task)
+
     def _on_page(self, task: str, control: Control, steps: list[str]) -> Any:
         """Do it on the page in front, one order or several in a row. None: this sentence is not about the page."""
         from . import instant
         from .agent import RunResult
 
         self._focus_target()
-        parts = [task] if self._page_way(task) else self._in_a_row(task)
+        parts = self._parts(task)
         done: list[str] = []
         for n, part in enumerate(parts):
             if n:
@@ -889,6 +892,23 @@ class OnPage(_Base):
             return e.selected
         return bool(e.selected) or bool(re.search(_DOES[what][1], e.name, re.IGNORECASE))
 
+    def _further(self, test: Callable[[Observation], Any], c: Control, screens: int = 9) -> tuple[Observation, Any]:
+        """Look for it from here to the end of the page."""
+        o = self._observe()
+        for _ in range(screens):
+            if found := test(o):
+                return o, found
+            top = [(e.name, e.rect.top) for e in o.elements], [r.top for r, _ in o.texts][:30]
+            try:
+                self._do_scroll({"direction": "down"}, media._seen(o), c)
+            except LookupError:
+                break
+            c.sleep(0.35)
+            o = self._observe()
+            if ([(e.name, e.rect.top) for e in o.elements], [r.top for r, _ in o.texts][:30]) == top:
+                break
+        return o, test(o)
+
     def _page_mark(self, args: dict[str, Any], c: Control) -> str:
         what, on = str(args["what"]), bool(args["on"])
         o = self._observe()
@@ -901,11 +921,19 @@ class OnPage(_Base):
                 raise LookupError(f"I count only {len(found)} here")
             found = [found[nth - 1 if nth > 0 else nth]]
         elif name := str(args.get("name") or ""):  # "follow Birch": the button that stands with this name
-            spots = [(sum(likeness(name, t)), r) for r, t in [*o.texts, *((x.rect, x.name) for x in o.elements if x.kind in ("link", "text", "heading"))] if likeness(name, t)[0] >= 0.85]
+            def there(n: Observation) -> list[tuple[float, Any]]:
+                return [(sum(likeness(name, t)), r) for r, t in [*n.texts, *((x.rect, x.name) for x in n.elements if x.kind in ("link", "text", "heading"))] if likeness(name, t)[0] >= 0.85]
+
+            def its_own(n: Observation) -> list[tuple[float, Any, Element]]:
+                """With each spot the first such button beside or below it. The one above belongs to the thing before."""
+                buttons = self._mark_button(what, n)
+                pairs = [(s, r, [b for b in buttons if b.rect.bottom >= r.top - 12]) for s, r in there(n)]
+                return [(s, r, min(below, key=lambda b: (max(b.rect.top - r.bottom, 0), abs(b.center[0] - r.center[0])))) for s, r, below in pairs if below]
+
+            o, spots = self._further(its_own, c, 10)
             if not spots:
-                raise NotHere
-            at = max(spots, key=lambda s: s[0])[1]
-            found = [min(found, key=lambda f: abs(f.center[1] - at.center[1]) * (1 if f.rect.top >= at.top - 12 else 2) + 0.3 * abs(f.center[0] - at.center[0]))]
+                raise LookupError(f"I looked down the page, but I see nothing about “{name}” with such a button")
+            found = [max(spots, key=lambda s: s[0])[2]]
         e = found[0] if len(found) == 1 or watching(o) and what != "save" and max(f.rect.top for f in found) - found[0].rect.top > 0 else self._which(found, what, o)
         already = {"like": "liked", "dislike": "disliked", "follow": "followed", "save": "saved"}[what]
         if self._marked(what, e) is on:
@@ -1051,12 +1079,14 @@ class OnPage(_Base):
         """The control for "price: low to high", "view count", "under 500"."""
         best: tuple[float, Element] | None = None
         words = re.sub(r"\b(?:cheapest|lowest price|low price)\b", "price low to high", by, flags=re.IGNORECASE)
-        words = re.sub(r"\b(?:most expensive|highest price)\b", "price high to low", words, flags=re.IGNORECASE)
+        words = re.sub(r"\b(?:most expensive|highest price|high price|dearest)\b", "price high to low", words, flags=re.IGNORECASE)
         words = re.sub(r"\b(?:most (?:viewed|watched)|views)\b", "view count", words, flags=re.IGNORECASE)
         words = re.sub(r"\b(?:latest|most recent|date)\b", "newest", words, flags=re.IGNORECASE) if not re.search(r"date", " ".join(e.name for e in o.elements), re.IGNORECASE) else words
         for e in o.elements:
             if e.kind in ("link", "button", "menuitem", "radio", "checkbox", "listitem", "tab") and 1 < len(e.name) < 60 and _inside(e, o) and not re.match(r"(?:sort|filter|remove)\b", e.name, re.IGNORECASE):
                 a, b = likeness(words, e.name)
+                if (way := _WAY.search(words)) and (other := _WAY.search(e.name)) and way[1][0].lower() != other[1][0].lower():
+                    continue  # "high to low" has the same words as "low to high"
                 if a >= 0.85 and b >= 0.45 and (best is None or a + b > best[0]):
                     best = a + b, e
         return best[1] if best else None
@@ -1179,6 +1209,9 @@ class OnPage(_Base):
             c.sleep(0.5)
         near = sorted(((likeness(name, media.title(e))[0], media.title(e)) for e in seen), reverse=True)[:1]
         raise LookupError(f"I looked down the page, but I see nothing called “{name}”" + (f". The nearest is “{near[0][1]}”" if near and near[0][0] >= 0.4 else ""))
+
+
+_WAY = re.compile(r"\b(high|low)\w*(?: price)? to (?:high|low)", re.IGNORECASE)
 
 
 class NotHere(Exception):

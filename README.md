@@ -27,7 +27,9 @@ Simple commands ("open Chrome", "scroll down") work without either.
 
 **It keeps running.** A small second process watches the program and starts it again after a crash. Only one copy runs at a time. The keyboard shortcuts, the microphone and Ollama are brought back if they get lost. `logs/crash.log` says where something went wrong, never what you said.
 
-**The work goes on with an API key.** With the model on "Automatic", the models of your key take turns: if one is full, slow or gives an answer that makes no sense, the next one gets the same question with everything that was done and read so far, and the first one comes back when it is free. If all are full, or the internet is gone, Sky waits up to half an hour, says so, and goes on by itself. Every step of a task lies in `data/unfinished.json`, locked to your Windows account, until the task is done: after a crash Sky goes on after the last step, or asks you first if that step may have sent or booked something. After "stop" or a restart of the PC say **"continue"**. A model you chose by name is never replaced. Nothing is kept if remembering is switched off.
+**The work goes on with an API key.** With the model on "Automatic", the models of your key take turns: the next one is asked before the first is full, and if one is full, slow or gives an answer that makes no sense, the next one gets the same question with everything that was done and read so far, and the first one comes back when it is free. If all are full, or the internet is gone, Sky waits up to half an hour, says so, and goes on by itself. Every step of a task lies in `data/unfinished.json`, locked to your Windows account, until the task is done: after a crash Sky goes on after the last step, or asks you first if that step may have sent or booked something. After "stop" or a restart of the PC say **"continue"**. A model you chose by name is never replaced. Nothing is kept if remembering is switched off.
+
+**Talk to the page that is open.** One short sentence after the other, without the name of the site: "search for tea", "scroll down", "open the third video", "skip", "go back ten seconds", "full screen"; in a shop "reject the cookies", "sort by price", "open the cheapest one", "size medium", "make it three", "add it to the cart" (nothing is bought by that); on any page "next page", "read the comments", "who wrote this". With an online AI also as you would say it to a friend: "it is too slow", "I'll take the medium one".
 
 **It updates itself** (the installed version): it looks for a new version twice a day, downloads it quietly and installs it when you quit or start it the next time, never in the middle of your work. ⋯ → "Look for updates" does it at once, and so does "update yourself". Settings → Updates: automatic, ask me, or off. Only versions signed by the makers are installed.
 
@@ -351,6 +353,9 @@ skyagent/
   bench.py     the folder of a piece of work, the programs that may run, their results
   knowhow/     advice for each sort of work, one page each
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
+  onpage.py    short orders for the open page: video player, search here, open by name
+  onsite.py    the same for shops, lists and feeds; compares prices, views, stars; questions about the page
+  meant.py     what a sentence said in passing means on this page
   relay.py     which model of the key answers now, and which one has to rest
   unfinished.py every step of the task that is being done, for the next model and after a crash
   updates.py   new versions of the program: look, check the signature, download, install

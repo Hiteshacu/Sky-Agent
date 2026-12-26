@@ -64,11 +64,12 @@ class TakingTurns(unittest.TestCase):
         few = mock.Mock(wraps=providers.PROVIDERS["nvidia"], a_minute=12, models=NVIDIA, seeing=())
         with mock.patch.object(relay, "MINUTE", 1.05), mock.patch.dict(providers.PROVIDERS, {"nvidia": few}), mock.patch.object(taskbrain.TaskBrain, "_post", post):
             began = time.monotonic()
-            for _ in range(80):
+            for n in range(80):
                 self.assertIn("L5", str(mind.decide(ASKED, FORM, lambda: False)))
+                if n == 40:  # all of them together take 44: only the one that takes fewer than we thought had to say so
+                    self.assertTrue(set(refused) <= {NVIDIA[1]} and len(refused) <= 2, refused)
             took = time.monotonic() - began
-        self.assertLessEqual(len(refused), 3)  # the one that takes fewer than we thought has to say so
-        self.assertTrue(set(refused) <= {NVIDIA[1]}, refused)
+        self.assertLessEqual(len(refused), 10)  # more than all of them take: a try now and then, no storm
         self.assertLess(took, 8.0)
 
     def test_the_pace_of_one_model(self) -> None:
@@ -92,6 +93,11 @@ class TakingTurns(unittest.TestCase):
             for _ in range(12):
                 relay.good("a", 30)  # and more again, little by little
             self.assertTrue(relay.ready("a", 30))
+            for _ in range(10):  # refused again and again: tried again soon, and not a minute later
+                relay.asks("d")
+                relay.refused("d", 30)
+                relay.trouble("d", 1.0)
+            self.assertLessEqual(relay.rest("d", 30), relay.LONGEST)
             relay.asks("c")
             relay.refused("c")  # it was full without us: that says nothing about our pace
             self.assertTrue(relay.ready("c"))

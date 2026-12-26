@@ -498,6 +498,20 @@ def not_asked_for(label: str, task: str) -> bool:
     return bool(groups) and not any(g.search(_THING.sub(" ", wanted) if g.search(unwanted) else wanted) for g in groups)
 
 
+_SEEN_BY_OTHERS = (  # buttons that tell other people something, and the words with which they are wished for
+    (re.compile(r"\W*(?:un)?(?:like|love|upvote|thumbs up|heart|react)\b(?! new)", re.IGNORECASE), re.compile(r"\b(?:un)?(?:likes?|liked|love|upvote|thumbs|heart|react)\b", re.IGNORECASE)),
+    (re.compile(r"\W*(?:dislike|downvote|thumbs down)\b", re.IGNORECASE), re.compile(r"\b(?:dislike|downvote|thumbs down)\b", re.IGNORECASE)),
+    (re.compile(r"\W*(?:un)?(?:follow|subscribe|connect|join|add friend|(?:send )?friend request)\b(?!ing|ers)", re.IGNORECASE), re.compile(r"\b(?:follow|subscribe|connect|join|friends?|register|sign up|enrol+)\b", re.IGNORECASE)),
+    (re.compile(r"\W*(?:repost|retweet)\b", re.IGNORECASE), re.compile(r"\b(?:repost|retweet|share)\b", re.IGNORECASE)),
+)
+
+
+def nobody_wished(e: screen.Element, task: str) -> bool:
+    """"Follow" beside a person, while the task says nothing of the kind: such a click is seen by others."""
+    label = (e.name or e.near).strip()
+    return e.kind in ("button", "link") and len(label) < 60 and any(b.match(label) and not w.search(task) for b, w in _SEEN_BY_OTHERS)
+
+
 def words_are_open(text: str, box: screen.Element, asked: str, said: str, seen: str) -> bool:
     """"Write a post on Instagram": what it shall say is for the user. The AI finds words only if they named what it is about, and never takes them from the posts of others."""
     if not _A_POST.search(asked) or safety.is_search_field(box) or _PERSONAL.search(f"{box.name} {box.near}") or from_user(text, said):
@@ -1059,6 +1073,10 @@ class Tasker(_Base):
                 history.append(f"NOT done: a click on the address bar does nothing. What can be clicked here: {', '.join(here_are) or 'see the SCREEN'}.")
                 continue
             what = names.plain(element.name or element.near) if element else ""
+            if action == "click" and element is not None and nobody_wished(element, goal + answered):
+                history.append(f"NOT done: the user did not ask for “{element.name or element.near}”, and other people would see it. Do only what is asked.")
+                circles += 1
+                continue
             self._just_opens = element if action == "click" and element is not None and not filled and not self._files_given and safety.only_opens(element, observation) else None
             if action == "click" and element is not None and what in held and (_QUESTIONS.search(goal) or _PAYS.search(element.name or element.near) or _MAKES_PUBLIC.fullmatch(element.name) and _A_POST.search(goal)) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
                 # the AI wants it again: a whole quiz is handed in, and a post goes out, and money is paid, only at the user's own word, and not by a question in between
@@ -1459,7 +1477,7 @@ class Tasker(_Base):
             answer[f"done_{i}"], answer[f"proof_{i}"] = "no", late
             self._proofs[wanted[i - 1]] = (False, late[:110])
         best = next((n for n, p in enumerate(wanted, 1) if _WHOLE_LIST.search(p)), 0)
-        for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes)),
+        for i, left in ((best, proof.pages_left(self._pages, history, MOST_PAGES) if best else ""), (len(wanted), proof.not_handed_in(goal, history, notes)), (len(wanted), proof.still_asks(history, now.text())),
                         *((n, proof.cheaper_there(p, said, now.text())) for n, p in enumerate(wanted, 1)),
                         *((n, proof.nearer_left(p, next((x for x in notes if "nearest first" in x), ""), "\n".join([*history, said]))) for n, p in enumerate(wanted, 1))):  # fmt: skip
             if left and left not in self._doubted:  # said once: some pages count in another way

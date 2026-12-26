@@ -1,5 +1,6 @@
 """Which model answers now? The models of one key take turns, so that work of many steps does not stop because one of them is full.
 
+    resting()            does it rest because it refused, or has it only had its share?
     ready(), rest()      may this model be asked now, and if not, in how many seconds
     asks()               it is asked now: this counts, whatever comes of it
     good(), trouble()    what came of the last question
@@ -54,6 +55,11 @@ def rest(known: str, most: int = 0) -> float:
         return pause
 
 
+def resting(known: str) -> bool:
+    """It refused or failed a moment ago. Not so: it had its share of this minute, but may still take one more."""
+    return _until.get(known, 0.0) > time.monotonic()
+
+
 def ready(known: str, most: int = 0) -> bool:
     return rest(known, most) <= 0
 
@@ -66,8 +72,11 @@ def asks(known: str) -> None:
 def refused(known: str, most: int = 0) -> None:
     """Too many. If we asked a lot, that was us, and it gets fewer; else the model is full of other people's questions and only rests."""
     with _lock:
-        n = len(_lately(known)) - 1
-        if n >= FEWEST:
+        asked = _lately(known)
+        if asked:
+            asked.pop()  # not taken, so not used up
+        n = len(asked)
+        if n >= FEWEST and not _row.get(known):  # further refusals in a row say nothing new
             _takes[known] = max(float(FEWEST), min(0.8 * n, _takes.get(known, float(most or n))))
 
 

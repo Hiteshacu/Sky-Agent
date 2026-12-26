@@ -434,6 +434,8 @@ def _letter(text: str) -> Command | None:
     if note := letters.message(text):
         if not note.text:  # "open the channel general in Discord", "open the chat with Ravi in WhatsApp"
             note = replace(note, person=re.sub(r"^(?:(?:chat|conversation)s? (?:with|of)|channel|group|server)(?: (?:called|named))? (?=\S)", "", note.person, flags=re.IGNORECASE))
+        if re.match(r"(?:me|us)\b(?: (?:back|to|home|there|over)\b|$)", note.text, re.IGNORECASE):
+            return None  # "send me back to the list": the user wants to go there
         return Command("message", {"person": note.person, "text": note.text, "app": note.app, "ask_text": note.ask_text})
     return None
 

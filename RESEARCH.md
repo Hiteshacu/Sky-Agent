@@ -176,7 +176,21 @@ Looked up on 25 December 2026. Ideas only, no code taken over.
 | [Handoff Debt](https://arxiv.org/html/2606.02875), [AgentBaton](https://alphaxiv.org/abs/2610.35959) | hand over what was done, what was found and what is open, in writing | older steps and facts are shortened, no longer left out (`tasker._numbered`, `_noted`) |
 | [Arize on checkpoints](https://arize.com/glossary/checkpointing-agents/), [Pydantic AI on durable execution](https://pydantic.dev/articles/harness-aws-lambda) | keep the state after every step, outside of the program | `unfinished.py` |
 | [Agents need idempotency before checkpoints](https://hackernoon.com/durable-agent-workflows-need-idempotency-before-they-need-checkpoints) | a step that was cut off between doing and noting must be looked at, not done again: else a mail is sent twice | the step is written down before it is done; if it sends, books or deletes, the user is asked |
-| [NVIDIA forum on limits](https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-200-rpm/382866) | about 40 questions a minute for one key | the pace is kept for all models together; a second model is asked beside a slow one only while there is room |
+| [NVIDIA forum on limits](https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-200-rpm/382866) | about 40 questions a minute for one key | the pace is kept for each model since 26 December; a second model is asked beside a slow one only while there is room |
+
+## What people do on websites, and how not to be refused
+
+Looked up on 26 December 2026. Ideas only, no code taken over.
+
+| Source | What it says | In Sky |
+|---|---|---|
+| [YouTube's keys](https://support.google.com/youtube/answer/7631406) | keys for every function of the player | `onpage.py`: the button first, the key where there is none |
+| [Voice Access](https://support.google.com/googlebook/answer/18059847?hl=en), [Windows voice access](https://support.microsoft.com/en-US/Accessibility/windows/voice-access/use-voice-to-work-with-windows-and-apps) | what people say to a page: names, numbers, scrolling | the same sentences are understood, and names need not be exact |
+| [BrowserArena](https://arxiv.org/html/2510.02418v2) | agents fail at captchas, pop-ups and direct addresses | pop-ups and cookies have their own orders; captchas are for the user |
+| [Online-Mind2Web](https://arxiv.org/html/2504.01382v4), [OpenWebRL](https://arxiv.org/pdf/2606.02031) | every fourth failure is a missed condition (price, size, rating), every eighth a missed small control | compared and chosen by the program, over the whole list |
+| [Baymard on lists](https://baymard.com/research-articles/current-state-product-list-and-filtering) | sorting, filters, sizes and saving are what shoppers look for | the talk `shop` |
+| [Client-side rate limiting](https://arxiv.org/html/2510.04516v3), [token buckets](https://dev.to/mukundakatta/token-bucket-rate-limiting-for-llm-calls-dont-429-your-own-agent-3bn4) | keep your own pace, slow down at a refusal, speed up slowly | `relay.py`, for each model |
+| [NVIDIA forum on limits](https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-rpm-200-rpm/377433) | about 40 a minute | measured: for each model, 30 to 40 |
 
 ## Not done yet
 

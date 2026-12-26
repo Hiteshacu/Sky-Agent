@@ -40,7 +40,7 @@ _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
 _works: set[str] = set()  # addresses where the key was accepted: a later "no" is about one model
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
-HEDGE = 12.0  # seconds after which a second model of a free key is asked too; answers mostly take 1 to 5
+HEDGE = 6.0  # seconds after which a second model of a free key is asked too; answers mostly take half a second to 3
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
 THOUGHTS = 6000  # words the online AI may think before a hard answer
 BUDGET = 1200  # words Nemotron may think before a hard answer
@@ -125,6 +125,8 @@ class _Asks:
 
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
+
+    prefers = ""  # on "Automatic" this model of the key is asked first, for a kind of question that it answers best
 
     def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
         self.model, self.online, self._key, self._service = model, online, key, service
@@ -251,7 +253,8 @@ class TaskBrain:
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         others = provider.models if provider and not self.exact else ()
         blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
-        models = list(dict.fromkeys((*(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
+        first = (self.prefers,) if self.prefers in others and not shows else ()
+        models = list(dict.fromkeys((*first, *(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
         most_a_minute = provider.a_minute if provider else 0
         free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
         asks = {m: _Asks(_says_no.get(f"{self._base} {m}", 0), f"{self._base} {m}" in _no_form, deep) for m in models}
@@ -297,6 +300,8 @@ class TaskBrain:
                             if new:
                                 continue
                         break
+                    if not ready and most_a_minute and len(models) > 1:  # all had their share of this minute: a try costs half a second, a wait maybe twenty
+                        ready = [m for m in left if not relay.resting(f"{self._base} {m}")][:1]
                     if not ready:
                         self._wait(min(relay.rest(f"{self._base} {m}", most_a_minute) for m in left), stop, began, len(models) > 1)
                         continue

@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from . import browse, inputs, media, names, onpage, screen, taskbrain
+from . import browse, inputs, media, names, onpage, providers, screen, taskbrain
 from .fields import is_address
 from .groq import GroqError
 from .onpage import NotHere, Order, _bare, _c, _digits, _full, _inside, browser, control, likeness, rows
@@ -40,7 +40,7 @@ _PAGE_NO = _c(r"(?:(?:go to|open|show(?: me)?|take me to|jump to) )?(?:the )?(?:
 _COOKIES = _c(r"(?P<no>reject|decline|refuse|deny|no to|say no to|block|don'?t accept|do not accept)?(?P<yes>accept|allow|agree(?: to| with)?|say yes to|ok)? ?(?:all |all the |the |these |those |only (?:the )?necessary )*cookies?(?: (?:banner|message|notice|pop-?up))?")
 _POPUP = _c(r"(?:close|dismiss|hide|remove|get rid of|shut|cancel|exit)(?: (?:the|this|that|these|all))?(?: (?:pop[ -]?up|cookies?|subscription|sign ?up|newsletter|login|log ?in|offer|promo\w*|annoying))* ?(?P<what>pop[ -]?ups?|banners?|dialog(?: box)?|overlay|message|notice|cookies?|newsletter|box on the page|window on the page|thing in front)")
 _CART = r"(?:cart|basket|bag|trolley|shopping (?:cart|bag|basket|list))"
-_TO_CART = _c(rf"(?:add|put|drop|move)(?: (?:the )?{_NTH}(?: {_THING})?| (?P<it>it|this|that|this {_THING}|that {_THING}|the {_THING})| (?:the )?(?P<name>.+?))? (?:to|in|into) (?:the |my )?{_CART}")
+_TO_CART = _c(rf"(?:add|put|drop|move)(?: (?:the )?{_NTH}(?: {_THING})?| (?P<it>it|this|that|them|these|those|both|this {_THING}|that {_THING}|the {_THING})| (?:the )?(?P<name>.+?))? (?:to|in|into) (?:the |my )?{_CART}")
 _OUT_OF_CART = _c(rf"(?:remove|delete|take|drop)(?: out)? (?:the )?(?P<name>.+?)(?: out)? (?:from|of|out of) (?:the |my )?{_CART}")
 _MANY = _c(r"(?:(?:make|set|change|put|i want|i need|take|update)(?: (?:it|that|the (?:quantity|number|amount)|quantity))?(?: (?:to|of|as|at))? ?)?(?:(?:the )?(?:quantity|qty|number of (?:pieces|items)) (?:to |of |as |is )?)?(?P<n>\d+)(?: (?:pieces?|items?|of (?:them|these|it|this)))?")
 _ONE_MORE = _c(r"(?P<up>(?:increase|raise) (?:the )?(?:quantity|number|amount)|(?:add |take |one )+(?:one )?more(?: (?:of (?:it|them|these|this)|piece))?|one more(?: piece)?)(?: by one)?|(?P<down>(?:decrease|reduce|lower) (?:the )?(?:quantity|number|amount)|one less|remove one(?: of (?:them|these))?)(?: by one)?")
@@ -109,6 +109,8 @@ def read(text: str) -> Order | None:
     if m := _MARK_NTH.fullmatch(t):
         what = {"upvote": "like", "bookmark": "save"}.get(m["w"].lower(), m["w"].lower())
         return order("mark" if what != "share" else "share", what=what, on=True, nth=_nth(m["nth"]))
+    if m := re.fullmatch(r"(?P<w>like|follow|save|bookmark) the (?!video|this|same|one\b)(?P<name>[\w.&' -]{3,40}?)(?:'s)? (?:post|photo|picture|reel|page|channel)", t, re.IGNORECASE):
+        return order("mark", what={"bookmark": "save"}.get(m["w"].lower(), m["w"].lower()), on=True, name=m["name"])
     if (m := _MARK_OF.fullmatch(t)) and not re.match(r"(?:it|this|that|the|them|my|up|him|her|me|all|a|an|to|as|in|on)\b", m["name"], re.IGNORECASE):
         return order("mark", what={"bookmark": "save", "subscribe to": "follow"}.get(m["w"].lower(), m["w"].lower()), on=not m["un"], name=m["name"])
     if m := _READ_PART.fullmatch(t):
@@ -452,29 +454,20 @@ class OnSite(onpage.OnPage):
         more = f"\nThe video on it is {onpage.told(now[1])} long and is at {onpage.told(now[0])}." if now else ""
         self.host.status("Reading the page…")
         messages = [{"role": "system", "content": _READS}, {"role": "user", "content": f"TITLE: {title}\nADDRESS: {media._address(o)[:120]}{more}\n<page>\n{text}\n</page>\n\nQUESTION: {q}"}]
-        answer = self.brain.chat((), messages, max_tokens=300, temperature=0.1, cancelled=lambda: c.stopped).content
+        mind = taskbrain.talker(self.settings)
+        if mind is not None:
+            mind.prefers = providers.PROVIDERS[mind.service].listens if mind.service in providers.PROVIDERS else ""
+        answer = (mind or self.brain).chat((), messages, max_tokens=300, temperature=0.1, cancelled=lambda: c.stopped).content
         if not answer:
             raise GroqError("The AI had no answer. Please say it in other words.")
+        if re.match(r"\W*the page does not say", str(answer), re.IGNORECASE) and (other := self._instead_of_reading(q, c)):
+            return other
         return " ".join(str(answer).replace("**", "").split()).rstrip(".")
 
-    # ------------------------------------------------------ pages and pop-ups
+    def _instead_of_reading(self, q: str, c: inputs.Control) -> str:
+        return ""
 
-    def _further(self, test: Callable[[Observation], Any], c: inputs.Control, screens: int = 9) -> tuple[Observation, Any]:
-        """Look for it from here to the end of the page: the numbers of the pages stand at the bottom."""
-        o = self._observe()
-        for step in range(screens):
-            if found := test(o):
-                return o, found
-            top = [(e.name, e.rect.top) for e in o.elements], [r.top for r, _ in o.texts][:30]
-            try:
-                self._do_scroll({"direction": "down"}, media._seen(o), c)
-            except LookupError:
-                break
-            c.sleep(0.35)
-            o = self._observe()
-            if ([(e.name, e.rect.top) for e in o.elements], [r.top for r, _ in o.texts][:30]) == top:
-                break
-        return o, test(o)
+    # ------------------------------------------------------ pages and pop-ups
 
     def _page_turn(self, args: dict[str, Any], c: inputs.Control) -> str:
         n, which = int(args.get("n") or 0), str(args.get("which") or "next")
@@ -532,6 +525,9 @@ class OnSite(onpage.OnPage):
             raise LookupError("I see no button for that in the message about cookies")
         name = e.name
         self._hit(e, o, c, asked=True)
+        _, gone = self._then(lambda n: not any(x.name == name and x.rect == e.rect for x in n.elements), c, 2.5)
+        if not gone:
+            raise Unverified(f"I clicked “{name}”, but the message about cookies is still there.")
         return ("accepted the cookies" if yes else "refused the cookies") + f" (“{name}”)"
 
     # -------------------------------------------------------------- in a shop
@@ -688,9 +684,14 @@ class OnSite(onpage.OnPage):
         if e.selected and e.kind != "checkbox":
             return f"{of} {wanted} is chosen already"
         name = e.name
+
+        def state(n: Observation) -> Any:
+            return [(x.name, x.selected, x.value) for x in n.elements], [t for _, t in n.texts], n.page_text
+
+        before = state(o)
         self._hit(e, o, c)
-        c.sleep(0.2)
-        return f"chose {of} “{name}”"
+        _, seen = self._then(lambda n: state(n) != before, c, 1.5)
+        return f"chose {of} “{name}”" if seen else f"clicked {of} “{name}”, but I cannot see on the page whether it is chosen"
 
     # ------------------------------------------------------------ small things
 

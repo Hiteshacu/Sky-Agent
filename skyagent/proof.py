@@ -235,6 +235,18 @@ _HANDED = re.compile(r"^Answers handed in: question (?P<these>[\d, ]+) of (?P<al
 _ALL_OF_THEM = re.compile(r"\b(?:all|every|each|until|whole|complete)\b", re.IGNORECASE)
 
 
+_STILL_ASKS = re.compile(r"(?:\bplease (?:choose|select|enter|fill|pick|provide|tick|check|accept|add|complete|answer|correct)\b|\b(?:is|are) required\b|\brequired field|\bcan(?:'t|’t|not) be (?:empty|blank)\b|\bmust (?:select|choose|enter|accept|fill)\b)[^\n|]{0,90}", re.IGNORECASE)
+
+
+def still_asks(history: Sequence[str], shown: str) -> str:
+    """"Confirm" was clicked, and the page answers "Please choose a reason": the button is still there, and nothing went through."""
+    clicks = [m[1] for h in history[-3:] for m in _CLICKED.finditer(h)]
+    if not clicks or len(clicks[-1]) < 2 or clicks[-1] not in shown:
+        return ""
+    asks = _STILL_ASKS.search(shown)
+    return f"the page still asks: “{asks[0].strip()[:90]}”, and “{clicks[-1][:40]}” is still there. Do that, then click it again" if asks else ""
+
+
 def not_handed_in(goal: str, steps: Sequence[str], notes: Sequence[str]) -> str:
     """"Answer all 5 questions": the ones whose answer was chosen but, unlike those of the others, never handed in."""
     m = next((m for n in reversed(notes) if (m := _HANDED.match(n))), None)

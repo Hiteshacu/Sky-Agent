@@ -92,7 +92,7 @@ from .editing import Editing
 from .inside import Inside
 from .teacher import Teacher
 from .media import Media
-from .onsite import OnSite
+from .meant import Meant
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -253,7 +253,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(OnSite, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -404,6 +404,11 @@ class Agent(OnSite, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Tra
             if managed is not None:
                 return RunResult(managed, True, steps)
             own = self.own_way(task) if plan is None and not explicit and self.mode == modes.DRIVE and not product.ONLINE_AI and self.routines.find(task) is None else None
+            if plan is None and explicit is None and own is None and self.routines.find(task) is None and self._said_in_passing(task):
+                if self.meaning_here(task, control):
+                    own = "page", task
+                elif (reading := self.heard([task])).text != task and reading.score >= SURE:  # it was not asked for before: the page came first
+                    return self.run(reading.text, control, None, spoken, mode)
             if plan is None and explicit is None and own is None and not product.ONLINE_AI and self.mode in (modes.DRIVE, modes.DRY_RUN):
                 if isinstance(went_on := self._belongs(task), RunResult):
                     return went_on
@@ -478,6 +483,8 @@ class Agent(OnSite, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Tra
             plain = product.SERVER or isinstance(error, LimitReached)
             result = RunResult("Stopped." if stopped else str(error) if plain else f"Could not reach the AI: {error}", False, steps)
         except (OSError, RuntimeError, ValueError, LookupError) as error:
+            if isinstance(error, LookupError) and not steps and plan is None and own_kind != "page" and self.meaning_here(task, control, certain=True):
+                return self.run(task, control, None, spoken, mode)  # "put on the second one" was taken for a switch
             result, code = RunResult(str(error), False, steps), _reason(error)
         finally:
             self._in_run = False
@@ -1177,6 +1184,8 @@ class Agent(OnSite, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Tra
                 text = "\n".join(told)
             elif not self._thinks() and (fixed := offline.first_words(words)):
                 text = fixed
+            elif self._here_but_how and self._here_but_how in (words, self._request):  # small talk would sound as if it were done
+                return RunResult(f"That is about this page, but I do not see how to do it here: “{words[:80]}”. Please say it in other words, or name the button.", False, steps)
             else:
                 self.host.status("Thinking…")
                 show = getattr(self.host, "answering", lambda _: None)

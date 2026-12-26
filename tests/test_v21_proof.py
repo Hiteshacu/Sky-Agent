@@ -12,6 +12,16 @@ from skyagent.screen import Element, Rect
 from . import REAL_ONLINE, test_v15, test_v16_office
 
 
+class TheFormStillAsks(unittest.TestCase):
+    def test_a_button_that_did_not_go_through(self) -> None:
+        steps = ["clicked “Return Blue shirt”", "clicked “Confirm return”"]
+        page = "Reason: Choose\nButton Confirm return\nPlease choose a reason and how you want to be paid back."
+        self.assertIn("Please choose a reason", proof.still_asks(steps, page))
+        self.assertEqual(proof.still_asks(steps, "Your return is booked\nWe collect it on 28 December."), "")
+        self.assertEqual(proof.still_asks(steps, "Button Confirm return\nBlue shirt"), "")  # nothing is asked for
+        self.assertEqual(proof.still_asks([], page), "")
+
+
 class Proof(unittest.TestCase):
     def test_nothing_pressed_nothing_saved(self) -> None:
         steps = ["clicked “New order” -> new on the screen: Farm | Save draft | Submit order", 'typed "Save the Bay Farm" into edit \'Farm\'', "clicked “All farms” -> new on the screen: Ash Farm", "opened “Open” in all 4 rows of the list and read what is there"]

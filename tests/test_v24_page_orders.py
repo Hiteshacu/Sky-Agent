@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest import mock
 
-from skyagent import onpage, onsite, screen, winapi
+from skyagent import meant, onpage, onsite, screen, talk, taskbrain, tasker, winapi
 from skyagent.winapi import Rect
 
 
@@ -72,6 +73,65 @@ class ByName(unittest.TestCase):
         links = [e for e in o.elements if e.kind == "link"]
         self.assertEqual([e.name for e in onpage.fitting("lemon rice in 10 minutes", links, True)], ["Lemon rice in ten minutes"])
         self.assertEqual(onpage.fitting("history of trains", links, True), [])
+
+
+class InPassing(unittest.TestCase):
+    """What the AI makes of a sentence is read by the rules, and only what fits is done."""
+
+    def agent(self, orders: list[str], about: bool = True, everything: bool = True) -> Any:
+        a = meant.Meant.__new__(meant.Meant)
+        a.settings, a.host, a.mode = mock.Mock(), mock.Mock(), "drive"
+        a._answers, a.knows, a._thinks = [], lambda _: False, lambda: True
+        a.unfinished = mock.Mock(work=None)
+        links = (("Clay lamp", 50, 300), ("Tall oak lamp", 350, 300), ("My orders", 700, 80))
+        a._observe = lambda: page((("Our bakery opens at six", 50, 330),), links)
+        mind = mock.Mock(service="nvidia")
+        mind.decide.return_value = {"about_this_page": about, "orders": orders, "that_is_all": everything}
+        patch = mock.patch.object(taskbrain, "talker", lambda _: mind)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return a
+
+    def orders(self, said: str, *orders: str, **how: bool) -> tuple[str, ...]:
+        found: tuple[str, ...] = self.agent(list(orders), **how)._orders_for(said, mock.Mock(stopped=False))
+        return found
+
+    def test_orders_are_read_loosely(self) -> None:
+        self.assertEqual(self.orders("what have I bought here", "press My orders"), ("press: My orders",))
+        self.assertEqual(self.orders("the clay one please", "open Clay lamp"), ("open Clay lamp",))
+        self.assertEqual(self.orders("who wrote that", "answer"), ("answer: who wrote that",))
+        self.assertEqual(self.orders("lower please", "scroll down"), ("scroll down",))
+
+    def test_nothing_is_guessed(self) -> None:
+        self.assertEqual(self.orders("the goat one", "open the second result"), ())  # nobody said "second"
+        self.assertEqual(self.orders("the second is nice", "open the second result"), ("open the second result",))
+        self.assertEqual(self.orders("I am tired", "answer"), ())  # that is no question
+        self.assertEqual(self.orders("format the disk please", "format drive C", "delete all files"), ())  # no order for a page
+
+    def test_other_things_and_longer_tasks_go_on_as_before(self) -> None:
+        self.assertEqual(self.orders("it will rain tomorrow", about=False), ())
+        self.assertEqual(self.orders("fill this in and book it", "press My orders", everything=False), ())
+
+    def test_when_the_ai_is_asked(self) -> None:
+        a = self.agent([])
+        for said, asked in (("bigger please", True), ("the clay one looks nice", True), ("send me back to the list", True), ("how are you", False), ("write an email to maple@example.com", False),
+                            ("remind me to buy a lamp", False), ("scroll down", False), ("open notepad", False), ("stop", False)):
+            self.assertIs(a._said_in_passing(said), asked, said)
+
+    def test_small_talk_does_not_say_that_it_did_something(self) -> None:
+        for claim in ("I've liked the bakery post for you.", "Skipped the discount offer.", "Okay, blocked the banner.", "The prompt has been dismissed."):
+            self.assertEqual(talk.tidy(claim, "I like the bakery post"), "", claim)
+        self.assertEqual(talk.tidy("It has been translated into 50 languages.", "is that book known abroad"), "It has been translated into 50 languages.")
+
+    def test_a_click_that_others_see_must_be_wished_for(self) -> None:
+        def button(name: str) -> screen.Element:
+            return screen.Element(1, "button", name, Rect(0, 0, 10, 10))
+
+        self.assertTrue(tasker.nobody_wished(button("Follow"), "find the price of the lamp"))
+        self.assertTrue(tasker.nobody_wished(button("Like"), "open the post about bread"))
+        self.assertFalse(tasker.nobody_wished(button("Follow"), "follow Maple Leaf"))
+        self.assertFalse(tasker.nobody_wished(button("Like"), "give it a thumbs up"))
+        self.assertFalse(tasker.nobody_wished(button("Following feed"), "open the feed"))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,9 @@ jobs:
       - name: Whole tasks on practice pages, with fixed answers instead of an AI
         if: always()
         run: python practice/check_pages.py
+      - name: One sentence after the other on an open page, without an AI
+        if: always()
+        run: python -u practice/converse.py video player shop feed
       - name: The same pages through each kind of API
         if: always()
         run: |

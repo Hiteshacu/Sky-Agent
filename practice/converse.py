@@ -33,4 +33,4 @@ for name in ARGS:
     print("==",name,flush=True)
     log,r,dt,a,conf,opened=job((S/file).read_text(encoding="utf-8"),q,[w for w,_ in lines],[],yes=False,limit=float(os.environ.get("SKY_LIMIT","600")),show="--show" in sys.argv)
     if opened: print("     would have opened:",opened)
-print(f"{sum(R)}/{len(R)}, {asked[0]} questions to the AI"); os._exit(0)
+print(f"{sum(R)}/{len(R)}, {asked[0]} questions to the AI"); os._exit(0 if all(R) else 1)

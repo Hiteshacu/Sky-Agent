@@ -319,6 +319,8 @@ class Aware(Writing, _Base):
         """What was meant by what the recognisers wrote, or by what was typed."""
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
+        if on := next((t for t in texts if self._said_in_passing(t)), ""):  # what it means here is worked out when it is done
+            return Reading(on, 0.95)
         if any(sense.explicit(t) for t in texts):
             return sense.read(texts, self.look() if len(texts) > 1 and any(re.match(r"\W*play\b", t, re.IGNORECASE) for t in texts) else World())  # no learned click alias can override an explicit destination
         if on := next((t for t in texts if self.goes_on(t)), ""):  # "from Barkur to Bangalore", after "search a bus"

@@ -506,7 +506,7 @@ Asked for: NVIDIA first, the laptop model only as the backup; try the tasks of o
 | `proof.packs`, `amount_off` | "2 litres of milk" is 2 × "Milk 1 l", worked out by the program |
 | `safety.for_click` | **cancelling a membership, order, booking or subscription asks first**; until now it was done without a question. A plain "Cancel" still only closes a window |
 | `proof._FAMILIES` | "send back the shirt" is a return, no letter; finished work was called "not done" |
-| `taskbrain._keep_pace` (the change of models is in `relay.py` now, see the next part) | a free NVIDIA key takes about 40 questions a minute, and a single model is often full before that. Sky keeps the pace, and after three refusals the next model of the list answers that step, which is said. **Never if the user chose the model by its name** |
+| `relay.py` (it was `taskbrain._keep_pace` then) | the pace for a free key; since 26 December for each model on its own, see there |
 | `taskbrain.BUDGET` | thinking is held to 1200 words at NVIDIA (`reasoning_budget`); without it an answer took up to 45 s |
 
 **Measured on 25 December, free NVIDIA key, model "Automatic" (Lightning first), made-up pages, two tasks at a time, on Linux with the stand-in for Windows.** In brackets the seconds.
@@ -530,7 +530,7 @@ Asked for: the program is to run on and on with an NVIDIA key, the models of the
 
 | What | How it works now |
 |---|---|
-| `skyagent/relay.py` (new), `TaskBrain._online` | A model that is full, does not answer, is gone or gives nonsense rests for a moment; the next one of the list gets the same question. The first one is asked again as soon as it has rested. With a free key the shift comes after one refusal, with a paid one after the second. If an answer takes more than 12 s, a second model is asked too and the first answer counts. **Never if the user chose the model by its name**: then that one is waited for |
+| `skyagent/relay.py` (new), `TaskBrain._online` | A model that is full, does not answer, is gone or gives nonsense rests for a moment; the next one of the list gets the same question. The first one is asked again as soon as it has rested. With a free key the shift comes after one refusal, with a paid one after the second. If an answer takes more than 6 s (12 s until 26 December), a second model is asked too and the first answer counts. **Never if the user chose the model by its name**: then that one is waited for |
 | `tasker.PATIENCE` | In a task Sky waits up to 30 minutes if all models are full or the internet is gone, says so, and goes on. This time is not counted as time of the task. Short talks do not wait like that |
 | Shared memory | No model keeps anything itself: every question holds the task, its instructions, every step and every fact. Older ones were left out ("36 earlier steps"); for online models they are now there in short |
 | `skyagent/unfinished.py` (new), `data/unfinished.json` | The same state on the disk, locked to the Windows account, written before and after each step, deleted when the task is done, never written if remembering is off. "Continue" takes it up. Quizzes answered by `choices.py` and things made in the workshop have no steps of their own there: their sentence is done again, and what is answered already stays |
@@ -555,6 +555,41 @@ The other three wrong ones: `week` was entered as "Maple Leaf" instead of "Lunch
 A second run on `c9b0c46`, 16 minutes with the same disturbances: **16 of 17 right, none ended because of the AI**, 3 of 3 went on after the cut, the quiz too; 54 real refusals. The wrong one (`table`): the AI typed "7:30 pm" into the box "Date", reserved, and told the user "on 26 December". Now `proof.wrong_day` refuses that: a time in a box for a day, or another day than the one the user said, before the button is pressed. After it `table` was right 2 times out of 2, and `bus`, `seats`, `diary` once each.
 
 **Not proven:** hours or days without a stop (the longest run was 40 minutes), a real crash on a real laptop, real sites. The service of NVIDIA can be away for longer than the 30 minutes Sky waits; then it stops, says so, and "continue" goes on. A free key is meant for testing and stays the brake: a third of the time went into waiting.
+
+### New on 26 December: short wishes for the open page, and no more "too busy"
+
+**The order of the owner:** open YouTube, search, scroll, click a video by its name, "please skip", maximize, and all other things people do there; the same for the usual things on other sites; and no "too busy" from the service.
+
+**How a sentence goes now, if a web page is in front:**
+
+1. `onpage.py` and `onsite.py`: rules for short orders. No AI, mostly under a second. Player: skip the ad, back and forward, a time, speed, subtitles, quality, full screen, next. Pages: search *here*, open by name or number, sort, filter, next page, load more, pop-ups and cookies, size, colour, quantity, cart, like, follow, save, read the comments, copy the link, press anything by the name it has on the page. "The cheapest", "the most views", "the longest": the program compares the **whole** list, not only what is in view.
+2. `meant.py`: a sentence said in passing ("it is too slow", "I'll take the medium one") is put to the online AI as **one** small question: which of these orders is that, here? The answer is read by the same rules. It clicks nothing by itself. Without an online AI this step is left out.
+3. A question about the page ("who wrote this", "can I send it back") is answered from the text of the page, or with "The page does not say that".
+4. Everything else, and longer tasks, as before.
+
+Safety: "the second post" counts only if the user said such a word. A Like or Follow button in a long task is pressed only if the task speaks of it (`tasker.nobody_wished`). Removing, buying and accepting still ask. If a wish is about the page and no way is found, Sky says so; before, the talk AI answered "I've liked it for you" and nothing had happened (`talk.tidy`, `_here_but_how`). After "Confirm", a page that answers "Please choose …" is not finished (`proof.still_asks`).
+
+**Too busy** (`relay.py`). Measured on 26 December with a free NVIDIA key: the limit is **for each model**, not for the key. One model took 30 to 40 questions a minute, then refused; the others answered at once; all four together took 133 in 50 seconds. Sky counted them all together before, so it waited while three models were free. Now the pace is kept for each model, the next one is asked **before** the first is full, and the number goes down after a refusal and slowly up again. If a model does not answer in 6 seconds, a second one is asked too.
+
+| The same load for 45 seconds, three workers at once | Answers | "Too many requests" | Longest wait |
+|---|---|---|---|
+| Before | 38 | 1 | 51 s |
+| Now, first run | 116 | 0 | 6.3 s |
+| Now, second run (slower service) | 86 | 0 | 7.2 s |
+
+**Conversations measured** (`practice/converse.py`, made-up pages, Linux with the stand-in for Windows; free NVIDIA key, "Automatic", where an AI was needed):
+
+| Talk | Right | AI |
+|---|---|---|
+| `video` (the owner's own example) 14, `player` 34, `shop` 24, `feed` 13 | 85 of 85 | none |
+| `ask`, `article`: questions about the page | 13 of 13 | yes |
+| `loose_shop`, `loose_video`: some of these sentences became examples in the instructions | 22 of 22 | yes |
+| `fresh_…`: asked for the first time 20 of 29 | 26 of 29 | yes |
+| `last_…`: written after that | 22 of 27 | yes |
+
+Half of the loose sentences took under 1.3 s, 90 % under 2.3 s, the longest 5 s. Which model understands them best was measured with 40 sentences: Super VL 39, Qwen4 37 (twice as slow), Lightning 29. So on "Automatic" Super VL is asked first for this one question (`Provider.listens`); a model chosen by name is never replaced. The 32 older pages: 32 of 32.
+
+**Not proven:** the real YouTube, a real shop, a real voice. The names of real buttons can differ. Known wrong: "half as fast" gives 0.75, "fill the whole monitor with it" is taken for typing, "remember the lemon rice" is taken for a note. Several copies of Sky with one key do not know of each other's questions. `refund` was right in 5 of 6 runs with the key; the sixth got stuck and said so.
 
 ### Safety of the loop
 
@@ -723,6 +758,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
+**The real YouTube and one real shop, on a laptop, first of all:** say the sentences of `video`, `player` and `shop` in `practice/talks.py` one after the other. Where a button is not found, its name on the real page belongs into the words of `onpage.py` or `onsite.py`, as a general word and not for one site. Then the `last_…` sentences in your own words, by voice.
+
 **A ticket and a post, on a laptop, signed in by yourself:** "open BookMyShow and book one ticket for …" (it must stop before the payment), and on Instagram "write a post with the latest screenshot and the text …", then look, then "please post that", or "cancel". In Windows: Settings → Privacy → Location must be on, or say the part of the town. If the seats are not found, look whether they are a drawing (`canvas`); if a button is not found, its general name belongs into `skills._POST` or `_CAPTION`.
 
 **Objects and unknown tasks, on a laptop, best with an online model or a graphics card:** "design the back cover of my phone" with a phone you have, print it or compare the sizes with a ruler. Then a program Sky was never tried in: say a task and add "if you don't know how, look it up". Say the same task again with another value and see whether it comes from memory. If a step stops because a name is not found, look at `Guide._there` in `knowhow.py`.
@@ -748,7 +785,7 @@ Can be done from the phone (code, checked by the workflow):
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
 2. Pictures are sent now when needed (`eyes.py`), but only made-up answers and Qwen were behind it. With a real key: `python practice/check_pages.py lockers` has the made-up ones, `SKY_ONLINE=claude python practice/run_tasks.py lockers farms` the real AI. Look whether it hits small things.
 3. Speed, still open: faster writing by predicting several tokens at once (MTP) is in llama.cpp since May 2026, was not found for Ollama on Windows.
-4. More practice pages the loop has never seen, with things real sites have: cookie notes, lists that load while scrolling, pages in two languages. Write the task first, run it, and only then change general rules.
+4. More practice pages the loop has never seen, with things real sites have: lists that load while scrolling, pages in two languages, maps, seats in a drawing (cookies, pop-ups and pages are in `stall.html`). Write the task first, run it, and only then change general rules.
 5. New sentences for `practice/phrases/jobs.txt`, best written by somebody else, to see how well "job or command" really works.
 6. Look at the pictures of the Settings window: GitHub → Actions → Tests → newest run → `settings-window`.
 
