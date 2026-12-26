@@ -53,6 +53,24 @@ class ReadAsMeant(unittest.TestCase):
         self.assertFalse(meant.Meant._was_said("press Create", "please post that"))
         self.assertFalse(meant.a_longer_task("show me the whole post", ["see more"]))
 
+    def test_a_question_about_likes_is_no_like(self) -> None:
+        said = meant.Meant._was_said
+        for text in ("Did anyone like my last post? Could you pull up the notifications tab for me?", "How many people liked it?", "who followed me today", "I'd like to see the notifications", "show me stuff from like a week ago"):
+            self.assertFalse(said("press Like", text) and "lik" in text, text)
+        self.assertFalse(said("press Follow", "who followed me today"))
+        for line, text in (("press Like", "give this one a like"), ("press Like", "I'd like to like this post"), ("like this", "tap the heart"), ("press Like", "did you like it? I do, so press like"), ("press Subscribe", "I want to subscribe to this channel, can you do it for me?")):
+            self.assertTrue(said(line, text), text)
+
+    def test_the_same_wish_said_twice_is_one(self) -> None:
+        self.assertFalse(meant.a_longer_task("Can you show me the lamps section? I need to find some lamps.", ["search for lamps"]))
+        self.assertTrue(meant.a_longer_task("Show me the lamps. Then find a bottle.", ["search for lamps"]))
+        self.assertTrue(meant.a_longer_task("Search for a bottle here. Tell me the price of each bottle.", ["search for bottle"]))
+
+    def test_posts_from_somebody(self) -> None:
+        for text in ("follow updates from Birch Slowman", "subscribe to posts from Birch Slowman", "follow Birch Slowman"):
+            order = onsite.read(text)
+            self.assertEqual(("follow", "Birch Slowman"), (order.args["what"], order.args["name"]) if order else None, text)
+
     def test_the_first_one_is_no_filter(self) -> None:
         for name, right in (("4 stars & up", True), ("Under ₹500", True), ("Clay lamp", False), ("Tiny night lamp", False), ("Salt and pepper", False)):
             self.assertEqual(right, bool(onsite.A_FILTER.fullmatch(name)), name)

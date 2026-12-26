@@ -69,7 +69,7 @@ _ITS_PLACE = r"(?:post|photo|video|page|channel|picture|reel|account|profile|com
 
 def whose(name: str) -> str:
     """"Goat School's latest post", "that post from Goat School", "Goat School's account": Goat School."""
-    if m := re.fullmatch(rf"(?:the |that |this )?(?:(?:latest|newest|last|new|recent|most recent) )?{_ITS_PLACE} (?:from|by|of) (?!the\b|my\b|this\b)(?P<who>.+)", name, re.IGNORECASE):
+    if m := re.fullmatch(rf"(?:the |that |this )?(?:(?:latest|newest|last|new|recent|most recent) )?(?:{_ITS_PLACE}|posts|updates|news|videos|photos|pictures|stories|things|stuff) (?:from|by|of) (?!the\b|my\b|this\b)(?P<who>.+)", name, re.IGNORECASE):
         return m["who"]
     m = re.fullmatch(rf"(?P<who>.+?)['’]s?(?: (?:very )?(?:latest|newest|last|new|recent|most recent))?(?: {_ITS_PLACE})?", name, re.IGNORECASE)
     return m["who"] if m else name
@@ -136,7 +136,7 @@ def read(text: str) -> Order | None:
     if (m := re.fullmatch(r"(?P<w>like|follow|save|bookmark) (?P<x>.{3,60})", t, re.IGNORECASE)) and (who := whose(m["x"])) != m["x"]:
         return order("mark", what={"bookmark": "save"}.get(m["w"].lower(), m["w"].lower()), on=True, name=who)
     if (m := _MARK_OF.fullmatch(t)) and not re.match(r"(?:it|this|that|the|them|my|up|him|her|me|all|a|an|to|as|in|on)\b", m["name"], re.IGNORECASE):
-        return order("mark", what={"bookmark": "save", "subscribe to": "follow"}.get(m["w"].lower(), m["w"].lower()), on=not m["un"], name=m["name"])
+        return order("mark", what={"bookmark": "save", "subscribe to": "follow"}.get(m["w"].lower(), m["w"].lower()), on=not m["un"], name=whose(m["name"]) if re.match(r"follow|subs", m["w"], re.IGNORECASE) else m["name"])
     if m := _READ_PART.fullmatch(t):
         return order("aloud", part=m["part"].lower())
     if _COPY_LINK.fullmatch(t):

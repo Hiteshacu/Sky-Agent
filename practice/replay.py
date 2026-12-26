@@ -1,6 +1,6 @@
 """The hard sentences once more, with the answers a real AI gave to them: no key and no internet needed.   python practice/replay.py [player shop feed article] [part of a sentence] [1/3: only the first third of the walks, to run three at once]
 
-phrases/answers.json holds every sentence of the sets other1 to other5 that once went wrong, with what the online AI answered to "which order is that, here?". So this shows whether
+phrases/answers.json holds every sentence of the sets other1 to other6 that once went wrong, with what the online AI answered to "which order is that, here?". So this shows whether
 the program makes the right thing of these answers. It does not show what an AI would answer today, and "reading the page" is played by handing back its text: only the way there is tested."""
 import json, pathlib, sys
 from types import SimpleNamespace

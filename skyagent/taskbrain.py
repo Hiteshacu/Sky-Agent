@@ -307,7 +307,7 @@ class TaskBrain:
                         self._wait(min(relay.rest(f"{self._base} {m}", most_a_minute) for m in left), stop, began, len(models) > 1)
                         continue
                     ask(ready[0])
-                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else self.hedge or HEDGE):
+                elif free and len(flying) < (3 if self.hedge else 2) and ready and len(models) > 1 and time.monotonic() - max(flying.values()) > (HEDGE * 3 if deep else self.hedge or HEDGE):
                     ask(ready[0])  # the first one lets us wait: whoever answers first is taken
                 try:
                     model, held, (status, reply, pause) = landed.get(timeout=0.05)
