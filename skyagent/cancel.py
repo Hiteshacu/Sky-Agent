@@ -31,6 +31,9 @@ SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
 FAR, PIECE, LATER, TRIES = 1500, 10, 2, 60  # when the place is not known: how far off it may be (94 ms), blocks that are compared, blocks after them, blocks until it gives up
 BETTER = 0.15  # so much more alike must the sound be at another place (1 is the same) before that is believed
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
+FADES, ELSEWHERE = 0.8, 0.01  # how much less is expected from each later piece of the way, and from what comes before the echo
+SEEK, FIRST, KEPT = 10, 20, 80  # steps: so often the echo's place is looked for, not before so many, and so many are learnt from once more when it is found
+PLAIN = 9.0  # times as strong as the usual other place: that is the echo
 MOST = 400e-6  # two clocks are never further apart than this
 
 
@@ -123,6 +126,11 @@ class Canceller:
         self.last = np.zeros(self.hop)
         self.steps = 0
         self.before = self.way.copy()
+        self.late: int | None = None  # samples after which the echo comes; None as long as that is not known
+        self.guessed = -1
+        self.alike = np.zeros((self.parts, bins), complex)
+        self.loud = np.zeros(bins)
+        self.lately: deque[tuple[Any, Any]] = deque(maxlen=KEPT)
         self.apart = 0.0  # how much faster the loudspeaker's clock runs than the microphone's
 
     def save(self, file: Path) -> None:
@@ -143,6 +151,7 @@ class Canceller:
             return
         if way.shape == self.way.shape and doubt.shape == self.doubt.shape and np.isfinite(way).all() and np.isfinite(doubt).all() and (doubt > 0).all() and abs(apart) <= MOST:
             self.way, self.doubt, self.apart, self.steps = way.astype(complex), doubt.astype(float), apart, LEARNT
+            self.late = 0  # nothing has to be looked for
 
     def again(self) -> bool:
         """The microphone was off for a while. True if what was learnt about the room is worth trying."""
@@ -208,11 +217,44 @@ class Canceller:
             self.doubt += (abs(slid) * turn) ** 2 * np.abs(self.way) ** 2  # what slid away has to be learnt again
         self.apart = float(np.clip(self.apart - self.gain * slid / (LOOK * self.hop), -MOST, MOST))
 
+    def _seek(self, mic: Any, out: Any) -> None:
+        """When does the echo come? A sound comes from the loudspeaker straight to the microphone, then from the walls, always weaker. Who
+        does not know when it begins has to look for it in the whole half second, and learns ten times as slowly. So that is found out
+        first, by comparing the two sounds, and then the last seconds are learnt from once more."""
+        np, hop = self.np, self.hop
+        self.lately.append((mic, out))
+        self.alike = 0.99 * self.alike + np.conj(self.played) * np.fft.rfft(np.concatenate([np.zeros(hop), mic]))
+        self.loud = 0.99 * self.loud + np.abs(self.played[0]) ** 2
+        if self.steps < FIRST or self.steps % SEEK:
+            return
+        there = np.fft.irfft(self.alike / (self.loud + 0.01 * self.loud.mean() + 1e-9), axis=1)[:, :hop].reshape(-1) ** 2
+        there = np.convolve(there, np.ones(8), "same")
+        best = int(there.argmax())
+        plain, same = there[best] > PLAIN**2 * np.median(there) + 1e-9, abs(best - self.guessed) <= 4
+        self.guessed = best if plain else -1
+        if not (plain and same):  # two voices are alike somewhere by chance, but not twice at the same place
+            return
+        self.late = best
+        later = np.arange(self.parts) - best / hop
+        self.way[:] = 0
+        self.doubt[:] = np.where(later > -1, np.exp(-FADES * np.maximum(later, 0)), ELSEWHERE)[:, None]
+        again, steps = list(self.lately), self.steps
+        self.pause()
+        self.lately.clear()
+        for one, two in again:
+            self._step(one, two)
+        self.steps = steps
+
     def _step(self, mic: Any, out: Any) -> Any:
         np, hop = self.np, self.hop
         self.played = np.roll(self.played, 1, axis=0)
         self.played[0] = np.fft.rfft(np.concatenate([self.last, out]))
         self.last = out
+        if self.late is None and out.any():
+            self._seek(mic, out)
+            if self.late is not None:  # this moment was learnt from as well
+                guess = np.fft.irfft((self.way * self.played).sum(0))[hop:]
+                return mic - min(1.0, max(0.0, self.fits / (self.weighs + 1e-3))) * guess
         power = np.abs(self.played) ** 2
         guess = np.fft.irfft((self.way * self.played).sum(0))[hop:]
         rest = mic - guess

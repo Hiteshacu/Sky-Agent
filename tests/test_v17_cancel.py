@@ -14,7 +14,7 @@ from collections import deque
 import numpy as np
 
 import tests  # noqa: F401
-from skyagent import cancel, played, voice
+from skyagent import cancel, echo, played, voice
 from skyagent.voice import BLOCK
 
 RATE = cancel.RATE
@@ -99,6 +99,21 @@ class Cancelling(unittest.TestCase):
         got, _ = self.run_through(far * 0.3, far)
         self.assertLess(rms(got[6 * RATE :]), 0.1 * rms(far[6 * RATE :] * 0.3))
 
+    def test_it_learns_within_a_few_seconds(self) -> None:
+        """The first command after the first start was lost: after 20 seconds much of the echo was still there. The place of the echo is found first."""
+        far = sounds(6, 1)
+        for late in (0, 330, 1600, 3000):
+            echo = through(far, late)
+            got, cleaner = self.run_through(echo, far)
+            self.assertIsNotNone(cleaner.canceller.late)
+            self.assertLess(rms(got[3 * RATE : 5 * RATE]), 0.1 * rms(echo[3 * RATE : 5 * RATE]), str(late))
+
+    def test_with_headphones_no_place_is_believed(self) -> None:
+        for seed in range(3):
+            far, user = sounds(8, 40 + seed), sounds(8, 50 + seed) * 0.5
+            _, cleaner = self.run_through(user, far)
+            self.assertIsNone(cleaner.canceller.late)
+
     def test_the_echo_goes_and_the_voice_stays(self) -> None:
         far, user = sounds(12, 1), sounds(12, 2) * 0.3
         user[: 6 * RATE] = 0
@@ -154,7 +169,7 @@ class Cancelling(unittest.TestCase):
         user[: 8 * RATE] = 0
         echo = through(far)
         looked = mock.Mock()
-        with mock.patch.object(cancel.Canceller, "pause", looked):
+        with mock.patch.object(cancel.Cleaner, "_move", looked):
             self.run_through(echo + user * 4 * rms(echo) / rms(user[8 * RATE :]), far)
         looked.assert_not_called()
 
@@ -235,6 +250,24 @@ class Conversion(unittest.TestCase):
 
     def test_an_unknown_kind_of_sound_is_refused(self) -> None:
         self.assertFalse(played.Down(48000, 2, 24, False).possible)
+
+
+class LessAndLess(unittest.TestCase):
+    def test_the_guard_follows_an_echo_that_is_taken_out_better_and_better(self) -> None:
+        guard = echo.Echo()
+        for level, blocks in ((2000, 200), (300, 60)):
+            for _ in range(blocks):
+                guard.block(level, 0.2, learn=True)
+        self.assertLess(guard.expected, 1.2 * 300)
+        for _ in range(echo.WINDOW):
+            guard.block(1200, 0.2, learn=False)
+        self.assertTrue(guard.maybe)
+
+    def test_a_quiet_moment_changes_nothing(self) -> None:
+        guard = echo.Echo()
+        for n in range(260):
+            guard.block(2000 if n < 240 else 200, 0.2, learn=True)
+        self.assertGreater(guard.expected, 1900)
 
 
 class ItsOwnVoice(unittest.TestCase):

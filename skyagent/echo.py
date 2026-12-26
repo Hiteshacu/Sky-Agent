@@ -18,6 +18,7 @@ TEST = 8  # blocks in which the voice has to go on then
 REST, LONGEST_REST = 40, 160  # blocks until the next test after one that found nobody; each time twice as many
 WINDOW = 5  # blocks that are looked at together: the way through the room takes time
 ENOUGH = 30  # blocks after which the room is known
+LESS = 0.6  # so much quieter than before the loudspeaker arrives now: it is being taken out better and better, and what was before counts no more
 
 
 class Echo:
@@ -42,6 +43,9 @@ class Echo:
         self._seen.append(self._now)
         self._age += 1
         if self._age % 10 == 0 or not self.ratio:
+            lately = list(self._seen)[-ENOUGH:]
+            if self._age > ENOUGH and sorted(lately)[len(lately) // 2] < LESS * self.ratio:
+                self._seen = deque((one for one in lately if one < self.ratio), self._seen.maxlen)
             order = sorted(self._seen)
             self.ratio, self._usual_top = order[len(order) // 2], order[int(len(order) * 0.95)]
 
@@ -59,7 +63,7 @@ class Echo:
 
     @property
     def known(self) -> bool:
-        return len(self._seen) >= ENOUGH
+        return self._age >= ENOUGH
 
     @property
     def expected(self) -> float:

@@ -209,6 +209,8 @@ def main() -> int:
     later = say_all()
     listener.stop()
     sd.stop()
+    start = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 40]]) / (np.median([b for _, b, _ in levels[i : i + 40]]) + 1e-9)) for i in range(0, min(first, 800) - 39, 40)]
+    print("dB less from the first start on, every 2 s:", " ".join(f"{x:.0f}" for x in start))
     after = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 20]]) / (np.median([b for _, b, _ in levels[i : i + 20]]) + 1e-9)) for i in range(first, min(first + 200, len(levels)), 20)]
     print("dB less in each of the first seconds after that:", " ".join(f"{x:.0f}" for x in after))
     del levels[first:], pieces[count * 5 :], blocks[count:]
