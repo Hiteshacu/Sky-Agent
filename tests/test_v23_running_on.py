@@ -72,6 +72,32 @@ class TakingTurns(unittest.TestCase):
         self.assertLessEqual(len(refused), 10)  # more than all of them take: a try now and then, no storm
         self.assertLess(took, 8.0)
 
+    def test_who_is_slow_is_not_asked_first_again(self) -> None:
+        """Somebody waits. The first two think for long: a third one is asked, answers, and is asked first the next time."""
+        asked: list[str] = []
+
+        def post(_: Any, body: Any, stop: Any, *__: Any) -> tuple[int, Any, float]:
+            asked.append(body["model"])
+            ends = time.monotonic() + (5.0 if body["model"] in NVIDIA[:2] else 0.02)
+            while time.monotonic() < ends and not stop():
+                time.sleep(0.01)
+            return good()
+
+        mind = taskbrain.TaskBrain(NVIDIA[0], True, "test-key", "nvidia")
+        mind.hedge = 0.1
+        few = mock.Mock(wraps=providers.PROVIDERS["nvidia"], a_minute=30, models=NVIDIA, seeing=())
+        with mock.patch.object(relay, "TARDY", 0.05), mock.patch.dict(providers.PROVIDERS, {"nvidia": few}), mock.patch.object(taskbrain.TaskBrain, "_post", post):
+            began = time.monotonic()
+            self.assertIn("L5", str(mind.decide(ASKED, FORM, lambda: False)))
+            self.assertLess(time.monotonic() - began, 1.5)
+            self.assertEqual(list(NVIDIA[:3]), asked[:3])
+            asked.clear()
+            mind.decide(ASKED, FORM, lambda: False)
+            self.assertEqual([NVIDIA[2]], asked)
+            with mock.patch.object(relay, "MINUTE", 0.0):  # after a while it gets another chance
+                relay.took(f"{mind._base} {NVIDIA[0]}", 9.0)
+            self.assertFalse(relay.slow(f"{mind._base} {NVIDIA[0]}"))
+
     def test_the_pace_of_one_model(self) -> None:
         clock = [1000.0]
         with mock.patch.object(relay, "time", mock.Mock(monotonic=lambda: clock[0])):

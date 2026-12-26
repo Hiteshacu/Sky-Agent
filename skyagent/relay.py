@@ -4,6 +4,7 @@
     ready(), rest()      may this model be asked now, and if not, in how many seconds
     asks()               it is asked now: this counts, whatever comes of it
     good(), trouble()    what came of the last question
+    took(), slow()       how long did its last answer take, and is it slow just now? Then somebody who waits gets another one first
     refused()            it said "too many": from now on it gets fewer a minute
 
 Measured on 26 December 2026 with a free key: the service counts for each model on its own. One model alone took 30 to 40 questions a
@@ -25,6 +26,7 @@ LONGEST = 30.0  # seconds of rest after many refusals: a full model is mostly fr
 SLOW = 45.0  # after an answer that never came
 POOR = 20.0  # after answers that could not be used
 
+TARDY = 4.0  # seconds: most short answers take one
 MINUTE = 60.0
 FEWEST = 6  # a minute: so many are always tried
 GROWS = 0.5  # with every answer that came
@@ -32,6 +34,7 @@ GROWS = 0.5  # with every answer that came
 _asked: dict[str, collections.deque[float]] = {}  # when each model was asked in the last minute
 _takes: dict[str, float] = {}  # how many a minute it takes, as far as known
 _until: dict[str, float] = {}  # "address model": when it may be asked again
+_slow: dict[str, float] = {}  # until when it counts as slow; after that it gets another chance
 _row: dict[str, int] = {}  # troubles in a row
 _lock = threading.Lock()
 
@@ -80,6 +83,19 @@ def refused(known: str, most: int = 0) -> None:
             _takes[known] = max(float(FEWEST), min(0.8 * n, _takes.get(known, float(most or n))))
 
 
+def took(known: str, seconds: float) -> None:
+    """An answer came after so long, or nobody waited for it any longer."""
+    with _lock:
+        if seconds > TARDY:
+            _slow[known] = time.monotonic() + MINUTE
+        else:
+            _slow.pop(known, None)
+
+
+def slow(known: str) -> bool:
+    return _slow.get(known, 0.0) > time.monotonic()
+
+
 def good(known: str, most: int = 0) -> None:
     with _lock:
         if known in _takes:
@@ -104,4 +120,5 @@ def clear() -> None:
         _asked.clear()
         _takes.clear()
         _until.clear()
+        _slow.clear()
         _row.clear()

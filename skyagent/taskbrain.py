@@ -287,10 +287,13 @@ class TaskBrain:
         try:
             while True:
                 if stop():
+                    self._were_slow(flying)
                     raise GroqError("Cancelled")
                 patient = time.monotonic() - began < self.patience
                 left = [m for m in models if m not in gone and m not in flying and (patient or not asks[m].spent(len(models) > 1))]
                 ready = [m for m in left if relay.ready(f"{self._base} {m}", most_a_minute)]
+                if self.hedge:  # somebody waits: one that was slow a moment ago is not asked first
+                    ready.sort(key=lambda m: relay.slow(f"{self._base} {m}"))
                 if not flying:
                     if not left:
                         if gone >= set(models) and others and not looked:  # the names in this program are too old: what is there now?
@@ -325,6 +328,9 @@ class TaskBrain:
                         if mine.formless:  # only now is it sure that the form was what it did not take
                             _no_form.add(known)
                         relay.good(known, most_a_minute)
+                        if self.hedge:
+                            relay.took(known, took)
+                            self._were_slow(flying)
                         _works.add(self._base)
                         self._cut, self.last = cut, model
                         self.lost += max(0.0, time.monotonic() - began - took)
@@ -385,6 +391,12 @@ class TaskBrain:
         full = " Or choose “Automatic”: ⋯ → Choose the AI. Then another model helps out when this one is full." if self.exact and "too many requests" in why and provider else ""
         waited = f" I waited {round(self.patience / 60)} minutes." if self.patience >= 60 else ""
         raise GroqError(f"The online task AI does not answer now ({why}).{waited} Please try again in a minute.{full}")
+
+    def _were_slow(self, flying: Mapping[str, float]) -> None:
+        """Those that are still thinking when nobody waits for them any more."""
+        for model, since in flying.items():
+            if self.hedge and (took := time.monotonic() - since) > relay.TARDY:
+                relay.took(f"{self._base} {model}", took)
 
     def _rest(self, seconds: float, stop: Callable[[], bool]) -> None:
         ends = time.monotonic() + seconds
