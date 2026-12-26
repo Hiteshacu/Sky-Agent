@@ -58,6 +58,12 @@ class ReadAsMeant(unittest.TestCase):
         for text in ("Did anyone like my last post? Could you pull up the notifications tab for me?", "How many people liked it?", "who followed me today", "I'd like to see the notifications", "show me stuff from like a week ago"):
             self.assertFalse(said("press Like", text) and "lik" in text, text)
         self.assertFalse(said("press Follow", "who followed me today"))
+        for text in ("Tell me the post with the highest like total right away", "which post has the biggest like count", "can you tell me who I follow here", "show me who they follow", "I want to see the like total"):
+            self.assertFalse(said("press Follow" if "follow" in text else "press Like", text), text)
+        for text in ("tell me what it says and then like it", "is this good? please like it", "What a photo! Give it a like", "do me a favour and like this post", "I want to like this one", "can you like it for me"):
+            self.assertTrue(said("press Like", text), text)
+        self.assertFalse(said("full screen", "The picture's all fuzzy, can you crank it up to proper 1080p"))
+        self.assertTrue(said("full screen", "make it fill the monitor"))
         for line, text in (("press Like", "give this one a like"), ("press Like", "I'd like to like this post"), ("like this", "tap the heart"), ("press Like", "did you like it? I do, so press like"), ("press Subscribe", "I want to subscribe to this channel, can you do it for me?")):
             self.assertTrue(said(line, text), text)
 

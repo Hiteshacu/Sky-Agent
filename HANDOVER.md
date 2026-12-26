@@ -618,7 +618,40 @@ Other results of the same day: the talks without AI 85 of 85; the older loose ta
 - **No report without a deed** (`talk.tidy`): the talk AI said "Sorted the results by view count" and had done nothing. Such sentences are dropped.
 - **Forms** (`proof.py`, `tasker.py`): before a button that hands in, a list that is still on "Choose" is named; after it, the page must show that it went through. So the return asks once for Allow and not twice. A seeing model is waited for 25 seconds at most, and no picture is taken if the last step brought new text.
 
-**Not proven:** real sites and a real voice, as before. The writer of the sentences is an AI, not a person. Misses that stay: "is that all, or are there more", "remember the lemon rice" (taken for a note), a transcript that the page does not show.
+**Not proven:** real sites and a real voice, as before. The writer of the sentences is an AI, not a person. The misses of that round are mended in the next part.
+
+### New on 26 December, last: the sentences that still failed
+
+**The order of the owner:** fix the remaining failing sentences and test again with the key.
+
+**How it was tested.** Four more sets of sentences were written by another AI (`other5` to `other8.json`), each used once unread, and mended for afterwards. The same free key, "Automatic", made-up pages, Linux:
+
+| Set, unread | Right the first time | Of the misses, the AI gave no answer in time |
+|---|---|---|
+| set 5 | 111 of 122 | 1 |
+| set 6 | 111 of 122 | 5 |
+| set 7 | 111 of 122 | 0 |
+| set 8 | 110 of 122 | 2 |
+
+So **about 91 of 100** sentences nobody had mended for are right. Half are answered in 1.8 to 2.9 s, 90 % in 5 to 7 s; the slowest took over two minutes (a wish that went into the task loop by mistake). The number did not rise from set to set though each set's misses were mended: what is left is loose wording, slow answers, and sentences whose writer meant something else than the judge. More of the same work will bring little; real people's sentences would.
+
+One run is not exact: set 4 gave 112 the first time and 107 when it was run again with the same kind of key, because the AI answers a little differently each time and other models help out when one is full. So the sets together say more than any single one.
+
+`practice/replay.py` is new: 152 sentences that failed once, with the answer the AI had given. It plays them again without a key and in about a minute (`python practice/replay.py shop`, `1/3` for a third of the walks). 150 of them are right now; the two others are sentences for which the AI had not answered at all.
+
+**What is there now** (all in `skyagent/meant.py` if nothing else is said):
+
+- **A second question.** If the AI's order leads nowhere, `_everyday` tries what people call the things most sites have ("the bell" is Notifications), only if this page has it. Then the AI is asked once more and told what did not fit.
+- **A press nobody asked for is refused** (`_was_said`, `_NO_DEED`, `_A_FACT`). "Did anyone like my last post?" had opened the notifications *and pressed Like on somebody's post*. "What day did this come out?" had pressed Messages. A question about likes is no like, who asks to be told something gets nothing pressed that others see (`_TO_BE_TOLD`), and a fact is read.
+- **Their own words decide the details** (`_in_their_words`): which end of the price comes first, how many, how many stars, which post.
+- **Work is never made into one press** (`_HANDS_ON`): "fill in the form with my details" had become "press Account" when the rules were made looser. All 50 practice tasks are put through this step after every change: none is cut short.
+- **"The first one" in a shop is a product** and no longer the filter "4 stars & up" (`aware._do_click_nth`, `onsite.A_FILTER`).
+- **"See more", "are there more", "turn the page"** are orders of their own (`onsite.py`).
+- **Who waits is not made to wait for a slow model** (`relay.took`, `relay.slow`, `taskbrain._online`): a model that needed over 4 seconds is not asked first for a minute, and a third one is asked when two are slow. On this day Qwen4 took 18 to 24 seconds at NVIDIA for one word. If no model answers in 8 seconds, only what can be told surely without the AI is done.
+
+Set 8 again after mending its misses: 112 of 122, with other misses than before; the two of them that did something nobody asked for (a Like, full screen) were mended after that, and the like sentences said twice again with the key, 8 of 8 right. Other checks after the last change: the talks without AI 85 of 85; all 32 practice pages with fixed answers; none of the 50 practice tasks cut short. Shortly before it: the older loose talks with the key 86 of 91; `refund`, `jobs`, `parcel`, `shop`, `inbox` once each, 5 of 5.
+
+**Not proven:** real sites and a real voice. Misses that stay: "good stuff, I want all their videos" (subscribe); "remember the lemon rice" when the post is not on the screen (it is kept as a memory then); a sentence for which no model answers in time; sentences that say two things at once ("pull up the news feed, I'm curious about the updates to my profile"); very loose ones with the weaker models.
 
 ### Safety of the loop
 
@@ -786,6 +819,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**Sentences of real people:** 91 of 100 is what made-up sentences on made-up pages can show. Ask three people to say what they want on YouTube, in a shop and on a news page, write down what Sky missed (without names), and put it into `practice/phrases/answers.json` for `practice/replay.py`.
 
 **The real YouTube and one real shop, on a laptop, first of all:** say the sentences of `video`, `player` and `shop` in `practice/talks.py` one after the other. Where a button is not found, its name on the real page belongs into the words of `onpage.py` or `onsite.py`, as a general word and not for one site. Then say the same wishes in your own words, by voice: every sentence that Sky misses is worth more than the ones an AI made up. If you ask an AI for new ones: `python practice/other_words.py write <model> other5`, run that set once before reading it, and write down that number.
 

@@ -35,6 +35,7 @@ _OFFER = re.compile(r"\b(?:offer\w*|newsletter|\d+ ?(?:%|per ?cent)(?: off)?|dis
 _THEIR_GOODS = re.compile(r"\b(?:show me|see|look at|list|view)(?: all)? (?:the |your )?(?P<q>[a-z][\w-]+(?: [a-z][\w-]+)?) (?:that )?(?:you(?:['’]ve got| have| sell| offer| carry)|they (?:have|sell|offer)|(?:in|from) (?:this|the|your) (?:shop|store))\b", re.IGNORECASE)
 # "Did anyone like my post?", "I'd like", "stuff from like a week ago": the word is there, and nobody asks for the deed
 _NO_DEED = re.compile(r"\b(?:(?:did|do|does|has|have|are|is) (?:any|some|every|no)?(?:one|body|people|they|he|she|many|my|the)(?: \w+){0,3}|who(?: all)?(?: has| have| else)?|how many(?: \w+){0,3}|(?:any|some|every)(?:one|body)(?: \w+)?|people|(?:i|we|they|he|she|you)(?:['’]d| would)|would|looks?|something|anything|things?|stuff|from|feels?|sounds?|seems?|it['’]?s|just|more) (?:dis)?(?:lik(?:e[ds]?|ing)|follow(?:s|ed|ing)?|subscribed?|shared?)\b", re.IGNORECASE)
+_TO_BE_TOLD = re.compile(r"\W*(?:(?:okay|ok|so|and|hey|hi|well|now|please|just|(?:can|could|would) you(?: please)?|i (?:want|need|['’]?d like) (?:to|you to))\W+)*(?:tell me|let me know|know|find out|see|check|show me (?:which|who|what|how)|which|who|whose|what|when|where|how|did|does|do|is|are|was|were|has|have)\b", re.IGNORECASE)
 _DEEDS = (("dislike", r"dislike|thumbs? down|down-?vote"), ("like", r"lik(?:e|ing)|hearts?|love|thumbs? up|up-?vote"), ("follow", r"follow(?:ing)?|subscrib(?:e|ing)|join"), ("share", r"shar(?:e|ing)|send|pass"))
 _OPENING = re.compile(r"\b(?:opening|very first|top(?:most)?|first) (?:one|post|video|item|result|photo|picture|product|article)\b", re.IGNORECASE)
 # What people call the things that most sites have. Used only if what the AI answered led nowhere, and only where the page has it: (their words, the order or the control it is)
@@ -488,7 +489,7 @@ class Meant(onsite.OnSite):
         if not fits and asks and self._to_be_read(text):  # about this page, and a question: its text is read, and nobody makes something up
             fits = [f"answer: {text}"]
         elif not fits and (done or len(work_in(text)) < 2) and (there := self._names_a_control(wish, o)):
-            verb = next((v for v, words in (("follow", r"follow|subscribe"), ("like", r"like|heart"), ("save", r"save|keep|bookmark")) if re.search(rf"\b(?:{words})\b", wish, re.IGNORECASE)), "")
+            verb = next((v for v, words in (("follow", r"follow|subscribe"), ("like", r"like|heart"), ("save", r"save|keep|bookmark")) if re.search(rf"\b(?:{words})\b", wish, re.IGNORECASE) and self._was_said(f"press {v}", text)), "")
             fits = [x for x in (() if verb and re.match(verb, there, re.IGNORECASE) else (f"{verb}: {there}",) if verb else (f"press: {there}",)) if (verb or _TO_BE_THERE.match(wish) or len(wish.split()) < 4) and self._may_be_done(x)]  # "order three of these" is not "My orders"
         if fits and all(x.startswith("answer:") for x in fits) and to_be_typed(text, o):
             self._simple_wish, self._here_but_how = False, ""
@@ -570,11 +571,15 @@ class Meant(onsite.OnSite):
             if re.match(rf"(?:press:? |click |tap )?(?:the )?(?:{words})\b", line, re.IGNORECASE):
                 if _NO_DEED.search(text) and not re.search(rf"\b(?:{words})\b", _NO_DEED.sub(" ", text), re.IGNORECASE):
                     return False  # a question about likes is no like
+                if _TO_BE_TOLD.match(text) and not re.search(rf"(?:\b(?:and|then|please|you|to|also|just)|[,;.!?—–])\W+(?:(?:please|also|just|then|you|give (?:it|this|that|them|him|her)(?: a)?|(?:press|click|tap|hit)(?: on)?(?: the)?) )*(?:{words})\b(?! (?:total|count|number|button count)s?\b)", text, re.IGNORECASE):
+                    return False  # "tell me the post with the highest like total": who wants to be told something wants nothing pressed that others see
                 break
         if re.fullmatch(r"scroll down", line, re.IGNORECASE) and re.search(r"\b(?:older|(?:very|at the) end|bottom already)\b", text, re.IGNORECASE):
             return False  # there is nothing further down: more has to be loaded
         if re.match(r"close (?:the )?pop", line, re.IGNORECASE) and re.search(r"\bcookies?\b", text, re.IGNORECASE) and not _OFFER.search(text) and not re.search(r"\b(?:both|everything|all (?:of )?(?:this|these|that)|window)\b", text, re.IGNORECASE):
             return False
+        if re.search(r"\bfull ?-?screen\b", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:full\w*|screen|monitor|display|big\w*|large\w*|fill\w*|whole|entire|maximi\w+|theat\w+|cinema|expand|small\w*|window|normal|shrink|exit|leave|tiny)\b", text, re.IGNORECASE))
         if re.match(r"(?:press:? )?(?:save|bookmark|watch later|add .*\blist$)", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:sav\w+|keep\w*|later|lists?|wish\w*|bookmark\w*|favou?rites?|remember|forget|hold|store|collection|aside|tomorrow|tonight|again)\b", text, re.IGNORECASE))
         if re.fullmatch(r"see more", line, re.IGNORECASE):
