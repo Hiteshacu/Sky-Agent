@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from . import apps, inputs, instant, modes, names, screen, winapi
+from . import apps, inputs, instant, modes, names, onpage, screen, winapi
 from .fields import chosen
 from .safety import Declined, Instead, Unverified
 
@@ -245,6 +245,7 @@ class Browsers(_Base):
             profile = place.target if place else ""
         control.checkpoint()
         result = apps.open_url(url, browser, profile=profile, **({"apart": True} if self._apart else {}))
+        self._named_site = onpage.site_of(url)
         if browser:
             self._remember_browser(result.hwnd, browser, profile)
         return result

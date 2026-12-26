@@ -25,6 +25,7 @@ from . import (
     inputs,
     instant,
     jobs,
+    media,
     modes,
     names,
     ocr,
@@ -163,6 +164,7 @@ class _Base:
     _do_add_person: Any
     _confirm: Any
     _spoken: bool
+    is_for_page: Any
     _observe: Any
     _do_click: Any
     _do_type_text: Any
@@ -315,6 +317,8 @@ class Aware(Writing, _Base):
 
     def heard(self, texts: list[str]) -> Reading:
         """What was meant by what the recognisers wrote, or by what was typed."""
+        if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
+            return Reading(on, 0.95)
         if any(sense.explicit(t) for t in texts):
             return sense.read(texts, self.look() if len(texts) > 1 and any(re.match(r"\W*play\b", t, re.IGNORECASE) for t in texts) else World())  # no learned click alias can override an explicit destination
         if on := next((t for t in texts if self.goes_on(t)), ""):  # "from Barkur to Bangalore", after "search a bus"
@@ -581,11 +585,35 @@ class Aware(Writing, _Base):
                 context.observation = self._observe()
             else:
                 raise LookupError("I cannot read this page yet. Please say it again in a moment")
-            found = items(context.observation, what)
+            found = (media.found(context.observation) if what in ("video", "song") else []) or items(context.observation, what)
+            for _ in range(10):  # the frame of a page is there before its list
+                if found or context.observation.window.process not in screen.BROWSER_PROCESSES:
+                    break
+                control.sleep(0.25)
+                context.observation = self._observe()
+                found = (media.found(context.observation) if what in ("video", "song") else []) or items(context.observation, what)
+            if 0 < len(found) < n <= 40 and context.observation.window.process in screen.BROWSER_PROCESSES:
+                return self._nth_further_down(found, what, n, context, control)
         if len(found) < abs(n):
             raise LookupError(f"I count only {len(found)} {what or 'thing'}{'s' if len(found) != 1 else ''} here")
         element = found[n - 1 if n > 0 else n]
         return self._click_element(element, context, control)
+
+    def _nth_further_down(self, first: list[screen.Element], what: str, n: int, context: Any, control: Control) -> str:
+        """The eighth video is not on the screen yet: go down and count on, each one only once."""
+        counted = {e.name: e for e in first}
+        for _ in range(12):
+            before = len(counted)
+            self._do_scroll({"direction": "down", "amount": 4}, context, control)
+            control.sleep(0.4)
+            context.observation = self._observe()
+            for e in media.found(context.observation) if what in ("video", "song") else items(context.observation, what):
+                counted.setdefault(e.name, e)
+                if len(counted) == n:
+                    return self._click_element(e, context, control)
+            if len(counted) == before:
+                break
+        raise LookupError(f"I count only {len(counted)} {what or 'thing'}{'s' if len(counted) != 1 else ''} here")
 
     # --------------------------------------------------------------- typing
 

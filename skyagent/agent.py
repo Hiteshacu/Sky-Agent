@@ -92,6 +92,7 @@ from .editing import Editing
 from .inside import Inside
 from .teacher import Teacher
 from .media import Media
+from .onpage import OnPage
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -252,7 +253,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(OnPage, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -391,11 +392,13 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         first_words, whole = task, ""
         control.on_resume = self._after_takeover
         ignored = False
-        code = ""
+        code = own_kind = ""
         try:
             if not product.ONLINE_AI and (reply := offline.direct_reply(task)):
                 return RunResult(reply, True, steps)
             explicit = instant.directed(task)
+            if explicit and explicit.action == "play" and self.mode == modes.DRIVE and self.is_for_page(task):
+                explicit = None  # "play the video called ...", and it is on the page: no new search for it
             # Handle these before looking up a window called "browser question".
             managed = self._manage(task) if plan is None and not (explicit and explicit.action in _WORKFLOWS | {"read_question"}) else None
             if managed is not None:
@@ -428,6 +431,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
             elif self._takes_up is not None and (worked := self._run_job(task, control, steps)) is not None:
                 result = worked
             elif own is not None:
+                own_kind = own[0]
                 if (worked := self._go_own_way(own, control, steps)) is None:
                     return self.run(task, control, None, spoken, mode)
                 result = worked
@@ -490,7 +494,7 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
                 last = self._last_command
                 repeatable = last is not None and last[1] >= started and (last[0].action == "scroll" or last[0].args.get("keys") in _REPEATABLE_KEYS)
                 self._last_wish = ("again" if repeatable else self._request, time.monotonic())
-            if not words_only:
+            if not words_only and not (own_kind == "page" and result.success):
                 self._note_task(first_words, whole or self._request, result, code)
             self.mind.said(task if words_only else self._request, result.summary.replace(offline.UNSURE, ""), "talk" if words_only else "do")
             unknown = plan is not None and any(s.kind == "unknown" for s in plan.steps)
@@ -498,7 +502,10 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
         return result
 
     def own_way(self, task: str) -> tuple[str, Any] | None:
-        """Work that needs no clicking through programs: files, tables, papers, things for later, and showing. None for everything else."""
+        """Work that needs no clicking through programs: files, tables, papers, things for later, and showing. None for everything else.
+        And short orders for the page that is open."""
+        if self.is_for_page(task):
+            return "page", task
         try:
             if item := later.understood(task):
                 return "later", item
@@ -528,6 +535,8 @@ class Agent(Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tas
     def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult | None:
         """None: a closer look showed that it is something else."""
         kind, wish = own
+        if kind == "page":  # before anything is forgotten: "stop recording" and the like do not belong to it
+            return self._on_page(wish, control, steps)
         self._not_a_routine()
         if kind == "unclear":
             return RunResult(wish, False, steps)
