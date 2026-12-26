@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import groq, instant, jobs, media, modes, onpage, onsite, product, providers, taskbrain
+from . import groq, instant, media, modes, names, onpage, onsite, product, providers, taskbrain
 from .inputs import Control
 from .onpage import browser
 from .screen import Observation
 
-LONGEST = 6.0  # seconds: a longer wait is worse than asking the user
+LONGEST = 8.0  # seconds: a longer wait is worse than asking the user
+SOONER = 1.5  # seconds, after which a second model is asked as well: most answers take half of that
 _ALLOWED = {"click_nth", "open_result", "scroll", "mute"}  # orders of the rest of the program that are of use on a page
 _KEYS = {"volumeup", "volumedown", "alt+left", "alt+right", "ctrl+plus", "ctrl+-", "ctrl+minus", "ctrl+0", "f5"}
 _TO_SKY = re.compile(r"\b(?:how are you|who are you|are you (?:there|sure|ok\w*|listening)|your (?:name|voice|settings)|what can you do|(?:hello|hey|hi) sky|good (?:morning|night|evening))\b|^\W*thank(?:s| you)\b", re.IGNORECASE)
@@ -24,35 +25,43 @@ _BEGINS_ELSEWHERE = re.compile(r"\W*(?:type|write|dictate|remember|remind|when i
 
 _A_QUESTION = re.compile(r"\?|\b(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can|could|will|would|any|tell me|read)\b", re.IGNORECASE)
 
+_ASKS = re.compile(r"\?\W*$|^\W*(?:(?:okay|ok|so|and|hey|well|now|please)\W+)*(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can)\b|\b(?:tell me|give me|i (?:want|need|would like|['’]?d like) to know|wonder(?:ing)?|let me know|i need the|read me)\b", re.IGNORECASE)
+_A_TEXT = re.compile(r"\b(?:articles?|stor(?:y|ies)|page|posts?|piece|report|author|by-?line|reporter|published|headline|comments?|website|site|video|review)\b", re.IGNORECASE)
 _COUNTED = re.compile(r"\bthe (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b", re.IGNORECASE)
 _COUNTS = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|next|one after|\d+(?:st|nd|rd|th)?|two|three|four|five|six|seven|eight|nine|ten)\b", re.IGNORECASE)
 
+_CHATTY = re.compile(r"[,;:!?—–…]|\.\s| - |\b(?:i|i['’]?m|i['’]?d|i['’]?ve|i['’]?ll|we|you|me|my|can|could|would|just|okay|ok|please|so|but|because|this|that|these|those|it)\b", re.IGNORECASE)
+NEVER_A_PAGE = ("later", "design", "start", "unclear", "sketch", "teach", "mark")  # work whose sentences are never about a page
+
 FORM: dict[str, Any] = {
     "type": "object",
-    "properties": {"about_this_page": {"type": "boolean"}, "orders": {"type": "array", "items": {"type": "string"}}, "that_is_all": {"type": "boolean"}},
-    "required": ["about_this_page", "orders", "that_is_all"],
+    "properties": {"wish": {"type": "string"}, "about_this_page": {"type": "boolean"}, "orders": {"type": "array", "items": {"type": "string"}}, "that_is_all": {"type": "boolean"}},
+    "required": ["wish", "about_this_page", "orders", "that_is_all"],
 }
-PROMPT = """A person controls a web browser by voice. A page is open. Say which orders their sentence means there. Speech recognition may have got a word wrong.
+PROMPT = """A person controls a web browser by voice. A page is open. Say which orders their sentence means there. Speech recognition may have got a word wrong. People talk around a thing, think aloud and give reasons: find the one thing they want, and say it first in wish, in a few words.
 
 THE ORDERS. Use these words exactly and replace only what stands in < >:
 search for <words>
 open <name of a video, product, article or result, as on the page>
 open the <first|second|third|last> <video|result|product|article>
 open the <cheapest|most expensive|best rated|newest|oldest|longest|shortest|most viewed> one
-which one is the <cheapest|best rated|newest|longest|shortest|most viewed>
-press <name of a button, link or option, as in CONTROLS>
+which one is the <cheapest|best rated|newest|longest|shortest|most viewed|most liked> (only to be told; for "do not open it")
+press <name of a button, link or option, exactly as in CONTROLS>
 next page / previous page / page <number> / load more (for "are there more", "older ones") / go back / go back to the results / go to the home page / scroll down / scroll up / refresh the page
 sort by <price low to high|newest|rating|...> / show only <filter>
 close the pop-up / accept the cookies / reject the cookies
 add it to the cart / add the <first|second|...> one to the cart / remove <name> from the cart / set the quantity to <number> / choose size <size> / choose colour <colour>
-like this / dislike this / follow this / save this / share this / like the <first|second|...> post / like <name>'s post / follow <name>
-show the <comments|reviews|description> / read the <comments|reviews|description> / copy the link of this page
+like this / dislike this / follow this / save this / save this to watch later / share this / like the <first|second|...> post / like <name>'s post / follow <name>
+show the <comments|reviews|description> (to go there) / read the <comments|reviews> (to be told what people wrote) / see more (for a text that is cut off) / copy the link of this page (for its address, too)
 answer
 Only where a video is open: skip the ad / pause / resume / next video / previous video / go forward <n> seconds / go back <n> seconds / go to <m:ss> / start again from the beginning / faster / slower / set the speed to <1.5> / turn on captions / turn off captions / full screen / exit full screen / theater mode / set the quality to <720p>
 volume up / volume down / mute
 
 RULES
-- "answer" is for a question whose answer is written on this page. Nothing else then. If the answer is behind one of the CONTROLS (their messages, orders, account, contact, help), press that one. Their own things (profile, orders, messages, lists) are there too.
+- "this" is only for the one thing that is open. In a list or a feed say which: "save the first post", "like Goat School's post".
+- "answer" is for a question whose answer is written on this page. Nothing else then. If the answer is behind one of the CONTROLS (their messages, orders, account, contact, help), press that one. Their own things (profile, orders, messages, lists, news for them as notifications) are there too, and so is how to reach the people of the site (contact).
+- What is asked about "it" or "this" is asked about this page, also if they call it a story, a thing, a clip or by a wrong title. The page is their only source: never answer it yourself.
+- If a POP-UP or a COOKIE BANNER is open, a refusal ("no thanks", "I don't care about ...") is meant for it.
 - A reason is not the wish: "wait, somebody is at the door" on a video means: pause.
 - about_this_page is false if the sentence is for another program or site, is a message or a text to be written, a talk, or a question about the world. Then no orders.
 - If they name a thing that is not to be seen, keep their own word for it ("like the lake post": like lake's post). Never take the first one instead.
@@ -60,9 +69,51 @@ RULES
 - A complaint is an order too. On a video "I missed that" means: go back 15 seconds. "I can't hear it" means: volume up.
 - "Bigger" on a video means: full screen. "Small again" means: exit full screen. "Jump over the first <n> minutes" means: go to <n>:00. "The last <n> minutes" begin so long before the end: of 9:30 the last two begin at 7:30.
 - In a shop "I'll take the medium one" on the page of a product means: choose size medium. "I want two" means: set the quantity to 2.
-- "Too slow" is answered by faster, "too fast" by slower.
+- "From the top", "the whole thing again" on a video means: start again from the beginning.
+- "Too slow" is answered by faster, "too fast" by slower. A number they say is kept: "half as fast" is speed 0.5, "one and a half times" is 1.5. "Normal again" is speed 1.
 - that_is_all is true if these orders do everything the sentence asks for. It is false if it is a longer task: filling in a form, booking, comparing pages, several things one after the other that you cannot name now.
 - If no order fits and the sentence is about this page, give no orders."""
+
+
+_CLAUSE = r"(?:^|[.;:!?,—–]|\b(?:and|then|so|or|to|also|please|just|you|now|gonna|let me|let['’]?s|me|i['’]?d|want|need)\b)\W*"
+_WORK = {  # what is work by itself. Scrolling, opening and going somewhere is only the way to it
+    "find": r"find|search|look for|look up|google|compare|collect", "tell": r"read|tell me|give me|show me|summari[sz]e|explain|check|how much|how many|what|which|when|where|who", "put": r"add|put|fill|write|type|enter|upload|attach|copy",
+    "keep": r"save|download|bookmark", "set": r"choose|select|pick|change|set|switch|turn|make", "send": r"send|reply|answer|post|submit|share|email", "do": r"run|fix|solve|correct|mend|calculate|translate"}
+_BIG = re.compile(rf"{_CLAUSE}(?:buy|order|pay|purchase|book|reserve|rent|cancel|delete|return|apply|sign|log|register|reply|unsubscribe from (?:all|the (?:news|mail)))\b(?! (?:again|there|history))", re.IGNORECASE)
+_MANY = re.compile(r"\b(?:each|every|all (?:of (?:them|these|the)|the|my|five|four|three|\d+)|one by one|both|until)\b", re.IGNORECASE)
+_DETAILS = re.compile(r"\b[A-Z]{0,3} ?\d{4,}\b|\b\d{1,2}(?::\d\d)? ?[ap]m\b|\b\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)\b|@", re.IGNORECASE)
+
+
+def work_in(text: str) -> set[str]:
+    """What kinds of work this sentence asks for: "put milk in the basket and tell me the total" is two, and no single order does that."""
+    return {kind for kind, verbs in _WORK.items() if re.search(rf"{_CLAUSE}(?:{verbs})\b", text, re.IGNORECASE)}
+
+
+def a_longer_task(text: str, orders: Sequence[str]) -> bool:
+    """Do these orders leave something out? Then the sentence is work for the task loop, which looks after every step and checks the end.
+    The AI is not asked for this: it cut such sentences down to what was in its list, and once put "Delete account" into it."""
+    if _BIG.search(text):
+        return True
+    if any(m[0].lower() not in " ".join(orders).lower() for m in _DETAILS.finditer(text)) and not all(o.startswith("answer") for o in orders):
+        return True
+    if any(o.startswith("answer") for o in orders) and (_MANY.search(text) or work_in(text) - {"tell"}):
+        return True
+    players = all((order := onpage.read(o)) is not None and order.player for o in orders)
+    return len(work_in(text)) > 1 and not players
+
+
+def _a_way_to(name: str, text: str) -> bool:
+    """May this be pressed though the user did not name it? "Show me the bell thing" - "Notifications" leads somewhere, and that is all it
+    does. What hands in, deletes, pays or signs must have been said, and then it is a task and no single press."""
+    if onpage.OTHERS_SEE.search(name) or re.search(r"\b(?:submit|save|send|confirm|cancel|close account|continue|next|place|book|apply|accept|agree|empty|clear|reset)\b", name, re.IGNORECASE):
+        said = {w[:5] for w in names.plain(text).split()}
+        return all(w[:5] in said for w in names.plain(name).split() if len(w) > 3)
+    return True
+
+
+def meant_well(text: str) -> bool:
+    """Is this said as people talk, and not as an order?"""
+    return len(text.split()) > 5 and bool(_CHATTY.search(text.strip(" .!?")))
 
 
 class Meant(onsite.OnSite):
@@ -70,6 +121,8 @@ class Meant(onsite.OnSite):
 
     _means: tuple[str, tuple[str, ...]] = ("", ())  # the sentence, and the orders it stands for
     _here_but_how = ""  # a sentence that is about the page, and no order was found for it
+    _simple_wish = False
+    _no_answer = ""  # a sentence for which the AI was too slow
     _asked_about = ""  # a sentence that the AI has looked at, and it is not about the page
 
     # ------------------------------------------------- the orders instead of it
@@ -84,7 +137,14 @@ class Meant(onsite.OnSite):
         return super()._read_order(text)
 
     def is_for_page(self, task: str) -> bool:
-        return bool(task and task == self._means[0]) or super().is_for_page(task)
+        if task and task == self._means[0]:
+            return True
+        if not super().is_for_page(task):
+            return False
+        if meant_well(task) and task != self._asked_about and taskbrain.talker(self.settings) is not None:  # one half of it sounds like an order; the whole may mean more
+            order = self._read_order(task)
+            return order is not None and order.do not in ("ask", "press", "search") and not any(isinstance(v, str) and (len(v.split()) > 6 or re.search(r"[,;:!?—–…]", v)) for v in order.args.values())
+        return True
 
     def _parts(self, task: str) -> list[str]:
         return list(self._means[1]) if task and task == self._means[0] else super()._parts(task)
@@ -94,11 +154,11 @@ class Meant(onsite.OnSite):
     def _said_in_passing(self, text: str, certain: bool = False) -> bool:
         """A page is open, and this sentence is none of the known orders. ``certain``: another way was tried, and it failed."""
         words = len(text.split())
-        if not 1 < words <= 16 or text in (self._asked_about, self._means[0], self._not_for_page) or self.mode != modes.DRIVE or product.ONLINE_AI:
+        if not 1 < words <= 60 or text in (self._asked_about, self._means[0], self._not_for_page) or self.mode != modes.DRIVE or product.ONLINE_AI:
             return False
         if _TO_SKY.search(text) or _BEGINS_ELSEWHERE.match(text) or taskbrain.talker(self.settings) is None:
             return False
-        if not certain and (instant.parse(text) is not None and not re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE) or words > 12 and jobs.is_job(text)):
+        if not certain and self._plainly_said(text):
             return False
         try:
             o = self._observe()
@@ -106,13 +166,28 @@ class Meant(onsite.OnSite):
             return False
         return browser(o) and bool(media._address(o)) and not (o.focused is not None and o.focused.editable and len(o.focused.value or "") > 60)
 
+    def _plainly_said(self, text: str) -> bool:
+        """An order that needs nobody to think about it: "open notepad", "volume up". A sentence with reasons, asides and halves is none,
+        even if one half of it sounds like an order: then only that half would be done, and perhaps the wrong one."""
+        if instant.directed(text) is not None:
+            return True
+        if instant.parse(text) is not None and not re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE):
+            return len(text.split()) <= 8 and not _CHATTY.search(text.strip(" .!?"))
+        return False
+
     def _what_is_open(self, o: Observation) -> str:
         """The page in a few lines: enough to know what a sentence is about, and little enough for an answer in half a second."""
         title = re.sub(r" [-–—] (?:Personal|Profile \d+)? ?[-–—]? ?(?:Google Chrome|Microsoft\W+Edge|Mozilla Firefox|Brave)\W*$", "", o.window.title)
-        lines = [f"PAGE: {title[:120]}   {re.sub(r'[?#].*', '', media._address(o))[:80]}"]
+        number = next((m[1] for e in o.elements if e.selected and (m := re.fullmatch(r"(?:page )?(\d{1,3})", e.name.strip(), re.IGNORECASE))), "") or next((m[1] for _, t in o.texts if (m := re.search(r"\bpage (\d{1,3}) of \d", t, re.IGNORECASE))), "")
+        lines = [f"PAGE: {title[:120]}   {re.sub(r'[?#].*', '', media._address(o))[:80]}" + (f"   (page {number} of the list)" if number else "")]
         if onpage.player(o):
             now = onpage.times(o)
             lines.append("A VIDEO IS OPEN" + (f", at {onpage.told(now[0])} of {onpage.told(now[1])}" if now else "") + (", an advertisement runs" if onpage.ad(o) else ""))
+        if control := onpage.control(o, r"(?:reject|refuse|decline|deny|accept|allow|agree)\b.*(?:cookies?|all)\b|(?:reject|accept) all|only necessary"):
+            lines.append(f"A COOKIE BANNER IS OPEN (with “{control.name[:40]}”)")
+        if (shut := self._close_button(o)) is not None:
+            near = [t.strip() for r, t in o.texts if abs(r.center[1] - shut.rect.center[1]) < 260 and abs(r.center[0] - shut.rect.center[0]) < 420 and len(t.strip()) > 3]
+            lines.append("A POP-UP IS OPEN: " + " / ".join(near)[:160])
         listed = onsite.entries(o)
         if listed:
             lines.append("LIST: " + " | ".join(media.title(e)[:70] for e in listed[:14]))
@@ -134,40 +209,126 @@ class Meant(onsite.OnSite):
     def _orders_for(self, text: str, control: Control) -> tuple[str, ...]:
         """The orders it stands for on this page; none if it is about something else, or if the AI does not answer in time."""
         self._asked_about = text
+        others = [t for t in getattr(self, "also_heard", ()) if names.plain(t) != names.plain(text)][:2]
         mind = taskbrain.talker(self.settings)
         if mind is None:
             return ()
         if service := providers.PROVIDERS.get(mind.service):
             mind.prefers = service.listens
+        mind.hedge = SOONER
         self.host.status("Working out what you mean here…")
         o = self._observe()
         ends = time.monotonic() + LONGEST
         try:
-            answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}"}],
-                                                    FORM, lambda: control.stopped or time.monotonic() > ends, 120)
+            answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "")}],
+                                                    FORM, lambda: control.stopped or time.monotonic() > ends, 160)
         except (groq.GroqError, OSError, RuntimeError):
             control.checkpoint()
+            self._no_answer = text
             return ()
         given = answer.get("orders") or []
+        asks = bool(_ASKS.search(text))
         self._here_but_how = text if answer.get("about_this_page") else ""
-        if not answer.get("about_this_page") or not answer.get("that_is_all") or not isinstance(given, list):
+        self._simple_wish = bool(answer.get("that_is_all") and given)  # then the long way with many clicks is not worth a try
+        if not answer.get("about_this_page"):  # small talk knows nothing of an article, and would make something up
+            return (f"answer: {text}",) if asks and _A_TEXT.search(text) and not a_longer_task(text, ["answer"]) else ()
+        if not answer.get("that_is_all") and not asks or not isinstance(given, list):
             return ()
         fits: list[str] = []
-        for order in given[:4]:
-            line = " ".join(str(order).split()).strip(" .")
-            if line.lower() == "answer":
+        wish = " ".join(str(answer.get("wish") or "").split()).strip(" .!")
+        lines = [re.sub(r"[<>]", "", " ".join(str(x).split())).strip(" .") for x in given[:4]]
+        lines = [x for x in lines if x and "|" not in x and answer.get("that_is_all")]  # "a | b" is my own list and no choice
+        if len(lines) < 2 and answer.get("that_is_all") and self._is_an_order(wish) and not (lines and lines[0].lower().startswith("answer")):
+            lines = [wish]  # its own words for the wish are right more often than the order it picks: "save the first post" - "save this"
+        if any(re.match(r"press\b", x, re.IGNORECASE) and not self._was_said(x, text) for x in lines) or a_longer_task(text, lines or [""]):
+            self._simple_wish = False
+            return ()
+        for line in lines:
+            if line.lower().startswith("answer"):
                 if not _A_QUESTION.search(text):
                     continue
                 line = f"answer: {text}"
-            if _COUNTED.search(line) and not _COUNTS.search(text):
-                continue  # "the goat one" is not "the second post": a guess would be seen by others
-            if m := re.fullmatch(r"press (?:the )?(.+?)(?: button| link)?", line, re.IGNORECASE):
+            elif not self._was_said(line, text):
+                continue
+            elif m := re.fullmatch(r"press:? (?:the )?(.+?)(?: button| link)?", line, re.IGNORECASE):
                 line = f"press: {m[1]}"
-            elif (m := re.fullmatch(r"(like|dislike|follow|save) (?:the )?(.+?)(?: one)?(?:['’]s)?(?: (?:post|video|one|page|channel|photo|item))?", line, re.IGNORECASE)) and not _COUNTED.search(line) and m[2].lower() not in ("this", "it", "that"):
+                if (own := re.sub(r"^subscribe\b", "follow", m[1].split()[0].lower())) in ("like", "dislike", "follow", "save") and onpage.player(o):
+                    line = f"{own} this video"
+            elif (m := re.fullmatch(r"(like|dislike|follow|save) (?:the )?(.+?)(?: one)?(?:['’]s)?(?: (?:post|video|one|page|channel|photo|item))?", line, re.IGNORECASE)) and not _COUNTED.search(line) and m[2].lower().split()[0] not in ("this", "it", "that"):
                 line = f"{m[1].lower()}: {m[2]}"
-            if fits or self._may_be_done(line):  # the later ones are for the page as it will be then
-                fits.append(line)
+            line = self._as_the_rules_say(line, text, o)
+            if fits:
+                fits.append(line)  # that is for the page as it will be then
+                continue
+            until = time.monotonic() + 2.5
+            while not fits:  # the page may still be loading
+                fits += next(([x] for x in self._ways_to_say(line) if self._may_be_done(x)), [])
+                if fits or time.monotonic() > until:
+                    break
+                control.sleep(0.4)
+        if not fits and asks and not a_longer_task(text, ["answer"]):  # about this page, and a question: its text is read, and nobody makes something up
+            fits = [f"answer: {text}"]
+        elif not fits and answer.get("that_is_all") and (there := self._names_a_control(wish, o)):
+            fits = [f"press: {there}"]
         return tuple(fits)
+
+    @staticmethod
+    def _is_an_order(wish: str) -> bool:
+        """Do the rules read it for sure? A name that is only pressed because it might stand somewhere does not count."""
+        order = onpage.read(wish) or onsite.read(wish)
+        return order is not None and order.do not in ("ask", "search", "ad")
+
+    @staticmethod
+    def _was_said(line: str, text: str) -> bool:
+        """The AI may not add what others see, what costs money, a number or a place in a list, if nothing in the sentence speaks of it."""
+        if _COUNTED.search(line) and not _COUNTS.search(text):
+            return False  # "the goat one" is not "the second post"
+        if re.search(r"\bthe (?:comments|reviews)$", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:comments?|reviews?|people|folks|others?|everyone|everybody|anyone|anybody|viewers?|readers?|buyers?|customers?|users?|they|below|under\w*|wrote|writing|say\w*|think\w*|opinions?|feedback|reactions?)\b", text, re.IGNORECASE))
+        if re.match(r"share\b", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:shar\w*|send|pass|link|forward|show (?:it|this) to)\b", text, re.IGNORECASE))
+        if re.match(r"(?:accept|refuse|reject|close|dismiss)\b", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:accept|agree|allow|refuse|reject|den(?:y|ied)|declin\w*|cookies?|clos\w*|dismiss|pop[- ]?up|banner|box|window|ad|away|rid|off|out|no|not|don['’]?t|stop|gone|remove|hide|thing|in the way|x)\b", text, re.IGNORECASE))
+        if m := re.fullmatch(r"choose (?:the )?\w+ (.+)", line, re.IGNORECASE):
+            return names.plain(m[1]) in names.plain(text) or names.likeness(names.plain(m[1]), names.plain(text)) > 0.8 or bool(set(names.plain(m[1]).split()) & set(names.plain(text).split()))
+        if m := re.fullmatch(r"press:? (.+)", line, re.IGNORECASE):
+            return _a_way_to(m[1], text)
+        if (m := re.fullmatch(r"go (?:back|forward) (\d+) seconds?", line, re.IGNORECASE)) and not int(m[1]):
+            return False
+        if re.search(r"\b(?:to|in|into) (?:the |my )?(?:cart|basket|bag)\b", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:cart|basket|bag|trolley|buy|order|take|have|get|want|need|purchase|put|add)\b", text, re.IGNORECASE)) and not re.search(r"\b(?:wish ?list|favou?rites|no checkout|not (?:buying|today))\b", text, re.IGNORECASE)
+        return True
+
+    @staticmethod
+    def _ways_to_say(line: str) -> list[str]:
+        """"Open Contact us" may be a product, a video further down, or a link."""
+        m = re.fullmatch(r"(?:open|play|show|go to|look at) (?:the |my )?(?!(?:cheapest|most|best|newest|oldest|longest|shortest|first|second|third|last)\b)(.+)", line, re.IGNORECASE)
+        return [line, f"press: {m[1]}", f"play the video called {m[1]}"] if m else [line]
+
+    @staticmethod
+    def _names_a_control(wish: str, o: Observation) -> str:
+        """"Find the list of my past orders", and there is one control for that: "My orders"."""
+        said = {w.rstrip("s") for w in names.plain(wish).split()}
+        found = {e.name for e in o.elements if e.kind in ("link", "button", "tab", "menuitem") and 2 < len(e.name) < 30 and onpage._inside(e, o)
+                 and (words := {w.rstrip("s") for w in names.plain(re.sub(r"[\d()]", " ", e.name)).split()} - {"my", "your", "the", "u", "us", "all", "view", "see", "show", "open", "page", "to", "go"}) and words <= said and max(map(len, words)) > 3
+                 and not onpage.OTHERS_SEE.search(e.name)}  # fmt: skip
+        return next(iter(found)) if len(found) == 1 else ""
+
+    @staticmethod
+    def _as_the_rules_say(line: str, text: str, o: Observation) -> str:
+        """Small differences between the list of orders and what the rules read."""
+        if m := re.fullmatch(r"(like|dislike|follow|save|share) this", line, re.IGNORECASE):
+            return f"{m[1]} this {'video' if onpage.player(o) else 'page'}"
+        if (m := re.fullmatch(r"search for (.+)", line, re.IGNORECASE)) and any(names.plain(m[1]) == names.plain(e.name) and e.kind in ("checkbox", "radio", "tab", "button", "menuitem") for e in o.elements):
+            return f"press: {m[1]}"  # "4 stars & up" is a filter that is there, and nothing to search for
+        if (m := re.fullmatch(r"show the (comments|reviews)", line, re.IGNORECASE)) and re.search(r"\b(?:read|hear|tell|say|says|saying|think|wrote|writing|write|what)\b", text, re.IGNORECASE):
+            return f"read the {m[1]}"  # who asks what people say wants to be told
+        if (m := re.fullmatch(r"set the speed to ([\d.]+)x?", line, re.IGNORECASE)) and not re.search(r"\d|\b(?:half|twice|double|quarter|normal|usual|regular|one|two|three|times)\b", text, re.IGNORECASE):
+            return "faster" if float(m[1]) > 1 else "slower"  # "just a touch" is no number
+        return line
+
+    def _made_of_a_wish(self, task: str) -> bool:
+        return bool(task) and task == self._means[0]
 
     def _may_be_done(self, order: str) -> bool:
         commands = instant.parse(order)

@@ -249,6 +249,49 @@ def still_asks(history: Sequence[str], shown: str) -> str:
     return f"“{clicks[-1][:40]}” is still there, and the form seems to miss something. Look which box is empty or which choice is not made, set it as the TASK says, then click it again"
 
 
+def hands_in(label: str) -> bool:
+    return len(label.split()) <= 5 and bool(_HANDS_IN.search(label))
+
+
+_NOTHING_YET = re.compile(r"\W*(?:(?:please )?(?:choose|select|pick)\b.{0,30}|none selected|not selected|bitte (?:aus)?wählen)\W*", re.IGNORECASE)
+
+
+def not_chosen(lists: Sequence[tuple[str, str]]) -> list[str]:
+    """The lists of a form, (name, value), that still stand on "Choose…"."""
+    return [name[:40] for name, value in lists if name and _NOTHING_YET.fullmatch(value or "")]
+
+
+_DID = (("saved", r"save|bookmark"), ("added", r"add"), ("sent", r"send"), ("deleted|removed", r"delete|remove"), ("liked", r"like"), ("followed", r"follow"), ("downloaded", r"download"), ("booked", r"book|reserve"))
+_SOME = r"\d{1,2}|two|three|four|five|six|seven|eight|nine|ten"
+_IN_NUMBERS = {w: n for n, w in enumerate("two three four five six seven eight nine ten".split(), 2)}
+
+
+def truly_counted(result: str, steps: Sequence[str]) -> str:
+    """"Four were saved", and two were: the sentence with the wrong number gives way to what was pressed. Only where each press was
+    for one thing by its name or its row; one button for all that is ticked may well do ten at once."""
+    for said, verb in _DID:
+        claim = re.compile(rf"(?<!than )(?<!under )(?<!over )(?<!least )(?<!below )(?<!above )(?<!to )(?<![\d.,:–₹$€£-])\b(?P<a>{_SOME})\b(?! ?(?:%|[$€£₹.,:–-]?\d|percent|stars?|years?|months?|weeks?|days?|hours?|minutes?|seconds?))(?: (?!of\b)[\w-]+){{0,5}}? (?:(?:were|was|are|have|has|been|successfully|now) ){{1,3}}(?:{said})\b|\b(?:{said}) (?:all |the |these )?(?P<b>{_SOME})\b", re.IGNORECASE)
+        parts = re.split(r"(?<=[.!?])(\s+)", result)
+        wrong = [i for i, p in enumerate(parts) if (m := claim.search(p)) and (word := (m["a"] or m["b"]).lower())]
+        if not wrong:
+            continue
+        done: dict[str, None] = {}
+        for step in steps:
+            for m in re.finditer(r"\bclicked “(?P<label>[^”]*)”(?: \(beside (?P<row>[^)]*)\))?", step):
+                if re.match(rf"(?:{verb})\b", m["label"], re.IGNORECASE):
+                    done[(m["row"] or re.sub(rf"^(?:{verb})\b(?: to \w+)?\s*", "", m["label"], flags=re.IGNORECASE)).strip()[:70]] = None
+        if not done or any(len(x) < 3 for x in done):
+            continue
+        for i in wrong:
+            m = claim.search(parts[i])
+            word = (m["a"] or m["b"]).lower() if m else "0"
+            if (int(word) if word.isdigit() else _IN_NUMBERS[word]) > len(done):
+                name = said.partition("|")[0]
+                parts[i] = f"{name.capitalize()}: {len(done)} ({'; '.join(done)})."
+        result = "".join(parts)
+    return result
+
+
 def not_handed_in(goal: str, steps: Sequence[str], notes: Sequence[str]) -> str:
     """"Answer all 5 questions": the ones whose answer was chosen but, unlike those of the others, never handed in."""
     m = next((m for n in reversed(notes) if (m := _HANDED.match(n))), None)

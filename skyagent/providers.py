@@ -21,7 +21,7 @@ class Provider:
     seeing: tuple[str, ...]  # models that accept pictures
     terms: str  # what the free tier does with your data
     paid: bool = False  # costs money with every step: only for the tasks, and only if the user chose it (taskbrain.py)
-    listens: str = ""  # the model that best understands what a person means in passing (meant.py), if it is not the first
+    listens: tuple[str, ...] = ()  # the model that best understands what a person means in passing (meant.py), if it is not the first
     a_minute: int = 0  # how many questions a minute one model of a free key takes; 0: not known
 
 
@@ -47,7 +47,7 @@ PROVIDERS: dict[str, Provider] = {
         ("nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b",
          "qwen/qwen4-35b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
-        "For trying things out, not for business use; NVIDIA may keep what is sent.", listens="nvidia/nemotron-3.5-super-vl-120b-a12b",  # 34 of 40 sentences right, Lightning 27, Qwen4 35 but half as quick, Nano Omni 22
+        "For trying things out, not for business use; NVIDIA may keep what is sent.", listens=("nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b"),  # 34 of 40 sentences right, Lightning 27, Qwen4 35 but half as quick, Nano Omni 22
         a_minute=30,  # each model on its own: relay.py
     ),
     "zai": Provider(

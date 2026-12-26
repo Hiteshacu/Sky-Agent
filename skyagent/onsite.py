@@ -22,7 +22,7 @@ _THING = r"(?:one|video|movie|film|song|clip|result|product|item|article|post|li
 _OF_THESE = r"(?: (?:(?:out )?of (?:these|them|those|all)(?: \w+)?|here|on (?:this|the) (?:page|list|screen)|in (?:this|the) list|among (?:these|them)))?"
 _MOST = {  # what is said -> what is compared, and whether more is meant
     r"shortest|quickest": ("length", False), r"longest": ("length", True),
-    r"(?:most|highest) (?:viewed|watched|popular|played|views)|with (?:the )?most views": ("views", True), r"(?:least|lowest) (?:viewed|watched|popular|played|views)": ("views", False),
+    r"(?:most|highest) (?:viewed|watched|popular|played|views|liked|loved)|with (?:the )?most views": ("views", True), r"(?:least|lowest) (?:viewed|watched|popular|played|views)": ("views", False),
     r"cheapest|lowest[ -]price(?:d)?|least expensive|lowest(?: in)? price": ("price", False), r"most expensive|costliest|highest[ -]price(?:d)?|dearest": ("price", True),
     r"best[ -]?rated|top[ -]?rated|highest[ -]?rated|(?:best|highest|top) (?:rating|reviewed|reviews|stars)": ("rating", True), r"(?:worst|lowest)[ -]?rated|(?:worst|lowest) rating": ("rating", False),
     r"newest|latest|most recent": ("age", False), r"oldest": ("age", True),
@@ -316,6 +316,7 @@ class OnSite(onpage.OnPage):
     def _pressable(self, said: list[str], o: Observation) -> Element | None:
         best: tuple[float, Element] | None = None
         for words in said:
+            words = re.sub(r"\s*\(\d[\d.,]*\+?\)\s*$", "", words)  # "Cart (3)"
             plain = names.plain(words)
             for e in o.elements:
                 if e.kind not in onpage._PRESSABLE or not 1 < len(e.name) < 60 or not _inside(e, o):
@@ -339,6 +340,7 @@ class OnSite(onpage.OnPage):
         if e.selected and e.kind in ("radio", "tab"):
             return f"“{e.name}” is chosen already"
         name = e.name
+        self._filters = frozenset(f for f in self._filters if f[1] != name)  # pressed by its name: on or off as the page likes
         self._hit(e, o, c)
         c.sleep(0.3)
         return f"clicked “{name[:60]}”"
@@ -456,7 +458,7 @@ class OnSite(onpage.OnPage):
         messages = [{"role": "system", "content": _READS}, {"role": "user", "content": f"TITLE: {title}\nADDRESS: {media._address(o)[:120]}{more}\n<page>\n{text}\n</page>\n\nQUESTION: {q}"}]
         mind = taskbrain.talker(self.settings)
         if mind is not None:
-            mind.prefers = providers.PROVIDERS[mind.service].listens if mind.service in providers.PROVIDERS else ""
+            mind.prefers = providers.PROVIDERS[mind.service].listens if mind.service in providers.PROVIDERS else ()
         answer = (mind or self.brain).chat((), messages, max_tokens=300, temperature=0.1, cancelled=lambda: c.stopped).content
         if not answer:
             raise GroqError("The AI had no answer. Please say it in other words.")

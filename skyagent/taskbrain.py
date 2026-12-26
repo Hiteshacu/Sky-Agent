@@ -126,7 +126,8 @@ class _Asks:
 class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
-    prefers = ""  # on "Automatic" this model of the key is asked first, for a kind of question that it answers best
+    hedge: float | None = None  # for a question whose answer somebody waits for, a second model is asked sooner
+    prefers: tuple[str, ...] = ()  # on "Automatic" this model of the key is asked first, for a kind of question that it answers best
 
     def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
         self.model, self.online, self._key, self._service = model, online, key, service
@@ -253,7 +254,7 @@ class TaskBrain:
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         others = provider.models if provider and not self.exact else ()
         blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
-        first = (self.prefers,) if self.prefers in others and not shows else ()
+        first = tuple(m for m in self.prefers if m in others) if not shows else ()
         models = list(dict.fromkeys((*first, *(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
         most_a_minute = provider.a_minute if provider else 0
         free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
@@ -306,7 +307,7 @@ class TaskBrain:
                         self._wait(min(relay.rest(f"{self._base} {m}", most_a_minute) for m in left), stop, began, len(models) > 1)
                         continue
                     ask(ready[0])
-                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else HEDGE):
+                elif free and len(flying) == 1 and ready and len(models) > 1 and time.monotonic() - min(flying.values()) > (HEDGE * 3 if deep else self.hedge or HEDGE):
                     ask(ready[0])  # the first one lets us wait: whoever answers first is taken
                 try:
                     model, held, (status, reply, pause) = landed.get(timeout=0.05)

@@ -241,7 +241,7 @@ class SameForTheLaptop(unittest.TestCase):
     def test_a_busy_service_is_not_blind(self) -> None:
         eyes._blind.clear()
         doer = mock.Mock(settings=mock.Mock(task_eyes="on"), _in_picture=[], _unseen=0)
-        mind = mock.Mock(model="claude-made-up", online=True)
+        mind = mock.Mock(model="claude-made-up", online=True, patience=0.0)
         for error, blind in (("The service does not answer now (error 503).", False), ("It does not take this (error 400).", True)):
             with mock.patch.object(eyes, "look", side_effect=GroqError(error)):
                 self.assertIn("NOT looked at", tasker.Tasker._look_at_picture(doer, mind, "?", mock.Mock(), mock.MagicMock(has_messages=False)))

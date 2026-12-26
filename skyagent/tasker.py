@@ -37,6 +37,7 @@ MOST_STEPS = 120
 MINUTES = 12
 MOST_MOVING = 600  # steps with an online AI as long as something new comes: a long list of things takes as long as it takes
 PATIENCE = 1800.0  # seconds to wait for an online AI that is full, or for the internet, before a task ends
+FOR_A_PICTURE = 25.0  # seconds: so long it is waited for a model that can see
 CONTROLS, LETTERS = 80, 5200  # what the AI is shown of one screen
 BOX = 900  # letters of what stands in a box
 SEEN = 150  # letters the AI may write about what it sees; writing is slow on a laptop without a graphics card
@@ -577,6 +578,8 @@ class Tasker(_Base):
                 self.unfinished.done()
             else:
                 self.unfinished.rest()
+        if result is not None:
+            result.summary = proof.truly_counted(result.summary, steps)
         if result is not None and self._unsolved:
             result.success = False
             result.summary = result.summary.rstrip() + "\n\nNot solved: " + "; ".join(self._unsolved)
@@ -853,7 +856,7 @@ class Tasker(_Base):
                 began = time.monotonic()
                 stages = self._plan(mind, f"{goal}{_listed(wanted)}{_never(self._forbidden)}", now.text(), control)
                 ends += time.monotonic() - began
-            if sees and here not in looked_at and _tells_little(now, observation):
+            if sees and here not in looked_at and _tells_little(now, observation) and not (history and "new on the screen: " in history[-1]):  # "Your return is booked": few words, and they say it all
                 looked_at.add(here)
                 history.append(self._look_at_picture(mind, eyes.what_now(goal, history), observation, control))
                 sees = self._may_look(mind)
@@ -1076,6 +1079,25 @@ class Tasker(_Base):
             if action == "click" and element is not None and nobody_wished(element, goal + answered):
                 history.append(f"NOT done: the user did not ask for “{element.name or element.near}”, and other people would see it. Do only what is asked.")
                 circles += 1
+                continue
+            if action == "click" and element is not None and element.kind == "radio" and element.selected and not hard:
+                refused += 1  # clicked again and again, and nothing can change: something else is missing
+                unset = proof.not_chosen([(e.name or e.near, e.value or "") for e in now.numbered.values() if e.kind == "combobox"])
+                button = next((e.name for e in now.numbered.values() if e.kind in _PRESSED_KINDS and proof.hands_in(e.name)), "")
+                history.append(f"NOT done: “{(element.name or element.near)[:60]}” is on already." + (f" The list “{unset[0]}” is not set yet: use the action type with its number, and the option as text." if unset else f" If nothing else is to be chosen, go on with “{button}”." if button else ""))
+                if refused < 8:
+                    continue
+            if action == "click" and element is not None and element.kind in _PRESSED_KINDS and proof.hands_in(element.name) and (unset := proof.not_chosen([(e.name or e.near, e.value or "") for e in now.numbered.values() if e.kind == "combobox"])) and f"unset|{unset}" not in weighed:
+                weighed.add(f"unset|{unset}")  # said once: it may be a list that nobody has to fill in
+                history.append(f"NOT done yet: before “{element.name[:40]}”: the list “{'”, “'.join(unset[:3])}” is not set. Set it as the TASK says (action type, its number, the option as text), then click “{element.name[:40]}”. If the TASK says nothing about it and it need not be set, click it again.")
+                continue
+            if action == "click" and element is not None and element.kind in _PLAIN and history and "new on the screen" in history[-1] and (m := re.match(r"clicked “([^”]*)”", history[-1])) and proof.hands_in(m[1]) and f"after|{m[1]}|{len(steps)}" not in weighed:
+                weighed.add(f"after|{m[1]}|{len(steps)}")  # it was handed in, and now the words that came are clicked, which does nothing: perhaps all is done
+                missing, result = self._check(mind, goal, wanted, history, notes, now, control)
+                if not missing:
+                    return RunResult(result or _told_steps(steps) or "Done.", True, steps)
+                still = missing
+                history.append(f"NOT done: “{(element.name or '')[:40]}” is only text. Still missing: {missing}.")
                 continue
             self._just_opens = element if action == "click" and element is not None and not filled and not self._files_given and safety.only_opens(element, observation) else None
             if action == "click" and element is not None and what in held and (_QUESTIONS.search(goal) or _PAYS.search(element.name or element.near) or _MAKES_PUBLIC.fullmatch(element.name) and _A_POST.search(goal)) and _commits(element) and not_asked_for(element.name or element.near, goal + answered):
@@ -1642,6 +1664,7 @@ class Tasker(_Base):
             self._focus_expected()
             observation = self._observe()
         self.host.status("Looking at the picture of this window…")
+        whole, mind.patience = mind.patience, min(mind.patience, FOR_A_PICTURE)  # it is a help; without it the work goes on by the text
         try:
             with control.thinking():
                 shows, self._in_picture = eyes.look(mind, observation, question, lambda: control.stopped or control.has_messages)
@@ -1651,6 +1674,8 @@ class Tasker(_Base):
                 eyes._blind.add(mind.model)
             self._unseen, self._why_unseen = self._unseen + 1, str(error)
             return f"NOT looked at: this AI could not use the picture ({error})"[:300]
+        finally:
+            mind.patience = whole
         self._unseen = 0
         return f"looked at the picture: {shows or 'nothing clear'}" + (f" ({len(self._in_picture)} things in it have a [number] now)" if self._in_picture else "")
 

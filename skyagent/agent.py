@@ -92,7 +92,7 @@ from .editing import Editing
 from .inside import Inside
 from .teacher import Teacher
 from .media import Media
-from .meant import Meant
+from .meant import NEVER_A_PAGE, Meant, meant_well
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -404,9 +404,13 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             if managed is not None:
                 return RunResult(managed, True, steps)
             own = self.own_way(task) if plan is None and not explicit and self.mode == modes.DRIVE and not product.ONLINE_AI and self.routines.find(task) is None else None
-            if plan is None and explicit is None and own is None and self.routines.find(task) is None and self._said_in_passing(task):
+            if plan is None and explicit is None and (own is None or own[0] not in ("page", *NEVER_A_PAGE)) and self.routines.find(task) is None and self._said_in_passing(task):
                 if self.meaning_here(task, control):
                     own = "page", task
+                elif self._here_but_how == task and self._simple_wish and meant_well(task):
+                    return RunResult(f"That is about this page, but I do not see how to do it here: “{task[:80]}”. Please say it in other words, or name the button.", False, steps)
+                elif self._no_answer == task and not jobs.is_job(task) and meant_well(task):  # half of such a sentence done by the rules is worse than nothing
+                    return RunResult("The AI did not answer in time, so I did nothing. Please say it once more.", False, steps)
                 elif (reading := self.heard([task])).text != task and reading.score >= SURE:  # it was not asked for before: the page came first
                     return self.run(reading.text, control, None, spoken, mode)
             if plan is None and explicit is None and own is None and not product.ONLINE_AI and self.mode in (modes.DRIVE, modes.DRY_RUN):

@@ -103,14 +103,14 @@ _SEEK = _c(rf"(?P<verb>skip|go|jump|move|seek|fast[ -]?forward|forward|rewind|wi
 _SEEK_BIT = _c(rf"(?P<verb>rewind|fast[ -]?forward|forward|(?:go|skip|jump|move|wind)(?: {_IT})? (?P<way>{_FORTH}|{_BACK}))(?: {_IT})?(?: (?:by )?(?P<bit>a (?:little|bit|little bit|few seconds)))?")
 _GO_TO = _c(rf"(?:go|skip|jump|seek|start|play|move|take me|take {_IT}|bring {_IT}|fast[ -]?forward|forward|rewind|watch|put {_IT}|begin)(?: {_IT})?(?: back| forward| ahead)?(?: over)? ?(?:to|from|at) {_AT}")
 _AGAIN = _c(rf"(?:restart|replay|re-?watch) {_IT}|(?:play|start|watch|run) {_IT} (?:again|over|over again|once more|one more time)(?: from {_AT})?|start(?: {_IT})? (?:all )?over(?: again)?|start again from (?:the )?(?:beginning|start)")
-_RATE = _c(rf"(?:(?:play|watch|run|set|put|change|make|turn|increase|decrease|raise|lower|reduce|speed up|slow down)(?: {_IT})?(?: (?:in|at|to|on))? ?)?(?:(?:the )?(?:playback |playing |play |video )?speed (?:of {_IT} )?(?:to |at |up to |down to )?)?(?:(?P<x>{_N}) ?(?:x|times)(?: (?:the )?(?:normal |usual )?speed)?|(?P<n>{_N})(?: (?:speed))?|(?P<word>normal|double|half|regular|original|usual|default)(?: (?:the )?(?:normal )?speed)?)(?: speed)?(?: (?:for|on) {_IT})?")
+_RATE = _c(rf"(?:(?:play|watch|run|set|put|change|make|turn|increase|decrease|raise|lower|reduce|speed up|slow down)(?: {_IT})?(?: (?:in|at|to|on))? ?)?(?:(?:the )?(?:playback |playing |play |video )?speed (?:of {_IT} )?(?:to |at |up to |down to )?)?(?:(?P<x>{_N}) ?(?:x|times)(?: (?:the )?(?:normal |usual )?speed)?|(?P<n>{_N})(?: (?:speed))?|(?P<word>normal|double|half|twice|regular|original|usual|default)(?: (?:as (?:fast|quick(?:ly)?|slow)|(?:the )?(?:normal |usual )?speed))?)(?: speed)?(?: (?:for|on) {_IT})?")
 _FASTER = _c(rf"(?:(?:play|make|run|set|watch)(?: {_IT})? )?(?:a (?:bit|little) )?(?P<way>faster|slower|quicker)(?: speed)?|(?P<up>speed up|slow down)(?: {_IT})?(?: a (?:bit|little))?|speed {_IT} up|slow {_IT} down|(?P<more>increase|raise|decrease|reduce|lower) (?:the )?(?:playback |playing |video )?speed(?: of {_IT})?(?: a (?:bit|little))?")
 _CC = _c(rf"(?:(?:turn|switch|put) {_ON_OFF} {_TEXTS}|(?:turn|switch|put) {_TEXTS} (?P<on2>on|off)|(?P<verb>show|enable|display|activate|hide|disable|remove)(?: me)? {_TEXTS}|{_TEXTS} (?P<on3>on|off)|{_TEXTS})(?: (?:on|for|in) {_IT})?")
 _AUTO = _c(rf"(?:(?:turn|switch|put) {_ON_OFF} (?:the )?auto ?play|(?:turn|switch) (?:the )?auto ?play (?P<on2>on|off)|(?P<verb>enable|disable|stop) (?:the )?auto ?play|auto ?play (?P<on3>on|off))")
 _WIDE = _c(rf"(?P<out>exit |leave |close |turn off |end |stop )?(?:(?:turn on|switch to|go to|go in(?:to)?|use|enable|open|enter|put {_IT} in(?:to)?) )?(?:the )?(?:theat(?:er|re)|cinema)(?: mode| view)?(?P<off> off)?")
 _MINI = _c(rf"(?:(?:turn on|switch to|go to|use|open|enter|put {_IT} in(?:to)?|make {_IT} (?:a )?) ?)?(?:the )?(?:mini[ -]?player|picture[ -]in[ -]picture)(?: mode)?")
 _UNFULL = _c(rf"(?:exit|leave|close|get out of|go out of|come out of|stop|end|turn off|cancel|quit|out of|remove|disable) {_FULL}|(?:un|no|not) ?{_FULL}|(?:make|put|bring|turn) {_IT} (?:back )?(?:small(?:er)?|to normal|normal)(?: again| size)?|(?:back to |go back to |to |in )?(?:the )?(?:small|normal|smaller|default) (?:screen|size|view|window)(?: again)?|minimi[sz]e {_IT.replace('|it|this|that', '')}|shrink {_IT}|{_FULL} off")
-_FULLER = _c(rf"(?:(?:make|put|turn|switch|play|watch|open|show|go|see|view|set|enter|enable|bring|run|get)(?: on)? ?(?:me )?(?:{_IT} )?(?:(?:in|to|into|on|as|at) )?(?:a )?)?{_FULL}(?: on)?(?: for {_IT}| {_IT})?|maximi[sz]e (?:the |this |that )?(?:video|movie|film|clip|player|song|episode|stream)(?: (?:window|screen|player))?|(?:make|let) {_IT} (?:bigger|larger|big|large|as big as (?:possible|you can)|fill the (?:whole )?screen)|enlarge {_IT}")
+_FULLER = _c(rf"(?:(?:make|put|turn|switch|play|watch|open|show|go|see|view|set|enter|enable|bring|run|get)(?: on)? ?(?:me )?(?:{_IT} )?(?:(?:in|to|into|on|as|at) )?(?:a )?)?{_FULL}(?: on)?(?: for {_IT}| {_IT})?|maximi[sz]e (?:the |this |that )?(?:video|movie|film|clip|player|song|episode|stream)(?: (?:window|screen|player))?|(?:make|let) {_IT} (?:bigger|larger|big|large|as big as (?:possible|you can)|fill the (?:whole )?screen)|enlarge {_IT}|(?:fill|cover|use|take up) (?:the |my )?(?:whole |entire |full |complete )?(?:screen|monitor|display)(?: (?:with|for) {_IT})?")
 _PAUSE = _c(rf"(?:pause|stop|halt|hold)(?: (?:playing )?{_IT})?|stop playing")
 _GO_ON = _c(rf"(?:play|resume|unpause|un pause|continue|start)(?: (?:playing |watching )?{_IT})?|(?:continue|resume) (?:playing|watching)|press (?:the )?play(?: button)?")
 _NEXT = _c(rf"(?:(?:play|go to|open|watch|show|start|put on|move to|jump to|skip to|switch to)(?: me)? )?(?:the )?(?P<which>next|previous|last|before) (?P<what>{_VIDEO}|one)|(?P<skip>skip) (?:this|the|that)(?: current)? {_VIDEO}|(?P<n>next)")
@@ -118,6 +118,7 @@ _QUALITY = _c(rf"(?:(?:change|set|put|make|switch|turn|play|watch|increase|raise
 _SAVE = _c(rf"(?:save|add|put)(?: {_IT})?(?: (?:to|in|into|for|on))?(?: (?:the|my))? ?(?P<list>.+? (?:playlist|list)|watch ?later|later)?")
 _COMMENTS = _c(r"(?:(?:show|open|scroll(?: down)?(?: to)?|go(?: down)?(?: to)?|see|view|take me to|move to|expand|find|read out|where are)(?: me)? )(?:the |all the |all )?(?P<part>comments?|description|transcript|reviews?|ratings?|specifications?|details|related videos|footer|questions(?: and answers)?|faqs?)(?: (?:section|box|part|area))?(?: (?:of|for|on|below|under) .+)?")
 
+OTHERS_SEE = re.compile(r"\b(?:like|follow|subscribe|repost|share|post|send|publish|buy|pay|order now|checkout|check out|delete|remove|sign|log)\b", re.IGNORECASE)  # never pressed on a guess
 _DOES = {  # what the button is called before and after: the state is read before it is pressed, so nothing is taken back by accident
     "like": (r"(?:like|unlike|thumbs up|upvote|remove like|love)\b", r"\b(?:unlike|liked|remove like)\b"),
     "dislike": (r"(?:dislike|thumbs down|downvote|remove dislike)\b", r"\b(?:disliked|remove dislike)\b"),
@@ -134,8 +135,8 @@ _SHARE = _c(rf"(?:share|open the share (?:menu|panel|window|options)(?: (?:of|fo
 _RESULTS = _c(r"(?:(?:go|take me|come|move|get|return|switch) )?back to (?:the |my )?(?:(?:search )?results?(?: page)?|search(?: page| list)?|list(?: of .+)?|results? list|search results?)|(?:show|open) (?:me )?(?:the |my )?(?:search )?results again")
 _HOME = _c(r"(?:(?:go|take me|come|move|get|return)(?: back)? (?:to )?|open |show (?:me )?|back to )(?:the |its |this |their |my )?(?:(?:home|main|start|front)(?: ?page| screen)?|homepage)(?: (?:of|on) (?:this|the) (?:site|website|page|app))?(?: again)?")
 _SECTION = _c(r"(?:(?:go to|take me to|open|show(?: me)?|see|view)(?: back)?) (?:the |my )(?P<name>[\w&' -]{3,40}?)(?: (?:page|section|tab|menu|area))?")
-_SORT = _c(r"(?P<how>sort|order|arrange|filter|show only|only show|narrow)(?: (?:it|them|this|these|those|(?:the|these|all)(?: the)?(?: \w+)?(?: \w+)?))?(?: (?:down )?(?:by|to|for|as|with|from|in))? (?P<by>.+?)(?: (?:first|order))?")
-_SEARCH = _c(r"(?:search|look|find|do a search|make a search|type)(?: (?:here|(?:on|in) (?:this|the) (?:site|website|page|app)))?(?: (?:for|up))? (?P<q>.+?)(?P<here> (?:here|(?:on|in|using) (?:this|the|that|same)(?: same)? (?:site|website|page|app|search(?: bar| box)?|store|shop)))?(?: and (?:press|hit) enter)?")
+_SORT = _c(r"(?P<how>sort|order|arrange|filter|show only|only show|narrow)(?: (?:\w+(?: \w+){0,2}(?= (?:by|with|from)\b)|it|them|this|these|those|(?:the|these|all)(?: the)?(?: \w+)?(?: \w+)?))?(?: (?:down )?(?:by|to|for|as|with|from|in))? (?P<by>.+?)(?: (?:first|order|only))?")
+_SEARCH = _c(r"(?:search|look|find|do a search|make a search|type)(?: (?:here|(?:(?:on|in) )?(?:this|the) (?:site|website|page|app|shop|store|channel)(?= for\b)|(?:on|in) (?:this|the) (?:site|website|page|app|shop|store)))?(?: (?:for|up))? (?P<q>.+?)(?P<here> (?:here|(?:on|in|using) (?:this|the|that|same)(?: same)? (?:site|website|page|app|search(?: bar| box)?|store|shop)))?(?: and (?:press|hit) enter)?")
 _ELSEWHERE = _c(r"\b(?:on|in|using|with|via|from) (?:the )?(?:google|bing|web|internet|net|duckduckgo|chrome|edge|firefox|brave|browser|online|new tab|another tab|(?:my|this|the) (?:pc|computer|laptop|files?|mails?|inbox|notes|folder|downloads|documents)|file explorer|chat ?gpt|claude|wikipedia|start menu)\b|^(?:google|the (?:web|internet)|online|(?:for |through |in )?my (?:pc|computer|laptop|files?|mails?|e-?mails?|inbox|notes|folders?|downloads|documents|chats?|messages|contacts))\b|\bfiles?\b.*\b(?:pc|computer|folder)\b")
 _THEN_ACT = re.compile(r"(?:[,.;]\s*|\s)(?:and|then|and then|after that)\s+(?:please |just )*(?:open|close|click|play|select|choose|pick|watch|tell|show|scroll|save|like|add|buy|book|send|write|type|skip|pause|sort|filter|go|read|give|find|compare|download|copy|start|make|put|list|summari[sz]e|check)\b", re.IGNORECASE)
 _SPLIT = re.compile(r"\s*[,;.]?\s+(?:and then|then|and|after that)\s+|\s*[,;]\s+|\.\s+", re.IGNORECASE)
@@ -186,8 +187,8 @@ def read(text: str) -> Order | None:
     if (m := _SEEK_BIT.fullmatch(t)) and (m["bit"] or not (m["way"] or "").lower().startswith(("back", "on"))):  # "go back" alone is the browser's
         back = (m["way"] or m["verb"]).lower().startswith(("back", "rewind"))
         return Order("seek", {"by": -10.0 if back else 10.0})
-    if (m := _RATE.fullmatch(t)) and (m["x"] or m["word"] and re.search(r"speed|^(?:play|watch|run)\b", t, re.IGNORECASE) or m["n"] and "speed" in t.lower()):
-        rate = float(m["x"] or m["n"] or {"double": 2, "half": 0.5}.get(m["word"].lower(), 1))
+    if (m := _RATE.fullmatch(t)) and (m["x"] or m["word"] and re.search(r"speed|\bas (?:fast|quick)|^(?:play|watch|run)\b", t, re.IGNORECASE) or m["n"] and "speed" in t.lower()):
+        rate = float(m["x"] or m["n"] or {"double": 2, "twice": 2, "half": 0.5}.get(m["word"].lower(), 1))
         return Order("speed", {"to": rate}) if 0.1 <= rate <= 16 else None
     if m := _FASTER.fullmatch(t):
         slow = re.match(r"slow", m["way"] or m["up"] or t, re.IGNORECASE) or re.match(r"decrease|reduce|lower", m["more"] or "", re.IGNORECASE)
@@ -240,7 +241,7 @@ def read(text: str) -> Order | None:
     if (m := _SEARCH.fullmatch(t)) and (m["here"] or not t.lower().startswith("type")) and not _THEN_ACT.search(t) and not _NOT_A_QUERY.fullmatch(m["q"]) and not _ELSEWHERE.search(t[m.start("q"):]):
         said = _bare(text)  # numbers as they were said
         q = _SEARCH.fullmatch(said)
-        return Order("search", {"q": re.sub(r"^(?:an?|some) (?=\w)", "", (q or m)["q"].strip(" \"“”'"), flags=re.IGNORECASE), "here": bool(m["here"]), "find": t.lower().startswith("find")}, player=False)
+        return Order("search", {"q": re.sub(r"^(?:an?|some) (?=\w)|^(?:me )?(?:(?:some|a few|good|any) )*(?:videos?|clips?|something|anything|things?|stuff|products?|articles?|posts?|results?) (?:about|on|of|for|with) (?=\w)", "", (q or m)["q"].strip(" \"“”'"), flags=re.IGNORECASE), "here": bool(m["here"]), "find": t.lower().startswith("find")}, player=False)
     return None
 
 
@@ -414,6 +415,7 @@ class OnPage(_Base):
 
     _named_site = ""  # the site that was opened by its name or searched last: "search ..." is meant for it
     _searched_for = ""
+    _filters: frozenset[tuple[str, str]] = frozenset()  # (address, name) of filters that were set, for pages that do not show it
     _moved_at = 0.0  # when the last order opened another page
     _looked_like: Any = None
     _clicked: Any  # agent.py
@@ -433,8 +435,12 @@ class OnPage(_Base):
         from . import instant
 
         parts = [p.strip() for p in _SPLIT.split(task) if p and p.strip()]
-        known = 1 < len(parts) <= 5 and all(self._read_order(p) or named(p) or instant.parse(p) for p in parts)
+        known = 1 < len(parts) <= 5 and all(self._read_order(p) or re.match(r"(?:please )?(?:open|play|watch|click|start|put on|show|go to|select|choose)\b", p, re.IGNORECASE) and named(p) or instant.parse(p) for p in parts)
         return parts if known and self._page_way(parts[0]) is not None else []
+
+    def _made_of_a_wish(self, task: str) -> bool:
+        """Were these orders worked out by the AI from another sentence?"""
+        return False
 
     def _parts(self, task: str) -> list[str]:
         return [task] if self._page_way(task) else self._in_a_row(task)
@@ -461,6 +467,8 @@ class OnPage(_Base):
                     raise LookupError(f"I see nothing on this page for “{part}”") from None
             elif commands := instant.parse(part):
                 done.append(self._run_instant(commands, control, []).summary.rstrip("."))
+            elif n and self._made_of_a_wish(task):
+                continue  # "go back ten seconds and play it once more": it plays already
             else:
                 raise LookupError(f"I did not understand “{part}”")
             steps.append(done[-1])
@@ -1081,6 +1089,10 @@ class OnPage(_Base):
         words = re.sub(r"\b(?:cheapest|lowest price|low price)\b", "price low to high", by, flags=re.IGNORECASE)
         words = re.sub(r"\b(?:most expensive|highest price|high price|dearest)\b", "price high to low", words, flags=re.IGNORECASE)
         words = re.sub(r"\b(?:most (?:viewed|watched)|views)\b", "view count", words, flags=re.IGNORECASE)
+        words = re.sub(r"\b(?:best|top|highest)[ -]?(?:rated|ratings?|reviewed|reviews|stars)\b", "rating", words, flags=re.IGNORECASE)
+        words = re.sub(r"(rating|reviews?|stars|views?|view count|newest),? (?:highest|best|top|most|high to low|from (?:the )?(?:best|highest|top)(?: down)?)$", r"\1", words, flags=re.IGNORECASE)
+        words = re.sub(r"^(?:out )?(?:everything|anything|all|those|the ones)?(?: that (?:is|are|has|have))? ?(?:below|under|less than|worse than) (\d(?:\.\d)?) stars?$|^(?:with )?(?:at least|minimum|over|above) (\d(?:\.\d)?) stars?$|^(\d(?:\.\d)?)(?: stars?)? (?:or|and) (?:more|better|higher|above)(?: stars)?$",
+                       lambda m: f"{m[1] or m[2] or m[3]} stars and up", words, flags=re.IGNORECASE) if not re.search(r"\bup\b", words, re.IGNORECASE) else words  # "hide everything below four stars"
         words = re.sub(r"\b(?:latest|most recent|date)\b", "newest", words, flags=re.IGNORECASE) if not re.search(r"date", " ".join(e.name for e in o.elements), re.IGNORECASE) else words
         for e in o.elements:
             if e.kind in ("link", "button", "menuitem", "radio", "checkbox", "listitem", "tab") and 1 < len(e.name) < 60 and _inside(e, o) and not re.match(r"(?:sort|filter|remove)\b", e.name, re.IGNORECASE):
@@ -1107,10 +1119,12 @@ class OnPage(_Base):
             o, choice = self._then(lambda n: self._choice(by, n), c, 3)
         if choice is None:
             raise NotHere
-        if choice.selected:
-            return f"“{choice.name}” is chosen already"
-        name = choice.name
+        name, here = choice.name, media._address(o)
+        if choice.selected or args["how"] == "filter" and choice.selected is None and (here, name) in self._filters:  # a plain link does not show that it is on, and a second click would take the filter off
+            return f"“{name}” is chosen already"
         self._hit(choice, o, c)
+        if args["how"] == "filter":
+            self._filters |= {(here, name), (media._address(self._observe()), name)}
         c.sleep(0.4)
         return f"chose “{name}”"
 
@@ -1136,6 +1150,7 @@ class OnPage(_Base):
 
     def _page_search(self, args: dict[str, Any], c: Control) -> str:
         q = str(args["q"])
+        self._filters = frozenset()
         o = self._observe()
         host = _host(media._address(o))
         site = apps.SITE_TITLES.get(names.plain(host.split(".")[-2] if "." in host else host), "") or host
