@@ -691,19 +691,27 @@ The Windows job runs four times for each push now (one run says little); in the 
 
 What the research said: a filter that compares *words* with what was played is known, but throws away real commands. In [one study](https://arxiv.org/html/2612.40556) "stop" was rejected as an echo; without the filter 14 instead of 5 speakers could interrupt. [Another project](https://github.com/GetStream/Vision-Agents/pull/1830) lost "move it to" because the PC had said the same words. Google's [Textual Echo Cancellation](https://arxiv.org/abs/2008.06006) needs a trained model of its own. So Sky compares the **sound**, not the words.
 
-`skyagent/whose.py`: what is left of the PC in the microphone gets louder and quieter in each of 20 bands as what it played did (`likeness`, a third of a second at a time, best shift up to 0.12 s). Measured on 345 words: words of the PC 0.92 in the middle, of the user 0.28. Above `ALIKE = 0.75` the stretch is made silent, but 0.08 s beside the user's voice stays (`MARGIN`). `Segmenter.so_far` does that before anything is recognised, for the finished sentence, the early look and the words shown while speaking. If less than `MIN_SPEECH` of voice is left, there is no sentence. If the PC plays the user's own voice back ("Listen to this device"), that comes later than the user, and nothing is taken away. 8 ms for 5 seconds of sound, no second recogniser. If it fails, all is heard as before.
+`skyagent/whose.py`: what is left of the PC in the microphone gets louder and quieter in each of 20 bands as what it played did (`likeness`, a third of a second at a time, best shift up to 0.12 s). Measured on 345 words: words of the PC 0.92 in the middle, of the user 0.28. Above `ALIKE = 0.75` the stretch is made silent, but 0.08 s beside the user's voice stays (`MARGIN`). `Segmenter.so_far` does that before anything is recognised, for the finished sentence, the early look and the words shown while speaking. If less than `MIN_SPEECH` of voice is left, there is no sentence. If the PC plays the user's own voice back ("Listen to this device"), that comes later than the user, and nothing is taken away. 28 ms for 5 seconds of sound, no second recogniser. If it fails, all is heard as before.
 
-| Measured | Before | Now |
+**The first four runs on real Windows were half good.** 63 of 64 commands, but in 2 of 4 runs a piece of the PC's voice was still heard while nobody spoke. The reason was in the logs: in nearly all runs the microphone shifts by 20 or 30 ms between second 1.5 and 3.5 (never in the simulation until then). For about a second, until `Cleaner._watch` notices, the filter is in the wrong place and the PC sounds like somebody. Simulated so, words were heard in 25 of 64 starts. Two things were added:
+
+- **Once more** (`Cleaner._mend`, `Canceller.once_more`): whenever the place of the echo gets known or changes, the last 3 seconds are cleaned again with it, at once and after half a second and a second. Of each hundredth of a second the version with less in it is kept: the user is in both. `Segmenter.mend` puts the blocks in the place of the old ones. 2 ms.
+- **A second sign** in `whose.py`: before it was cleaned it was the PC (likeness above 0.95), and hardly anything of it is left. "Hardly" is not a fixed number: it is three times what is usually left in that sentence where only the PC is. A fixed limit cut soft word endings (a user a third as loud: 16 instead of 22 of 24).
+
+| Measured | Before this order | Now |
 |---|---|---|
-| **Real Windows** (`real_sound.py`, four runs) | 32 of 32 and 30 of 32; pieces heard while nobody spoke in 2 of 4 runs | runs of `d4328bf` not finished when this was written |
-| Simulation, user half as loud, the same 88 commands | 83 | 85 |
-| Simulation, 48 other commands, half and a third as loud | 43 | 45 |
-| The PC taken for the user in the first 15 s, 32 starts with the music lowered / 32 without | 3 / 5 | 0 / 0 (0 in 96 starts in all) |
-| `listen_music.py`: laptop room (three talks), half as loud, song, interrupting Sky | 13 of 14 for the song, else 14 of 14 | the same |
+| **Real Windows** (`real_sound.py`, four runs) | 32 of 32 and 30 of 32; pieces heard while nobody spoke in 2 of 4 runs | runs of `7971410` not finished when this was written |
+| Simulation, nobody speaks, the microphone shifts after the start: starts with words heard | 25 of 64 (first version of `whose.py`); 48 other starts: 15 | 3 of 64; 48 other starts: 2 |
+| Simulation, nobody speaks, no shift, first 15 s | 8 of 64 | 0 of 64 |
+| Simulation, user half as loud, the same 88 commands | 83 | 84 |
+| Simulation, 48 other commands, half and a third as loud | 43 | 46 |
+| `listen_music.py`: laptop room (three talks), half as loud, song, interrupting Sky | 13 of 14 for the song, else 14 of 14; interrupting Sky half as loud 12 of 14 | the same |
 
-Also tried: the recogniser on what the PC played, and comparing words with their times. It works for clean words, but costs 200 to 450 ms for each sentence, and the remains are often misheard. Without the margin of 0.08 s soft ends were cut ("scroll down" became "scrolls down").
+`real_sound.py --starts` (new, runs on Windows with each push): nobody speaks, listening begins anew eight times, and each piece that is heard is explained in numbers.
 
-**Still weak:** in the first two seconds of the very first listening the place of the echo is not known, so nothing can be compared: a sentence of the PC can still be taken for the user there. Words the PC says at the very same moment as the user stay mixed. A real loudspeaker in a real room was still not tried.
+Also tried: the recogniser on what the PC played, and comparing words with their times. It works for clean words, but costs 200 to 450 ms for each sentence, and the remains are often misheard. Without the margin of 0.08 s soft ends were cut.
+
+**Still weak:** in a room with much echo the place is found only after 1 to 2 seconds; a sentence of the PC in the first two seconds of the very first listening can still be taken for the user. Words the PC says at the very same moment as the user can stay mixed. A real loudspeaker in a real room was still not tried.
 
 ### Safety of the loop
 
@@ -895,7 +903,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **The first two seconds of the first listening:** the PC's sentence can still be taken for the user there (`whose.py` needs the place of the echo, `Canceller._seek` finds it after 0.5 to 1 s). Idea: remember the place from the last time for the same microphone and loudspeaker, and check it.
+0a. **The first two seconds of the first listening:** the PC's sentence can still be taken for the user there (`whose.py` needs the place of the echo; `Canceller._seek` finds it after 0.5 to 1 s, in a room with much echo after 2). Idea: remember the place from the last time for the same microphone and loudspeaker, and check it.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
