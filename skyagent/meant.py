@@ -116,6 +116,15 @@ def a_longer_task(text: str, orders: Sequence[str]) -> bool:
     return len(work_in(text)) > 1 and not players
 
 
+def to_be_typed(text: str, o: Observation) -> bool:
+    """"Where is my parcel, the number is SP 4471902": the page does not know that number yet, and there is an empty box for it."""
+    given = [re.sub(r"\W", "", m[0]).lower() for m in re.finditer(r"\b(?:[A-Z]{1,4}[ -]?)?\d{5,}\b", text)]
+    if not given or not any(e.editable and not e.password and not (e.value or "").strip() and onpage._inside(e, o) and not onpage.is_address(e, o) for e in o.elements):
+        return False
+    shown = re.sub(r"\W", "", " ".join([*(t for _, t in o.texts), *(e.name for e in o.elements)])).lower()
+    return any(g not in shown for g in given)
+
+
 def _a_way_to(name: str, text: str) -> bool:
     """May this be pressed though the user did not name it? "Show me the bell thing" - "Notifications" leads somewhere, and that is all it
     does. What hands in, deletes, pays or signs must have been said, and then it is a task and no single press."""
@@ -252,7 +261,7 @@ class Meant(onsite.OnSite):
         self._here_but_how = text if answer.get("about_this_page") else ""
         self._simple_wish = bool(answer.get("that_is_all") and given)  # then the long way with many clicks is not worth a try
         if not answer.get("about_this_page"):  # small talk knows nothing of an article, and would make something up
-            return (f"answer: {text}",) if asks and _A_TEXT.search(text) and not a_longer_task(text, ["answer"]) else ()
+            return (f"answer: {text}",) if asks and _A_TEXT.search(text) and not a_longer_task(text, ["answer"]) and not to_be_typed(text, o) else ()
         if not answer.get("that_is_all") and not asks or not isinstance(given, list):
             return ()
         fits: list[str] = []
@@ -283,7 +292,7 @@ class Meant(onsite.OnSite):
                 lines[i] = f"choose {m[1].lower()} {next(w for w in which.groups() if w)}"
         if any(re.match(r"press\b", x, re.IGNORECASE) and not (self._was_said(x, text) and self._leads_there(x, text, o)) for x in lines) or a_longer_task(text, lines or [""]):
             self._simple_wish = False
-            return (f"answer: {text}",) if asks and not a_longer_task(text, ["answer"]) else ()
+            return (f"answer: {text}",) if asks and not a_longer_task(text, ["answer"]) and not to_be_typed(text, o) else ()
         for line in lines:
             if line.lower().startswith("answer"):
                 if not _A_QUESTION.search(text):
@@ -318,6 +327,9 @@ class Meant(onsite.OnSite):
         elif not fits and (answer.get("that_is_all") or len(work_in(text)) < 2) and (there := self._names_a_control(wish, o)):
             verb = next((v for v, words in (("follow", r"follow|subscribe"), ("like", r"like|heart"), ("save", r"save|keep|bookmark")) if re.search(rf"\b(?:{words})\b", wish, re.IGNORECASE)), "")
             fits = [x for x in ((f"{verb}: {there}",) if verb else (f"press: {there}",)) if (verb or _TO_BE_THERE.match(wish) or len(wish.split()) < 4) and self._may_be_done(x)]  # "order three of these" is not "My orders"
+        if fits and all(x.startswith("answer:") for x in fits) and to_be_typed(text, o):
+            self._simple_wish, self._here_but_how = False, ""
+            return ()
         return tuple(fits)
 
     @staticmethod

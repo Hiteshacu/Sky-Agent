@@ -606,13 +606,14 @@ Half of the loose sentences took under 1.3 s, 90 % under 2.3 s, the longest 5 s.
 
 Half were answered in under 1.6 s, 90 % in under 4.1 s, the slowest took 9.7 s. After reading a set, and mending, its misses went away (set 3: 70 of 71 in the parts run again), but that proves less. A few small things were mended after set 4 as well; there is no unread set for them.
 
-Other results of the same day: the talks without AI 85 of 85; the older loose talks 86 of 89; all 32 practice pages with fixed answers; `refund` 5 of 5 and `jobs` 5 of 6 with the key (the sixth saved the right two jobs, but went to Google on the way; mended by `tasker.searched_here`, then 2 of 2); fourteen other longer tasks once each, 14 of 14.
+Other results of the same day: the talks without AI 85 of 85; the older loose talks 86 of 89; all 32 practice pages with fixed answers; `refund` 5 of 5 and `jobs` 5 of 6 with the key (the sixth saved the right two jobs, but went to Google on the way; mended by `tasker.searched_here`; the last two of the six ran after that); fourteen other longer tasks once each, 14 of 14.
 
 **What was wrong, and what is there now:**
 
 - **A sentence could start itself again without end** (`meant.is_for_page`, `_on_page`): the page had no such choice, so the same sentence was begun again. This was the "hang" of the shop. Now it is tried once, and Sky says that it sees no way.
 - **The AI's order is not trusted blindly** (`meant._was_said`): a number, a place in a list, the home page, the cart, an ad to skip, a share must stand in the user's own sentence. "Three lamps" is not "the third".
 - **Long tasks are never cut down to one press** (`a_longer_task`, `work_in`): "delete my account" and "book and pay" go the long way with its questions. Words after "I don't want to …" and words in quotes do not count as work.
+- **A number the page does not know is typed in** (`to_be_typed`): "where is my parcel, the number is SP 4471902" was only looked up in the text of the page. All 50 sentences of the practice tasks were put through this step with the key: this was the only one cut short; mended, and the task run again: right.
 - **Its own words for the wish** are used before the order it picked, and the picked order if those lead nowhere.
 - **No report without a deed** (`talk.tidy`): the talk AI said "Sorted the results by view count" and had done nothing. Such sentences are dropped.
 - **Forms** (`proof.py`, `tasker.py`): before a button that hands in, a list that is still on "Choose" is named; after it, the page must show that it went through. So the return asks once for Allow and not twice. A seeing model is waited for 25 seconds at most, and no picture is taken if the last step brought new text.

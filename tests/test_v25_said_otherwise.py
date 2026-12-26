@@ -3,7 +3,8 @@
 import unittest
 from unittest import mock
 
-from skyagent import meant, onpage, onsite, proof, talk, tasker
+from skyagent import meant, onpage, onsite, proof, screen, talk, tasker, winapi
+from skyagent.winapi import Rect
 
 
 class ReadAsMeant(unittest.TestCase):
@@ -31,6 +32,18 @@ class ReadAsMeant(unittest.TestCase):
             self.assertEqual((do, args), (order and order.do, order and order.args), said)
         for said in ("like Goat School's latest post", "like that post from Goat School", "follow Goat School's account", "like Goat School's post"):
             self.assertEqual("Goat School", (o := onsite.read(said)) and o.args["name"], said)
+
+    def test_a_number_the_page_does_not_know_is_typed_in(self) -> None:
+        def page(words: str, value: str = "") -> screen.Observation:
+            box = screen.Element(1, "edit", "Tracking number", Rect(300, 300, 600, 330), value=value, editable=True)
+            whole = Rect(0, 0, 1000, 800)
+            return screen.Observation(winapi.WindowInfo(7, "Parcels", "Chrome_WidgetWin_1", "msedge.exe", 1), whole, whole, [box], "", texts=[(Rect(300, 400, 700, 420), words)])
+
+        said = "where is my parcel, the number is SP 4471902"
+        self.assertTrue(meant.to_be_typed(said, page("Follow your parcel")))
+        self.assertFalse(meant.to_be_typed(said, page("SP4471902 arrives on Monday")))
+        self.assertFalse(meant.to_be_typed("when does my parcel come", page("Follow your parcel")))
+        self.assertFalse(meant.to_be_typed(said, page("Follow your parcel", "SP 4471902")))
 
     def test_the_search_of_the_site_comes_before_the_web(self) -> None:
         typed = ["clicked “What”", 'typed "remote python jobs" into edit \'What\'; clicked “Search jobs”']
