@@ -343,6 +343,7 @@ skyagent/
   sound.py     volume, mute and players, told exactly; other programs quieter while you speak
   played.py    records what the PC plays, for the next one
   cancel.py    takes that out of the microphone, so that you are heard over it
+  whose.py     is it your voice, or what is left of the PC's?
   echo.py      tells you from the music of the PC itself
   inside.py    working inside a chat with an AI and any other program
   together.py  several things at once: beside, or in between

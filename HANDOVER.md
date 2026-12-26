@@ -214,6 +214,7 @@ The owner asked for echo cancellation "so it listens properly" (as Wispr Flow se
 |---|---|
 | `skyagent/played.py` | records what the PC plays (WASAPI loopback of the loudspeaker in use, follows when another one is chosen). Nothing is stored |
 | `skyagent/cancel.py` | `Canceller`: learns how the loudspeaker sounds at the microphone and takes exactly that off (Kalman filter in the spectrum). `Tape`/`Cleaner`: bring the two streams together: wait for late pieces, line up again by the sound after a gap, find out how far the two clocks run apart |
+| `skyagent/whose.py` | Silences the stretches of a sentence that are only what is left of the PC's own sound, before anything is recognised |
 | `skyagent/voice.py`, `echo.py` | the listener gets the clean microphone. The older guard (music gets quiet for a moment) stays behind it. Sky can be interrupted while it speaks |
 | `skyagent/inside.py` | "ask ChatGPT …", "type … in Slack", "in Claude start a new chat", "read the answer", "open the chat about …", "stop generating", "try again", "attach a file", "change the model", "mute myself", "ask … and paste the answer in Notepad". `wish()` reads the words, `Inside` does it. A chat is known by its box, buttons by what programs usually call them |
 | `skyagent/names.py` | `also_called()`: preferences = settings = options, log out = sign out, basket = cart |
@@ -653,7 +654,7 @@ Set 8 again after mending its misses: 112 of 122, with other misses than before;
 
 **Not proven:** real sites and a real voice. Misses that stay: "good stuff, I want all their videos" (subscribe); "remember the lemon rice" when the post is not on the screen (it is kept as a memory then); a sentence for which no model answers in time; sentences that say two things at once ("pull up the news feed, I'm curious about the updates to my profile"); very loose ones with the weaker models.
 
-### New on 26 December, the newest: the first command while the PC talks
+### New on 26 December: the first command while the PC talks
 
 **The order of the owner:** fix the hearing while the PC is talking and test again.
 
@@ -683,6 +684,26 @@ The pass mark of the Windows job for the first round is 7 of 8 now; all eight ru
 The Windows job runs four times for each push now (one run says little); in the third and fourth the PC's voice is lowered when Sky asks for it, as other programs are in daily use.
 
 **Still weak:** commands in the first 4 to 8 seconds of the very first listening with a quiet voice; words of the PC right before or after a command are sometimes heard with it; in the first two seconds a sentence of the PC can still be taken for the user (nothing is learnt then). A real loudspeaker in a real room was still not tried.
+
+### New on 26 December, the newest: whose voice is it?
+
+**The order of the owner:** build what takes the PC's own words out of what Sky hears; research first.
+
+What the research said: a filter that compares *words* with what was played is known, but throws away real commands. In [one study](https://arxiv.org/html/2612.40556) "stop" was rejected as an echo; without the filter 14 instead of 5 speakers could interrupt. [Another project](https://github.com/GetStream/Vision-Agents/pull/1830) lost "move it to" because the PC had said the same words. Google's [Textual Echo Cancellation](https://arxiv.org/abs/2008.06006) needs a trained model of its own. So Sky compares the **sound**, not the words.
+
+`skyagent/whose.py`: what is left of the PC in the microphone gets louder and quieter in each of 20 bands as what it played did (`likeness`, a third of a second at a time, best shift up to 0.12 s). Measured on 345 words: words of the PC 0.92 in the middle, of the user 0.28. Above `ALIKE = 0.75` the stretch is made silent, but 0.08 s beside the user's voice stays (`MARGIN`). `Segmenter.so_far` does that before anything is recognised, for the finished sentence, the early look and the words shown while speaking. If less than `MIN_SPEECH` of voice is left, there is no sentence. If the PC plays the user's own voice back ("Listen to this device"), that comes later than the user, and nothing is taken away. 8 ms for 5 seconds of sound, no second recogniser. If it fails, all is heard as before.
+
+| Measured | Before | Now |
+|---|---|---|
+| **Real Windows** (`real_sound.py`, four runs) | 32 of 32 and 30 of 32; pieces heard while nobody spoke in 2 of 4 runs | runs of `d4328bf` not finished when this was written |
+| Simulation, user half as loud, the same 88 commands | 83 | 85 |
+| Simulation, 48 other commands, half and a third as loud | 43 | 45 |
+| The PC taken for the user in the first 15 s, 32 starts with the music lowered / 32 without | 3 / 5 | 0 / 0 (0 in 96 starts in all) |
+| `listen_music.py`: laptop room (three talks), half as loud, song, interrupting Sky | 13 of 14 for the song, else 14 of 14 | the same |
+
+Also tried: the recogniser on what the PC played, and comparing words with their times. It works for clean words, but costs 200 to 450 ms for each sentence, and the remains are often misheard. Without the margin of 0.08 s soft ends were cut ("scroll down" became "scrolls down").
+
+**Still weak:** in the first two seconds of the very first listening the place of the echo is not known, so nothing can be compared: a sentence of the PC can still be taken for the user there. Words the PC says at the very same moment as the user stay mixed. A real loudspeaker in a real room was still not tried.
 
 ### Safety of the loop
 
@@ -874,7 +895,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **Words of the PC beside a command:** "My father used to say that every new day is a gift. Make it louder." is heard now and then. All three misses in 128 commands on real Windows were of this kind, and so are the pieces heard while nobody speaks. What the PC said is on the tape: recognise it too, take those words off the front and the end, and drop what holds nothing else. Look at the four runs of the job "Listening over the PC's own sound" first.
+0a. **The first two seconds of the first listening:** the PC's sentence can still be taken for the user there (`whose.py` needs the place of the echo, `Canceller._seek` finds it after 0.5 to 1 s). Idea: remember the place from the last time for the same microphone and loudspeaker, and check it.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
