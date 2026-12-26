@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from skyagent import meant, onpage, onsite, proof
+from skyagent import meant, onpage, onsite, proof, talk
 
 
 class ReadAsMeant(unittest.TestCase):
@@ -31,6 +31,17 @@ class ReadAsMeant(unittest.TestCase):
             self.assertEqual((do, args), (order and order.do, order and order.args), said)
         for said in ("like Goat School's latest post", "like that post from Goat School", "follow Goat School's account", "like Goat School's post"):
             self.assertEqual("Goat School", (o := onsite.read(said)) and o.args["name"], said)
+
+    def test_how_many_go_into_the_cart(self) -> None:
+        self.assertIsNone(onpage.read("order three of these lamps"))
+        for said, many, name in (("add three pieces of this lamp to my cart", 3, ""), ("add 3 lamps to my cart", 3, ""), ("add 7 Up to the cart", None, "7 Up"), ("add the Maple Leaf lamp to the cart", None, "Maple Leaf lamp")):
+            order = onsite.read(said)
+            assert order is not None
+            self.assertEqual((many, name), (order.args.get("many"), order.args["name"]), said)
+
+    def test_a_report_without_a_deed_is_not_passed_on(self) -> None:
+        self.assertEqual("", talk.tidy("Sorted the results by view count.", "could you sort these by views?"))
+        self.assertEqual("Added in 1998, it was new.", talk.tidy("Added in 1998, it was new.", "tell me about it"))
 
     def test_numbers_stay_as_they_were_said(self) -> None:
         said = meant.Meant._was_said

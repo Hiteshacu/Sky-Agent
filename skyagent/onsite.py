@@ -22,7 +22,7 @@ _THING = r"(?:one|video|movie|film|song|clip|result|product|item|article|post|li
 _OF_THESE = r"(?: (?:(?:out )?of (?:these|them|those|all)(?: \w+)?|here|on (?:this|the) (?:page|list|screen)|in (?:this|the) list|among (?:these|them)))?"
 _MOST = {  # what is said -> what is compared, and whether more is meant
     r"shortest|quickest": ("length", False), r"longest": ("length", True),
-    r"(?:most|highest) (?:viewed|watched|popular|played|views|liked|loved)|with (?:the )?most views": ("views", True), r"(?:least|lowest) (?:viewed|watched|popular|played|views)": ("views", False),
+    r"(?:most|highest) (?:viewed|watched|popular|played|views|liked|loved)|with (?:the )?most views|(?:most|highest)(?: number of| amount of)? (?:likes?|views?|hearts?)(?: count| number)?": ("views", True), r"(?:least|lowest) (?:viewed|watched|popular|played|views)": ("views", False),
     r"cheapest|lowest[ -]price(?:d)?|least expensive|lowest(?: in)? price": ("price", False), r"most expensive|costliest|highest[ -]price(?:d)?|dearest": ("price", True),
     r"best[ -]?rated|top[ -]?rated|highest[ -]?rated|(?:best|highest|top) (?:rating|reviewed|reviews|stars)": ("rating", True), r"(?:worst|lowest)[ -]?rated|(?:worst|lowest) rating": ("rating", False),
     r"newest|latest|most recent": ("age", False), r"oldest": ("age", True),
@@ -31,7 +31,7 @@ _MOST = {  # what is said -> what is compared, and whether more is meant
 _SUPER = "|".join(_MOST)
 _NOUN = {"length": "length", "views": "views", "price": "price", "rating": "rating", "age": "age", "discount": "discount"}
 _BEST_ONE = _c(rf"(?:open|click|play|watch|select|choose|pick|show(?: me)?|go to|take|put on)(?: on)? (?:the )?(?:{_THING} with (?:the )?)?(?P<most>{_SUPER})(?: {_THING})?{_OF_THESE}")
-_WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)? (?:is|are|has|have|was|costs|got)(?: the)? (?P<most>{_SUPER}|least|most|lowest|highest)(?: {_THING}| views| likes| plays| price| rating| stars)?{_OF_THESE}"
+_WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)? (?:is|are|has|have|was|costs|got)(?: the)? (?P<most>{_SUPER}|least|most|lowest|highest)(?: {_THING}| views| likes| plays| price| rating| stars)?{_OF_THESE}(?: today| so far| right now| of all)?"
             rf"|(?:tell me )?(?:which is )?(?:the )?{_THING} with the (?P<most2>{_SUPER}){_OF_THESE}")
 _ORDINAL = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
 _NTH = rf"(?P<nth>{'|'.join(_ORDINAL)}|last|\d+(?:st|nd|rd|th))"
@@ -108,6 +108,8 @@ def read(text: str) -> Order | None:
     if m := _PAGE_NO.fullmatch(t):
         n = int(m["n"]) if m["n"] else _nth(m["nth"])
         return order("turn", n=n) if n > 0 else order("turn", which="last")
+    if (m := _TO_CART.fullmatch(t)) and (some := re.match(r"(?P<n>[2-9]|1\d) (?:pieces?|units?|copies|of|more|such|\w{2,}s$)(?: of)?(?: (?:this|these|it|them|that))?", (m["name"] or ""), re.IGNORECASE)):  # "three of these to the cart"
+        return order("cart", nth=0, name="", many=int(some["n"]))
     if m := _TO_CART.fullmatch(t):
         return order("cart", nth=_nth(m["nth"]) if m["nth"] else 0, name=(m["name"] or "").strip())
     if (m := _OUT_OF_CART.fullmatch(t)) and not re.match(r"take\b.*\bof\b", t, re.IGNORECASE):
@@ -558,6 +560,7 @@ class OnSite(onpage.OnPage):
         return sorted(found, key=lambda e: (e.rect.top // 40, e.rect.left))
 
     def _page_cart(self, args: dict[str, Any], c: inputs.Control) -> str:
+        many = f"{self._page_many({'to': args['many']}, c)}, and " if args.get("many") else ""
         o = self._observe()
         buttons, name, nth = self._cart_buttons(o), str(args["name"]), int(args["nth"])
         listed = entries(o)
@@ -603,7 +606,7 @@ class OnSite(onpage.OnPage):
         what = f"“{media.title(wanted)}”" if wanted is not None else "it"
         if not new:
             raise Unverified(f"I clicked “{e.name}”, but I cannot see that {what} is in the cart.")
-        return f"put {what} in the cart. Nothing is bought yet"
+        return f"{many}put {what} in the cart. Nothing is bought yet"
 
     def _page_uncart(self, args: dict[str, Any], c: inputs.Control) -> str:
         name = str(args["name"])

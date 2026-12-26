@@ -159,6 +159,7 @@ _COMPLAINS = re.compile(
 _DID = re.compile(r"\b(?:I|I've|I'll|I'm|we)(?: have| will| am| can now| just| now| already| going to)* (?:open|clos|sent\b|send|search(?:ed|ing)|click|typ(?:ed|ing)|delet|play(?:ed|ing)|download|launch|sav(?:ed|ing)|switch|turn(?:ed|ing)|set (?:a|an|the|your)|book|call(?:ed|ing)|look(?:ed|ing)? (?:it|that) up|remind|schedul)\w*", re.IGNORECASE)
 _QUESTION = re.compile(r"\W*(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can|could|will|would|should)\b|.*\?\W*$", re.IGNORECASE | re.DOTALL)
 _AS_IF_DONE = re.compile(r"\bI(?:'ve| have)(?: now| just| already)? (?!learn|notic|heard|read\b|seen|been|never|not\b|always|remember)\w+(?:ed|en|t)\b|\b(?:has|have)(?: now| already)? been \w+(?:ed|en)\b|^(?:(?:okay|ok|alright|all right|sure|done|great)\W+)?(?:Skipped|Blocked|Liked|Followed|Dismissed|Closed|Opened|Clicked|Pressed|Sent|Added|Removed|Selected|Set|Changed|Turned|Applied|Saved|Searched|Chose|Picked|Moved|Scrolled|Started|Stopped|Paused|Played|Deleted|Done)\b", re.IGNORECASE)
+_BEGINS_AS_IF = re.compile(r"\W*(?:(?:okay|ok|sure|done|great|alright)\W+)?(?:sorted|opened|clicked|searched|saved|added|sent|deleted|removed|closed|liked|followed|subscribed|filtered|selected|scrolled|copied|downloaded|posted|moved|booked|ordered|switched|turned|paused|skipped|played|muted) (?!by\b|in \d)", re.IGNORECASE)  # "Sorted the results by view count": a report, and nothing was done
 _CAN = re.compile(r"\b(?:can|could|able to)\b", re.IGNORECASE)
 _EMPTY = re.compile(
     r"(?:(?:so|now|and|then|well)[, ]+)?(?:how (?:can|may|else can) I (?:help|assist)|what (?:would|do|can|should) (?:you|I|we) (?:like|need|want|help|do|talk)|what are we|is there (?:anything|something)|let me know|feel free|I(?:'m| am) (?:here|ready|always here) (?:to|if|for|and)|"
@@ -178,6 +179,8 @@ def tidy(text: str, question: str) -> str:
         if _DID.search(s) and not _CAN.search(s) and not re.search(r"\b(?:joke|story|poem|once|he|she)\b", s, re.IGNORECASE):
             continue
         if _AS_IF_DONE.search(s) and not _KNOWS.match(question) and not _QUESTION.match(question):
+            continue
+        if _BEGINS_AS_IF.match(s) and not re.match(r"\W*(?:who|whom|whose|what|which|when|where|why|how)\b", question, re.IGNORECASE):
             continue
         if _EMPTY.fullmatch(s) and (kept or len(said) > 1):
             continue

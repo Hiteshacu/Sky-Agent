@@ -398,7 +398,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             if not product.ONLINE_AI and (reply := offline.direct_reply(task)):
                 return RunResult(reply, True, steps)
             explicit = instant.directed(task)
-            if explicit and explicit.action == "play" and self.mode == modes.DRIVE and self.is_for_page(task):
+            if explicit and explicit.action == "play" and self.mode == modes.DRIVE and (self.is_for_page(task) or meant_well(task) and self._said_in_passing(task)):
                 explicit = None  # "play the video called ...", and it is on the page: no new search for it
             # Handle these before looking up a window called "browser question".
             managed = self._manage(task) if plan is None and not (explicit and explicit.action in _WORKFLOWS | {"read_question"}) else None

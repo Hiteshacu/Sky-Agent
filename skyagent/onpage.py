@@ -169,7 +169,7 @@ def read(text: str) -> Order | None:
         return Order("ad", {"said": False})
     if m := _SKIP_PART.fullmatch(t):
         return Order("part", {"name": m[1].lower()})
-    if (m := _SEEK.fullmatch(t)) and not re.search(r"\b(?:back|backwards?|forwards?|ahead|go|jump|skip|move) to (?:the )?\d", t, re.IGNORECASE):  # "back to 2 minutes 30" is a place, "back 10 seconds" a way
+    if (m := _SEEK.fullmatch(t)) and not re.search(r"\b(?:back|backwards?|forwards?|forward it|ahead|go|jump|skip|move|rewind|rewind it|seek|scrub|wind) to (?:the )?\d", t, re.IGNORECASE):  # "back to 2 minutes 30" is a place, "back 10 seconds" a way
         way = (m["way"] or m["way2"] or m["way3"] or "").lower()
         verb = (m["verb"] or "").lower()
         if way or verb not in ("go", "play", "move", "seek") and not verb.startswith(("take", "bring", "wind")):
@@ -236,7 +236,7 @@ def read(text: str) -> Order | None:
         return Order("results", player=False)
     if _HOME.fullmatch(t):
         return Order("home", player=False)
-    if (m := _SORT.fullmatch(t)) and not re.search(r"\b(?:files?|folders?|downloads|documents|table|rows?|columns?|desktop|sheet|cells?|a to z in)\b", t, re.IGNORECASE):
+    if (m := _SORT.fullmatch(t)) and not re.search(r"\b(?:files?|folders?|downloads|documents|table|rows?|columns?|desktop|sheet|cells?|a to z in)\b", t, re.IGNORECASE) and not re.match(r"order (?:a|an|another|some|\d+)\b(?!.* by )", t, re.IGNORECASE):  # "order three of these" is buying
         return Order("sort", {"by": m["by"], "how": "sort" if m["how"].lower() in ("sort", "order", "arrange") else "filter"}, player=False)
     if (m := _SEARCH.fullmatch(t)) and (m["here"] or not t.lower().startswith("type")) and not _THEN_ACT.search(t) and not _NOT_A_QUERY.fullmatch(m["q"]) and not _ELSEWHERE.search(t[m.start("q"):]):
         said = _bare(text)  # numbers as they were said
@@ -435,7 +435,7 @@ class OnPage(_Base):
         from . import instant
 
         parts = [p.strip() for p in _SPLIT.split(task) if p and p.strip()]
-        known = 1 < len(parts) <= 5 and all(self._read_order(p) or re.match(r"(?:please )?(?:open|play|watch|click|start|put on|show|go to|select|choose)\b", p, re.IGNORECASE) and named(p) or instant.parse(p) for p in parts)
+        known = 1 < len(parts) <= 5 and all((order := self._read_order(p)) is not None and (order.do != "press" or self._page_way(p) is not None or re.match(r"(?:press|click|tap|hit)\b", p, re.IGNORECASE)) or re.match(r"(?:please )?(?:open|play|watch|click|start|put on|show|go to|select|choose)\b", p, re.IGNORECASE) and named(p) or instant.parse(p) for p in parts)
         return parts if known and self._page_way(parts[0]) is not None else []
 
     def _made_of_a_wish(self, task: str) -> bool:
