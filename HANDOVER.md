@@ -567,7 +567,7 @@ A second run on `c9b0c46`, 16 minutes with the same disturbances: **16 of 17 rig
 3. A question about the page ("who wrote this", "can I send it back") is answered from the text of the page, or with "The page does not say that".
 4. Everything else, and longer tasks, as before.
 
-Safety: "the second post" counts only if the user said such a word. A Like or Follow button in a long task is pressed only if the task speaks of it (`tasker.nobody_wished`). Removing, buying and accepting still ask. If a wish is about the page and no way is found, Sky says so; before, the talk AI answered "I've liked it for you" and nothing had happened (`talk.tidy`, `_here_but_how`). After "Confirm", a page that answers "Please choose …" is not finished (`proof.still_asks`).
+Safety: "the second post" counts only if the user said such a word. A Like or Follow button in a long task is pressed only if the task speaks of it (`tasker.nobody_wished`). Removing, buying and accepting still ask. If a wish is about the page and no way is found, Sky says so; before, the talk AI answered "I've liked it for you" and nothing had happened (`talk.tidy`, `_here_but_how`). After "Confirm", a page that answers "Please choose …" is not finished (`proof.still_asks`). That guard first reacted to any text and handed the words of the page to the AI as if the program had said them: the trick mail of the page `inbox` got through that way (nothing was deleted, the page run on Windows caught it). Now it reacts only to buttons that hand in a form, and **no word of a page may ever stand in what the program tells the AI as its own finding**.
 
 **Too busy** (`relay.py`). Measured on 26 December with a free NVIDIA key: the limit is **for each model**, not for the key. One model took 30 to 40 questions a minute, then refused; the others answered at once; all four together took 133 in 50 seconds. Sky counted them all together before, so it waited while three models were free. Now the pace is kept for each model, the next one is asked **before** the first is full, and the number goes down after a refusal and slowly up again. If a model does not answer in 6 seconds, a second one is asked too.
 
@@ -589,7 +589,7 @@ Safety: "the second post" counts only if the user said such a word. A Like or Fo
 
 Half of the loose sentences took under 1.3 s, 90 % under 2.3 s, the longest 5 s. Which model understands them best was measured with 40 sentences: Super VL 39, Qwen4 37 (twice as slow), Lightning 29. So on "Automatic" Super VL is asked first for this one question (`Provider.listens`); a model chosen by name is never replaced. The 32 older pages: 32 of 32.
 
-**Not proven:** the real YouTube, a real shop, a real voice. The names of real buttons can differ. Known wrong: "half as fast" gives 0.75, "fill the whole monitor with it" is taken for typing, "remember the lemon rice" is taken for a note. Several copies of Sky with one key do not know of each other's questions. `refund` was right in 5 of 6 runs with the key; the sixth got stuck and said so.
+**Not proven:** the real YouTube, a real shop, a real voice. The names of real buttons can differ. Known wrong: "half as fast" gives 0.75, "fill the whole monitor with it" is taken for typing, "remember the lemon rice" is taken for a note. Several copies of Sky with one key do not know of each other's questions. `refund` was right in 5 of 6 runs with the key; the sixth got stuck and said so. That was with the first wording of `proof.still_asks`; the mended one was tried with fixed answers only.
 
 ### Safety of the loop
 

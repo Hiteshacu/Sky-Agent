@@ -235,16 +235,18 @@ _HANDED = re.compile(r"^Answers handed in: question (?P<these>[\d, ]+) of (?P<al
 _ALL_OF_THEM = re.compile(r"\b(?:all|every|each|until|whole|complete)\b", re.IGNORECASE)
 
 
-_STILL_ASKS = re.compile(r"(?:\bplease (?:choose|select|enter|fill|pick|provide|tick|check|accept|add|complete|answer|correct)\b|\b(?:is|are) required\b|\brequired field|\bcan(?:'t|’t|not) be (?:empty|blank)\b|\bmust (?:select|choose|enter|accept|fill)\b)[^\n|]{0,90}", re.IGNORECASE)
+_STILL_ASKS = re.compile(r"^.{0,60}?(?:\bplease (?:choose|select|enter|fill|pick|provide|tick|check|accept|add|complete|answer|correct)\b|\bfield (?:is|are) required\b|\brequired field"
+                         r"|\bcan(?:'t|’t|not) be (?:empty|blank)\b|\bmust (?:select|choose|enter|accept|fill)\b).{0,70}$", re.IGNORECASE | re.MULTILINE)  # fmt: skip
+_HANDS_IN = re.compile(r"\b(?:confirm|submit|save|send|continue|next|book|reserve|apply|register|request|finish|complete|create|sign up|check\s?out|place|update)\b", re.IGNORECASE)
 
 
 def still_asks(history: Sequence[str], shown: str) -> str:
-    """"Confirm" was clicked, and the page answers "Please choose a reason": the button is still there, and nothing went through."""
+    """"Confirm" was clicked, and the page answers "Please choose a reason": the button is still there, and nothing went through.
+    The words of the page are never passed on: they may come from a stranger, and this answer counts as said by the program."""
     clicks = [m[1] for h in history[-3:] for m in _CLICKED.finditer(h)]
-    if not clicks or len(clicks[-1]) < 2 or clicks[-1] not in shown:
+    if not clicks or not _HANDS_IN.search(clicks[-1]) or clicks[-1] not in shown or not _STILL_ASKS.search(shown):
         return ""
-    asks = _STILL_ASKS.search(shown)
-    return f"the page still asks: “{asks[0].strip()[:90]}”, and “{clicks[-1][:40]}” is still there. Do that, then click it again" if asks else ""
+    return f"“{clicks[-1][:40]}” is still there, and the form seems to miss something. Look which box is empty or which choice is not made, set it as the TASK says, then click it again"
 
 
 def not_handed_in(goal: str, steps: Sequence[str], notes: Sequence[str]) -> str:
