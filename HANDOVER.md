@@ -667,15 +667,18 @@ Because the filter gets good so quickly, the start of a sentence of the PC could
 
 | Measured | Before | Now |
 |---|---|---|
-| **Real Windows**, first round (`real_sound.py`) | 44 of 56 (7 runs) | 31 of 32 (4 runs of `c3e164e`, without the last rule of the guard) |
-| **Real Windows**, after the microphone was off and on | 55 of 56 | 32 of 32 |
+| **Real Windows**, first round (`real_sound.py`) | 44 of 56 (7 runs) | 31 of 32 (4 runs of `c3e164e`, without the last rule of the guard), then **32 of 32** (4 runs of `83a3654`) |
+| **Real Windows**, after the microphone was off and on | 55 of 56 | 32 of 32, then 30 of 32 |
+| **Real Windows**, pieces of the PC's voice taken for the user while nobody spoke | 1 in 7 runs | **4 in 8 runs had at least one** ("In the morning,", "So get it."): worse. With the voice lowered as in daily use 1 in 2 runs, too few to say more |
 | Simulation, user half as loud, commands from second 4 or 20 on | 50 of 88 | 83 of 88 |
 | Of these, from second 20 on, as on Windows | 29 of 40 | 39 of 40 |
 | Reader put wrong though nothing was lost | 1 in 48 starts | 0 in 192 |
 | `listen_music.py`, seven cases (laptop room, half as loud, Sky interrupted) | not all run before | 98 of 98 |
 | The PC taken for the user in the first 15 s, music lowered | 4 in 32 starts | 3 in 32 |
 
-Tried and taken out again: "clear" only if louder than nearly all of the last 15 seconds. It took away a third of the false hearings, but interrupting Sky fell from 14 to 5 of 14.
+Tried and taken out again: "clear" only if louder than nearly all of the last 15 seconds. It took away a third of the false hearings, but interrupting Sky fell from 14 to 5 of 14. Also: making the 0.45 s before and the 0.8 s after a command silent, where the PC's words slip in; it cut soft beginnings ("groll down"), 80 instead of 83 of 88.
+
+The pass mark of the Windows job for the first round is 7 of 8 now; all eight runs reached it.
 
 The Windows job runs four times for each push now (one run says little); in the third and fourth the PC's voice is lowered when Sky asks for it, as other programs are in daily use.
 
@@ -871,7 +874,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **Words of the PC beside a command:** "My father used to say that every new day is a gift. Make it louder." is heard now and then. What the PC said is on the tape: recognise it too and take those words off the front and the end. Look at the four runs of the job "Listening over the PC's own sound" first.
+0a. **Words of the PC beside a command:** "My father used to say that every new day is a gift. Make it louder." is heard now and then. All three misses in 128 commands on real Windows were of this kind, and so are the pieces heard while nobody speaks. What the PC said is on the tape: recognise it too, take those words off the front and the end, and drop what holds nothing else. Look at the four runs of the job "Listening over the PC's own sound" first.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.

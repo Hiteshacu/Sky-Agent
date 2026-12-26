@@ -243,7 +243,7 @@ def main() -> int:
     cleaner = state["cleaner"]
     print(f"heard while only the PC spoke: {alone}; commands right {right}/{len(SAY)}, after switching the microphone off and on {later}/{len(SAY)}; echo {np.median([a for a, _, _ in half]):.0f} -> {np.median([b for _, b, _ in half]):.0f}, {gone:.0f} dB less; "
           f"clocks apart {cleaner.canceller.apart * 1e6:.0f} millionths; {1000 * np.median([c for _, _, c in half]):.1f} ms for each 50 ms, waiting included")
-    return 0 if right >= len(SAY) - 2 and later >= len(SAY) - 1 and gone > 10 else 1
+    return 0 if right >= len(SAY) - 1 and later >= len(SAY) - 1 and gone > 10 else 1
 
 
 if __name__ == "__main__":
