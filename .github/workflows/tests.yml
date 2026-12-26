@@ -86,6 +86,10 @@ jobs:
     name: Listening over the PC's own sound
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        time: [1, 2, 3, 4]  # the two sound streams come in a little differently every time: one run says little
     env:
       PYTHONUTF8: "1"
     steps:

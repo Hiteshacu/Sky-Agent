@@ -31,7 +31,7 @@ SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
 FAR, PIECE, LATER, TRIES = 1500, 10, 2, 60  # when the place is not known: how far off it may be (94 ms), blocks that are compared, blocks after them, blocks until it gives up
 BETTER = 0.15  # so much more alike must the sound be at another place (1 is the same) before that is believed
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
-FADES, ELSEWHERE = 0.8, 0.01  # how much less is expected from each later piece of the way, and from what comes before the echo
+FADES, ELSEWHERE = (0.7, 1.4, 3.0), 0.01  # how fast the way may get weaker from piece to piece: a big room, a small one, a cable; and how little is expected before the echo
 SEEK, FIRST, KEPT = 10, 20, 80  # steps: so often the echo's place is looked for, not before so many, and so many are learnt from once more when it is found
 PLAIN = 9.0  # times as strong as the usual other place: that is the echo
 MOST = 400e-6  # two clocks are never further apart than this
@@ -127,6 +127,7 @@ class Canceller:
         self.steps = 0
         self.before = self.way.copy()
         self.late: int | None = None  # samples after which the echo comes; None as long as that is not known
+        self.sure_from = LEARNT  # steps after which what was learnt can tell places
         self.guessed = -1
         self.alike = np.zeros((self.parts, bins), complex)
         self.loud = np.zeros(bins)
@@ -151,7 +152,7 @@ class Canceller:
             return
         if way.shape == self.way.shape and doubt.shape == self.doubt.shape and np.isfinite(way).all() and np.isfinite(doubt).all() and (doubt > 0).all() and abs(apart) <= MOST:
             self.way, self.doubt, self.apart, self.steps = way.astype(complex), doubt.astype(float), apart, LEARNT
-            self.late = 0  # nothing has to be looked for
+            self.late = self.sure_from = 0  # nothing has to be looked for
 
     def again(self) -> bool:
         """The microphone was off for a while. True if what was learnt about the room is worth trying."""
@@ -236,14 +237,18 @@ class Canceller:
             return
         self.late = best
         later = np.arange(self.parts) - best / hop
-        self.way[:] = 0
-        self.doubt[:] = np.where(later > -1, np.exp(-FADES * np.maximum(later, 0)), ELSEWHERE)[:, None]
-        again, steps = list(self.lately), self.steps
-        self.pause()
+        again, steps, tried = list(self.lately), self.steps, []
         self.lately.clear()
-        for one, two in again:
-            self._step(one, two)
-        self.steps = steps
+        for fades in FADES:  # nobody knows which room this is: the one that tells best what the microphone hears
+            self.way = np.zeros((self.parts, hop + 1), complex)
+            self.doubt = np.repeat(np.where(later > -1, np.exp(-fades * np.maximum(later, 0)), ELSEWHERE)[:, None], hop + 1, 1)
+            self.steps = 0
+            self.pause()
+            left = [float(rest @ rest) / (float(one @ one) + hop * HISS) for one, two in again for rest in [self._step(one, two)]]
+            tried.append((sum(left[len(left) // 3 :]), self.way, self.doubt, self.other, self.fits, self.weighs))
+        _, self.way, self.doubt, self.other, self.fits, self.weighs = min(tried, key=lambda one: one[0])
+        self.before = self.way.copy()
+        self.steps, self.sure_from = steps, steps + LOOK
 
     def _step(self, mic: Any, out: Any) -> Any:
         np, hop = self.np, self.hop
@@ -333,11 +338,12 @@ class Cleaner:
 
     def _watch(self) -> None:
         """Windows sometimes loses a few hundredths of a second of a sound. Then all that was learnt stands in the wrong place, and learning
-        it anew takes long. So twice a second the place is compared, with what was learnt before the loss."""
+        it anew takes long. So twice a second the place is compared, with what was learnt before the loss. Who has hardly learnt anything
+        yet sees losses where there are none."""
         one = self.canceller
         if self._sure and one.steps < self._sure[-1][2]:  # it was made to begin anew
             self._sure.clear()
-        if self._still or len(self._lately) < PIECE + LATER or self._sure and one.steps < self._sure[-1][2] + LOOK // 2:
+        if self._still or one.steps < one.sure_from or len(self._lately) < PIECE + LATER or self._sure and one.steps < self._sure[-1][2] + LOOK // 2:
             return
         late = self._place(self._sure[0][0], BETTER) if self._sure else None
         if late is not None and abs(late) > 8:

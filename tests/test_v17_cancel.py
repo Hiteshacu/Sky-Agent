@@ -108,6 +108,20 @@ class Cancelling(unittest.TestCase):
             self.assertIsNotNone(cleaner.canceller.late)
             self.assertLess(rms(got[3 * RATE : 5 * RATE]), 0.1 * rms(echo[3 * RATE : 5 * RATE]), str(late))
 
+    def test_no_loss_is_looked_for_before_the_place_is_known(self) -> None:
+        """On a real Windows the reader jumped by 30 ms in the third second, though nothing was lost: it compared with what was learnt too early."""
+        known: list[bool] = []
+        place = cancel.Cleaner._place
+
+        def seen(one: cancel.Cleaner, way: object = None, better: float = -1.0) -> float | None:
+            known.append(one.canceller.late is not None and one.canceller.steps >= one.canceller.sure_from and one._sure[0][2] >= one.canceller.sure_from)
+            return place(one, way, better)
+
+        far = sounds(6, 1)
+        with mock.patch.object(cancel.Cleaner, "_place", seen):
+            self.run_through(through(far), far)
+        self.assertTrue(known and all(known), known)
+
     def test_with_headphones_no_place_is_believed(self) -> None:
         for seed in range(3):
             far, user = sounds(8, 40 + seed), sounds(8, 50 + seed) * 0.5
