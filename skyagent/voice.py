@@ -50,7 +50,7 @@ class Segmenter:
         self.active = False
         self._recent: deque[array[int]] = deque(maxlen=PRE_ROLL)
         self._blocks: list[array[int]] = []
-        self._played: list[Any] = []  # what the PC played at each of these blocks
+        self._played: list[Any] = []  # at each of these blocks: what the PC played, and what the microphone gave before that was taken out; None if not known
         self._voices: list[bool] = []  # was a voice in it?
         self._before: deque[tuple[Any, bool]] = deque(maxlen=PRE_ROLL)  # the same for the blocks before the start
         self._loud = 0  # consecutive loud blocks before the start
@@ -72,11 +72,22 @@ class Segmenter:
     def so_far(self) -> array[int]:
         """The words so far; nothing if all of it was the PC's own voice."""
         try:
-            blocks = only_the_user(self._blocks, self._played)
+            played, before = zip(*(one or (None, None) for one in self._played), strict=True)
+            blocks = only_the_user(self._blocks, played, before)
         except Exception:  # noqa: BLE001 - rather a word too many than none
             blocks = self._blocks
         said = sum(voice and (block is whole or any(block)) for voice, block, whole in zip(self._voices, blocks, self._blocks, strict=True))
         return _joined(blocks) if said * BLOCK_SECONDS >= MIN_SPEECH else array("h")
+
+    def mend(self, blocks: list[tuple[array[int], Any]]) -> None:
+        """The last blocks once more, cleaned better; and what the PC played at each."""
+        count = min(len(blocks), len(self._blocks) or len(self._recent))
+        for at in range(-count, 0):
+            block, played = blocks[at]
+            if self._blocks:
+                self._blocks[at], self._played[at] = block, played
+            else:
+                self._recent[at], self._before[at] = block, (played, self._before[at][1])
 
     @property
     def threshold(self) -> float:
@@ -95,7 +106,7 @@ class Segmenter:
         return self.active and not self.testing
 
     def feed(self, block: array[int], out: float = 0.0, itself: bool = False, played: Any = None) -> array[int] | None:
-        """Add a block; returns the whole utterance when one has just ended. ``out``: how loud this PC plays now, 0 to 1. ``played``: the sound itself.
+        """Add a block; returns the whole utterance when one has just ended. ``out``: how loud this PC plays now, 0 to 1. ``played``: the sound itself, and the block before that was taken out.
         ``itself``: that is Sky's own voice; only somebody who is clearly there may interrupt it."""
         level = (sum(map(mul, block, block)) / max(len(block), 1)) ** 0.5
         self.level = level
@@ -251,7 +262,8 @@ class Listener:
         self.played = played  # gives the sound itself that this PC plays (skyagent/played.py); then it is taken out of the microphone
         self._played: deque[float] = deque(maxlen=100)
         self._last_out = 0.0
-        self._sound: Any = None  # what the PC played during the newest block
+        self._sound: Any = None  # what the PC played during the newest block, and what the microphone gave
+        self._mended: list[tuple[array[int], Any]] = []  # the blocks before it, cleaned better than before
         self.echo = Echo()  # what was learnt about this room stays
         self._heard_any = False
         self.partly = partly  # gets the words so far twice a second while somebody speaks
@@ -328,6 +340,8 @@ class Listener:
                     self._forget.clear()
                     segmenter.forget()
                 was_active = segmenter.heard
+                if self._mended:
+                    segmenter.mend(self._mended)
                 utterance = segmenter.feed(block, plays, itself, self._sound if got else None)
                 low = self._low(segmenter, low)
                 self.level = segmenter.shown_level
@@ -386,7 +400,7 @@ class Listener:
                 known = played.changed
                 cleaner.canceller.reset()
             got = _safely(cleaner.block, None, block, arrived)
-            self._sound = cleaner.far
+            self._sound, self._mended = cleaner.known, cleaner.mended
             return got  # type: ignore[no-any-return]
 
         return clean

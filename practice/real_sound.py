@@ -1,8 +1,10 @@
 """The PC's own sound taken out of a real microphone stream, on real Windows with a real (or virtual) sound card:
 
-    python practice/real_sound.py [--lower]
+    python practice/real_sound.py [--lower] [--starts]
 
 --lower: the PC's voice gets quiet for a moment when Sky asks for it, as other programs do in daily use. Without it nothing gets quieter, which is harder.
+--starts: nobody speaks at all. The listening begins anew again and again, as for the first time, and each piece of the PC's voice that is
+taken for the user is explained: when it was, how loud, and how much it is like what was played.
 A Windows voice talks out of the loudspeaker all the time, and the microphone hears it: here through a virtual cable, on a desk through the
 air. Another Windows voice gives commands; they are added to the microphone's blocks, because nobody sits in front of this PC. Everything else is
 real: what Windows plays, both clocks, the timing, the listener, the recognition. Needs a loudspeaker and a microphone that hears it."""
@@ -19,7 +21,7 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from skyagent import cancel, ears, instant, played, sound, voice  # noqa: E402
+from skyagent import cancel, ears, instant, played, sound, voice, whose  # noqa: E402
 
 SAY = ["open the calculator", "what time is it", "take a screenshot", "scroll down", "open the settings", "next song", "make it louder", "open my downloads folder"]
 TALK = "The first people who came to this valley built their houses near the river. In the morning they went down to the water. " \
@@ -106,6 +108,52 @@ def timing(pieces: list[tuple[float, float, np.ndarray]], blocks: list[tuple[flo
         print(f"the filter alone, reader {how}: dB less, every 5 s:", " ".join(f"{np.median(gone[i : i + 100]):.0f}" for i in range(0, len(gone), 100)), f"; apart {filt.apart * 1e6:.0f}")
 
 
+def explain(began: float, blocks: list[array], played_: list[Any], raw: list[np.ndarray], cleaner: Any) -> None:
+    """Every quarter of a second of a piece: how loud it was before and after the PC was taken out, what was played, and the likeness of both."""
+    out = np.concatenate([np.zeros(voice.BLOCK) if one is None else one for one in played_]) * 32768
+    heard, before = np.concatenate([np.frombuffer(one, np.int16) for one in blocks]).astype(float), np.concatenate(raw).astype(float)
+    now, plain = whose.likeness(heard, out), whose.likeness(before, out)
+    print(f"  from second {began:.1f}, {len(heard) / cancel.RATE:.1f} s long; place of the echo {cleaner.canceller.late}, after {cleaner.canceller.steps} steps; not known what was played in {sum(one is None for one in played_)} of {len(blocks)} blocks")
+    for i in range(0, len(heard) - 1600, 4000):
+        a, b = slice(i, i + 4000), slice(i // whose.STEP, (i + 4000) // whose.STEP)
+        print(f"  {i / cancel.RATE:.2f}: before {rms(before[a]):.0f}, after {rms(heard[a]):.0f}, played {rms(out[a]):.0f}; likeness {np.median(now[b]):.2f}, before it was cleaned {np.median(plain[b]):.2f}")
+
+
+def starts(hearing: ears.Ears, times: int = 8, seconds: float = 11.0) -> int:
+    """How often is the PC taken for the user right after the start?"""
+    wrong = 0
+    clean, only = cancel.Cleaner.block, voice.only_the_user
+    raw: list[np.ndarray] = []
+    last: dict[str, Any] = {}
+
+    def block(self: cancel.Cleaner, near: array, arrived: float) -> Any:
+        raw.append(np.frombuffer(near, np.int16).copy())
+        last["cleaner"] = self
+        return clean(self, near, arrived)
+
+    def noted(blocks: list[array], played_: list[Any], before: list[Any]) -> list[array]:
+        last["piece"] = (len(raw), list(blocks), list(played_))
+        return only(blocks, played_, before)
+
+    cancel.Cleaner.block, voice.only_the_user = block, noted  # type: ignore[assignment, method-assign]
+    for n in range(times):
+        raw.clear()
+        got: list[tuple[bytes, Any, Any]] = []
+        listener = voice.Listener(lambda data, got=got: got.append((data, last["piece"], last["cleaner"])), lambda reason: None, speech=ears.speech_detector(), playing=sound.level, played=played.Played(), room={})
+        listener.start()
+        time.sleep(seconds)
+        listener.stop()
+        time.sleep(0.6)
+        texts = [hearing.readings(array("h", data[44:])) for data, _, _ in got]
+        wrong += any(texts)
+        print(f"start {n + 1}: heard {len(got)}, read {texts}", flush=True)
+        for _, (count, blocks, sounds), cleaner in got:
+            explain((count - len(blocks)) * voice.BLOCK_SECONDS, blocks, sounds, raw[count - len(blocks) : count], cleaner)
+    cancel.Cleaner.block, voice.only_the_user = clean, only  # type: ignore[method-assign]
+    print(f"nobody spoke, and words were heard in {wrong} of {times} starts")
+    return 0
+
+
 def main() -> int:
     import comtypes
     import sounddevice as sd
@@ -146,6 +194,8 @@ def main() -> int:
         print("NOTHING arrived on the tape.")
         return 1
     record.stop()
+    if "--starts" in sys.argv:
+        return starts(hearing)
 
     # 2. The listener with it.
     levels: list[tuple[float, float, float]] = []

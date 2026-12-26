@@ -16,6 +16,8 @@ STEP, LENGTH = 160, 400  # samples: a look every hundredth of a second, at 25 th
 BANDS = (100, 200, 300, 400, 510, 630, 770, 920, 1080, 1270, 1480, 1720, 2000, 2320, 2700, 3150, 3700, 4400, 5300, 6400, 7700)  # as wide as the ear hears them
 AROUND = 15  # looks on each side that are compared together: a third of a second
 ALIKE = 0.75  # 1 is the same. Measured: words of the PC 0.92 (95 of 100 above 0.78), of the user 0.28 (95 of 100 below 0.65)
+ALL, LEFT = 0.95, (3.0, 0.2)  # or: before it was cleaned it was so much like the PC, and hardly more of it is left than usual (times), and never more than this
+BESIDE = 0.75, 6.0, 0.3  # the same right beside such a stretch, where less is enough
 SHORT = 10  # looks: nothing shorter is taken out
 MARGIN = 8  # looks beside the user's voice that are left as they are: a word may begin or end softly
 LATEST = 12  # looks that the PC's sound may come later than expected: room and reader
@@ -72,15 +74,40 @@ def likeness(heard: Any, played: Any) -> Any:
     return tried[best][1] if best >= -2 else np.zeros(len(one))
 
 
-def only_the_user(blocks: Sequence[array[int]], played: Sequence[Any]) -> list[array[int]]:
-    """The same blocks, and silence where only the PC was. ``played``: what the PC played at each block (-1 to 1), None if that is not known."""
+def _loud(np: Any, sound: Any, looks: int) -> Any:
+    """How loud it is around each look."""
+    power = np.add.reduceat(np.append(sound, 0.0) ** 2, np.minimum(np.arange(looks) * STEP, len(sound)))
+    return np.sqrt(np.maximum(0.0, _around(np, power)))
+
+
+def _is_pc(np: Any, heard: Any, out: Any, raw: Any) -> Any:
+    """For each look: is it only what is left of the PC?"""
+    sure = likeness(heard, out) > ALIKE
+    if raw is None:
+        return sure
+    like, left = likeness(raw, out), _loud(np, heard, len(sure)) / (_loud(np, raw, len(sure)) + 1.0)
+    alone = like > ALL
+    if alone.sum() < 2 * AROUND:
+        return sure
+    usual = float(np.percentile(left[alone], 10))  # so much of the PC is left where nobody speaks: before and after a sentence
+    sure |= alone & (left < min(LEFT[1], LEFT[0] * usual))
+    maybe = sure | (like > BESIDE[0]) & (left < min(BESIDE[2], BESIDE[1] * usual))
+    part = np.cumsum(np.diff(maybe, prepend=False))  # each stretch of maybe has its number
+    return maybe & np.isin(part, part[sure])
+
+
+def only_the_user(blocks: Sequence[array[int]], played: Sequence[Any], before: Sequence[Any] = ()) -> list[array[int]]:
+    """The same blocks, and silence where only the PC was. ``played``: what the PC played at each block (-1 to 1), None if that is not known.
+    ``before``: the blocks as the microphone gave them (-1 to 1), before the PC's sound was taken out."""
     if not any(one is not None and len(one) and max(one.max(), -one.min()) > 1e-4 for one in played):
         return list(blocks)
     import numpy as np
 
     heard = np.concatenate([np.frombuffer(block, np.int16) for block in blocks])
     out = np.concatenate([np.zeros(len(block)) if one is None else one for block, one in zip(blocks, played, strict=True)])
-    pc = np.concatenate([[False], likeness(heard.astype(float), out * 32768.0) > ALIKE, [False]])
+    raw = np.concatenate([np.zeros(len(block)) if one is None else one for block, one in zip(blocks, before, strict=True)]) if len(before) else None
+    is_pc = _is_pc(np, heard.astype(float), out * 32768.0, None if raw is None else raw * 32768.0)
+    pc = np.concatenate([[False], is_pc, [False]])
     turns = np.flatnonzero(pc[1:] != pc[:-1])
     if not len(turns):
         return list(blocks)

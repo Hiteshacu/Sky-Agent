@@ -108,6 +108,27 @@ class Cancelling(unittest.TestCase):
             self.assertIsNotNone(cleaner.canceller.late)
             self.assertLess(rms(got[3 * RATE : 5 * RATE]), 0.1 * rms(echo[3 * RATE : 5 * RATE]), str(late))
 
+    def test_what_was_heard_before_the_place_was_known_is_cleaned_once_more(self) -> None:
+        """On real Windows the echo comes 20 to 30 ms later from about the third second on, and a second went by until that was noticed."""
+        far, user, at, late = sounds(6, 1), sounds(6, 9) * 0.3, int(2.3 * RATE), 484
+        for voice_ in (np.zeros(len(far)), user):
+            echo = through(far)
+            mic = np.concatenate([echo[:at], np.zeros(late), echo[at:]])[: len(far)] + voice_
+            machine, got, first = Machine(), [], []
+            machine.play(far)
+            for n in range(len(mic) // BLOCK):
+                took = machine.hear(whole(mic[n * BLOCK : (n + 1) * BLOCK]), n)
+                mended = machine.cleaner.mended
+                if mended:
+                    self.assertLessEqual(len(mended), len(got))
+                    got[-len(mended) :] = [np.frombuffer(block, np.int16) / 32768 for block, _ in mended]
+                got.append(np.frombuffer(took[0], np.int16) / 32768 if took else mic[n * BLOCK : (n + 1) * BLOCK])
+                first.append(got[-1])
+            span = slice(at + late, at + late + RATE // 2)
+            left, before = (rms((np.concatenate(one) - voice_[: len(got) * BLOCK])[span]) for one in (got, first))
+            self.assertLess(left, 0.35 * before)
+            self.assertLess(left, 0.2 * rms(echo[span]))
+
     def test_no_loss_is_looked_for_before_the_place_is_known(self) -> None:
         """On a real Windows the reader jumped by 30 ms in the third second, though nothing was lost: it compared with what was learnt too early."""
         known: list[bool] = []

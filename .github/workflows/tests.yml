@@ -104,6 +104,8 @@ jobs:
         continue-on-error: true
       - name: Commands while the PC talks
         run: python -u practice/real_sound.py ${{ matrix.time > 2 && '--lower' || '' }}
+      - name: Nobody speaks, only the PC, right after the start
+        run: python -u practice/real_sound.py --starts
   chat:
     name: Working inside a chat, in Edge and in Electron
     runs-on: windows-latest

@@ -65,6 +65,24 @@ class Whose(unittest.TestCase):
             self.assertAlmostEqual(rms(got, 0, 1.3) / rms(heard, 0, 1.3), 1, delta=0.02)
             self.assertLess(rms(got, 2, 3), 0.2 * rms(heard, 2, 3), str(seed))
 
+    def test_a_rest_that_sounds_different_is_still_the_pc(self) -> None:
+        """Right after the start the filter is bad: what is left has other tones than what was played. But before it was cleaned it was the PC."""
+        for seed in range(4):
+            out = talk(3, seed, 0.2)
+            rest = talk(3, 200 + seed, 0.2 * 0.05) * 32768
+            heard, before = blocks(rest), pieces(out * 0.7)
+            self.assertEqual(whose.only_the_user(heard, pieces(out)), heard, str(seed))
+            self.assertLess(rms(whose.only_the_user(heard, pieces(out), before)), 0.3 * rms(heard), str(seed))
+
+    def test_a_quiet_user_stays_though_the_pc_is_much_louder(self) -> None:
+        for seed in range(4):
+            out, user = talk(3, seed, 0.2), talk(3, 50 + seed, 0.2 * 0.3) * 32768
+            user[: RATE // 2] = user[2 * RATE :] = 0
+            heard = blocks(user + out * 32768 * 0.02)
+            before = pieces(user / 32768 + out)
+            got = whose.only_the_user(heard, pieces(out), before)
+            self.assertAlmostEqual(rms(got, 0.6, 1.9) / rms(heard, 0.6, 1.9), 1, delta=0.02)
+
     def test_a_pc_that_plays_the_users_own_voice_back(self) -> None:
         """"Listen to this device", or a call that comes back: it is the user, though the two sound the same."""
         user = talk(2, 1, 1500)
@@ -79,10 +97,25 @@ class Whose(unittest.TestCase):
 
 
 class InTheListener(unittest.TestCase):
+    def test_blocks_that_were_cleaned_better_take_the_place_of_the_old_ones(self) -> None:
+        one = lambda level: array("h", [level] * BLOCK)  # noqa: E731
+        for start in (6, 0):  # before anybody speaks, and in the middle of a sentence
+            cutter = voice.Segmenter(lambda block: max(block) > 60)
+            for n in range(8):
+                cutter.feed(one(200 + n if n >= start else 5), 0.0, False, (n, n))
+            self.assertEqual(cutter.active, start == 0)
+            cutter.mend([(one(100 + n), (50 + n, 0)) for n in range(5, 8)])
+            kept = cutter._blocks if cutter.active else list(cutter._recent)
+            about = cutter._played if cutter.active else [what for what, _ in cutter._before]
+            self.assertEqual([block[0] for block in kept][-3:], [105, 106, 107])
+            self.assertEqual(about[-4:], [(4, 4), (55, 0), (56, 0), (57, 0)])
+            cutter.mend([(one(1), (0, 0))] * 60)  # more than there are
+            self.assertEqual(len(kept), len(cutter._blocks if cutter.active else cutter._recent))
+
     def hear(self, mic: np.ndarray, out: np.ndarray, know: bool = True) -> list[array[int]]:
         cutter, got = voice.Segmenter(lambda block: max(block) > 60), []
         for block, piece in zip(blocks(mic), pieces(out), strict=True):
-            took = cutter.feed(block, 0.0, False, piece if know else None)
+            took = cutter.feed(block, 0.0, False, (piece, np.frombuffer(block, np.int16) / 32768) if know else None)
             got += [took] if took is not None else []
         return got
 

@@ -33,6 +33,7 @@ BETTER = 0.15  # so much more alike must the sound be at another place (1 is the
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
 FADES, ELSEWHERE = (0.7, 1.4, 3.0), 0.01  # how fast the way may get weaker from piece to piece: a big room, a small one, a cable; and how little is expected before the echo
 SEEK, FIRST, KEPT = 10, 20, 80  # steps: so often the echo's place is looked for, not before so many, and so many are learnt from once more when it is found
+MENDED, WHEN, SHORT = 60, (0, 10, 20), 160  # blocks (3 s) that are cleaned once more when the place gets known; at once, and again when more was learnt; samples that are looked at together
 PLAIN = 9.0  # times as strong as the usual other place: that is the echo
 MOST = 400e-6  # two clocks are never further apart than this
 
@@ -195,6 +196,17 @@ class Canceller:
         a, b, c = like[best - 1 : best + 2]
         return most - best - float((a - c) / (2 * (a - 2 * b + c)))
 
+    def once_more(self, mic: Any, before: Any, was: Any) -> Any:
+        """Something that was heard earlier, cleaned with what is known now. ``before``: what was played until its end, PARTS pieces more than
+        ``mic``. ``was``: how it was cleaned then. The user is in both, so of each piece the one with less in it is the better one."""
+        np, hop = self.np, self.hop
+        way = np.fft.irfft(self.way, axis=1)[:, :hop].reshape(-1)
+        size = 1 << (len(before) + len(way)).bit_length()
+        rest = mic - np.fft.irfft(np.fft.rfft(way, size) * np.fft.rfft(before, size), size)[len(before) - len(mic) : len(before)]
+        new, old, plain = ((one.reshape(-1, SHORT) ** 2).sum(1) for one in (rest, was, mic))
+        got = np.where(np.repeat(new < old, SHORT), rest, was)
+        return np.where(np.repeat(plain < 0.1 * np.minimum(new, old), SHORT), mic, got)  # the microphone gave nothing for a moment
+
     def recall(self, before: Any) -> None:
         """What was played lately, read once more from another place."""
         np, hop = self.np, self.hop
@@ -294,11 +306,15 @@ class Cleaner:
         self._sure: deque[tuple[Any, Any, int]] = deque(maxlen=3)  # what was learnt until half a second, a second and one and a half ago
         self._off: deque[float] = deque(maxlen=40)
         self._still = 0
-        self.far: Any = None  # what was played during the last block
+        self.known: tuple[Any, Any] | None = None  # what was played during the last block, and what the microphone gave
+        self.mended: list[tuple[array[int], tuple[Any, Any]]] = []  # the blocks before the last one, cleaned once more, and the same about them
+        self._heard: deque[tuple[Any, Any, Any]] = deque(maxlen=MENDED)  # the newest blocks before and after they were cleaned, and what was played
+        self._since = 1000  # blocks since the place of the echo became known
 
     def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
         """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
         np, tape = self.canceller.np, self.tape
+        self.mended = []
         if not tape.until:
             return None
         self._in_time(len(near), arrived)
@@ -315,14 +331,42 @@ class Cleaner:
             self._line_up(np.frombuffer(near, np.int16) / 32768)
         else:
             self._watch()
-        far = self.far = tape.take(len(near), self.canceller.apart)
+        began, looking = float(tape.at or 0.0), self.canceller.late is None
+        far = tape.take(len(near), self.canceller.apart)
         self._still = 0 if far.any() else self._still + 1
         tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
         loud = float(np.sqrt(np.mean(tens**2)))
-        self._lately.append(np.frombuffer(near, np.int16) / 32768)
-        if self._again or self._still > 20:
-            return near, loud
-        return self.canceller.clean(near, far), loud
+        self._raw = np.frombuffer(near, np.int16) / 32768
+        self._lately.append(self._raw)
+        clean = near if self._again or self._still > 20 else self.canceller.clean(near, far)
+        if looking and self.canceller.late is not None:
+            self._since = 0
+        if self._since in WHEN and self._heard:
+            self._mend(began)
+        self._since += 1
+        self.known = far, self._raw
+        self._heard.append((self._raw, np.frombuffer(clean, np.int16) / 32768, far))
+        return clean, loud
+
+    def _mend(self, began: float) -> None:
+        """The place of the echo was not known, or it was another one than before, and a second or two went by until that was noticed. Until then
+        the PC was heard as if somebody spoke. ``began``: the place on the tape of the block that comes after those."""
+        np, one = self.canceller.np, self.canceller
+        size = len(self._heard[-1][0])
+        while len(self._heard[0][0]) != size:
+            self._heard.popleft()
+        mic, was, then = (np.concatenate(both) for both in zip(*self._heard, strict=True))
+        long, step = PARTS * HOP, 1 + one.apart
+        far = self.tape.read(began - (long + len(mic)) * step, long + len(mic), one.apart)
+        new = one.once_more(mic, far, was)
+        far = far[long:]
+        self._heard.clear()
+        for i in range(0, len(mic), size):
+            a = slice(i, i + size)
+            if not (new[a] != was[a]).sum() * 2 > size:  # it was better as it was, so what was played was the right piece too
+                far[a] = then[a]
+            self._heard.append((mic[a], new[a], far[a]))
+            self.mended.append((array("h", np.clip(new[a] * 32768, -32768, 32767).astype(np.int16).tobytes()), (far[a], mic[a])))
 
     def _place(self, way: Any = None, better: float = -1.0) -> float | None:
         """By how much the echo in the last half second came later than expected; None if that cannot be told."""
@@ -336,6 +380,7 @@ class Cleaner:
         tape.at = float(tape.at or 0.0) - late
         self.canceller.recall(tape.read(tape.at - long, long, 0.0))
         tape.began = None
+        self._since = 0
 
     def _watch(self) -> None:
         """Windows sometimes loses a few hundredths of a second of a sound. Then all that was learnt stands in the wrong place, and learning
