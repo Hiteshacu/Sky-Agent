@@ -36,7 +36,7 @@ _WHICH = _c(rf"(?:tell me )?(?:which|what|who)(?:(?: \w+)?{_OF_THESE})?(?: \w+)?
 _ORDINAL = {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
 _NTH = rf"(?P<nth>{'|'.join(_ORDINAL)}|last|\d+(?:st|nd|rd|th))"
 
-_NEXT_PAGE = _c(r"(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:(?:load|show|see|view|bring up|get)(?: me)? )?(?:the )?older (?:ones|posts?|results?|messages|entries|comments?)|(?:load|show|see|view|bring up|get)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
+_NEXT_PAGE = _c(r"(?:turn|flip) (?:the |over the )page|(?:(?:go to|open|show(?: me)?|take me to|move to|turn to) )?(?:the )?(?P<which>next|previous|last|first) (?:page|results?)(?: (?:of|in) (?:the )?(?:results?|list|search))?|(?P<back>back) (?:one|a) page of (?:the )?results|more results|load more|(?:(?:load|show|see|view|bring up|get)(?: me)? )?(?:the )?older (?:ones|posts?|results?|messages|entries|comments?)|(?:load|show|see|view|bring up|get)(?: me)? (?:more|all)(?: (?:the )?(?:results?|posts?|products?|items?|videos?|comments?|reviews?|replies))")
 _PAGE_NO = _c(r"(?:(?:go to|go back to|get back to|(?:take|bring) me back to|back to|return to|open|show(?: me)?|take me to|jump to) )?(?:the )?(?:results? )?page (?:number |no\.? )?(?P<n>\d+)(?: (?:back|again))?|(?:(?:go to|open) )?(?:the )?" + _NTH + r" page")
 _COOKIES = _c(r"(?P<no>reject|decline|refuse|deny|no to|say no to|block|don'?t accept|do not accept)?(?P<yes>accept|allow|agree(?: to| with)?|say yes to|ok)? ?(?:all |all the |the |these |those |only (?:the )?necessary )*cookies?(?: (?:banner|message|notice|pop-?up))?")
 _POPUP = _c(r"(?:close|dismiss|hide|remove|get rid of|shut|cancel|exit)(?: (?:the|this|that|these|all))?(?: (?:pop[ -]?up|cookies?|subscription|sign ?up|newsletter|login|log ?in|offer|promo\w*|annoying))* ?(?P<what>pop[ -]?ups?|banners?|dialog(?: box)?|overlay|message|notice|cookies?|newsletter|box on the page|window on the page|thing in front)")
@@ -75,6 +75,10 @@ def whose(name: str) -> str:
     return m["who"] if m else name
 
 
+_UNFOLD = _c(r"(?:(?:show|see|read|view|open|click)(?: me)? )?(?:(?:the )?(?:whole|full|entire|complete) (?:text|post|thing|story|message|comment)|(?:the )?rest of (?:it|this|that|the (?:text|post|message|comment))|(?:see|read|show) more(?: of (?:it|this|that|the (?:text|post|message|comment)))?)|(?:expand|unfold) (?:it|this|that|(?:the|this|that) (?:text|post|message|comment))")
+_ANY_MORE = _c(r"(?:is (?:that|this|it) all,? (?:or )?)?(?:are|is) there (?:any |some )?(?:more|older|other)(?: (?:ones?|posts?|results?|products?|videos?))?(?: (?:of (?:them|these|those)|here|to see))?|is (?:that|this) all(?: of (?:them|it))?")
+
+
 def _compared(words: str) -> tuple[str, bool]:
     return next((what for pattern, what in _MOST.items() if re.fullmatch(pattern, words, re.IGNORECASE)), ("", True))
 
@@ -102,6 +106,10 @@ def read(text: str) -> Order | None:
         return order("cookies", yes=bool(m["yes"])) if m["yes"] or m["no"] else None
     if _POPUP.fullmatch(t):
         return order("popup")
+    if _UNFOLD.fullmatch(t):
+        return order("unfold")
+    if _ANY_MORE.fullmatch(t):
+        return order("turn", which="next", more=t)
     if m := _NEXT_PAGE.fullmatch(t):
         which = (m["which"] or "next").lower()
         return order("turn", which="previous" if m["back"] or which == "previous" else which, more="" if m["which"] or m["back"] else t)
@@ -278,7 +286,7 @@ class OnSite(onpage.OnPage):
 
     def _fits(self, order: Order, o: Observation) -> bool:
         do, a = order.do, order.args
-        if do not in ("best", "ask", "cookies", "popup", "turn", "cart", "uncart", "many", "pick", "aloud", "link", "apart", "press"):
+        if do not in ("best", "ask", "cookies", "popup", "turn", "cart", "uncart", "many", "pick", "aloud", "link", "apart", "press", "unfold"):
             return super()._fits(order, o)
         if not browser(o) or not media._address(o):
             return False
@@ -297,6 +305,8 @@ class OnSite(onpage.OnPage):
             return self._close_button(o) is not None
         if do == "turn":
             return True
+        if do == "unfold":
+            return self._folded(o) is not None
         if do == "cart":
             return bool(self._cart_buttons(o)) or bool(a["name"] or a["nth"]) and bool(entries(o)) and self._sells(o)
         if do == "uncart":
@@ -347,6 +357,24 @@ class OnSite(onpage.OnPage):
                 if points and (best is None or points > best[0]):
                     best = points, e
         return best[1] if best else None
+
+    @staticmethod
+    def _folded(o: Observation) -> Element | None:
+        """The first "See more" that is in view: a text that is cut off."""
+        found = [e for e in o.elements if e.kind in ("button", "link") and _inside(e, o) and re.fullmatch(r"\W*(?:(?:see|read|show|view)(?: the)? (?:more|full (?:text|post|review|message))|more|expand|unfold)\W*", e.name, re.IGNORECASE)]
+        return min(found, key=lambda e: (e.rect.top, e.rect.left), default=None)
+
+    def _page_unfold(self, args: dict[str, Any], c: inputs.Control) -> str:
+        o = self._observe()
+        e = self._folded(o)
+        if e is None:
+            raise NotHere
+        before = sum(len(t) for _, t in o.texts), len([1 for x in o.elements if x.name == e.name])
+        self._hit(e, o, c)
+        _, more = self._then(lambda n: (sum(len(t) for _, t in n.texts), len([1 for x in n.elements if x.name == e.name])) != before, c, 4)
+        if not more:
+            raise Unverified(f"I clicked “{e.name}”, but I see no more text than before.")
+        return "the whole text is open"
 
     def _page_press(self, args: dict[str, Any], c: inputs.Control) -> str:
         o = self._observe()

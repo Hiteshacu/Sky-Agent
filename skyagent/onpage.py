@@ -237,7 +237,7 @@ def read(text: str) -> Order | None:
     if _HOME.fullmatch(t):
         return Order("home", player=False)
     if (m := _SORT.fullmatch(t)) and not re.search(r"\b(?:files?|folders?|downloads|documents|table|rows?|columns?|desktop|sheet|cells?|a to z in)\b", t, re.IGNORECASE) and not re.match(r"order (?:a|an|another|some|\d+)\b(?!.* by )", t, re.IGNORECASE):  # "order three of these" is buying
-        return Order("sort", {"by": m["by"], "how": "sort" if m["how"].lower() in ("sort", "order", "arrange") else "filter"}, player=False)
+        return Order("sort", {"by": re.split(r"[,;.] ", m["by"])[0], "how": "sort" if m["how"].lower() in ("sort", "order", "arrange") else "filter"}, player=False)
     if (m := _SEARCH.fullmatch(t)) and (m["here"] or not t.lower().startswith("type")) and not _THEN_ACT.search(t) and not _NOT_A_QUERY.fullmatch(m["q"]) and not _ELSEWHERE.search(t[m.start("q"):]):
         said = _bare(text)  # numbers as they were said
         q = _SEARCH.fullmatch(said)
@@ -254,6 +254,8 @@ def named(text: str) -> tuple[str, bool] | None:
     name = m["name"].strip(" \"“”'")
     if len(re.findall(r"\w+", name)) < 1 or re.fullmatch(r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next|previous|\d+(?:st|nd|rd|th))(?: \w+)?", name, re.IGNORECASE) or re.match(r"(?:first|second|third|next|\d+(?:st|nd|rd|th))\b", name, re.IGNORECASE):
         return None
+    if re.match(r"(?:right )?(?:after|before|next to) (?:this|that|it)\b|(?:right )?from (?:the )?(?:very )?(?:top|start|beginning|middle|half\w*)\b", name, re.IGNORECASE):
+        return None  # "the one after this": a place, and no name
     return name, bool(m["kind"] and m["kind"].lower() != "page" or m["after"])
 
 
@@ -1089,7 +1091,9 @@ class OnPage(_Base):
         """The control for "price: low to high", "view count", "under 500"."""
         best: tuple[float, Element] | None = None
         words = "price low to high" if re.search(r"\b(?:cheapest|lowest price|low price|cheap ones)\b", by, re.IGNORECASE) else "price high to low" if re.search(r"\b(?:most expensive|highest price|high price|dearest)\b", by, re.IGNORECASE) else by
-        words = re.sub(r"\b(?:most (?:viewed|watched)|views)\b", "view count", words, flags=re.IGNORECASE)
+        words = re.sub(r"^(?:how (?:many|much) (?:people|persons|viewers).*(?:watched|viewed|seen|saw).*|(?:number of|how many) (?:views|viewers|clicks).*|what (?:most|many) people (?:watched|viewed|saw).*)$|\b(?:most (?:viewed|watched)|views)\b", "view count", words, flags=re.IGNORECASE)
+        if re.fullmatch(r"(?:the )?(?:most )?(?:popular(?:ity)?|how popular .*)", words, re.IGNORECASE) and not any(re.search(r"\bpopular", e.name, re.IGNORECASE) for e in o.elements):
+            words = "view count" if any(re.search(r"\bviews?\b", e.name, re.IGNORECASE) and e.kind in ("link", "button", "menuitem", "radio", "listitem", "tab") and len(e.name) < 20 for e in o.elements) else "rating"
         words = re.sub(r"\b(?:best|top|highest)[ -]?(?:rated|ratings?|reviewed|reviews|stars)\b", "rating", words, flags=re.IGNORECASE)
         words = re.sub(r"(rating|reviews?|stars|views?|view count|newest),? (?:highest|best|top|most|high to low|from (?:the )?(?:best|highest|top)(?: down)?)$", r"\1", words, flags=re.IGNORECASE)
         words = re.sub(r"^(?:out )?(?:everything|anything|all|those|the ones)?(?: that (?:is|are|has|have))? ?(?:below|under|less than|worse than) (\d(?:\.\d)?) stars?$|^(?:with )?(?:at least|minimum|over|above) (\d(?:\.\d)?) stars?$|^(\d(?:\.\d)?)(?: stars?)? (?:or|and) (?:more|better|higher|above)(?: stars)?$",

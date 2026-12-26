@@ -32,24 +32,27 @@ if sys.argv[1]=="write":
     (HERE/"phrases"/f"{name}.json").write_text(json.dumps(out,ensure_ascii=False,indent=1),encoding="utf-8"); sys.exit()
 name,talk,way=sys.argv[1],sys.argv[2],int(sys.argv[3]); sys.argv=[sys.argv[0],*sys.argv[4:]]
 exec((HERE/"converse.py").read_text(encoding="utf-8").split("for name in ARGS:")[0])
-file,q,lines=TALKS[talk]; words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8"))[talk]; C=[]
+file,q,lines=TALKS[talk]; words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8"))[talk]; C=[]; STRICT=[True]
 _say=taskbrain.TaskBrain.decide; HEARD=[]
 def decide(self,m,form,*a,**k):
     r=_say(self,m,form,*a,**k); HEARD.append({k:v for k,v in r.items() if v}) if "about_this_page" in form["properties"] else None; return r
 taskbrain.TaskBrain.decide=decide
 def fair(said,check):  # the author made up a title that is nowhere on the page: then "the page does not say that" is right as well
     made=[t for t in re.findall(r"['‘“\"]([A-Z][^'’”\"]{6,})['’”\"]",said) if t.lower() not in (S/file).read_text(encoding="utf-8").lower()] or talk=="article" and not re.search("bridge|this|it|here|article",said)
+    if re.search(r"\b(?:final|very last) (?:10|ten) seconds of (?:the|this)",said,re.I): return lambda l,r: check(l,r) or "at 495" in l  # the end of the clip is what these words say
+    if re.match(r"\W*which\b[^,.;]*\?$",said,re.I): return lambda l,r: check(l,r) or not l and re.search(r"It is .+₹|₹720",r.summary)  # a question: who tells it has done what was asked
     return (lambda l,r: check(l,r) or not l and re.search(r"does(?: not|n.t)|not (?:say|about|on)",r.summary)) if made else check
 def again(self,said,*a,**k):  # one line of the talk: in the other words, and if that went wrong, plainly
     if running or not PLAN: return ran(self,said,*a,**k)
-    plain,other,check=PLAN.pop(0); check=fair(other,check) if other else check
+    plain,other,check=PLAN.pop(0); strict=check; STRICT[:]=[True]; check=fair(other,check) if other else check
     if other and plain in ("read the comments","read the reviews") and SHOWS.search(other): check=(lambda c: lambda l,r: c(l,r) or "here are the" in r.summary.lower())(check)
     HEARD.clear()
     faulthandler.dump_traceback_later(60)  # one that hangs shows where
+    loose=check; check=lambda l,r: (STRICT.__setitem__(0,bool(strict(l,r))),loose(l,r))[1]
     TALK[:]=[check]; n=len(R); ran(self,other or plain,*a,**k); ok=R[n]
     if other: C.append(ok)
     if not ok and other: print("     the AI:",HEARD)
-    if not ok and other:
+    if (not ok or not STRICT[0]) and other:  # wrong, or right and yet not where the next sentence begins
         print("     then plainly:",end=" "); TALK[:]=[lambda l,r: True]; ran(self,plain,*a,**k)
     return am.RunResult("",True)
 LOOSER={"search chess":has("^search .*chess"),"search for lemon rice on YouTube":has("^search .*lemon rice"),"search for lamps":has("^search .*lamp"),  # "chess lessons" is as good

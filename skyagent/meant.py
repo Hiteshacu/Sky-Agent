@@ -29,10 +29,35 @@ _ASKS = re.compile(r"\?\W*$|^\W*(?:(?:okay|ok|so|and|hey|well|now|please)\W+)*(?
 _A_REQUEST = re.compile(r"\W*(?:(?:okay|ok|so|and|hey|hi|well|now|please)\W+)*(?:can|could|would|will) you (?:please |just |maybe )?(?:subscribe|follow|like|save|add|put|open|close|go|take|bring|move|play|pause|stop|skip|turn|make|set|scroll|press|click|remove|search|sort)\b", re.IGNORECASE)  # a wish in the shape of a question
 _TO_BE_THERE = re.compile(r"\W*(?:let me )?(?:(?:i|we)(?: want| need|['’]d like| would like)? (?:to )?)?(?:open|see|show(?: me)?|view|check|pull up|go to|take me to|bring up|visit|look at|find(?: me)?|get to)\b", re.IGNORECASE)
 _A_TEXT = re.compile(r"\b(?:articles?|stor(?:y|ies)|page|posts?|piece|report|author|by-?line|reporter|published|headline|comments?|website|site|video|review)\b", re.IGNORECASE)
+_ASKED_TO_DO = re.compile(r"\b(?:can|could|would|will) (?:you|we)(?: please| just| maybe)? (?!please|just|maybe|tell|say|explain|read|find|see|check|know|figure|remember|look|help|give|summari|list|compare|translate)\w+", re.IGNORECASE)  # anywhere: "There is a post cut off, can you show me the whole thing?"
+_OPENING = re.compile(r"\b(?:opening|very first|top(?:most)?|first) (?:one|post|video|item|result|photo|picture|product|article)\b", re.IGNORECASE)
+# What people call the things that most sites have. Used only if what the AI answered led nowhere, and only where the page has it: (their words, the order or the control it is)
+_EVERYDAY: tuple[tuple[str, str], ...] = (
+    (r"(?:right )?after this(?: one| video)?|comes (?:right )?(?:next|after)|next (?:one|video|clip|up)|following (?:one|video)", "next video"),
+    (r"before this one|previous (?:one|video)|video before|one before", "previous video"),
+    (r"from (?:the )?(?:very )?(?:top|start|beginning)|start(?:ing)? (?:it )?over|all over again", "start it from the beginning"),
+    (r"half ?way|middle|mid-?point", "go to the middle of the video"),
+    (r"transcript|sub ?titles?|captions?|read (?:along|what (?:he|she|they)(?:['’]re| is| are)? say\w*)", "turn on subtitles"),
+    (r"description|wrote about (?:it|the video)", "show the description"),
+    (r"dms?|(?:direct|private|personal|new) messages?|(?:written|wrote|write) to me|messaged me|inbox|my (?:messages|chats)", r"messages?|inbox|chats?|direct"),
+    (r"bell|alerts?|notifications?|news for me|anything (?:new|happen\w*)|happen\w* (?:with|on|to|in) my \w+", r"notifications?|alerts?|activity|updates"),
+    (r"my (?:own )?(?:info\w*|details|data|profile|page|account)|about me", r"(?:my )?(?:profile|account)"),
+    (r"subscriptions?|(?:am|['’]m) subscribed to|subscribed channels|channels (?:that )?i follow", r"(?:my )?(?:subscriptions|following)"),
+    (r"(?:my|past|previous|earlier|old) (?:orders|purchases)|what i (?:ordered|bought)", r"(?:my |your )?(?:orders|purchases|order history)"),
+    (r"contact|phone number|get in touch|reach (?:them|the (?:shop|store|people|team|company))|customer (?:service|support)", r"contact(?: us| page)?|customer (?:service|support)"),
+    (r"web address|url|address of (?:this|the) (?:page|site|post|article)|link (?:of|to|for) (?:this|the) (?:page|article|site|post)", "copy the link of this page"),
+    (r"cut off|(?:whole|full|entire|complete) (?:text|post|thing|message|story)|rest of (?:it|the (?:post|text))|all of (?:it|that post|the post)|half (?:of )?(?:the|it)|(?:only|just)[^.,;]* (?:few words|part of it)|expand", "see more"),
+    (r"older|(?:from|posts) before|earlier (?:posts|ones)|further (?:back|down the list)|are there more|any more", "load more"),
+    (r"(?:the )?(?:one|page) before(?: that| this)?", "previous page"),
+    (r"popular(?:ity)?|(?:people|viewers) (?:have )?(?:watched|viewed)|most (?:views|viewed|watched)", "sort by popularity"),
+    (r"best (?:rated|ratings?|reviews?|reviewed)|(?:top|highest)[- ](?:rated|ratings?|reviewed)|rated (?:best|highest)", "sort by rating"),
+)
+_SOME_THING = re.compile(r"\b(?:(?:i['’]?m |we['’]re )?(?:after|looking for|in the market for)|show me|find(?: me)?|i (?:need|want)(?: to see)?|do (?:they|you|we) (?:have|sell)|section [\w ]{0,20}for|got) (?:some |any )(?P<q>[a-z][\w-]+(?: (?!on|in|at|from|here|please|for|with|that|which|and|to|you|can|now)[a-z][\w-]+)?)", re.IGNORECASE)
+_COLOURS = r"black|white|blue|red|green|yellow|orange|purple|violet|pink|brown|gr[ae]y|silver|gold(?:en)?|beige|cream|navy|teal|turquoise|copper"
 _WISH_LIST = re.compile(r"\bwish ?-?list\b", re.IGNORECASE)
 _THIS_ONE = re.compile(r"\bin (?:the colou?r )?(?!the\b|my\b|a\b|an\b|this\b|that\b|stock\b|there\b|here\b)(\w+)\b|\bthe (?!third\b|second\b|first\b|last\b|other\b|same\b|right\b|next\b)(\w+) (?:one|version|model|kind)\b", re.IGNORECASE)
 _COUNTED = re.compile(r"\bthe (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b", re.IGNORECASE)
-_COUNTS = re.compile(r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|next|one after|\d+(?:st|nd|rd|th)|(?:number|no\.?|video|result|item|post|product|the) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))\b", re.IGNORECASE)  # "three lamps" is not "the third"
+_COUNTS = re.compile(r"\b(?:opening|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|next|one after|\d+(?:st|nd|rd|th)|the \d+|(?:number|no\.?|video|result|item|post|product|the(?! one\b)) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))\b", re.IGNORECASE)  # "three lamps" is not "the third"
 
 _CHATTY = re.compile(r"[,;:!?—–…]|\.\s| - |\b(?:i|i['’]?m|i['’]?d|i['’]?ve|i['’]?ll|we|you|me|my|can|could|would|just|okay|ok|please|so|but|because|this|that|these|those|it)\b", re.IGNORECASE)
 NEVER_A_PAGE = ("later", "design", "start", "unclear", "sketch", "teach", "mark")  # work whose sentences are never about a page
@@ -105,6 +130,7 @@ def work_in(text: str) -> set[str]:
 def a_longer_task(text: str, orders: Sequence[str]) -> bool:
     """Do these orders leave something out? Then the sentence is work for the task loop, which looks after every step and checks the end.
     The AI is not asked for this: it cut such sentences down to what was in its list, and once put "Delete account" into it."""
+    text = re.sub(r"\bfind out\b", "know", text, flags=re.IGNORECASE)
     text = _NOT_WANTED.sub(" ", re.sub(r"(?<!\w)['‘“\"][^'’”\"]{4,}['’”\"]?", " ", text))  # what is only quoted is no order either
     if _BIG.search(text):
         return True
@@ -146,6 +172,7 @@ class Meant(onsite.OnSite):
     _means: tuple[str, tuple[str, ...]] = ("", ())  # the sentence, and the orders it stands for
     _here_but_how = ""  # a sentence that is about the page, and no order was found for it
     _simple_wish = False
+    _told: tuple[bool, list[str]] | tuple[()] = ()  # was it about the page, and the orders the AI gave
     _no_answer = ""  # a sentence for which the AI was too slow
     _asked_about = ""  # a sentence that the AI has looked at, and it is not about the page
 
@@ -165,12 +192,28 @@ class Meant(onsite.OnSite):
             return task != self._not_for_page  # tried, and there was nothing: once more would be the same again, without end
         if not super().is_for_page(task):
             return False
+        order = self._read_order(task)
+        if order is not None and order.do == "search" and re.search(r"\b(?:find|look for|look up)\b", task, re.IGNORECASE) and self._thinks() and self._stands_here(str(order.args.get("q", ""))):
+            return False
         if meant_well(task) and task != self._asked_about and taskbrain.talker(self.settings) is not None:  # one half of it sounds like an order; the whole may mean more
             if (name := onpage.named(task)) and name[1] and len(re.split(r"[.,;:!?—–]\s", task)) < 2:
                 return True  # "play the video called ...": that is its name, however long
-            order = self._read_order(task)
             return order is not None and order.do not in ("ask", "press", "search") and not (order.do == "sort" and len(str(order.args["by"]).split()) > 3) and not any(isinstance(v, str) and (len(v.split()) > 6 or re.search(r"[,;:!?—–…]", v)) for v in order.args.values())
         return True
+
+    def _to_be_read(self, text: str) -> bool:
+        """Is reading this page all that is needed? "Find the repair cost" is, if the page is about that."""
+        return not a_longer_task(text, ["answer"]) or not _BIG.search(text) and not _MANY.search(text) and work_in(text) <= {"find", "tell"} and self._stands_here(text)
+
+    def _stands_here(self, words: str) -> bool:
+        """"Find the repair cost for the bridge" in an article about it: to be told, and not to be put into the search box."""
+        wanted = {w[:4] for w in names.plain(words).split() if len(w) > 3 and w not in ("mentioned", "written", "this", "that", "here", "article", "page", "story")}
+        try:
+            o = self._observe()
+        except (OSError, LookupError, ValueError, RuntimeError):
+            return False
+        there = {w[:4] for _, t in o.texts for w in names.plain(t).split()}
+        return len(wanted) > 2 and len(wanted & there) * 5 >= len(wanted) * 3 and sum(len(t) > 80 for _, t in o.texts) > 1
 
     def _parts(self, task: str) -> list[str]:
         return list(self._means[1]) if task and task == self._means[0] else super()._parts(task)
@@ -182,7 +225,7 @@ class Meant(onsite.OnSite):
         words = len(text.split())
         if not 1 < words <= 60 or text in (self._asked_about, self._means[0]) or self.mode != modes.DRIVE or product.ONLINE_AI:
             return False
-        if _TO_SKY.search(text) or _BEGINS_ELSEWHERE.match(text) or taskbrain.talker(self.settings) is None:
+        if _TO_SKY.search(text) or _BEGINS_ELSEWHERE.match(text) and not self._keeps_what_is_here(text) or taskbrain.talker(self.settings) is None:
             return False
         if not certain and self._plainly_said(text):
             return False
@@ -191,6 +234,18 @@ class Meant(onsite.OnSite):
         except (OSError, LookupError, ValueError, RuntimeError):
             return False
         return browser(o) and bool(media._address(o)) and not (o.focused is not None and o.focused.editable and len(o.focused.value or "") > 60)
+
+    def _keeps_what_is_here(self, text: str) -> bool:
+        """"Remember the lemon rice for me", and a post about it is on the page with a button to save it."""
+        m = re.fullmatch(r"\W*(?:please )?remember (?:the|this|that) ((?:[\w'’-]+ ?){1,4}?)(?: (?:one|post|video|recipe|article))?(?: for (?:me|later))+\W*", text, re.IGNORECASE)
+        if not m:
+            return False
+        try:
+            o = self._observe()
+        except (OSError, LookupError, ValueError, RuntimeError):
+            return False
+        words = names.plain(m[1])
+        return any(words in names.plain(t) for t in [*(t for _, t in o.texts), *(e.name for e in o.elements)]) and any(re.match(r"save\b|bookmark", e.name, re.IGNORECASE) for e in o.elements)
 
     def _plainly_said(self, text: str) -> bool:
         """An order that needs nobody to think about it: "open notepad", "volume up". A sentence with reasons, asides and halves is none,
@@ -233,6 +288,45 @@ class Meant(onsite.OnSite):
         return "\n".join(lines)
 
     def _orders_for(self, text: str, control: Control) -> tuple[str, ...]:
+        """What this sentence means here. If the AI's answer leads nowhere, the everyday names of things are tried, and then it is asked once more and told why."""
+        self._told = ()
+        first = self._asked_once(text, control)
+        if first and not first[0].startswith("answer:") or self._no_answer == text or not self._told or any(x.lower().startswith("answer") for x in self._told[1]):
+            return first
+        about, given = self._told
+        o = self._observe()
+        if a_longer_task(text, [""]) or len(text.split()) > 40 or to_be_typed(text, o):
+            return first
+        if everyday := self._everyday(text, o, about):
+            self._simple_wish = True
+            return (everyday,)
+        if not about or not given:
+            return first
+        second = self._asked_once(text, control, f"\n(You answered: {' / '.join(given)[:200]}. That was not said in the sentence, or this page does not have it. Choose again: another order from the list, or answer if they want to be told something.)")
+        return second if second and (not second[0].startswith("answer:") or not first) else first
+
+    def _everyday(self, text: str, o: Observation, about: bool) -> str:
+        """"Is there a new DM?" - "Messages". "I'm after some lamps" - search for lamps. Only what this page has."""
+        told = _NOT_WANTED.sub(" ", text)
+        for words, order in _EVERYDAY:
+            if not re.search(rf"\b(?:{words})\b", told, re.IGNORECASE):
+                continue
+            if order[0].isalpha() and " " in order and "?" not in order:
+                if about and self._may_be_done(order) and not (order.startswith("sort") and not onpage.control(o, r"(?:sort|order|filters?|popular|rating|relevance|featured)\b") and not self._sorts(o)):
+                    return order
+            elif (about or re.search(r"\b(?:this|here|my|its|their|page|shop|store|site)\b", text, re.IGNORECASE)) and (there := next((e.name for e in o.elements if e.kind in ("link", "button", "tab", "menuitem") and onpage._inside(e, o) and re.fullmatch(rf"\W*(?:{order})\W*(?:\(?\d+\)?)?", e.name.strip(), re.IGNORECASE)), "")):
+                return f"press: {there}"
+        if (m := re.search(r"\b(\d(?:\.\d)?) ?stars?\b", onpage.in_figures(told), re.IGNORECASE)) and about and self._may_be_done(line := f"show only {m[1]} stars and up"):
+            return line
+        if (m := _SOME_THING.search(told)) and about and onpage.search_box(o) is not None and self._may_be_done(line := f"search for {m['q']} here"):
+            return line
+        return ""
+
+    @staticmethod
+    def _sorts(o: Observation) -> bool:
+        return any(e.kind == "combobox" and re.search(r"\b(?:sort|order|relevance|featured|popular|newest)\b", f"{e.name} {e.near or ''} {e.value or ''}", re.IGNORECASE) for e in o.elements)
+
+    def _asked_once(self, text: str, control: Control, note: str = "") -> tuple[str, ...]:
         """The orders it stands for on this page; none if it is about something else, or if the AI does not answer in time."""
         self._asked_about = text
         others = [t for t in getattr(self, "also_heard", ()) if names.plain(t) != names.plain(text)][:2]
@@ -246,39 +340,44 @@ class Meant(onsite.OnSite):
         o = self._observe()
         ends = time.monotonic() + LONGEST
         try:
-            answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "")}],
+            answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "") + note}],
                                                     FORM, lambda: control.stopped or time.monotonic() > ends, 160)
         except (groq.GroqError, OSError, RuntimeError):
             control.checkpoint()
             self._no_answer = text
             return ()
         given = answer.get("orders") or []
-        asks = bool(_ASKS.search(text)) and not _A_REQUEST.match(text)
+        self._told = bool(answer.get("about_this_page")), [str(x) for x in given[:6]] if isinstance(given, list) else []
+        asks = bool(_ASKS.search(text)) and not _A_REQUEST.match(text) and not _ASKED_TO_DO.search(text)
+        done = bool(answer.get("that_is_all")) or bool(given) and answer.get("about_this_page") is True and len(work_in(text)) < 2 and not a_longer_task(text, [str(x) for x in given] if isinstance(given, list) else [""])
         if not answer.get("about_this_page") and isinstance(given, list) and (way := next((n for x in given if (n := re.sub(r"^press ", "", str(x)).strip()) and any(e.name.strip() == n and e.kind in ("link", "tab", "menuitem") for e in o.elements)), "")
                                                                                           or not given and re.search(r"\b(?:this|these|here|my)\b", text, re.IGNORECASE) and self._names_a_control(text, o)):  # fmt: skip
             answer = {**answer, "about_this_page": True, "that_is_all": True, "orders": [f"press {way}"]}  # it named a way that is on this page, whatever it thinks of the sentence
             given = answer["orders"]
         self._here_but_how = text if answer.get("about_this_page") else ""
-        self._simple_wish = bool(answer.get("that_is_all") and given)  # then the long way with many clicks is not worth a try
+        self._simple_wish = bool(done and given)  # then the long way with many clicks is not worth a try
         if not answer.get("about_this_page"):  # small talk knows nothing of an article, and would make something up
-            return (f"answer: {text}",) if asks and _A_TEXT.search(text) and not a_longer_task(text, ["answer"]) and not to_be_typed(text, o) else ()
-        if not answer.get("that_is_all") and not asks or not isinstance(given, list):
+            return (f"answer: {text}",) if asks and _A_TEXT.search(text) and self._to_be_read(text) and not to_be_typed(text, o) else ()
+        if not done and not asks or not isinstance(given, list):
             return ()
         fits: list[str] = []
         wish = " ".join(str(answer.get("wish") or "").split()).strip(" .!")
         lines = [re.sub(r"[<>]", "", " ".join(str(x).split())).strip(" .") for x in given[:4]]
         if m := re.search(r"\b(\d{3,4}) ?p\b", onpage.in_figures(text), re.IGNORECASE):
             lines = [re.sub(r"^(set the quality to ).*", rf"\g<1>{m[1]}p", x, flags=re.IGNORECASE) for x in lines]  # their number, and not the one in my list
-        lines = [x for x in lines if x and "|" not in x and answer.get("that_is_all")]  # "a | b" is my own list and no choice
+        lines = [x for x in lines if x and "|" not in x and done]  # "a | b" is my own list and no choice
+        plainly = lines
+        lines = list(dict.fromkeys(self._in_their_words(x, text, o) for x in lines))
+        nearer = bool(lines) and lines[0] not in plainly  # "like this" is now "like Goat School", as they said
         if not _COUNTS.search(text):
             lines = [re.sub(r"\bthe (?:first|second|third|last) one\b", "it", x, flags=re.IGNORECASE) if re.match(r"(?:add|save|put)\b", x, re.IGNORECASE) else x for x in lines]  # nobody counted: it is the one that is open
         if lines and lines[0].lower().startswith("answer") and re.search(r"\bdescription\b", text, re.IGNORECASE) and self._may_be_done("show the description"):
             lines = ["show the description"]  # it is behind that, and cannot be read before
         picked = [x for x in lines if not re.match(r"(?:press|answer|search)\b", x, re.IGNORECASE)]
-        if len(lines) < 2 and answer.get("that_is_all") and self._is_an_order(wish) and not (lines and lines[0].lower().startswith("answer")):
-            same = (a := onpage.read(lines[0]) if lines else None) is not None and (b := onpage.read(wish)) is not None and a.do == b.do == "sort"
+        if len(lines) < 2 and done and self._is_an_order(wish) and self._was_said(wish, text) and not (lines and lines[0].lower().startswith("answer")):
+            same = (a := onpage.read(lines[0]) if lines else None) is not None and (b := onpage.read(wish)) is not None and a.do == b.do == "sort" and self._was_said(lines[0], text)
             exact = bool(lines) and bool(_numbers(lines[0]) & _numbers(text)) and not _numbers(wish) and self._was_said(lines[0], text)  # "1.5 times faster" is more than "faster"
-            lines = lines if same or exact else [wish]  # its own words for the wish are right more often than the order it picks: "save the first post" - "save this"
+            lines = lines if same or exact or nearer else [wish]  # its own words for the wish are right more often than the order it picks: "save the first post" - "save this"
         if len(lines) == 1 and (m := re.fullmatch(r"press:? (?:the )?(.+)", lines[0], re.IGNORECASE)) and not set(names.plain(m[1]).split()) & set(names.plain(text).split()):
             what = names.plain(re.sub(r"^\W*(?:select|choose|pick|take|set|press|click|make it|i want)\b(?: the)?", "", wish, flags=re.IGNORECASE))  # "blue, please" - "press Colour"
             if what and len(what.split()) < 4 and set(what.split()) <= set(names.plain(text).split()):
@@ -292,7 +391,7 @@ class Meant(onsite.OnSite):
                 lines[i] = f"choose {m[1].lower()} {next(w for w in which.groups() if w)}"
         if any(re.match(r"press\b", x, re.IGNORECASE) and not (self._was_said(x, text) and self._leads_there(x, text, o)) for x in lines) or a_longer_task(text, lines or [""]):
             self._simple_wish = False
-            return (f"answer: {text}",) if asks and not a_longer_task(text, ["answer"]) and not to_be_typed(text, o) else ()
+            return (f"answer: {text}",) if asks and self._to_be_read(text) and not to_be_typed(text, o) else ()
         for line in lines:
             if line.lower().startswith("answer"):
                 if not _A_QUESTION.search(text):
@@ -316,17 +415,18 @@ class Meant(onsite.OnSite):
                 if fits or time.monotonic() > until:
                     break
                 control.sleep(0.4)
+        lines = list(dict.fromkeys(lines))
         if not fits and lines and re.match(r"(?:open|go to|show)\b", lines[0], re.IGNORECASE) and self._was_said(lines[0], text) and (there := self._names_a_control(lines[0], o)) and self._may_be_done(f"press: {there}"):
             fits = [f"press: {there}"]  # "open the contact page", and there is "Contact us"
         if not fits and len(picked) == 1 and picked != lines and self._was_said(picked[0], text):  # its own words led nowhere; then the order it picked
             fits = [x for x in (self._as_the_rules_say(picked[0], text, o),) if self._may_be_done(x)]
         if not fits and _TO_BE_THERE.match(wish) and not a_longer_task(text, ["open"]) and (there := self._names_a_control(wish, o)) and self._may_be_done(f"press: {there}"):
             fits = [f"press: {there}"]  # "can you pull up my earlier orders?", and there is "My orders"
-        if not fits and asks and not a_longer_task(text, ["answer"]):  # about this page, and a question: its text is read, and nobody makes something up
+        if not fits and asks and self._to_be_read(text):  # about this page, and a question: its text is read, and nobody makes something up
             fits = [f"answer: {text}"]
-        elif not fits and (answer.get("that_is_all") or len(work_in(text)) < 2) and (there := self._names_a_control(wish, o)):
+        elif not fits and (done or len(work_in(text)) < 2) and (there := self._names_a_control(wish, o)):
             verb = next((v for v, words in (("follow", r"follow|subscribe"), ("like", r"like|heart"), ("save", r"save|keep|bookmark")) if re.search(rf"\b(?:{words})\b", wish, re.IGNORECASE)), "")
-            fits = [x for x in ((f"{verb}: {there}",) if verb else (f"press: {there}",)) if (verb or _TO_BE_THERE.match(wish) or len(wish.split()) < 4) and self._may_be_done(x)]  # "order three of these" is not "My orders"
+            fits = [x for x in (() if verb and re.match(verb, there, re.IGNORECASE) else (f"{verb}: {there}",) if verb else (f"press: {there}",)) if (verb or _TO_BE_THERE.match(wish) or len(wish.split()) < 4) and self._may_be_done(x)]  # "order three of these" is not "My orders"
         if fits and all(x.startswith("answer:") for x in fits) and to_be_typed(text, o):
             self._simple_wish, self._here_but_how = False, ""
             return ()
@@ -341,14 +441,54 @@ class Meant(onsite.OnSite):
         return order is not None and order.do not in ("ask", "search", "ad")
 
     @staticmethod
+    def _in_their_words(line: str, text: str, o: Observation) -> str:
+        """The order as they said it: which post, how many, how many stars. The AI knows what is wanted, and is careless with these."""
+        said = onpage.in_figures(text)
+        if m := re.search(r"\b(\d(?:\.\d)?) ?stars?\b", line, re.IGNORECASE):
+            return f"show only {m[1]} stars and up" if re.match(r"(?:search|press|open|show|filter|select|choose|sort|click)\b", line, re.IGNORECASE) else line
+        if re.match(r"filter (?:for |by )?(?=\w)", line, re.IGNORECASE):
+            return re.sub(r"^filter (?:for |by )?", "show only ", line, flags=re.IGNORECASE)
+        if re.fullmatch(r"(?:press:? )?(?:the )?(?:see|read|show) more(?: button| link)?", line, re.IGNORECASE):
+            return "see more"
+        if re.search(r"\b(?:to|in|into) (?:the |my )?(?:cart|basket|bag)$", line, re.IGNORECASE) and not _COUNTS.search(text) and (m := re.search(r"\b([2-9]|1\d) (?:(?:of|more|pieces|copies) )*(?!st\b|nd\b|rd\b|th\b|stars?\b|minutes?\b|days?\b)\w+", said, re.IGNORECASE)):
+            return f"add {m[1]} of these to the cart"
+        if (m := re.fullmatch(r"(like|save|follow|dislike) (?:this|it|that|the (?:page|post))(?: to watch later)?", line, re.IGNORECASE)) and not onpage.player(o):
+            if _OPENING.search(text):
+                return f"{m[1]} the first post"
+            listed = [n for n in dict.fromkeys(e.name.strip() for e in o.elements if e.kind == "link" and onpage._inside(e, o)) if 1 < len(names.plain(n).split()) < 6 and names.plain(n) in names.plain(text)]
+            if not listed and (who := re.search(r"\b(?:the|that) ((?:[A-Z][\w&'’-]+ ?){2,4}?)(?:['’]s)? ?(?:one|post|photo|picture|story|video)\b", text)):
+                listed = [who[1].strip()]  # further down, and not in view yet
+            if len(listed) == 1:
+                return f"{m[1]} {listed[0]}"
+        if (m := re.fullmatch(r"(?:press|select|choose)\b.*", line, re.IGNORECASE)) and (c := re.findall(rf"\b(?:{_COLOURS})\b", _NOT_WANTED.sub(" ", text), re.IGNORECASE)) and not re.search(rf"\b{c[-1]}\b", line, re.IGNORECASE) and any(e.kind in ("combobox", "radio") and re.search(r"\bcolou?r\b", f"{e.name} {e.near or ''}", re.IGNORECASE) for e in o.elements):
+            return f"choose colour {c[-1]}"
+        return line
+
+    @staticmethod
     def _was_said(line: str, text: str) -> bool:
         """The AI may not add what others see, what costs money, a number or a place in a list, if nothing in the sentence speaks of it."""
         if _COUNTED.search(line) and not _COUNTS.search(text):
             return False  # "the goat one" is not "the second post"
         if re.match(r"(?:go (?:back|forward|to)|set the (?:quality|quantity)|page|open page) .*\d", line, re.IGNORECASE) and not _numbers(line) - {"00", "0"} <= _numbers(text) | ({"15", "10"} if re.search(r"\b(?:bit|little|moment|missed|again|once more|repeat|catch|caught|hear|heard|too far|wait|what did)\b", text, re.IGNORECASE) else set()):
             return bool(re.search(r"\b(?:minutes?|seconds?)\b", text, re.IGNORECASE)) and line.lower().startswith("go to")  # "the last two minutes" had to be worked out
+        if m := re.match(r"(?:show only|only show|sort|order) (?:by )?(.+)", line, re.IGNORECASE):
+            by = m[1].lower()
+            if re.match(r"show only|only show", line, re.IGNORECASE):
+                asked_for = {w for w in names.plain(by).split() if w not in ("stars", "star", "and", "up", "or", "more", "the", "ones", "only", "above")}
+                heard = {w[:5] for w in names.plain(onpage.in_figures(text)).split()} | _numbers(text)
+                return not asked_for or sum(w[:5] in heard for w in asked_for) * 2 > len(asked_for)
+            for kind, words in (("rat|star|review", r"rat(?:ed|ing)\w*|stars?|best|reviews?|reviewed|top|lik(?:ed?|es)|lov\w+|recommend\w*|good|quality|scor\w*"), ("price|cheap|expens", r"price\w*|pric(?:ey|iest)|cheap\w*|expens\w*|cost\w*|dear\w*|money|afford\w*|budget|low\w*|high\w*"), ("new|date|recent|latest", r"new\w*|late\w*|recent\w*|dates?|old\w*|fresh\w*|today|just")):
+                if re.search(kind, by):
+                    return bool(re.search(rf"\b(?:{words})\b", text, re.IGNORECASE))
+            return True
+        if re.fullmatch(r"see more", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:cut|whole|full\w*|entire|complete|rest|more|all of|half|part|expand|unfold|open up|few words|continue\w*|ends?|everything)\b", text, re.IGNORECASE))
+        if re.fullmatch(r"scroll up", line, re.IGNORECASE) and re.search(r"\b(?:older|(?:from|posts) before|earlier)\b", text, re.IGNORECASE):
+            return False  # older posts are further down
+        if re.search(r"\b(?:my )?(?:profile|account)$", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:my|me|mine|i|accounts?|profiles?)\b", text, re.IGNORECASE)) and not re.search(r"\b(?:writer|author|by-?line|reporter|dms?|messages?)\b", text, re.IGNORECASE)
         if re.search(r"\bthe (?:comments|reviews)$", line, re.IGNORECASE):
-            return bool(re.search(r"\b(?:comments?|reviews?|people|folks|others?|everyone|everybody|anyone|anybody|viewers?|readers?|buyers?|customers?|users?|they|below|under\w*|wrote|writing|say\w*|think\w*|opinions?|feedback|reactions?)\b", text, re.IGNORECASE))
+            return bool(re.search(r"\b(?:comments?|reviews?|people|folks|others?|everyone|everybody|anyone|anybody|viewers?|readers?|buyers?|customers?|users?|they (?:say|think|said|wrote)|(?:below|under(?:neath)?) (?:it|this|the \w+)|wrote|writing|say\w*|think\w*|opinions?|feedback|reactions?)\b", text, re.IGNORECASE))
         if re.match(r"(?:re)?start (?:it |this )?(?:again|over|from)", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:begin\w*|start\w* (?:it |this |the \w+ )?(?:over|again|from)|restart|again|top|whole|scratch|first|over|once more)\b", text, re.IGNORECASE))
         if re.search(r"\bhome(?: page)?$", line, re.IGNORECASE):
