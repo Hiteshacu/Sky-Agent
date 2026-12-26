@@ -1,7 +1,8 @@
 """The PC's own sound taken out of a real microphone stream, on real Windows with a real (or virtual) sound card:
 
-    python practice/real_sound.py
+    python practice/real_sound.py [--lower]
 
+--lower: the PC's voice gets quiet for a moment when Sky asks for it, as other programs do in daily use. Without it nothing gets quieter, which is harder.
 A Windows voice talks out of the loudspeaker all the time, and the microphone hears it: here through a virtual cable, on a desk through the
 air. Another Windows voice gives commands; they are added to the microphone's blocks, because nobody sits in front of this PC. Everything else is
 real: what Windows plays, both clocks, the timing, the listener, the recognition. Needs a loudspeaker and a microphone that hears it."""
@@ -127,7 +128,17 @@ def main() -> int:
     time.sleep(1.0)
     print("loopback:", record.why or "open")
     loud = np.repeat(np.clip(talk, -32000, 32000) / 32768, 3)[: 48000 * 240]
-    threading.Thread(target=lambda: sd.play(loud, 48000), daemon=True).start()
+    gain, place = {"now": 1.0, "want": 1.0}, [0]
+
+    def give(out: Any, frames: int, _time: Any, _status: Any) -> None:
+        part = loud[place[0] : place[0] + frames]
+        out[:] = 0
+        out[: len(part), 0] = part * np.linspace(gain["now"], gain["want"], frames)[: len(part)]
+        gain["now"] = gain["want"]
+        place[0] += frames
+
+    speaker = sd.OutputStream(48000, channels=1, dtype="float32", callback=give)
+    speaker.start()
     time.sleep(3.0)
     tape = record.tape
     print(f"on the tape after 3 s: {len(tape.sound) / cancel.RATE:.1f} s, loudness {rms(tape.sound[-cancel.RATE:]):.4f}; its end is {1000 * (time.perf_counter() - tape.until):.0f} ms old")
@@ -175,8 +186,15 @@ def main() -> int:
     heard: list[tuple[float, bytes]] = []
     room: dict[str, Any] = {}
 
+    lowered: list[bool] = []
+
+    def quiet(on: bool) -> None:
+        if "--lower" in sys.argv:
+            gain["want"] = sound.LOW if on else 1.0
+            lowered.append(on)
+
     def listen() -> voice.Listener:
-        listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played(), room=room)
+        listener = voice.Listener(lambda data: heard.append((time.monotonic(), data)), lambda reason: print("ended:", reason), speech=ears.speech_detector(), playing=sound.level, played=played.Played(), room=room, quiet=quiet)
         listener.start()
         return listener
 
@@ -198,6 +216,7 @@ def main() -> int:
     listener = listen()
     time.sleep(20)  # it learns the way from the loudspeaker to the microphone; the first commands still come in the middle of that
     alone = len(heard)
+    early = [t for _, data in heard for t in hearing.readings(array("h", data[44:]))[:1]]
     right = say_all()
     listener.stop()
     first, count = len(levels), len(blocks)
@@ -208,11 +227,12 @@ def main() -> int:
     alone += len(heard) - began
     later = say_all()
     listener.stop()
-    sd.stop()
+    speaker.stop()
     start = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 40]]) / (np.median([b for _, b, _ in levels[i : i + 40]]) + 1e-9)) for i in range(0, min(first, 800) - 39, 40)]
     print("dB less from the first start on, every 2 s:", " ".join(f"{x:.0f}" for x in start))
     after = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 20]]) / (np.median([b for _, b, _ in levels[i : i + 20]]) + 1e-9)) for i in range(first, min(first + 200, len(levels)), 20)]
     print("dB less in each of the first seconds after that:", " ".join(f"{x:.0f}" for x in after))
+    print("heard before anybody spoke:", early, "; the voice was lowered", sum(lowered), "times")
     del levels[first:], pieces[count * 5 :], blocks[count:]
     timing(pieces, blocks)
     if not levels:

@@ -18,6 +18,7 @@ TEST = 8  # blocks in which the voice has to go on then
 REST, LONGEST_REST = 40, 160  # blocks until the next test after one that found nobody; each time twice as many
 WINDOW = 5  # blocks that are looked at together: the way through the room takes time
 ENOUGH = 30  # blocks after which the room is known
+FELL, STAYED = 2.0, 1.5  # the music got that much quieter; who has not got quieter with it is that much louder beside it
 LESS = 0.6  # so much quieter than before the loudspeaker arrives now: it is being taken out better and better, and what was before counts no more
 
 
@@ -31,7 +32,8 @@ class Echo:
         self.ratio = self._usual_top = 0.0
         self._age = 0
         self._rest = self._misses = 0
-        self._before = 0.0
+        self._before = self._loud_before = 0.0
+        self._blocks = 0
         self._sum_in = self._sum_out = 0.0
 
     def block(self, level: float, out: float, learn: bool) -> None:
@@ -81,7 +83,7 @@ class Echo:
         return level > STILL * self.expected
 
     def test(self) -> None:
-        self._before = self._now
+        self._before, self._loud_before, self._blocks = self._now, self._mean_out, 0
         self._sum_in = self._sum_out = 0.0
 
     def settled(self) -> None:
@@ -94,6 +96,9 @@ class Echo:
         """The music is low now: is the voice as loud as before?"""
         self._sum_in += max(0.0, level - noise)
         self._sum_out += out
+        self._blocks += 1
+        if self._loud_before * self._blocks > FELL * self._sum_out and self._sum_in < STAYED * self._before * self._sum_out:
+            return False  # it got quieter just as the music did
         usual = min(self._before, self.ratio) if self.known else self._before
         return self._sum_in > 2.2 * usual * self._sum_out
 

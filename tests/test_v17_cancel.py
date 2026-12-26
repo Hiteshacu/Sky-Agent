@@ -277,6 +277,18 @@ class LessAndLess(unittest.TestCase):
             guard.block(1200, 0.2, learn=False)
         self.assertTrue(guard.maybe)
 
+    def test_what_gets_quieter_with_the_music_is_the_music(self) -> None:
+        """What was left of the PC's voice was three times as loud as usual at the start of a sentence, and was taken for the user."""
+        for stays, somebody in ((False, False), (True, True)):
+            guard = echo.Echo()
+            for _ in range(60):
+                guard.block(70, 0.7, learn=True)
+            for _ in range(echo.WINDOW):
+                guard.block(210, 0.7, learn=False)
+            guard.test()
+            guard.settled()
+            self.assertEqual(any([guard.goes_on(210 if stays else 40, 0.7 * 0.18, 0.0) for _ in range(echo.TEST)]), somebody)
+
     def test_a_quiet_moment_changes_nothing(self) -> None:
         guard = echo.Echo()
         for n in range(260):

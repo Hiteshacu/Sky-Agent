@@ -242,7 +242,7 @@ It learns a room in 10 to 15 seconds of sound in the simulation, but **on real W
 
 `real_sound.py` now says all commands twice, the second time after switching off and on. Its pass mark for the first round went from 7 to 6 of 8, because the first two commands come while it still learns; the second round needs 7.
 
-Still open: in the first 2 to 3 seconds of the very first listening nothing is learnt, and a sentence of the PC such as "Now let us go to the next page" can be taken for the user. That happened with one of two made-up talks. Tried and not better: learning several times from one piece, faster forgetting at the start.
+Mended on 26 December ("the first command while the PC talks"): the slow learning at the first start. Still open: in the first seconds of the very first listening nothing is learnt, and a sentence of the PC such as "Now let us go to the next page" can be taken for the user. That happened with one of two made-up talks. Tried and not better: learning several times from one piece, faster forgetting at the start.
 
 Mended on the way: "play lofi music and open Notepad" opened the music folder as soon as Sky knew which words are ordinary English (every unusual name of a singer could do that), and "play the song Shape of You" was not understood at all. Of 48 such sentences with made-up names 34 were right, now all 48.
 
@@ -522,7 +522,7 @@ The first pass over 38 tasks on `b363e77` had 34 right. `week` was wrong; `farms
 
 Real Windows, with fixed answers: "Tests" green in all nine jobs on `5c6e08f`, `b363e77` and `7807b3b`. Real Qwen there on `4252688` (`[newest]`): king, steps and own post right; the post in Sky's own window (`laptop`) had the right result but counts as failed, because it opened Google on the way.
 
-**Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL (three times on 25 December), so `lockers` was not done. The free key is the brake: in the pass of 38 tasks NVIDIA answered 196 times "too busy", and another model stepped in 81 times. The job "Listening over the PC's own sound" gets 5 to 8 of 8 commands right in the first seconds while the PC talks, and 7 or 8 later; the limit is 6. It was red on `6a30853`, `6cc2cf6` and `d7f9425` and green on the versions between them, and nothing of the listening was changed since 24 December: **a real weakness, not mended**. The laptop model still wanders off to Google in the task `post` before it finds "Select from computer"; the post itself was right. **No real shop, clinic, mail or calendar was tried.**
+**Known weak points:** three tasks at once are too much for one free key. Pictures: Lightning takes none, and NVIDIA refused those for Super VL (three times on 25 December), so `lockers` was not done. The free key is the brake: in the pass of 38 tasks NVIDIA answered 196 times "too busy", and another model stepped in 81 times. Listening in the first seconds while the PC talks was a real weakness (5 to 7 of 8); mended on 26 December, see "the first command while the PC talks". The laptop model still wanders off to Google in the task `post` before it finds "Select from computer"; the post itself was right. **No real shop, clinic, mail or calendar was tried.**
 
 ### New on 25 December, last: it goes on, with models that take turns
 
@@ -652,6 +652,34 @@ One run is not exact: set 4 gave 112 the first time and 107 when it was run agai
 Set 8 again after mending its misses: 112 of 122, with other misses than before; the two of them that did something nobody asked for (a Like, full screen) were mended after that, and the like sentences said twice again with the key, 8 of 8 right. Other checks after the last change: the talks without AI 85 of 85; all 32 practice pages with fixed answers; none of the 50 practice tasks cut short. Shortly before it: the older loose talks with the key 86 of 91; `refund`, `jobs`, `parcel`, `shop`, `inbox` once each, 5 of 5.
 
 **Not proven:** real sites and a real voice. Misses that stay: "good stuff, I want all their videos" (subscribe); "remember the lemon rice" when the post is not on the screen (it is kept as a memory then); a sentence for which no model answers in time; sentences that say two things at once ("pull up the news feed, I'm curious about the updates to my profile"); very loose ones with the weaker models.
+
+### New on 26 December, the newest: the first command while the PC talks
+
+**The order of the owner:** fix the hearing while the PC is talking and test again.
+
+In eight runs on real Windows the very first command ("open the calculator") was lost every time, with nothing heard at all, and the second was often mixed with the PC's words. So it was no chance. Rebuilt in the simulation with a user half as loud as the PC it is the same, and it had three reasons:
+
+1. **It learned too slowly.** The filter did not know when the echo begins and looked for it in the whole half second. Now `Canceller._seek` finds that moment first, by comparing the two sounds (0.5 to 1 s; it must be found twice at the same place, so a headset is never mistaken). Then the seconds so far are learnt from once more with three kinds of room (`FADES`), and the one that tells best what the microphone heard is taken.
+2. **The older guard expected the echo as loud as in the last 15 seconds**, though most of it was already taken out, and so ignored the user. Now it follows (`echo.LESS`).
+3. **False alarm for lost sound.** `Cleaner._watch` compared with what was learnt in the first second, saw a loss where there was none, and put the reader 30 ms wrong. It now waits until the place of the echo is known (`sure_from`).
+
+Because the filter gets good so quickly, the start of a sentence of the PC could look like somebody. So the check with the lowered music has a second rule: what got quieter just as the music did is the music (`echo.FELL`, `STAYED`).
+
+| Measured | Before | Now |
+|---|---|---|
+| **Real Windows**, first round (`real_sound.py`) | 44 of 56 (7 runs) | 31 of 32 (4 runs of `c3e164e`, without the last rule of the guard) |
+| **Real Windows**, after the microphone was off and on | 55 of 56 | 32 of 32 |
+| Simulation, user half as loud, commands from second 4 or 20 on | 50 of 88 | 83 of 88 |
+| Of these, from second 20 on, as on Windows | 29 of 40 | 39 of 40 |
+| Reader put wrong though nothing was lost | 1 in 48 starts | 0 in 192 |
+| `listen_music.py`, seven cases (laptop room, half as loud, Sky interrupted) | not all run before | 98 of 98 |
+| The PC taken for the user in the first 15 s, music lowered | 4 in 32 starts | 3 in 32 |
+
+Tried and taken out again: "clear" only if louder than nearly all of the last 15 seconds. It took away a third of the false hearings, but interrupting Sky fell from 14 to 5 of 14.
+
+The Windows job runs four times for each push now (one run says little); in the third and fourth the PC's voice is lowered when Sky asks for it, as other programs are in daily use.
+
+**Still weak:** commands in the first 4 to 8 seconds of the very first listening with a quiet voice; words of the PC right before or after a command are sometimes heard with it; in the first two seconds a sentence of the PC can still be taken for the user (nothing is learnt then). A real loudspeaker in a real room was still not tried.
 
 ### Safety of the loop
 
@@ -843,7 +871,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **Listening in the first seconds while the PC talks:** 5 to 8 of 8 commands right (workflow "Tests", job "Listening over the PC's own sound"), 8 of 8 after switching the microphone off and on. The echo is taken out well then (42 dB), so look at which commands are lost: right after the start, or by the check that drops the PC's own words.
+0a. **Words of the PC beside a command:** "My father used to say that every new day is a gift. Make it louder." is heard now and then. What the PC said is on the tape: recognise it too and take those words off the front and the end. Look at the four runs of the job "Listening over the PC's own sound" first.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
