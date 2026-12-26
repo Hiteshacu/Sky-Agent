@@ -73,6 +73,14 @@ class ReadAsMeant(unittest.TestCase):
                                       ("add it to the cart", "actually we need three", "set the quantity to 3"), ("add it to the cart", "put three of them in the cart", "add 3 of these to the cart"),
                                       ("add it to the cart", "I'll have it", "add it to the cart"), ("open the cheapest one", "put the cheapest at the top", "sort by price low to high")):
                 self.assertEqual(right, meant.Meant._in_their_words(line, text, o), text)
+            o.elements = [mock.Mock(kind="link"), mock.Mock(kind="link")]
+            for e, name in zip(o.elements, ("Profile", "Notifications"), strict=True):
+                e.name = name
+            for line, text, right in (("go to Profile", "Show me the notifications on my account, please.", "press Notifications"), ("go to Profile", "show me my profile", "go to Profile"),
+                                      ("go back to the results", "I need to go back to page 2", "page 2"), ("go back to the results", "Take me back to the main page, where we first landed", "go to the home page"),
+                                      ("go back to the results", "back to the list please", "go back to the results")):
+                self.assertEqual(right, meant.Meant._in_their_words(line, text, o), text)
+        self.assertFalse(meant.a_longer_task("Can you show me some lamps? I need to find a new one for my desk.", ["search for lamps"]))
         self.assertFalse(meant.Meant._was_said("save this video", "good stuff, I want all their videos"))
         self.assertTrue(meant.Meant._was_said("save this video", "keep it for tonight"))
 
@@ -87,6 +95,11 @@ class ReadAsMeant(unittest.TestCase):
         self.assertFalse(said("start again from the beginning", "I need to go back ten seconds and watch that part again."))
         self.assertTrue(said("start again from the beginning", "play it again"))
         self.assertFalse(said("go to 0:00", "I want to go to the very first page where all the videos are listed"))
+
+    def test_how_many(self) -> None:
+        for text, n in (("actually we need three", "3"), ("make that five please", "5"), ("I'll take two of these", "2"), ("we need three lamps and a table", None), ("I need three days", None), ("we need to talk", None)):
+            m = meant._SO_MANY.fullmatch(onpage.in_figures(text))
+            self.assertEqual(n, m["n"] if m else None, text)
 
     def test_posts_from_somebody(self) -> None:
         for text in ("follow updates from Birch Slowman", "subscribe to posts from Birch Slowman", "follow Birch Slowman"):

@@ -44,7 +44,8 @@
   ["go to the home page", "Take me back to the main page of the video site, where everything starts.", null],
   ["subscribe to this channel", "I want to subscribe to this channel, can you do it for me?", null],
   ["go back 10 seconds", "I need to go back ten seconds and watch that part again.", {"wish": "go back ten seconds and watch that part again", "about_this_page": true, "orders": ["go back 10 seconds", "start again from the beginning"], "that_is_all": true}],
-  ["go to the home page", "I want to go to the very first page where all the videos are listed.", {"wish": "go to the very first page where all the videos are listed", "about_this_page": true, "orders": ["go to 0:00"], "that_is_all": true}]
+  ["go to the home page", "I want to go to the very first page where all the videos are listed.", {"wish": "go to the very first page where all the videos are listed", "about_this_page": true, "orders": ["go to 0:00"], "that_is_all": true}],
+  ["go to the home page", "Take me back to the main page of the video site, where you first landed.", {"wish": "Take me back to the main page of the video site, where you first landed.", "about_this_page": true, "orders": ["go back to the results"], "that_is_all": true}]
  ],
  "shop": [
   ["which one is the cheapest", "Without opening a single product, tell me the one with the lowest price out of all these.", {"wish": "the one with the lowest price out of all these", "about_this_page": true, "orders": ["search for <₹199>"], "that_is_all": true}],
@@ -101,7 +102,12 @@
   ["add this to my wishlist", "I don't want to buy it today, just hold it in my wishlist.", null],
   ["which one is the cheapest", "Tell me the one with the lowest cost, please.", {"wish": "the one with the lowest cost", "about_this_page": true, "orders": ["search for <words>", "open the cheapest one"], "that_is_all": true}],
   ["open the cheapest one", "Can you take me to the page of the lamp with the lowest price?", {"wish": "take me to the page of the lamp with the lowest price", "about_this_page": true, "orders": ["search for <words> River stone lamp"], "that_is_all": true}],
-  ["choose size medium", "Show me this lamp in medium size, please.", {"wish": "Show me this lamp in medium size", "about_this_page": true, "orders": ["choose size medium"], "that_is_all": true}]
+  ["choose size medium", "Show me this lamp in medium size, please.", {"wish": "Show me this lamp in medium size", "about_this_page": true, "orders": ["choose size medium"], "that_is_all": true}],
+  ["open the cheapest one", "Can you sort the lamps by price and open the page of the lowest-priced one?", {"wish": "sort the lamps by price and open the page of the lowest-priced one", "about_this_page": true, "orders": ["sort by price low to high", "open the <cheapest> one"], "that_is_all": true}],
+  ["search for lamps", "Can you show me some lamps? I need to find a new one for my house.", {"wish": "show me some lamps", "about_this_page": true, "orders": ["search for lamps"], "that_is_all": true}],
+  ["previous page", "I need to go back to page 2, I don't need to keep looking at page 3.", {"wish": "go back to page 2", "about_this_page": true, "orders": ["go back to the results"], "that_is_all": true}],
+  ["filter by Maple Leaf", "There are too many brands here; I only want to see Maple Leaf lamps now.", {"wish": "see Maple Leaf lamps", "about_this_page": true, "orders": ["search for Maple Leaf"], "that_is_all": true}],
+  ["make the quantity 3", "I need three of these lamps, so make sure the quantity is 3.", null]
  ],
  "article": [
   ["who wrote this article", "Who wrote 'River Levels Hit Record High'? I need the byline.", {"wish": "find the author of River Levels Hit Record High", "that_is_all": true}],
@@ -150,6 +156,7 @@
   ["open messages", "Is there a new DM? I swear I saw a little envelope icon somewhere.", {"wish": "Is there a new DM?", "about_this_page": true, "orders": ["go to Profile"]}],
   ["load more posts", "Hey, can you scroll further down these posts? I'm at the very end and want to see the older ones.", {"wish": "scroll down", "about_this_page": true, "orders": ["scroll down"], "that_is_all": true}],
   ["follow Birch Slowman", "Can you subscribe to posts from Birch Slowman please?", null],
-  ["open notifications", "Did anyone like my last post? Could you pull up the notifications tab for me?", {"wish": "Did anyone like my last post? Could you pull up the notifications tab for me?", "about_this_page": true, "orders": ["press Notifications", "press Like"], "that_is_all": true}]
+  ["open notifications", "Did anyone like my last post? Could you pull up the notifications tab for me?", {"wish": "Did anyone like my last post? Could you pull up the notifications tab for me?", "about_this_page": true, "orders": ["press Notifications", "press Like"], "that_is_all": true}],
+  ["open notifications", "Show me the notifications on my account, please.", {"wish": "Show me the notifications on my account", "about_this_page": true, "orders": ["go to Profile"], "that_is_all": true}]
  ]
 }
