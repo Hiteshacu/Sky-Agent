@@ -1,0 +1,103 @@
+"""Only the user's words reach the recogniser, not what is left of the PC's own sound."""
+
+from __future__ import annotations
+
+import unittest
+from array import array
+
+import numpy as np
+
+import tests  # noqa: F401
+from skyagent import voice, whose
+from skyagent.voice import BLOCK
+
+RATE = whose.RATE
+
+
+def talk(seconds: float, seed: int, loud: float) -> np.ndarray:
+    """Something like speech: many bands of noise, and each gets louder and quieter by itself, several times a second."""
+    chance = np.random.default_rng(seed)
+    n = int(seconds * RATE)
+    tones, whole = np.fft.rfftfreq(n, 1 / RATE), np.zeros(n)
+    for low, high in zip(whose.BANDS[::3], whose.BANDS[3::3], strict=False):
+        noise = np.fft.rfft(chance.standard_normal(n))
+        noise[(tones < low) | (tones >= high)] = 0
+        ups = np.interp(np.arange(n), np.arange(0, n + 1600, 1600), 10 ** chance.uniform(-1.5, 0, n // 1600 + (2 if n % 1600 else 1)))
+        whole += np.fft.irfft(noise, n) * ups
+    return whole * loud / np.sqrt((whole**2).mean())
+
+
+def blocks(sound: np.ndarray) -> list[array[int]]:
+    whole = np.clip(sound, -32768, 32767).astype(np.int16)
+    return [array("h", whole[i : i + BLOCK].tobytes()) for i in range(0, len(whole) // BLOCK * BLOCK, BLOCK)]
+
+
+def pieces(sound: np.ndarray) -> list[np.ndarray]:
+    return [sound[i : i + BLOCK] for i in range(0, len(sound) // BLOCK * BLOCK, BLOCK)]
+
+
+def rms(what: list[array[int]], start: float = 0, end: float = 99) -> float:
+    whole = np.concatenate([np.frombuffer(one, np.int16) for one in what]).astype(float)[int(start * RATE) : int(end * RATE)]
+    return float(np.sqrt((whole**2).mean()))
+
+
+class Whose(unittest.TestCase):
+    def test_what_is_left_of_the_pc_is_made_silent(self) -> None:
+        for seed in range(4):
+            out = talk(2, seed, 0.2)
+            left = np.concatenate([np.zeros(500), out])[: len(out)] * 32768 * 0.01
+            left = np.convolve(left, [0.6, 0.3, 0, 0.1])[: len(out)]  # it does not sound quite the same any more
+            self.assertLess(rms(whose.only_the_user(blocks(left), pieces(out))), 0.2 * rms(blocks(left)), str(seed))
+
+    def test_the_user_is_never_touched(self) -> None:
+        """Also not while the PC talks as loud, and a little of it is left."""
+        for seed in range(6):
+            out, user = talk(2, seed, 0.2), talk(2, 100 + seed, 1500)
+            heard = blocks(user + np.concatenate([np.zeros(500), out])[: len(out)] * 32768 * 0.01)
+            self.assertEqual(whose.only_the_user(heard, pieces(out)), heard, str(seed))
+
+    def test_the_words_of_the_pc_behind_a_command_go_and_the_command_stays(self) -> None:
+        for seed in range(4):
+            out, user = talk(3, seed, 0.2), talk(3, 50 + seed, 1500)
+            user[int(1.5 * RATE) :] = 0
+            heard = blocks(user + np.concatenate([np.zeros(500), out])[: len(out)] * 32768 * 0.01)
+            got = whose.only_the_user(heard, pieces(out))
+            self.assertAlmostEqual(rms(got, 0, 1.3) / rms(heard, 0, 1.3), 1, delta=0.02)
+            self.assertLess(rms(got, 2, 3), 0.2 * rms(heard, 2, 3), str(seed))
+
+    def test_a_pc_that_plays_the_users_own_voice_back(self) -> None:
+        """"Listen to this device", or a call that comes back: it is the user, though the two sound the same."""
+        user = talk(2, 1, 1500)
+        for late in (800, 1600):
+            back = np.concatenate([np.zeros(late), user])[: len(user)] / 32768
+            self.assertEqual(whose.only_the_user(blocks(user), pieces(back)), blocks(user), str(late))
+
+    def test_nothing_plays(self) -> None:
+        heard = blocks(talk(1, 3, 1000))
+        self.assertEqual(whose.only_the_user(heard, [None] * len(heard)), heard)
+        self.assertEqual(whose.only_the_user(heard, [np.zeros(BLOCK)] * len(heard)), heard)
+
+
+class InTheListener(unittest.TestCase):
+    def hear(self, mic: np.ndarray, out: np.ndarray, know: bool = True) -> list[array[int]]:
+        cutter, got = voice.Segmenter(lambda block: max(block) > 60), []
+        for block, piece in zip(blocks(mic), pieces(out), strict=True):
+            took = cutter.feed(block, 0.0, False, piece if know else None)
+            got += [took] if took is not None else []
+        return got
+
+    def test_a_sentence_of_the_pc_is_no_sentence(self) -> None:
+        out = np.concatenate([np.zeros(RATE), talk(2, 5, 0.2), np.zeros(RATE)])
+        left = np.concatenate([np.zeros(300), out])[: len(out)] * 32768 * 0.03
+        self.assertEqual(len(self.hear(left, out, know=False)), 1)
+        self.assertEqual(self.hear(left, out), [])
+
+    def test_a_command_is_heard_as_before(self) -> None:
+        out = talk(4, 6, 0.2)
+        mic = np.concatenate([np.zeros(RATE), talk(1, 7, 2000), np.zeros(2 * RATE)])
+        self.assertEqual(self.hear(mic, out), self.hear(mic, out, know=False))
+        self.assertEqual(len(self.hear(mic, out)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

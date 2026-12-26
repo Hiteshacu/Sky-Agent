@@ -154,7 +154,7 @@ class ListeningTests(unittest.TestCase):
 
         real = voice.Segmenter.feed
 
-        def feed(segmenter: voice.Segmenter, block: array[int], out: float = 0.0, itself: bool = False) -> Any:
+        def feed(segmenter: voice.Segmenter, block: array[int], out: float = 0.0, itself: bool = False, played: Any = None) -> Any:
             nonlocal used
             used += 1
             return real(segmenter, block)

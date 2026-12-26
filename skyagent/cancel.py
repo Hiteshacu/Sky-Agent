@@ -294,6 +294,7 @@ class Cleaner:
         self._sure: deque[tuple[Any, Any, int]] = deque(maxlen=3)  # what was learnt until half a second, a second and one and a half ago
         self._off: deque[float] = deque(maxlen=40)
         self._still = 0
+        self.far: Any = None  # what was played during the last block
 
     def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
         """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
@@ -314,7 +315,7 @@ class Cleaner:
             self._line_up(np.frombuffer(near, np.int16) / 32768)
         else:
             self._watch()
-        far = tape.take(len(near), self.canceller.apart)
+        far = self.far = tape.take(len(near), self.canceller.apart)
         self._still = 0 if far.any() else self._still + 1
         tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
         loud = float(np.sqrt(np.mean(tens**2)))
