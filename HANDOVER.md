@@ -733,8 +733,8 @@ New in `practice/real_sound.py`: `--room` (the PC's sound comes back as from a r
 
 | Measured | Before | Now |
 |---|---|---|
-| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 2 of 32 | **0 of 32**, half of them with a room (`18c8175`) |
-| **Real Windows**, commands while the PC talks | 63 of 64, without a room | 62 of 64, half of them with a room (`18c8175`); while nobody spoke 1 piece in 4 runs. The runs of `d11b8ab`, with the change of the verbs, were still going on when this was written |
+| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 2 of 32 | **1 of 88** (`6685ba0` 0 of 24, `18c8175` 0 of 32, `d11b8ab` 1 of 32: "The first bullet") |
+| **Real Windows**, commands while the PC talks | 63 of 64, without a room | 62 of 64 (`18c8175`) and 61 of 64 (`d11b8ab`), half of them with a room. The three misses of `d11b8ab` were heard as "Next sound", "Open my Downloads folders", "Open my down loads folder". While nobody spoke: 1 piece in the first four runs, none in the second four |
 | Simulation, rooms, nobody speaks, the microphone shifts in each start: starts with words heard | 61 of 176 | **14 of 176** |
 | Simulation, the very first second, only the PC speaks: words heard | 10 of 54 | **0 of 54** |
 | Simulation, the user speaks in the very first second, as loud as the PC / half as loud | 103 / 68 of 144 | 105 / 63 of 144 |
@@ -743,7 +743,7 @@ New in `practice/real_sound.py`: `--room` (the PC's sound comes back as from a r
 | 401 stored sentences of the user silenced by mistake / 132 of the PC silenced | – / 48 | 0 / 106 |
 | 103 ordinary sentences of `spoken*.txt`, near and in a room, without the PC's sound | 76 right, 7 wrong | the same |
 
-**Still weak:** about one start in twelve in a room with a shift still gives words. A user half as loud as the PC in the very first second is heard in less than half of the cases: Sky does not know the room yet. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
+**Still weak:** about one start in twelve in a room with a shift still gives words. The one on real Windows was in the first second of listening: the filter had only halved the PC's sound there, and that stretch was too little like what was played (0.7) for both rules. A lower bar would silence users. A user half as loud as the PC in the very first second is heard in less than half of the cases: Sky does not know the room yet. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
 
 ### Safety of the loop
 
