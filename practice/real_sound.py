@@ -222,6 +222,8 @@ def main() -> int:
     levels: list[tuple[float, float, float]] = []
     clean = cancel.Cleaner.block
     queue: list[np.ndarray] = []
+    course: list[tuple[float, float, bool, bool, bool]] = []
+    silenced: list[tuple[float, float, Any]] = []  # sentences that were taken for the PC's
     state = {"user": 0.0, "blocks": 0, "ears": []}
     walls = Room() if "--room" in sys.argv else None
 
@@ -238,9 +240,20 @@ def main() -> int:
         if got and user is None:
             levels.append((rms(near), rms(got[0]), time.perf_counter() - t))
         state["cleaner"] = self
+        course.append((rms(near), rms(got[0]) if got else -1.0, user is not None, gain["want"] < 1, bool(self.mended)))
         return got
 
     cancel.Cleaner.block = block  # type: ignore[method-assign]
+    end = voice.Segmenter.finish
+
+    def finish(self: voice.Segmenter) -> array | None:
+        whole, voiced = voice._joined(self._blocks), self._voiced
+        got = end(self)
+        if voiced * voice.BLOCK_SECONDS >= voice.MIN_SPEECH and got is None:
+            silenced.append((len(course) * voice.BLOCK_SECONDS, len(whole) / voice.SAMPLE_RATE, hearing.readings(whole)[:1]))
+        return got
+
+    voice.Segmenter.finish = finish  # type: ignore[method-assign]
     pieces: list[tuple[float, float, np.ndarray]] = []
     blocks: list[tuple[float, float, np.ndarray]] = []
     put, take = cancel.Tape.put, clean
@@ -306,6 +319,12 @@ def main() -> int:
     after = [20 * np.log10(np.median([a for a, _, _ in levels[i : i + 20]]) / (np.median([b for _, b, _ in levels[i : i + 20]]) + 1e-9)) for i in range(first, min(first + 200, len(levels)), 20)]
     print("dB less in each of the first seconds after that:", " ".join(f"{x:.0f}" for x in after))
     print("heard before anybody spoke:", early, "; the voice was lowered", sum(lowered), "times")
+    print("taken for the PC's own voice (second, length, words):", [(round(a, 1), round(b, 1), c) for a, b, c in silenced])
+    print("second by second: before/after, u: the user speaks, l: made low, m: cleaned once more")
+    for i in range(0, len(course) - 19, 20):
+        part = course[i : i + 20]
+        print(f"{i // 20}:{np.median([a for a, *_ in part]):.0f}/{np.median([b for _, b, *_ in part]):.0f}" + "".join(c for c, k in zip("ulm", (2, 3, 4), strict=True) if any(one[k] for one in part)), end=" ")
+    print()
     del levels[first:], pieces[count * 5 :], blocks[count:]
     timing(pieces, blocks)
     if not levels:

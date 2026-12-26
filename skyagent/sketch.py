@@ -512,7 +512,7 @@ class Sketching(_Base):
             return RunResult("The task AI planned no drawing that I can use.", False, steps)
         self._expected = now.window.hwnd
         self._ensure_target()
-        now = self._observe()
+        now, _ = self._until(lambda o: _button(o, _PENS), control, 4)  # a browser tells what is on a page only a few seconds after it is asked for the first time
         space = None
         if old:
             frame = old.frame

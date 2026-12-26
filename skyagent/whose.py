@@ -22,7 +22,8 @@ SHORT = 10  # looks: nothing shorter is taken out
 MARGIN = 8  # looks beside the user's voice that are left as they are: a word may begin or end softly
 LATEST = 12  # looks that the PC's sound may come later than expected: room and reader
 ROOMS = 0.0, 0.15, 0.3, 0.5, 0.8  # seconds until the walls have swallowed a sound (60 dB): a cable, a small room, a big one
-WHOLE = 0.3, 0.5  # what is left of a sentence together: so much as it is like the PC, less so much of how loud it still is; above this it is the PC. Measured: 184 sentences of users up to 0.46, 4 of 5 of the PC's above it
+WHOLE = 0.3, 0.5, 0.65  # what is left of a sentence together: so much as it is like the PC, less so much of how loud it still is; above the second it is the PC, a short one above the third
+WORD = 60  # looks: what is shorter is short: "stop". It is like anything sooner, by chance. Measured with 401 sentences of users: up to 0.64, and longer ones up to 0.46
 THERE = 0.003  # what is weaker than this part of the loudest does not count then: a pause, a fan
 CHANGES = 50.0  # less up and down than this in both is only hiss
 FLOOR = 30.0  # what is quieter than this counts as silence
@@ -128,7 +129,7 @@ def _is_pc(np: Any, heard: Any, out: Any, raw: Any) -> Any:
                 two = two - two.mean(0)
                 best = max(best, float((one * two).sum() / np.sqrt((one**2).sum() * (two**2).sum() + 1e-9)))
         still = 0.0 if before is None else float(np.sqrt(power[there].sum() / (before[there].sum() + FLOOR)))
-        if best - WHOLE[0] * still > WHOLE[1]:
+        if best - WHOLE[0] * still > WHOLE[1 if there.sum() >= WORD else 2]:
             pc[:] = True
     return pc
 

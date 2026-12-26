@@ -70,6 +70,7 @@ class Board:
 def drawing(board, rows, place="here"):
     a = sketch.Sketching()
     a._observe, a._ensure_target = board.seen, lambda: None
+    a._until = lambda test, _control, seconds: next(((o, found) for _ in range(int(seconds * 4)) if (found := test(o := board.seen()))), (board.seen(), None))
     a.settings = None
     a.host = type("H", (), {"status": lambda *_: None, "point": lambda *_: None, "target_window": lambda _: 7})()
     a._task_brain = lambda: type("M", (), {"title": "AI", "online": False, "decide": lambda *_, **__: {"looks": "", "parts": rows}})()
@@ -148,6 +149,13 @@ class Drawings(unittest.TestCase):
         result, _ = drawing(board, HOUSE)
         self.assertTrue(result.success, result.summary)
         self.assertEqual(board.strokes, 5)
+
+    def test_a_page_whose_buttons_come_later(self):
+        """Edge gave only its own buttons for a second or two after the page was there."""
+        board, asked, seen = Board(), [], Board.seen
+        board.seen = lambda *_: asked.append(1) or (o := seen(board)) and (setattr(o, "elements", o.elements if len(asked) > 5 else []) or o)
+        result, _ = drawing(board, HOUSE)
+        self.assertTrue(result.success, result.summary)
 
     def test_no_ink_at_all(self):
         result, agent = drawing(Board(names=("Select", "Red")), HOUSE)
