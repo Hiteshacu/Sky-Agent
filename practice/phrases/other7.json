@@ -1,0 +1,254 @@
+{
+ "player": {
+  "search for lemon rice on YouTube": [
+   "I need to find videos about lemon rice, can you search for that?",
+   "Hey, I'm looking for lemon rice recipes, maybe some cooking videos?"
+  ],
+  "play the video called how to make lemon rice": [
+   "Play the video titled How to Make Lemon Rice, please.",
+   "Can you start that one that says 'How to make lemon rice' in the title?"
+  ],
+  "skip": [
+   "Skip the ad right now, it's blocking the video.",
+   "Get rid of this ad, I don't want to watch it before my video."
+  ],
+  "go forward 30 seconds": [
+   "Move the video forward by 30 seconds, thanks.",
+   "I need to jump ahead 30 seconds into the video, can you do that?"
+  ],
+  "go back 10 seconds": [
+   "Can you replay the last ten seconds of this video?",
+   "I need to go back ten seconds and watch that part again."
+  ],
+  "go to 2 minutes 30 seconds": [
+   "Could you jump to 2 minutes and 30 seconds in the video?",
+   "Please start the video from minute two thirty for me."
+  ],
+  "go to the middle of the video": [
+   "Take me to the middle of the video, halfway through.",
+   "Can you skip to the halfway point? I want to watch the middle now."
+  ],
+  "start it from the beginning": [
+   "Let's see the whole video from the beginning, starting over.",
+   "Could you restart this video from the beginning, please?"
+  ],
+  "turn on subtitles": [
+   "Can you get the transcript for this video? I need to read what they're saying.",
+   "Show me the spoken words from the video please, I can't listen right now."
+  ],
+  "turn off the captions": [
+   "Turn off the subtitles on this video, I don't need them anymore.",
+   "Could you hide the captions? I can understand the audio just fine."
+  ],
+  "play at 1.5 speed": [
+   "Make this video play at 1.5x speed, I need to get through it faster.",
+   "Set the playback rate to one point five times normal, please."
+  ],
+  "make it faster": [
+   "The speaker is going too slow, can you speed up the video a bit?",
+   "Please make it run a little faster - they're talking way too slowly."
+  ],
+  "normal speed": [
+   "Hey, can you put the video speed back to normal? It's too fast now.",
+   "I changed the playback speed earlier, but I need it at the usual rate again."
+  ],
+  "make it full screen": [
+   "Could you make the video go full screen? It's stuck in that tiny window.",
+   "I want the video to take up the whole page, not just a small section."
+  ],
+  "small screen again": [
+   "Please shrink the video back down so I can see the webpage around it.",
+   "I need to get back to the normal view where the video isn't filling the entire screen."
+  ],
+  "change the quality to 1080p": [
+   "This video looks really pixelated. Can you switch it to 1080p quality?",
+   "The picture is all blurry. I need you to set the resolution to 1080p for this video."
+  ],
+  "like this video": [
+   "That was a great video, I'm hitting that like button now.",
+   "Oh yeah, this one deserves a thumbs up from me."
+  ],
+  "subscribe to this channel": [
+   "I want to subscribe to this channel, it's really good.",
+   "Can you subscribe me to this creator's channel? I’m enjoying their stuff."
+  ],
+  "save this video to watch later": [
+   "I can't watch this right now, but I'll save it with watch later.",
+   "Add this to my watch later list, I’m busy at the moment."
+  ],
+  "show the description": [
+   "Show me the description under this video, please.",
+   "What did the creator write about this? I want to read the description."
+  ],
+  "scroll to the comments": [
+   "Can you scroll down and show me the comments section under this video?",
+   "I need to see what other people wrote in the reply area below the clip."
+  ],
+  "next video": [
+   "Please play the next video that comes after this one.",
+   "Could you jump to the video that follows this one in the playlist?"
+  ],
+  "go to the home page": [
+   "Take me back to the main homepage of the video website.",
+   "I want to go to the very first page where all the videos are listed."
+  ],
+  "open my subscriptions": [
+   "Show me the page that lists all the channels I'm subscribed to.",
+   "Can you pull up my subscriptions so I can see the channels I follow?"
+  ],
+  "search chess": [
+   "Hey, can you pull up some chess videos for me?",
+   "I'm looking for tutorials on chess strategies, maybe something from a grandmaster?"
+  ],
+  "sort by view count": [
+   "Sort these results by the number of views, please—top ones first.",
+   "Could you rearrange the search results so the most-watched videos are at the top?"
+  ]
+ },
+ "shop": {
+  "reject the cookies": [
+   "I'm not allowing cookies, so please stop asking me about them.",
+   "No thanks, I don't want to use cookies on this site."
+  ],
+  "close this pop up": [
+   "I'm not interested in your 10% discount, just close that window.",
+   "Please remove that pop-up, I don't want to sign up for your newsletter."
+  ],
+  "search for lamps": [
+   "Can you show me all the lamps you have available?",
+   "I need to find some lamps on this website, can you help me browse?"
+  ],
+  "next page": [
+   "Can you take me to the next page of products?",
+   "I want to see what's on the second page, not the first one."
+  ],
+  "previous page": [
+   "I need to go back to page two, please.",
+   "Can you take me to the previous page?"
+  ],
+  "sort by price low to high": [
+   "Show me the cheapest lamps at the top.",
+   "I want the lowest-priced lamps to appear first."
+  ],
+  "which one is the cheapest": [
+   "Which lamp is the least expensive?",
+   "Tell me the one with the lowest cost, please."
+  ],
+  "filter by Maple Leaf": [
+   "There are too many brands; can you filter for Maple Leaf only?",
+   "I only want to see lamps from the Maple Leaf brand."
+  ],
+  "sort by customer rating": [
+   "Can you show me the top-rated lamps first?",
+   "I want to see which lamps buyers love the most, at the very top."
+  ],
+  "show only four stars and up": [
+   "Only show me lamps with four stars or higher.",
+   "I need a list of lamps that have at least four stars out of five."
+  ],
+  "open the cheapest one": [
+   "Which lamp on this list is the cheapest?",
+   "Can you take me to the page of the lamp with the lowest price?"
+  ],
+  "choose size medium": [
+   "I want to see the size M version of this lamp.",
+   "Show me this lamp in medium size, please."
+  ],
+  "select the blue colour": [
+   "Can you show me the blue one from the options?",
+   "I need the lamp in blue, not the white or black version."
+  ],
+  "make the quantity 3": [
+   "I'd like to purchase three of those lamps, please set the quantity to 3.",
+   "Could you add three pieces of this lamp to my cart?"
+  ],
+  "add this to my wishlist": [
+   "Don't add it to my order, just put it on my wishlist for later.",
+   "I'm not buying it now, but can you save it to my wishlist?"
+  ],
+  "read the reviews": [
+   "What have other customers said about this lamp? Show me the buyer reviews.",
+   "Please read out the comments from people who bought this lamp before."
+  ],
+  "go to the cart": [
+   "Hey, can you open my cart? I need to check what I've added.",
+   "I just want to see what's in the shopping cart right now."
+  ],
+  "take me to the contact page": [
+   "What's the shop's contact page? I need to figure out how to get there.",
+   "Can you pull up their 'Contact Us' page? I need the address or directions."
+  ],
+  "show my orders": [
+   "Show me my past orders from this store, please.",
+   "I want to see the list of things I've already bought here."
+  ]
+ },
+ "feed": {
+  "follow Birch Slowman": [
+   "Hey, I'd like to follow Birch Slowman's account now please.",
+   "Could you add Birch Slowman to my following list?"
+  ],
+  "like the Goat School post": [
+   "Go ahead and like the latest post from Goat School for me.",
+   "I want to give a like to Goat School's most recent post."
+  ],
+  "save the first post": [
+   "Please save that first post so I can check it out later.",
+   "Can you bookmark the first post in my feed? I'll read it later."
+  ],
+  "see more": [
+   "Read the full text of that post that got cut off, please.",
+   "I need to see the whole thing – the post that only shows part of the text."
+  ],
+  "load more posts": [
+   "Ugh, I've scrolled all the way down. Can you load more of the old posts please?",
+   "I need to see what's below this. Maybe there's more stuff from last week?"
+  ],
+  "open notifications": [
+   "Hey, show me the notifications on my account. I want to know what's been happening.",
+   "Can you pull up the news feed? I'm curious about the updates to my profile."
+  ],
+  "go to my profile": [
+   "Open up my profile page, please. I need to check what others see.",
+   "Let me see my own profile so I can make sure everything looks right."
+  ],
+  "open messages": [
+   "Did anyone send me a private message? I want to check if there's anything new.",
+   "Can you see whether there are messages waiting for me in my inbox?"
+  ],
+  "which post has the most likes": [
+   "Hey, can you tell me which post got the most likes today?",
+   "I need the post with the highest like count, just give me the number please."
+  ],
+  "copy the link of this page": [
+   "What's the web address of this page? I need to paste it somewhere.",
+   "Can you grab the URL for me so I can copy it over?"
+  ]
+ },
+ "article": {
+  "who wrote this article": [
+   "Who wrote this article? Can you tell me the author's name?",
+   "I need the writer's name for the byline credit"
+  ],
+  "when was this published": [
+   "What day did this news piece come out? I need the publication date.",
+   "When was this article published? Give me the day, please"
+  ],
+  "how much does the repair cost on this page": [
+   "How much did they spend to fix that bridge? I want the repair cost.",
+   "What's the price tag on those bridge repairs? Can you pull that up?"
+  ],
+  "what is this article about": [
+   "Can you give me the short version of this article? Just the key points.",
+   "Tell me in a sentence or two what this article is about"
+  ],
+  "read the comments": [
+   "Can you pull up the comments section under the article? I want to see what people are saying.",
+   "I need to read the comments that are below the article about the bridge. Just scroll down and show me them."
+  ],
+  "does this article say who built the new bridge": [
+   "Does this article mention who built the new bridge? I'm trying to find out.",
+   "Read through the part about the bridge and tell me if it says anything about who constructed the new one."
+  ]
+ }
+}

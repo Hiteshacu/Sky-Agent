@@ -76,6 +76,18 @@ class ReadAsMeant(unittest.TestCase):
         self.assertFalse(meant.Meant._was_said("save this video", "good stuff, I want all their videos"))
         self.assertTrue(meant.Meant._was_said("save this video", "keep it for tonight"))
 
+    def test_a_fact_is_read_and_not_looked_for_by_pressing(self) -> None:
+        for text, right in (("What day did this news piece come out?", True), ("What's the price tag on those bridge repairs?", True), ("who wrote this", True), ("is there anything new", False), ("what's new in my inbox", False)):
+            self.assertEqual(right, bool(meant._A_FACT.search(text)), text)
+        self.assertTrue(meant._MINE.search("how many people messaged me"))
+        self.assertFalse(meant._MINE.search("tell me when it was published"))
+        said = meant.Meant._was_said
+        self.assertFalse(said("search for River stone lamp", "take me to the page of the lamp with the lowest price"))
+        self.assertTrue(said("search for lamp", "I'm after some lamps"))
+        self.assertFalse(said("start again from the beginning", "I need to go back ten seconds and watch that part again."))
+        self.assertTrue(said("start again from the beginning", "play it again"))
+        self.assertFalse(said("go to 0:00", "I want to go to the very first page where all the videos are listed"))
+
     def test_posts_from_somebody(self) -> None:
         for text in ("follow updates from Birch Slowman", "subscribe to posts from Birch Slowman", "follow Birch Slowman"):
             order = onsite.read(text)

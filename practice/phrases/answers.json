@@ -42,7 +42,9 @@
   ["open my subscriptions", "Let me see my subscriptions page – I want to check what channels I follow.", {"wish": "Let me see my subscriptions page – I want to check what channels I follow.", "about_this_page": true, "orders": ["open the second one"], "that_is_all": true}],
   ["sort by view count", "Can you sort these by how popular they are?", {"wish": "sort the results by popularity", "about_this_page": true, "orders": ["sort by rating"], "that_is_all": true}],
   ["go to the home page", "Take me back to the main page of the video site, where everything starts.", null],
-  ["subscribe to this channel", "I want to subscribe to this channel, can you do it for me?", null]
+  ["subscribe to this channel", "I want to subscribe to this channel, can you do it for me?", null],
+  ["go back 10 seconds", "I need to go back ten seconds and watch that part again.", {"wish": "go back ten seconds and watch that part again", "about_this_page": true, "orders": ["go back 10 seconds", "start again from the beginning"], "that_is_all": true}],
+  ["go to the home page", "I want to go to the very first page where all the videos are listed.", {"wish": "go to the very first page where all the videos are listed", "about_this_page": true, "orders": ["go to 0:00"], "that_is_all": true}]
  ],
  "shop": [
   ["which one is the cheapest", "Without opening a single product, tell me the one with the lowest price out of all these.", {"wish": "the one with the lowest price out of all these", "about_this_page": true, "orders": ["search for <₹199>"], "that_is_all": true}],
@@ -96,7 +98,10 @@
   ["select the blue colour", "I'll take the lamp in blue, please.", null],
   ["open the cheapest one", "I need to see the details of the cheapest lamp on this list.", {"wish": "see the details of the cheapest lamp on this list", "about_this_page": true, "orders": ["search for cheapest lamp"], "that_is_all": true}],
   ["select the blue colour", "So you got it in blue, right?", null],
-  ["add this to my wishlist", "I don't want to buy it today, just hold it in my wishlist.", null]
+  ["add this to my wishlist", "I don't want to buy it today, just hold it in my wishlist.", null],
+  ["which one is the cheapest", "Tell me the one with the lowest cost, please.", {"wish": "the one with the lowest cost", "about_this_page": true, "orders": ["search for <words>", "open the cheapest one"], "that_is_all": true}],
+  ["open the cheapest one", "Can you take me to the page of the lamp with the lowest price?", {"wish": "take me to the page of the lamp with the lowest price", "about_this_page": true, "orders": ["search for <words> River stone lamp"], "that_is_all": true}],
+  ["choose size medium", "Show me this lamp in medium size, please.", {"wish": "Show me this lamp in medium size", "about_this_page": true, "orders": ["choose size medium"], "that_is_all": true}]
  ],
  "article": [
   ["who wrote this article", "Who wrote 'River Levels Hit Record High'? I need the byline.", {"wish": "find the author of River Levels Hit Record High", "that_is_all": true}],
@@ -115,7 +120,9 @@
   ["how much does the repair cost on this page", "Can you find the repair cost for the bridge project mentioned here?", null],
   ["when was this published", "I'm looking for the article's release date", null],
   ["read the comments", "I need to scroll down and read all the replies below the news story.", {"wish": "scroll down and read all the replies below the news story", "about_this_page": true, "orders": ["scroll down"], "that_is_all": true}],
-  ["does this article say who built the new bridge", "I'm looking at this piece about the bridge—tell me if it says anything about the construction company or who built it.", {"wish": "tell me if it says anything about the construction company or who built it", "about_this_page": true, "orders": ["show the comments"], "that_is_all": true}]
+  ["does this article say who built the new bridge", "I'm looking at this piece about the bridge—tell me if it says anything about the construction company or who built it.", {"wish": "tell me if it says anything about the construction company or who built it", "about_this_page": true, "orders": ["show the comments"], "that_is_all": true}],
+  ["when was this published", "What day did this news piece come out? I need the publication date.", {"wish": "What day did this news piece come out? I need the publication date.", "about_this_page": true, "orders": ["press Messages"], "that_is_all": true}],
+  ["how much does the repair cost on this page", "What's the price tag on those bridge repairs? Can you pull that up?", {"wish": "What's the price tag on those bridge repairs? Can you pull that up?", "about_this_page": true, "orders": ["search for 2.4 million"], "that_is_all": true}]
  ],
  "feed": [
   ["save the first post", "Keep the very first post here somewhere so I can come back to it.", {"wish": "save the first post", "about_this_page": true, "orders": ["save this"], "that_is_all": true}],

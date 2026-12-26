@@ -51,7 +51,7 @@ _EVERYDAY: tuple[tuple[str, str], ...] = (
     (r"subscriptions?|(?:am|['’]m) subscribed to|subscribed channels|channels (?:that )?i follow", r"(?:my )?(?:subscriptions|following)"),
     (r"(?:my|past|previous|earlier|old) (?:orders|purchases)|what i (?:ordered|bought)", r"(?:my |your )?(?:orders|purchases|order history)"),
     (r"contact|phone number|get in touch|reach (?:them|the (?:shop|store|people|team|company))|customer (?:service|support)", r"contact(?: us| page)?|customer (?:service|support)"),
-    (r"(?:main|home|front|start|landing) ?page", "go to the home page"),
+    (r"(?:main|home|front|start|landing|very first) ?page|page (?:where|with) all the (?:videos|products|posts|things)[\w ]*", "go to the home page"),
     (r"repl(?:y|ies)|comments?|reviews?|what (?:other |the )?(?:people|others|buyers|readers|viewers|customers) (?:say|said|think|wrote|have (?:said|written))", "read the comments"),
     (r"(?:to|please|you|just) subscribe to (?:this|the|their|his|her)(?: \w+)? channel", "subscribe to this channel"),
     (r"(?:open|see|show|go to|take me to|details?|page)\b[^.;?]*(?:cheapest|(?:costs?|priced) (?:the )?(?:least|lowest)|lowest[- ]priced?)", "open the cheapest one"),
@@ -66,6 +66,8 @@ _EVERYDAY: tuple[tuple[str, str], ...] = (
 )
 _SOME_THING = re.compile(r"\b(?:(?:i['’]?m |we['’]re )?(?:after|looking for|in the market for)|show me|find(?: me)?|i (?:need|want)(?: to see)?|do (?:they|you|we) (?:have|sell)|section [\w ]{0,20}for|got) (?:some |any )(?P<q>[a-z][\w-]+(?: (?!on|in|at|from|here|please|for|with|that|which|and|to|you|can|now)[a-z][\w-]+)?)", re.IGNORECASE)
 _ABOUT_SOMETHING = re.compile(r"\b(?:something|anything|videos?|posts?|articles?|films?|clips?|stuff) (?:with|about|on) (?P<q>(?!the\b|it\b|this\b|that\b|my\b|here\b)[a-z][\w-]+(?: (?!maybe\b|perhaps\b|please\b|on\b|in\b|for\b|if\b|or\b)[\w-]+)?)", re.IGNORECASE)
+_A_FACT = re.compile(r"\b(?:what (?:day|date|time|year|month)|(?:what|how much)(?:['’]s| is| was| does| did| do)\b[^.?!]*\b(?:price|cost|costs|fee|bill|total)|when (?:did|was|is|were|does|will)|who (?:wrote|built|made|is|was|are|were)|how (?:much|many|long|old|far|big|tall))\b", re.IGNORECASE)  # to be read somewhere, and nothing to press
+_MINE = re.compile(r"\bmy\b|(?<!tell )(?<!give )(?<!show )(?<!let )\bme\b", re.IGNORECASE)
 _DEAR = re.compile(r"\b(?:dearest|most (?:expensive|costly|dear)|priciest|costliest|(?:highest|biggest|high) price\w*|high(?:est)? to low(?:est)?|expensive (?:ones )?first|costs? (?:the )?most)\b", re.IGNORECASE)
 _CHEAP = re.compile(r"\b(?:cheap\w*|least expensive|(?:lowest|low) price\w*|low(?:est)? to high(?:est)?|costs? (?:the )?least|less money|budget|affordable)\b", re.IGNORECASE)
 _COLOURS = r"black|white|blue|red|green|yellow|orange|purple|violet|pink|brown|gr[ae]y|silver|gold(?:en)?|beige|cream|navy|teal|turquoise|copper"
@@ -386,7 +388,8 @@ class Meant(onsite.OnSite):
             return ()
         given = answer.get("orders") or []
         self._told = bool(answer.get("about_this_page")), [str(x) for x in given[:6]] if isinstance(given, list) else []
-        asks = bool(_ASKS.search(text)) and not _A_REQUEST.match(text) and not _ASKED_TO_DO.search(text)
+        fact = bool(_A_FACT.search(text)) and not _MINE.search(text)
+        asks = bool(_ASKS.search(text)) and not _A_REQUEST.match(text) and (fact or not _ASKED_TO_DO.search(text))
         done = bool(answer.get("that_is_all")) or bool(given) and answer.get("about_this_page") is True and work_in(text) <= {"find", "tell"} and not _HANDS_ON.search(text) and not a_longer_task(text, [str(x) for x in given] if isinstance(given, list) else [""])
         if not answer.get("about_this_page") and isinstance(given, list) and (way := next((n for x in given if (n := re.sub(r"^press ", "", str(x)).strip()) and any(e.name.strip() == n and e.kind in ("link", "tab", "menuitem") for e in o.elements)), "")
                                                                                           or not given and re.search(r"\b(?:this|these|here|my)\b", text, re.IGNORECASE) and self._names_a_control(text, o)):  # fmt: skip
@@ -403,12 +406,17 @@ class Meant(onsite.OnSite):
         lines = [re.sub(r"[<>]", "", " ".join(str(x).split())).strip(" .") for x in given[:4]]
         if m := re.search(r"\b(\d{3,4}) ?p\b", onpage.in_figures(text), re.IGNORECASE):
             lines = [re.sub(r"^(set the quality to ).*", rf"\g<1>{m[1]}p", x, flags=re.IGNORECASE) for x in lines]  # their number, and not the one in my list
-        lines = [x for x in lines if x and "|" not in x and done]  # "a | b" is my own list and no choice
+        lines = [x for i, x in enumerate(lines) if not re.search(r"<\w+>", str(given[i]))]  # "search for <words>" is my own list, not filled in
+        lines = [x.split(" / ")[0] if " / " in x and onpage.read(x.split(" / ")[0]) else x for x in lines if x and "|" not in x and done]  # "a | b" is my own list and no choice
         plainly = lines
         lines = list(dict.fromkeys(self._in_their_words(x, text, o) for x in lines))
         nearer = bool(lines) and lines[0] not in plainly  # "like this" is now "like Goat School", as they said
         if not _COUNTS.search(text):
             lines = [re.sub(r"\bthe (?:first|second|third|last) one\b", "it", x, flags=re.IGNORECASE) if re.match(r"(?:add|save|put)\b", x, re.IGNORECASE) else x for x in lines]  # nobody counted: it is the one that is open
+        if len(lines) == 1 and re.match(r"press\b", lines[0], re.IGNORECASE) and fact and not {w[:5] for w in names.plain(lines[0]).split()[1:]} & {w[:5] for w in names.plain(text).split()}:
+            lines = [f"answer: {text}"]  # "What day did this come out?" - "press Messages"
+        if any(x.lower().startswith("answer") for x in lines) and re.search(r"\b(?:transcript|sub ?titles?|captions?)\b", text, re.IGNORECASE) and self._may_be_done("turn on subtitles"):
+            lines = ["turn on subtitles"]  # what is said in a video stands nowhere on the page before
         if lines and lines[0].lower().startswith("answer") and re.search(r"\bdescription\b", text, re.IGNORECASE) and self._may_be_done("show the description"):
             lines = ["show the description"]  # it is behind that, and cannot be read before
         picked = [x for x in lines if not re.match(r"(?:press|answer|search)\b", x, re.IGNORECASE)]
@@ -485,6 +493,8 @@ class Meant(onsite.OnSite):
         said = onpage.in_figures(text)
         if re.match(r"(?:open|which one is) the (?:cheapest|best rated|newest|most viewed)", line, re.IGNORECASE) and re.search(r"\b(?:(?:at|to|on) (?:the )?(?:very )?top|come first|(?:show|list|put)\w*(?: \w+){0,4} first|first in (?:the|this) list)\b", text, re.IGNORECASE):
             return "sort by " + ("price low to high" if "cheap" in line.lower() else "rating" if "best" in line.lower() else "newest" if "new" in line.lower() else "view count")
+        if re.match(r"open the (?:cheapest|best rated|newest)", line, re.IGNORECASE) and re.match(r"\W*(?:(?:please|just|now|and|so|hey)\W+)*(?:tell me|let me know|which|what)\b", text, re.IGNORECASE) and not re.search(r"\b(?:open|take me|go to|bring me|show me|click)\b", text, re.IGNORECASE):
+            return "which one is" + line[4:]  # to be told, and nothing is opened
         if re.match(r"sort\b.*\bprice", line, re.IGNORECASE) and bool(_DEAR.search(text)) != bool(_CHEAP.search(text)):
             return "sort by price high to low" if _DEAR.search(text) else "sort by price low to high"  # which end comes first is never left to the AI
         if re.fullmatch(r"scroll down", line, re.IGNORECASE) and (m := re.search(r"\b(comments|replies|reviews)\b", text, re.IGNORECASE)):
@@ -514,6 +524,8 @@ class Meant(onsite.OnSite):
     @staticmethod
     def _was_said(line: str, text: str) -> bool:
         """The AI may not add what others see, what costs money, a number or a place in a list, if nothing in the sentence speaks of it."""
+        if re.fullmatch(r"go to (?:0?0:)?0?0:00", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:begin\w*|start|zero|scratch|over|again)\b", text, re.IGNORECASE)) and not re.search(r"\bpage\b", text, re.IGNORECASE)
         if _COUNTED.search(line) and not _COUNTS.search(text):
             return False  # "the goat one" is not "the second post"
         if re.match(r"(?:go (?:back|forward|to)|set the (?:quality|quantity)|page|open page) .*\d", line, re.IGNORECASE) and not _numbers(line) - {"00", "0"} <= _numbers(text) | ({"15", "10"} if re.search(r"\b(?:bit|little|moment|missed|again|once more|repeat|catch|caught|hear|heard|too far|wait|what did)\b", text, re.IGNORECASE) else set()):
@@ -548,6 +560,8 @@ class Meant(onsite.OnSite):
         if re.search(r"\bthe (?:comments|reviews)$", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:comments?|reviews?|people|folks|others?|everyone|everybody|anyone|anybody|viewers?|readers?|buyers?|customers?|users?|they (?:say|think|said|wrote)|(?:below|under(?:neath)?) (?:it|this|the \w+)|wrote|writing|say\w*|think\w*|opinions?|feedback|reactions?)\b", re.sub(r"\b(?:it|this|that|article|page|story|piece|report|post) (?:says?|said|mentions?)(?: anything| something)?\b|\bsay (?:who|what|when|where|how|if|whether)\b", " ", text, flags=re.IGNORECASE), re.IGNORECASE))
         if re.match(r"(?:re)?start (?:it |this )?(?:again|over|from)", line, re.IGNORECASE):
+            if re.search(r"\b(?:seconds?|minutes?|a (?:bit|little|moment)|that (?:part|bit))\b", text, re.IGNORECASE):
+                return bool(re.search(r"\b(?:beginning|start|very top|scratch|over)\b", text, re.IGNORECASE))  # "back ten seconds and watch that part again" is no new start
             return bool(re.search(r"\b(?:begin\w*|start\w* (?:it |this |the \w+ )?(?:over|again|from)|restart|again|top|whole|scratch|first|over|once more)\b", text, re.IGNORECASE))
         if re.search(r"\bhome(?: page)?$", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:home(?:page)?|(?:main|front|start|landing|first) page|where (?:i|we) (?:first |just )?(?:started|began|opened|came from|were at first)|the (?:very )?(?:start|beginning))\b", text, re.IGNORECASE))
@@ -555,7 +569,7 @@ class Meant(onsite.OnSite):
             told_of = {w for w in names.plain(m[1]).split() if not re.fullmatch(r"cheapest|best|most|least|lowest|highest|newest|latest|longest|shortest|first|last|rated|viewed|one|the|here|page", w)}
             if told_of != set(names.plain(m[1]).split()) and re.search(r"\b(?:cheapest|most|best|least|lowest|highest|newest|longest|shortest)\b", m[1], re.IGNORECASE) and not re.search(r"\bsearch\b", text, re.IGNORECASE):
                 return False  # "the cheapest lamp" is found by comparing
-            return bool({w[:4] for w in told_of} & {w[:4] for w in names.plain(text).split()})  # "₹199" was only read on the page, and "cheapest" is nothing to search for
+            return 2 * len({w[:4] for w in told_of} & {w[:4] for w in names.plain(text).split()}) >= len({w[:4] for w in told_of}) > 0  # "₹199" was only read on the page, and "cheapest" is nothing to search for
         if re.fullmatch(r"(?:previous page|go back(?: to the results)?)", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:back|previous|before|last|return|earlier|again|was|too far|list|results)\b", text, re.IGNORECASE))
         if re.match(r"skip (?:the |this )?ad", line, re.IGNORECASE):
