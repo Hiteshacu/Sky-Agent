@@ -700,7 +700,8 @@ What the research said: a filter that compares *words* with what was played is k
 
 | Measured | Before this order | Now |
 |---|---|---|
-| **Real Windows** (`real_sound.py`, four runs) | 32 of 32 and 30 of 32; pieces heard while nobody spoke in 2 of 4 runs | runs of `7971410` not finished when this was written |
+| **Real Windows** (`real_sound.py`, four runs) | 32 of 32 and 30 of 32; pieces heard while nobody spoke in 2 of 4 runs | 32 of 32 and 31 of 32 (one "scroll down" not heard); **no piece in 4 of 4 runs** (`7971410`) |
+| **Real Windows**, `--starts`: nobody speaks, 32 starts of 11 s | not measured | words in 2 of 32 ("New day", "The first"), both in the first 4.5 s |
 | Simulation, nobody speaks, the microphone shifts after the start: starts with words heard | 25 of 64 (first version of `whose.py`); 48 other starts: 15 | 3 of 64; 48 other starts: 2 |
 | Simulation, nobody speaks, no shift, first 15 s | 8 of 64 | 0 of 64 |
 | Simulation, user half as loud, the same 88 commands | 83 | 84 |
