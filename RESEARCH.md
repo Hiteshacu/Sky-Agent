@@ -192,6 +192,20 @@ Looked up on 26 December 2026. Ideas only, no code taken over.
 | [Client-side rate limiting](https://arxiv.org/html/2510.04516v3), [token buckets](https://dev.to/mukundakatta/token-bucket-rate-limiting-for-llm-calls-dont-429-your-own-agent-3bn4) | keep your own pace, slow down at a refusal, speed up slowly | `relay.py`, for each model |
 | [NVIDIA forum on limits](https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-rpm-200-rpm/377433) | about 40 a minute | measured: for each model, 30 to 40 |
 
+## Wishes in other words, and "done" that is not done
+
+Looked up on 26 December 2026, mostly from the summaries. Ideas only, no code taken over.
+
+| Source | What it says | In Sky |
+|---|---|---|
+| [Talk2Agent](https://arxiv.org/abs/2609.38867) | agents are tested with clean written orders; spoken ones lose names and conditions. What counts is whether the needed information arrives, not each word | sentences by another writer, judged by what happened on the page |
+| [AmbiBench](https://arxiv.org/html/2602.11750) | four degrees of clearness; an agent should ask if it is unclear | "I see no way for that here, say it in other words" instead of a guess |
+| [Indirect User Requests](https://arxiv.org/pdf/2406.07794), [Korean indirect speech acts](https://arxiv.org/pdf/2502.10995) | people hint more than they order | one small question to the AI: which order is that, here? (`meant.py`) |
+| [Abstention in small models](https://aclanthology.org/2026.aacl-long.153.pdf) | small models answer a misleading question instead of saying "that is not there" | "The page does not say that"; the program checks each order of the AI against the sentence |
+| [ClawBench](https://arxiv.org/html/2604.08523v2), [When Web Agents Finish but Still Fail](https://arxiv.org/html/2606.20724v2), [AgentProofBench](https://arxiv.org/pdf/2610.34634) | "finished" is often said too early; look at the state of the page | `proof.py` |
+| [Silent form rejections](https://dev.to/custodiaadmin/your-agent-thinks-it-submitted-the-form-the-server-rejected-it-silently-2e31) | a form comes back with a small red word, and the agent says "sent" | `proof.still_asks`, `proof.not_chosen` |
+| [Stuck detection](https://drewstone.github.io/posts/browser-agent-stuck-detection), [a recovery model](https://dev.to/web4browser/designing-a-recovery-model-for-ai-browser-agents-gg8) | the same step twice without a change is the sign | a sentence never starts itself again; the site's own search before the web |
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

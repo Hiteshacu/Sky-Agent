@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from skyagent import meant, onpage, onsite, proof, talk
+from skyagent import meant, onpage, onsite, proof, talk, tasker
 
 
 class ReadAsMeant(unittest.TestCase):
@@ -31,6 +31,13 @@ class ReadAsMeant(unittest.TestCase):
             self.assertEqual((do, args), (order and order.do, order and order.args), said)
         for said in ("like Goat School's latest post", "like that post from Goat School", "follow Goat School's account", "like Goat School's post"):
             self.assertEqual("Goat School", (o := onsite.read(said)) and o.args["name"], said)
+
+    def test_the_search_of_the_site_comes_before_the_web(self) -> None:
+        typed = ["clicked “What”", 'typed "remote python jobs" into edit \'What\'; clicked “Search jobs”']
+        self.assertTrue(tasker.searched_here("remote python jobs", typed, "search for remote python jobs and save two"))
+        self.assertFalse(tasker.searched_here("remote python jobs", typed, "search Google for remote python jobs"))
+        self.assertFalse(tasker.searched_here("weather in Mysore", typed, "save two jobs and tell me the weather"))
+        self.assertFalse(tasker.searched_here("remote python jobs", ["clicked “What”"], "find remote python jobs"))
 
     def test_how_many_go_into_the_cart(self) -> None:
         self.assertIsNone(onpage.read("order three of these lamps"))

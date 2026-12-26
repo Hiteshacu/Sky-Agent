@@ -25,9 +25,9 @@ _BEGINS_ELSEWHERE = re.compile(r"\W*(?:type|write|dictate|remember|remind|when i
 
 _A_QUESTION = re.compile(r"\?|\b(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can|could|will|would|any|tell me|read)\b", re.IGNORECASE)
 
-_ASKS = re.compile(r"\?\W*$|^\W*(?:(?:okay|ok|so|and|hey|well|now|please)\W+)*(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can)\b|\b(?:tell me|give me|i (?:want|need|would like|['’]?d like) to know|wonder(?:ing)?|let me know|(?:find out|figure out|see|check|know) (?:who|what|when|where|how|which|if|whether)|i need the|read me)\b", re.IGNORECASE)
+_ASKS = re.compile(r"\?\W*$|^\W*(?:(?:okay|ok|so|and|hey|well|now|please)\W+)*(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|has|have|can)\b|\b(?:tell me|give me|i (?:want|need|would like|['’]?d like) to know|wonder(?:ing)?|let me know|i need (?:the|a) (?:[\w'’]+ )?(?:name|date|price|number|cost|address|title|total)\b|(?:find out|figure out|see|check|know) (?:who|what|when|where|how|which|if|whether)|i need the|read me)\b", re.IGNORECASE)
 _A_REQUEST = re.compile(r"\W*(?:(?:okay|ok|so|and|hey|hi|well|now|please)\W+)*(?:can|could|would|will) you (?:please |just |maybe )?(?:subscribe|follow|like|save|add|put|open|close|go|take|bring|move|play|pause|stop|skip|turn|make|set|scroll|press|click|remove|search|sort)\b", re.IGNORECASE)  # a wish in the shape of a question
-_TO_BE_THERE = re.compile(r"\W*(?:(?:i|we)(?: want| need|['’]d like| would like)? (?:to )?)?(?:open|see|show(?: me)?|view|check|pull up|go to|take me to|bring up|visit|look at|find(?: me)?|get to)\b", re.IGNORECASE)
+_TO_BE_THERE = re.compile(r"\W*(?:let me )?(?:(?:i|we)(?: want| need|['’]d like| would like)? (?:to )?)?(?:open|see|show(?: me)?|view|check|pull up|go to|take me to|bring up|visit|look at|find(?: me)?|get to)\b", re.IGNORECASE)
 _A_TEXT = re.compile(r"\b(?:articles?|stor(?:y|ies)|page|posts?|piece|report|author|by-?line|reporter|published|headline|comments?|website|site|video|review)\b", re.IGNORECASE)
 _WISH_LIST = re.compile(r"\bwish ?-?list\b", re.IGNORECASE)
 _THIS_ONE = re.compile(r"\bin (?:the colou?r )?(?!the\b|my\b|a\b|an\b|this\b|that\b|stock\b|there\b|here\b)(\w+)\b|\bthe (?!third\b|second\b|first\b|last\b|other\b|same\b|right\b|next\b)(\w+) (?:one|version|model|kind)\b", re.IGNORECASE)
@@ -393,6 +393,8 @@ class Meant(onsite.OnSite):
     @staticmethod
     def _as_the_rules_say(line: str, text: str, o: Observation) -> str:
         """Small differences between the list of orders and what the rules read."""
+        if re.fullmatch(r"press:? (?:the )?(?:see|read|show) more", line, re.IGNORECASE):
+            return "see more"  # there may be several, and the rule knows which one is meant
         if m := re.fullmatch(r"(like|dislike|follow|save|share) this", line, re.IGNORECASE):
             return f"{m[1]} this {'video' if onpage.player(o) else 'page'}"
         if (m := re.fullmatch(r"search for (.+)", line, re.IGNORECASE)) and any(names.plain(m[1]) == names.plain(e.name) and e.kind in ("checkbox", "radio", "tab", "button", "menuitem", "link") for e in o.elements):
@@ -403,7 +405,7 @@ class Meant(onsite.OnSite):
             return f"set the speed to {m[1]}"
         if re.fullmatch(r"go back(?: to the results)?|previous page", line, re.IGNORECASE) and (m := re.search(r"\bpage (\d{1,3}|two|three|four|five)\b", text, re.IGNORECASE)):
             return f"go to page {m[1]}"
-        if (m := re.fullmatch(r"set the speed to ([\d.]+)x?", line, re.IGNORECASE)) and not re.search(r"\d|\b(?:half|twice|double|quarter|normal|usual|regular|one|two|three|times)\b", text, re.IGNORECASE):
+        if (m := re.fullmatch(r"set the speed to ([\d.]+)x?", line, re.IGNORECASE)) and not re.search(r"\d|\b(?:half|twice|double|quarter|normal|usual|regular|default|original|reset|one|two|three|times)\b", text, re.IGNORECASE):
             return "faster" if float(m[1]) > 1 else "slower"  # "just a touch" is no number
         return line
 

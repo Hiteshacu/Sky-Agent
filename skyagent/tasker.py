@@ -507,6 +507,15 @@ _SEEN_BY_OTHERS = (  # buttons that tell other people something, and the words w
 )
 
 
+def searched_here(words: str, history: list[str], task: str) -> bool:
+    """Were these words just typed into a box of the page? Then "nothing found" there is no reason to leave for the web."""
+    if re.search(r"\b(?:google|bing|web|internet|online|look (?:it )?up)\b", task, re.IGNORECASE):
+        return False
+    wanted = set(names.plain(words).split())
+    typed = [set(names.plain(m[1]).split()) for h in history for m in re.finditer(r"typed [\"“]([^\"”]+)[\"”]", h)]
+    return any(t and len(t & wanted) * 2 >= len(wanted) for t in typed)
+
+
 def nobody_wished(e: screen.Element, task: str) -> bool:
     """"Follow" beside a person, while the task says nothing of the kind: such a click is seen by others."""
     label = (e.name or e.near).strip()
@@ -1079,6 +1088,10 @@ class Tasker(_Base):
             if action == "click" and element is not None and nobody_wished(element, goal + answered):
                 history.append(f"NOT done: the user did not ask for “{element.name or element.near}”, and other people would see it. Do only what is asked.")
                 circles += 1
+                continue
+            if action == "search_web" and "own search" not in weighed and searched_here(text, history, asked_for):
+                weighed.add("own search")  # said once: perhaps this place really has nothing
+                history.append("NOT done: this site has a search of its own, and the TASK is about this site. Search here with fewer words: only the main word, and set lists such as a place or a kind by themselves.")
                 continue
             if action == "click" and element is not None and element.kind == "radio" and element.selected and not hard:
                 refused += 1  # clicked again and again, and nothing can change: something else is missing

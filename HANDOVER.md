@@ -589,7 +589,35 @@ Safety: "the second post" counts only if the user said such a word. A Like or Fo
 
 Half of the loose sentences took under 1.3 s, 90 % under 2.3 s, the longest 5 s. Which model understands them best was measured with 40 sentences: Super VL 39, Qwen4 37 (twice as slow), Lightning 29. So on "Automatic" Super VL is asked first for this one question (`Provider.listens`); a model chosen by name is never replaced. The 32 older pages: 32 of 32.
 
-**Not proven:** the real YouTube, a real shop, a real voice. The names of real buttons can differ. Known wrong: "half as fast" gives 0.75, "fill the whole monitor with it" is taken for typing, "remember the lemon rice" is taken for a note. Several copies of Sky with one key do not know of each other's questions. `refund` was right in 5 of 6 runs with the key; the sixth got stuck and said so. That was with the first wording of `proof.still_asks`; the mended one was tried with fixed answers only.
+**Not proven:** the real YouTube, a real shop, a real voice. The names of real buttons can differ. The weak sentences that stood here are mended, see the next part. Several copies of Sky with one key do not know of each other's questions. `refund` was right in 5 of 6 runs with the key; the sixth got stuck and said so. That was with the first wording of `proof.still_asks`; the mended one was tried with fixed answers only.
+
+### New on 26 December, later: the same wishes in anybody's words, and forms that are really handed in
+
+**The order of the owner:** fix the weak ones, research, test again properly with the key.
+
+**How it was tested.** My own sentences were not fair any more, because I had mended Sky with them. So another AI (`practice/other_words.py write`) wrote two other ways of saying each wish of the talks `player`, `shop`, `feed` and the article, four times: `practice/phrases/other1` to `other4.json`. A set was used once unread, then read and mended. `python practice/other_words.py other4` runs one; the page itself, not Sky's words, decides what is right.
+
+| Sentences nobody had mended for (made-up pages, Linux, free NVIDIA key, "Automatic") | Right the first time |
+|---|---|
+| set 1, before this work | 74 of 122 |
+| set 2 | 76 of 96 (one part of 26 did not finish) |
+| set 3 | 101 of 122 |
+| set 4 | **112 of 122** |
+
+Half were answered in under 1.6 s, 90 % in under 4.1 s, the slowest took 9.7 s. After reading a set, and mending, its misses went away (set 3: 70 of 71 in the parts run again), but that proves less. A few small things were mended after set 4 as well; there is no unread set for them.
+
+Other results of the same day: the talks without AI 85 of 85; the older loose talks 86 of 89; all 32 practice pages with fixed answers; `refund` 5 of 5 and `jobs` 5 of 6 with the key (the sixth saved the right two jobs, but went to Google on the way; mended by `tasker.searched_here`, then 2 of 2); fourteen other longer tasks once each, 14 of 14.
+
+**What was wrong, and what is there now:**
+
+- **A sentence could start itself again without end** (`meant.is_for_page`, `_on_page`): the page had no such choice, so the same sentence was begun again. This was the "hang" of the shop. Now it is tried once, and Sky says that it sees no way.
+- **The AI's order is not trusted blindly** (`meant._was_said`): a number, a place in a list, the home page, the cart, an ad to skip, a share must stand in the user's own sentence. "Three lamps" is not "the third".
+- **Long tasks are never cut down to one press** (`a_longer_task`, `work_in`): "delete my account" and "book and pay" go the long way with its questions. Words after "I don't want to …" and words in quotes do not count as work.
+- **Its own words for the wish** are used before the order it picked, and the picked order if those lead nowhere.
+- **No report without a deed** (`talk.tidy`): the talk AI said "Sorted the results by view count" and had done nothing. Such sentences are dropped.
+- **Forms** (`proof.py`, `tasker.py`): before a button that hands in, a list that is still on "Choose" is named; after it, the page must show that it went through. So the return asks once for Allow and not twice. A seeing model is waited for 25 seconds at most, and no picture is taken if the last step brought new text.
+
+**Not proven:** real sites and a real voice, as before. The writer of the sentences is an AI, not a person. Misses that stay: "is that all, or are there more", "remember the lemon rice" (taken for a note), a transcript that the page does not show.
 
 ### Safety of the loop
 
@@ -758,7 +786,7 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
-**The real YouTube and one real shop, on a laptop, first of all:** say the sentences of `video`, `player` and `shop` in `practice/talks.py` one after the other. Where a button is not found, its name on the real page belongs into the words of `onpage.py` or `onsite.py`, as a general word and not for one site. Then the `last_…` sentences in your own words, by voice.
+**The real YouTube and one real shop, on a laptop, first of all:** say the sentences of `video`, `player` and `shop` in `practice/talks.py` one after the other. Where a button is not found, its name on the real page belongs into the words of `onpage.py` or `onsite.py`, as a general word and not for one site. Then say the same wishes in your own words, by voice: every sentence that Sky misses is worth more than the ones an AI made up. If you ask an AI for new ones: `python practice/other_words.py write <model> other5`, run that set once before reading it, and write down that number.
 
 **A ticket and a post, on a laptop, signed in by yourself:** "open BookMyShow and book one ticket for …" (it must stop before the payment), and on Instagram "write a post with the latest screenshot and the text …", then look, then "please post that", or "cancel". In Windows: Settings → Privacy → Location must be on, or say the part of the town. If the seats are not found, look whether they are a drawing (`canvas`); if a button is not found, its general name belongs into `skills._POST` or `_CAPTION`.
 
