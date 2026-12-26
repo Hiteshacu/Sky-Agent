@@ -55,7 +55,8 @@ _EVERYDAY: tuple[tuple[str, str], ...] = (
     (r"repl(?:y|ies)|comments?|reviews?|what (?:other |the )?(?:people|others|buyers|readers|viewers|customers) (?:say|said|think|wrote|have (?:said|written))", "read the comments"),
     (r"(?:to|please|you|just) subscribe to (?:this|the|their|his|her)(?: \w+)? channel", "subscribe to this channel"),
     (r"(?:open|see|show|go to|take me to|details?|page)\b[^.;?]*(?:cheapest|(?:costs?|priced) (?:the )?(?:least|lowest)|lowest[- ]priced?)", "open the cheapest one"),
-    (r"(?:put|add|save|keep|hold|stick|move|place)\b[^.;?]*wish ?-?list", "add it to the wishlist"),
+    (r"(?:put|add|save|keep|hold|stick|move|place)\b[^.;?]*(?:wish ?-?list|my list|for later)", "add it to the wishlist"),
+    (r"(?:put|add|save|keep|hold|bookmark)\b[^.;?]*(?:my list|for later|to read|to watch)", "save this"),
     (r"web address|url|address of (?:this|the) (?:page|site|post|article)|link (?:of|to|for) (?:this|the) (?:page|article|site|post)", "copy the link of this page"),
     (r"cut off|(?:whole|full|entire|complete) (?:text|post|thing|message|story)|rest of (?:it|the (?:post|text))|all of (?:it|that post|the post)|half (?:of )?(?:the|it)|(?:only|just)[^.,;]* (?:few words|part of it)|expand", "see more"),
     (r"older|(?:from|posts) before|earlier (?:posts|ones)|further (?:back|down the list)|are there more|any more", "load more"),
@@ -64,6 +65,9 @@ _EVERYDAY: tuple[tuple[str, str], ...] = (
     (r"best (?:rated|ratings?|reviews?|reviewed)|(?:top|highest)[- ](?:rated|ratings?|reviewed)|rated (?:best|highest)", "sort by rating"),
 )
 _SOME_THING = re.compile(r"\b(?:(?:i['’]?m |we['’]re )?(?:after|looking for|in the market for)|show me|find(?: me)?|i (?:need|want)(?: to see)?|do (?:they|you|we) (?:have|sell)|section [\w ]{0,20}for|got) (?:some |any )(?P<q>[a-z][\w-]+(?: (?!on|in|at|from|here|please|for|with|that|which|and|to|you|can|now)[a-z][\w-]+)?)", re.IGNORECASE)
+_ABOUT_SOMETHING = re.compile(r"\b(?:something|anything|videos?|posts?|articles?|films?|clips?|stuff) (?:with|about|on) (?P<q>(?!the\b|it\b|this\b|that\b|my\b|here\b)[a-z][\w-]+(?: (?!maybe\b|perhaps\b|please\b|on\b|in\b|for\b|if\b|or\b)[\w-]+)?)", re.IGNORECASE)
+_DEAR = re.compile(r"\b(?:dearest|most (?:expensive|costly|dear)|priciest|costliest|(?:highest|biggest|high) price\w*|high(?:est)? to low(?:est)?|expensive (?:ones )?first|costs? (?:the )?most)\b", re.IGNORECASE)
+_CHEAP = re.compile(r"\b(?:cheap\w*|least expensive|(?:lowest|low) price\w*|low(?:est)? to high(?:est)?|costs? (?:the )?least|less money|budget|affordable)\b", re.IGNORECASE)
 _COLOURS = r"black|white|blue|red|green|yellow|orange|purple|violet|pink|brown|gr[ae]y|silver|gold(?:en)?|beige|cream|navy|teal|turquoise|copper"
 _WISH_LIST = re.compile(r"\bwish ?-?list\b", re.IGNORECASE)
 _THIS_ONE = re.compile(r"\bin (?:the colou?r )?(?!the\b|my\b|a\b|an\b|this\b|that\b|stock\b|there\b|here\b)(\w+)\b|\bthe (?!third\b|second\b|first\b|last\b|other\b|same\b|right\b|next\b)(\w+) (?:one|version|model|kind)\b", re.IGNORECASE)
@@ -257,7 +261,7 @@ class Meant(onsite.OnSite):
 
     def _keeps_what_is_here(self, text: str) -> bool:
         """"Remember the lemon rice for me", and a post about it is on the page with a button to save it."""
-        m = re.fullmatch(r"\W*(?:please )?remember (?:the|this|that) ((?:[\w'’-]+ ?){1,4}?)(?: (?:one|post|video|recipe|article))?(?: for (?:me|later))+\W*", text, re.IGNORECASE)
+        m = re.fullmatch(r"\W*(?:please )?remember (?:the|this|that) ((?:[\w'’-]+ ?){1,4}?)(?: (?:one|post|video|recipe|article))?(?: for (?:me|later))*\W*", text, re.IGNORECASE)
         if not m:
             return False
         try:
@@ -352,7 +356,7 @@ class Meant(onsite.OnSite):
                 return f"press: {there}"
         if (m := re.search(r"\b(\d(?:\.\d)?) ?stars?\b", onpage.in_figures(told), re.IGNORECASE)) and about and self._may_be_done(line := f"show only {m[1]} stars and up"):
             return line
-        if (m := _SOME_THING.search(told)) and about and onpage.search_box(o) is not None and self._may_be_done(line := f"search for {m['q']} here"):
+        if (m := _SOME_THING.search(told) or _ABOUT_SOMETHING.search(told) if not _ASKS.search(text) else _SOME_THING.search(told)) and about and onpage.search_box(o) is not None and self._may_be_done(line := f"search for {m['q']} here"):
             return line
         return ""
 
@@ -481,6 +485,8 @@ class Meant(onsite.OnSite):
         said = onpage.in_figures(text)
         if re.match(r"(?:open|which one is) the (?:cheapest|best rated|newest|most viewed)", line, re.IGNORECASE) and re.search(r"\b(?:(?:at|to|on) (?:the )?(?:very )?top|come first|(?:show|list|put)\w*(?: \w+){0,4} first|first in (?:the|this) list)\b", text, re.IGNORECASE):
             return "sort by " + ("price low to high" if "cheap" in line.lower() else "rating" if "best" in line.lower() else "newest" if "new" in line.lower() else "view count")
+        if re.match(r"sort\b.*\bprice", line, re.IGNORECASE) and bool(_DEAR.search(text)) != bool(_CHEAP.search(text)):
+            return "sort by price high to low" if _DEAR.search(text) else "sort by price low to high"  # which end comes first is never left to the AI
         if re.fullmatch(r"scroll down", line, re.IGNORECASE) and (m := re.search(r"\b(comments|replies|reviews)\b", text, re.IGNORECASE)):
             return f"{'read' if re.search(r'read|say|said|think', text, re.IGNORECASE) else 'show'} the {'reviews' if m[1].lower() == 'reviews' else 'comments'}"
         if m := re.search(r"\b(\d(?:\.\d)?) ?stars?\b", line, re.IGNORECASE):
@@ -489,7 +495,9 @@ class Meant(onsite.OnSite):
             return re.sub(r"^filter (?:for |by )?", "show only ", line, flags=re.IGNORECASE)
         if re.fullmatch(r"(?:press:? )?(?:the )?(?:see|read|show) more(?: button| link)?", line, re.IGNORECASE):
             return "see more"
-        if re.search(r"\b(?:to|in|into) (?:the |my )?(?:cart|basket|bag)$", line, re.IGNORECASE) and not _COUNTS.search(text) and (m := re.search(r"\b([2-9]|1\d) (?:(?:of|more|pieces|copies) )*(?!st\b|nd\b|rd\b|th\b|stars?\b|minutes?\b|days?\b)\w+", said, re.IGNORECASE)):
+        if re.search(r"\b(?:to|in|into) (?:the |my )?(?:cart|basket|bag)$", line, re.IGNORECASE) and not _COUNTS.search(text) and (m := re.search(r"\b([2-9]|1\d)\b(?! ?(?:st|nd|rd|th|stars?|minutes?|days?|years?|%|cm|percent)\b)(?![.,:]\d)", said, re.IGNORECASE)):
+            if not re.search(r"\b(?:cart|basket|bag|trolley|add|put|buy|order|take|get|have|purchase)\b", text, re.IGNORECASE):
+                return f"set the quantity to {m[1]}"  # "actually we need three": how many, and nothing goes anywhere yet
             return f"add {m[1]} of these to the cart"
         if (m := re.fullmatch(r"(like|save|follow|dislike) (?:this|it|that|the (?:page|post))(?: to watch later)?", line, re.IGNORECASE)) and not onpage.player(o):
             if _OPENING.search(text):
@@ -529,6 +537,8 @@ class Meant(onsite.OnSite):
             return False  # there is nothing further down: more has to be loaded
         if re.match(r"close (?:the )?pop", line, re.IGNORECASE) and re.search(r"\bcookies?\b", text, re.IGNORECASE) and not _OFFER.search(text) and not re.search(r"\b(?:both|everything|all (?:of )?(?:this|these|that)|window)\b", text, re.IGNORECASE):
             return False
+        if re.match(r"(?:press:? )?(?:save|bookmark|watch later|add .*\blist$)", line, re.IGNORECASE):
+            return bool(re.search(r"\b(?:sav\w+|keep\w*|later|lists?|wish\w*|bookmark\w*|favou?rites?|remember|forget|hold|store|collection|aside|tomorrow|tonight|again)\b", text, re.IGNORECASE))
         if re.fullmatch(r"see more", line, re.IGNORECASE):
             return bool(re.search(r"\b(?:cut|whole|full\w*|entire|complete|rest|more|all of|half|part|expand|unfold|open up|few words|continue\w*|ends?|everything)\b", text, re.IGNORECASE))
         if re.fullmatch(r"scroll up", line, re.IGNORECASE) and re.search(r"\b(?:older|(?:from|posts) before|earlier)\b", text, re.IGNORECASE):

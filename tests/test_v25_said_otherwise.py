@@ -66,6 +66,16 @@ class ReadAsMeant(unittest.TestCase):
         self.assertTrue(meant.a_longer_task("Show me the lamps. Then find a bottle.", ["search for lamps"]))
         self.assertTrue(meant.a_longer_task("Search for a bottle here. Tell me the price of each bottle.", ["search for bottle"]))
 
+    def test_their_words_decide_what_the_ai_is_careless_with(self) -> None:
+        o = mock.Mock(elements=[], texts=[], page_address="")
+        with mock.patch.object(onpage, "player", return_value=False):
+            for line, text, right in (("sort by price low to high", "could you put the dearest at the top", "sort by price high to low"), ("sort by price high to low", "cheapest first", "sort by price low to high"),
+                                      ("add it to the cart", "actually we need three", "set the quantity to 3"), ("add it to the cart", "put three of them in the cart", "add 3 of these to the cart"),
+                                      ("add it to the cart", "I'll have it", "add it to the cart"), ("open the cheapest one", "put the cheapest at the top", "sort by price low to high")):
+                self.assertEqual(right, meant.Meant._in_their_words(line, text, o), text)
+        self.assertFalse(meant.Meant._was_said("save this video", "good stuff, I want all their videos"))
+        self.assertTrue(meant.Meant._was_said("save this video", "keep it for tonight"))
+
     def test_posts_from_somebody(self) -> None:
         for text in ("follow updates from Birch Slowman", "subscribe to posts from Birch Slowman", "follow Birch Slowman"):
             order = onsite.read(text)
