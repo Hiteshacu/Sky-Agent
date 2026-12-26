@@ -1,6 +1,6 @@
 # Hand-over note
 
-Written on 23 December 2026 and brought up to date on 25 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 26 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
@@ -712,7 +712,38 @@ What the research said: a filter that compares *words* with what was played is k
 
 Also tried: the recogniser on what the PC played, and comparing words with their times. It works for clean words, but costs 200 to 450 ms for each sentence, and the remains are often misheard. Without the margin of 0.08 s soft ends were cut.
 
-**Still weak:** in a room with much echo the place is found only after 1 to 2 seconds; a sentence of the PC in the first two seconds of the very first listening can still be taken for the user. Words the PC says at the very same moment as the user can stay mixed. A real loudspeaker in a real room was still not tried.
+**Still weak:** see the next part.
+
+### New on 26 December, after that: the first seconds, and a detail check
+
+**The order of the owner:** mend the first seconds too, check everything in detail, research first.
+
+What the research said: others have the same trouble. [webrtcHacks](https://webrtchacks.com/voice-agents-get-confused-by-echo-too/) shows voice agents that answer their own echo; the documents of [LiveKit](https://docs.livekit.io/reference/python/livekit/agents/voice/index.html) name a warm-up of 3 seconds without interruptions. Sky does not go deaf for that time: the user's first word counts. Google's [residual echo detector](https://webrtc.googlesource.com/src/+/main/modules/audio_processing/residual_echo_detector.cc) compares how loudness goes up and down, as `whose.py` does, but over a long time. Papers on echo ([one](https://arxiv.org/pdf/1405.1379)) say why ours failed: a room smears the sound.
+
+| What was wrong | Mended |
+|---|---|
+| A room makes every sound longer, so the PC's rest was no longer "like" what it had played | `whose.py` also compares with the played sound as a room would leave it (`ROOMS`, five echo times) |
+| Each third of a second was judged alone; at the start many are unsure | The whole sentence is judged together, too (`WHOLE`, `BAR`). A short sentence needs more proof than a long one: the first version swallowed "stop" and "yes" |
+| When the microphone shifts, "once more" cleaned all of the last 3 seconds for the new place | `Canceller.once_more` finds the one moment of the shift; before it the old place stays |
+| "Top the music" (for "stop the music") was done as: type "Youtube Music" | `sense._variants`: a lost first sound is put back ("top" → "stop", "roll" → "scroll"). "type" is not guessed for a word people really say without a question |
+| Drawing on a page began before Edge had told the page's buttons | `sketch.py` waits for them, up to 4 seconds |
+| `real_sound.py` made the test user five times quieter if the PC was just made low | the loudness is measured only while it is not |
+
+New in `practice/real_sound.py`: `--room` (the PC's sound comes back as from a room, with echo), a list of what was silenced as "the PC's own voice", and a table second by second. In the workflow, runs 2 and 4 of the job for listening have a room.
+
+| Measured | Before | Now |
+|---|---|---|
+| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 2 of 32 | **0 of 32**, half of them with a room (`18c8175`) |
+| **Real Windows**, commands while the PC talks | 63 of 64, without a room | 62 of 64, half of them with a room (`18c8175`); while nobody spoke 1 piece in 4 runs. The runs of `d11b8ab`, with the change of the verbs, were still going on when this was written |
+| Simulation, rooms, nobody speaks, the microphone shifts in each start: starts with words heard | 61 of 176 | **14 of 176** |
+| Simulation, the very first second, only the PC speaks: words heard | 10 of 54 | **0 of 54** |
+| Simulation, the user speaks in the very first second, as loud as the PC / half as loud | 103 / 68 of 144 | 105 / 63 of 144 |
+| Simulation, 136 commands | 130 | 129 |
+| Simulation, 128 commands of one or two words over a talk ("stop", "pause") | 104, and 4 things heard that nobody said | 105, and none |
+| 401 stored sentences of the user silenced by mistake / 132 of the PC silenced | – / 48 | 0 / 106 |
+| 103 ordinary sentences of `spoken*.txt`, near and in a room, without the PC's sound | 76 right, 7 wrong | the same |
+
+**Still weak:** about one start in twelve in a room with a shift still gives words. A user half as loud as the PC in the very first second is heard in less than half of the cases: Sky does not know the room yet. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
 
 ### Safety of the loop
 
@@ -904,7 +935,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **The first two seconds of the first listening:** the PC's sentence can still be taken for the user there (`whose.py` needs the place of the echo; `Canceller._seek` finds it after 0.5 to 1 s, in a room with much echo after 2). Idea: remember the place from the last time for the same microphone and loudspeaker, and check it.
+0a. **The very first second:** a user half as loud as the PC is missed there in more than half of the cases. Idea: remember the place of the echo from the last time for the same microphone and loudspeaker, and check it before it is used.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
