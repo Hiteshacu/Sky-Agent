@@ -16,7 +16,8 @@ a = Analysis(
     excludes=["unittest", "pydoc", "test", "mypy", "PIL.AvifImagePlugin", "PIL._avif", "PIL._webp", "PIL.ImageQt", "lib2to3"],
 )
 # Time zones and Tcl's own tests and message files are not used.
-a.datas = [d for d in a.datas if not d[0].replace("\\", "/").startswith(("_tcl_data/tzdata", "_tcl_data/msgs", "_tk_data/demos", "_tk_data/msgs", "_tk_data/images"))]
+a.binaries = [b for b in a.binaries if "videoio_ffmpeg" not in b[0]]  # OpenCV's films: not needed, and under another licence
+a.datas = [d for d in a.datas if "videoio_ffmpeg" not in d[0] and not d[0].replace("\\", "/").startswith(("_tcl_data/tzdata", "_tcl_data/msgs", "_tk_data/demos", "_tk_data/msgs", "_tk_data/images"))]
 # Only what the recogniser needs: not sherpa-onnx's own C and C++ interfaces.
 a.binaries = [b for b in a.binaries if "sherpa-onnx-c" not in b[0]]
 pyz = PYZ(a.pure)

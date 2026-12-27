@@ -168,6 +168,16 @@ class Updates(unittest.TestCase):
             self.assertEqual(guard.watch(), 0)
         self.assertEqual(len(self.started), 1, "only the installer, not the program")
 
+    def test_a_start_while_it_is_being_replaced(self) -> None:
+        kernel = mock.Mock(OpenMutexW=mock.Mock(return_value=7))
+        wanted = product.data_dir() / "updates" / "again"
+        wanted.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(guard.winapi, "kernel32", kernel), mock.patch.object(guard, "_only_one", mock.Mock(side_effect=AssertionError("it holds the mark"))):
+            self.assertEqual(guard.watch(), 0)
+            self.assertTrue(wanted.is_file(), "the installer starts it when it is ready")
+            kernel.OpenMutexW.return_value = None
+            self.assertFalse(guard._being_replaced())
+
     def test_update_yourself(self) -> None:
         host: Any = FakeHost(True)
         host.update = mock.Mock()

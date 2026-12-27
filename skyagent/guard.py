@@ -86,9 +86,27 @@ def _command(more: list[str]) -> list[str]:
     return [sys.executable, *([] if product.INSTALLED else ["-m", "skyagent"]), INSIDE, *more]
 
 
+def _being_replaced() -> bool:
+    """Does the installer of an update copy its files just now? Then this start leaves at once, before it holds one of them, and the
+    installer starts the program when it is ready."""
+    if not product.INSTALLED:
+        return False
+    kernel = winapi.kernel32
+    kernel.OpenMutexW.restype = wintypes.HANDLE
+    if not (mark := kernel.OpenMutexW(0x00100000, False, _name("setup"))):  # SYNCHRONIZE; the installer makes it, see build_tools/prepare.py
+        return False
+    kernel.CloseHandle(wintypes.HANDLE(mark))
+    with contextlib.suppress(OSError):
+        (product.data_dir() / "updates" / "again").write_text("1")
+        return True
+    return False
+
+
 def watch(run: Callable[[list[str]], int] | None = None, pause: float = 1.5) -> int:
     """Start the program, and start it again if it falls. Returns when the user has closed it."""
     if run is None:
+        if _being_replaced():
+            return 0
         if not _only_one():
             call_the_other()
             return 0

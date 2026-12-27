@@ -44,7 +44,9 @@ WizardStyle=modern
 Name: desktop; Description: "Put an icon on the desktop"
 Name: startup; Description: "Start when I sign in to Windows"; Flags: unchecked
 [Files]
-Source: "..\\dist\\app\\*"; DestDir: "{{app}}"; Flags: recursesubdirs ignoreversion
+Source: "..\\dist\\app\\*"; Excludes: "\\{exe}.exe"; DestDir: "{{app}}"; Flags: recursesubdirs ignoreversion
+; last, so that the new program never starts with half of its parts
+Source: "..\\dist\\app\\{exe}.exe"; DestDir: "{{app}}"; Flags: ignoreversion
 [Icons]
 Name: "{{autoprograms}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"
 Name: "{{autodesktop}}\\{product.NAME}"; Filename: "{{app}}\\{exe}.exe"; Tasks: desktop
@@ -58,7 +60,7 @@ Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\ai"
 Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\speech"
 Type: filesandordirs; Name: "{{localappdata}}\\{folder}\\updates"
 [Run]
-Filename: "{{app}}\\{exe}.exe"; Flags: nowait; Check: StartsAgain
+Filename: "{{app}}\\{exe}.exe"; Flags: nowait; Check: StartsNow
 Filename: "{{app}}\\{exe}.exe"; Description: "Start {product.NAME}"; Flags: nowait postinstall skipifsilent
 [Code]
 // An update that the program started itself (skyagent/updates.py): /UPDATE=1, and /AGAIN=<its path> if it shall be started again.
@@ -70,12 +72,34 @@ begin
   Result := ExpandConstant('{{param:AGAIN|}}') <> '';
 end;
 
+// The user wanted to start the program while it was being replaced (guard._being_replaced): it starts when that is over.
+function Wanted: String;
+begin
+  Result := ExpandConstant('{{localappdata}}\\{folder}\\updates\\again');
+end;
+
+function StartsNow: Boolean;
+begin
+  Result := StartsAgain or FileExists(Wanted);
+  DeleteFile(Wanted);
+end;
+
 function InitializeSetup: Boolean;
 var
   I: Integer;
 begin
   if ExpandConstant('{{param:UPDATE|0}}') = '1' then
   begin
+    if CheckForMutexes('Local\\{exe}-setup') then  // one is at it already
+    begin
+      if StartsAgain then
+        SaveStringToFile(Wanted, '1', False);
+      Done := True;
+      Result := False;
+      exit;
+    end;
+    CreateMutex('Local\\{exe}-setup');
+    DeleteFile(Wanted);
     for I := 1 to 300 do  // the program is just ending: up to a minute
     begin
       if not CheckForMutexes('Local\\{exe}-runs') then
