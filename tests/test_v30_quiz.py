@@ -269,6 +269,43 @@ class WordsOfAPicture(unittest.TestCase):
             self.assertEqual(self.ask(words, [(0, True)], text)[1], ["PICTURE"], text)
 
 
+class BroughtIntoView(unittest.TestCase):
+    """On a slow computer the page still glides when its way is measured. Then one notch seemed to be short, and Sky scrolled too far, back and
+    forth, six times, and gave up."""
+
+    def scrolled(self, start: int, seen_of_it: Any, notch: int = 100) -> tuple[bool, list[int]]:
+        view, at, turns = Rect(0, 80, 1020, 716), [start], list[int]()
+        run = quiz._Run.__new__(quiz._Run)
+        run.control, run.notch, run.bar, run.args, run.agent = Control(), 100.0, 0.13, {}, mock.Mock()
+
+        def place() -> Rect:
+            return Rect(80, at[0], 500, at[0] + 70)
+
+        def scroll(_x: int, _y: int, notches: int, _c: Any) -> None:
+            turns.append(notches)
+            at[0] -= notches * notch
+
+        def there(_key: Any) -> Any:
+            option = screen.Element(1, "button", "A 3", place())
+            return mock.Mock(), view, quiz.Found(choices.Question("Oak?", (option,), 1, 2, None, False), "")
+
+        def still(_key: Any, _which: Any, before: int) -> int:
+            now = place().center[1]
+            return int(before + (now - before) * seen_of_it(len(turns)))
+
+        with mock.patch.multiple(run, there=there, still=still), mock.patch.object(quiz.inputs, "scroll", scroll), mock.patch.object(quiz, "_rest"), mock.patch.object(quiz.touch, "_picture"):
+            got = run.bring((), lambda f: f.question.options[0].rect)
+        return got is not None and view.top < place().center[1] < view.bottom, turns
+
+    def test_wherever_it_is(self) -> None:
+        for name, seen_of_it in {"at once": lambda n: 1.0, "always a fifth": lambda n: 0.2, "first a tenth": lambda n: 0.1 if n == 1 else 1.0, "every second time": lambda n: 0.15 if n % 2 else 1.0}.items():
+            for start in (-2600, -900, -300, 900, 1500, 2600, 5000):
+                for notch in (53, 100, 150):
+                    with self.subTest(name, start=start, notch=notch):
+                        came, turns = self.scrolled(start, seen_of_it, notch)
+                        self.assertTrue(came, turns)
+
+
 class HowLargeAPictureIs(unittest.TestCase):
     """The fifth of five leaves was cut off, because the drawing was wider than the text around it."""
 

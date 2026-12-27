@@ -525,7 +525,8 @@ class _Run:
     def bring(self, key: tuple[Any, ...], which: Any, whole: bool = False) -> tuple[Observation, Rect, Found] | None:
         """Scroll until a part of the question lies well inside the page: not under a bar at its top or its bottom."""
         before: int | None = None
-        for _ in range(TRIES):
+        turned = 0
+        for _ in range(TRIES + 2):
             if (now := self.there(key) or self.soon(key)) is None:
                 return None
             _, seen, f = now
@@ -538,17 +539,20 @@ class _Run:
                 return now
             if before is not None and y == before:
                 return now if seen.top < y < seen.bottom else None  # the end of the page: more is not possible
+            if before is not None and abs(turned) > 1 and (before - y) * turned > 0:  # measured here, when the page has come to rest: while it still glides a notch seems short
+                self.notch = max(20.0, min(400.0, abs(y - before) / abs(turned)))
             before, aim, all_of_it = y, y, _span(f.question, bool(self.args.get("advance")))
             if not whole and all_of_it.height < bottom - top and all_of_it.top <= r.top and r.bottom <= all_of_it.bottom:
                 aim = all_of_it.center[1]  # then the next click needs no scrolling
             notches = round((aim - (top + bottom) / 2) / self.notch) or (1 if y > seen.center[1] else -1)
+            if notches * turned < 0:  # it went too far: back by half of that at most, or it swings more and more
+                notches = max(1, min(abs(notches), abs(turned) // 2)) * (1 if notches > 0 else -1)
+            turned = notches
             self.agent.host.point(*seen.center)
             looked = touch._picture(seen)
             inputs.scroll(*seen.center, notches, self.control)
             _rest(seen, looked, self.control)
-            after = self.still(key, which, y)
-            if after is not None and after != y and abs(notches) > 1:
-                self.notch = max(20.0, min(400.0, abs(y - after) / abs(notches))) if seen.height else self.notch
+            self.still(key, which, y)
         return None
 
     def soon(self, key: tuple[Any, ...]) -> tuple[Observation, Rect, Found] | None:

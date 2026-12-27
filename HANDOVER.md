@@ -908,15 +908,30 @@ One more film (105 s) of the practice quiz, in Chrome: a formula as a large pict
 - `touch.lies_over`, `quiz._from_under`: is something of the page over the place of the click? Then the page is scrolled first. In `quiz.py` and for every click on a web page.
 - "Submit answer" after each question: allowed once, it counts for the quick way and the general way of the same task (`_allowed_in_this_task`). With the hand-back alone Sky asked three times; the job "Practice pages" found it (`coder`, `runner`).
 - "A72", "C36", "A 72" as names of round buttons: the letter is taken off (`choices.bare`).
-- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Only with an online key, where two models check each other; the laptop model gets words and picture together. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
+- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. So with an online key, and on the laptop without a graphics card; with one the laptop model gets words and picture together. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
 - "… and go on like this till the end", "same way finish all the questions", "read the questions and select the answers", "scroll down … and tick the correct answer", "complete this test". "Just take the correct answer and click next", said while all are being answered, is no new task.
 - A copy of the code that is not the newest one says so 12 s after the start ("This is an OLD copy of me"), if looking for updates is not switched off; it asks GitHub for one date and tells nothing. ⋯ → "Look for updates (mine: …)" shows the date of the copy.
 
 **Measured with the real key** (Linux with the stand-in for Windows): the rebuilt page 8 of 8 in all three runs, 2.8, 2.3 and, before the change with the pictures, 4.6 s a question; the pages "buttons" and "all" 11 of 12 each, with nothing wrong: one question there shows a drawing, NVIDIA still refused the picture, so Sky asked the user or left it open; 18 of 18 questions with a formula in a picture (`practice/formulas.py`), 1.7 s in the middle. A page that can be read only after 9 s: 4 of 4 in both runs after the last change.
 
-**On GitHub's real Windows, `f0247d4`:** every job green except `quiz`, the one with the real laptop model (qwen3.5:9b): 10 of 12, twice. It miscounts the leaves in a drawing, as before, and says 42 instead of 21 for n × (n + 1) / 2 with n = 6, which was right in the run of `ad79afe`. It says so with the words alone and with words and picture, so that is **not** the cause; the cause is not known. The whole quiz of `practice/real_quiz.py` in real Chrome: all 13 forms right, with fixed answers.
+**On GitHub's real Windows, `f0247d4`:** every job green except `quiz`, the one with the real laptop model (qwen3.5:9b): 10 of 12, twice (the leaves of a drawing, a formula). Both are mended, see the next part.
 
 **Honest limits:** the first choice in that last case is made by the general way. The real site and the real voice were not tried. The rebuilt page is like the one in the film, but it is not that page.
+
+### The laptop model in a quiz: the sum, and the picture that was cut off (27 December, night)
+
+The owner asked to mend one question: Qwen said 42 instead of 21 for n × (n + 1) / 2 with n = 6. Its written `work` was read this time (`practice/laptop_sums.py`, `quiz_run.py --ai --show`), and there were four faults, three of them of Sky:
+
+| What went wrong | Now |
+|---|---|
+| Qwen reads the formula and puts the numbers in rightly, then writes a false equation: "6*7/2 = 42", "8*9*17/6 = 1224". 8 of the 10 formula answers that were wrong and sure, among 159 recorded answers in three ways of asking; the other two came in a way that is not used | `sums.checked` computes again what it wrote. If the true result is one of the choices, that one is taken, else the answer counts as not sure. Not for programs ("1" + "1") and other number systems. The question to the model stays as it was, so it costs no time |
+| Without a graphics card the laptop model **never got the picture** of a question. It said "The image shows a tree with 4 distinct leaves" all the same. What stood here before, that it miscounts and that it gets words and picture together, was wrong | `quiz.may_send`: it gets it always. A formula or a program goes with its words first (`sees_quickly`), and with the picture if it is not sure. An answer to a drawing that could not be shown counts as not sure |
+| The picture was cut out only as wide as the text around it: four of five leaves, for **every** AI | `quiz._up_to_the_next`: to the edge of the page, or to what stands beside it; `_without_margin` leaves out the empty paper |
+| On a slow computer the way of one notch was measured while the page still glided: too far, back, further, given up ("The question changed just before the click", 1 of 13 forms in one run on `f4ae37f`). The swings were rebuilt in a test; that this was the reason there is likely, not proven | `quiz.bring` measures when the page has come to rest, and swings back by half at most |
+
+**Measured with the real Qwen on GitHub's Windows, no graphics card, three runs each of the pages "buttons" and "all" (12 questions):** `f0247d4` 10 of 12 (one run); `6ebde05` 11 of 12 in all six; `f4ae37f` **12 of 12 in all six**, 8 to 20 s a question. Qwen still writes 6*7/2 = 42 each time. 60 new questions (36 formulas, 24 in words, `laptop_sums.py` 4 to 6, `6ebde05`): 60 right with the picture; the formulas by their words alone 35 of 36, one left open; Qwen alone 34. A picture costs 5 to 10 s more.
+
+**Honest limits:** functions that call themselves (f(7) = f(6) + 2·f(5)) stay weak on the laptop: 3 of 3 wrong, two of them sure; writing the steps down (`steps`) got 1 of 3. The picture that was cut off concerns the online models too; that was not measured again with a key.
 
 ### Safety of the loop
 
@@ -1085,7 +1100,7 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
-**The laptop model and formulas:** let it print its `work` for question 8 of `practice/quiz_run.py buttons --ai` (job `quiz`), then try whether writing the steps down (`choices.FOLLOW`, only used online now) mends it. Several runs, not one.
+**The laptop model and programs:** functions that call themselves. Let Sky run such a program itself, in a safe way, or say that it is not sure. Then the page "buttons" once more with the NVIDIA key: the drawing is sent whole now.
 
 **The page of the newest film, on that laptop, first of all:** double-click `Update Sky Agent.bat`, start Sky, compare "My version: …" with the date of the last change on GitHub. If "This is an OLD copy of me" comes, the update did not work: find out why before anything else. Then the same sentence on the same page. "I see the quiz: question … of 25" must come. If "Step 1: thinking…" comes instead, `quiz.questions` does not know this page: note the names of the choices, and add the form to `practice/quiz.html`.
 
