@@ -77,9 +77,18 @@ class WhatItWrote(unittest.TestCase):
         self.assertEqual(self.vote("Which value comes out for n = 6?", "6*8/2 = 42", "C", *four), (2, False))  # 24 is no choice: it says that it is unsure
         self.assertEqual(self.vote("How many leaves has a clover?", "It has three.", "B", "2", "3", "5", "8"), (1, True))
 
+    def test_a_formula_in_a_picture_is_no_program(self) -> None:
+        read = "\nTHE TEXT IN THE PICTURE of this question, as a program read it (single letters and signs may be wrong, such as l for 1):\ny = n × (n + 1) / 2"
+        self.assertEqual(self.vote("What is y for n = 6?", "6*7/2 = 42", "C", "21", "36", "42", "30", around=read), (0, True))
+        self.assertEqual(self.vote("What is y at the end?", "1+1 = 11", "A", "11", "2", "1", "0", around=read.partition(":\n")[0] + ":\nlet y = '1';\ny = y + '1';"), (0, True))
+        self.assertEqual(self.vote("What is the area of a triangle with base 6 cm and height 7 cm?", "6*7/2 = 42", "C", "21 cm²", "36 cm²", "42 cm²", "30 cm²"), (0, True))
+
+        self.assertEqual(self.vote("Let n = 6. What comes out for the whole range of trees, while k stays the same?", "6*7/2 = 42", "C", "21", "36", "42", "30"), (0, True))
+
     def test_not_where_numbers_mean_something_else(self) -> None:
         self.assertEqual(self.vote("What does this program print?", "1+1 = 11", "A", "11", "2", "1", "0"), (0, True))
         self.assertEqual(self.vote("What is the sum of these binary numbers?", "101+1 = 110", "A", "110", "102", "111", "100"), (0, True))
+        self.assertEqual(self.vote("What is 101 + 1 in base 2?", "101+1 = 110", "A", "110", "102", "111", "100"), (0, True))
 
 
 if __name__ == "__main__":

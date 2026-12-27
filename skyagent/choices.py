@@ -200,7 +200,10 @@ _TO_WORK_OUT = re.compile(r"(?i:\b(?:output|prints?|returns?|loop|function|progr
 
 _OF_A_PROGRAM = re.compile(r"\b(?:output|prints?|printed|returns?|loop|functions?|programs?|code|query|algorithm|recursion)\b", re.I)  # then the code may stand in the picture
 
-_COUNTS_OTHERWISE = re.compile(r"\b(?:binary|octal|hex(?:adecimal)?|base|bits?|mod(?:ulo|ular)?|clock|matrix|matrices|vectors?|integer division)\b", re.I)  # there 101 + 1 = 110 is true
+# Lines of a program, but not "a = 6, b = 3" or "y = n × (n + 1) / 2".
+_CODE = re.compile(r"[;{}][ \t]*$|\+\+|--|==|[-+*/%]=|[\"'`]\w*[\"'`]|\b(?:def|int|const|var|return)[ ]+\w|\b(?:print\w*|range|len|console\.\w+)[ ]*\(|\bSELECT\b", re.MULTILINE)
+_OWN_WORDS = re.compile(r"^THE TEXT IN THE PICTURE of this question, as a program read it[^\n]*$", re.MULTILINE)  # of quiz.py: that is no program
+_COUNTS_OTHERWISE = re.compile(r"\b(?:binary|octal|hex(?:adecimal)?|(?:in|to|from) base|base-\d+|bits?|mod(?:ulo|ular)?|clock|matrix|matrices|vectors?|integer division)\b", re.I)  # there 101 + 1 = 110 is true
 
 
 def vote(brain: Any, question: Question, control: Control, around: str = "", picture: str = "") -> tuple[int | None, bool]:
@@ -232,8 +235,8 @@ def _answer(brain: Any, question: Question, control: Control, around: str, pictu
     letters = {"type": "string", "enum": [*choices, "?"]}
     online = bool(getattr(brain, "online", False))
     code = online and bool(_TO_WORK_OUT.search(f"{question.text}\n{around}") or picture and _OF_A_PROGRAM.search(question.text))
-    words = f"{question.text}\n{around}"
-    plain = not (_TO_WORK_OUT.search(words) or _OF_A_PROGRAM.search(question.text) or _COUNTS_OTHERWISE.search(words))  # in a program "1" + "1" may be 11
+    words = f"{question.text}\n{_OWN_WORDS.sub('', around)}"
+    plain = not (_CODE.search(words) or _OF_A_PROGRAM.search(question.text) or _COUNTS_OTHERWISE.search(words))  # in a program "1" + "1" may be 11
     enough = threading.Event()
 
     def stop() -> bool:
