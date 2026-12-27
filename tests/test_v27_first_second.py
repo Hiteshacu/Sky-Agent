@@ -97,8 +97,9 @@ class FirstSecond(unittest.TestCase):
 
     def test_headphones(self) -> None:
         far, user = sounds(4, 2), sounds(4, 70) * 0.5
-        got, _, _ = self.run_through(user, far)
+        got, _, anew = self.run_through(user, far)
         self.assertGreater(decibel(user, got - user[: len(got)]), 15)
+        self.assertEqual(sum(anew), 1)  # it is known that these are headphones, and the first words are decided once more
 
     def test_a_weak_finding_counts_when_it_stands_at_the_same_place_twice(self) -> None:
         """Many weak echoes and a user who speaks all the time look like chance at first. But chance is at another place each time."""

@@ -36,6 +36,7 @@ LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
 MENDED, WHEN, SHORT = 100, (0, 10, 20), 160  # blocks (5 s) that are kept to be cleaned once more; when, after the place was another one; samples that are looked at together
 LEARN = (12, 18, 26, 36, 50, 70, 100)  # blocks with sound after which the way through the room is learnt from all of them at once (atonce.py)
 BUSY = 2.0  # so many times as long as that took it goes on listening before the next time
+NOTHING = 100  # and with less than this after 1.3 s nothing of the PC reaches the microphone. So 113 of 120 times with headphones, and in none of 120 rooms and 60 with a weak echo
 PLAIN, TWICE = 2e4, 2e3  # the strongest place of the way, squared, against how far off it may be; less is only chance, unless it was at the same place the time before
 # Measured with 0.6, 0.9, 1.3, 1.8 and 2.5 s of sound. 160 rooms with many weak echoes and a user who speaks all the time: found in 35, 109, 131, 140 and
 # 155 (without the second number 35, 55, 84, 105 and 129). 240 times with headphones: "found" in 0, 0, 0, 0 and 1
@@ -301,6 +302,7 @@ class Cleaner:
         self._moved_ago = 0  # and how many samples ago that was
         self._way: Any = None  # what was learnt from all of them at once
         self._seen: int | None = None  # the strongest place in it
+        self._alone = False  # nothing of the PC reaches the microphone
 
     def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
         """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
@@ -341,19 +343,21 @@ class Cleaner:
         self.known = far, self._raw
         self._heard.append((self._raw, np.frombuffer(clean, np.int16) / 32768, far))
         if self.canceller.steps == len(near) // HOP and not self._again:  # it has just begun, or begins anew
-            self._new, self._learnt, self._when, self._way, self._by, self._seen = 0, 0, LEARN[0], None, 0.0, None
+            self._new, self._learnt, self._when, self._way, self._by, self._seen, self._alone = 0, 0, LEARN[0], None, 0.0, None, False
         self._new += bool(far.any())
         if self._when and self._new >= self._when and far.any():
+            alone = self._alone
             if self._learn(began):
                 clean = self.mended.pop()[0]
-                self.anew = self._new < LEARN[2]
+                self.anew = self._new < LEARN[2] or self._alone and not alone  # with headphones a word was taken for the PC's until now
             late = self._new + BUSY * self._took / (len(near) / RATE)  # on a slow PC less often
             self._when = next((when for when in LEARN if when > late), 0 if self.canceller.late is not None else 2 * self._new)
         return clean, loud
 
-    def _learn(self, began: float) -> bool:
+    def _learn(self, began: float, ended: bool = False) -> bool:
         """In the first seconds little is known about the room, but all of the sound is still there. So the way through the room is learnt from
-        all of it at once, and all of it is cleaned with that. False if that did not go well. ``began``: the place of the last block on the tape."""
+        all of it at once, and all of it is cleaned with that. False if that did not go well. ``began``: the place of the last block on the tape. ``ended``: only a
+        sentence has ended, and it is not the time to decide about headphones."""
         one, size, started = self.canceller, len(self._heard[-1][0]), time.perf_counter()
         np, long, step = one.np, PARTS * HOP, 1 + one.apart
         heard = [three for three in self._heard if len(three[0]) == size][-min(self._new + 10, self._straight) :]
@@ -395,8 +399,10 @@ class Cleaner:
         plain, where = float((way**2 / doubt).max()), int((way**2 / doubt).argmax())
         found, self._seen = plain > PLAIN or plain > TWICE and self._seen is not None and abs(self._seen - where) <= 2, where if plain > TWICE else None
         if not found:  # headphones, or too little was heard yet
-            if self._way is None:
+            alone = not ended and not self._alone and plain < NOTHING and self._new >= LEARN[2]
+            if self._way is None and not alone:
                 return False
+            self._alone = self._alone or alone
             self._way, fits = None, 0.0  # it was chance, and is taken back
             one.forget()
         else:
@@ -422,7 +428,7 @@ class Cleaner:
 
     def better(self) -> list[tuple[array[int], tuple[Any, Any]]]:
         """A sentence has ended. If that was in the first seconds: all blocks once more, cleaned with what all of them tell. Else nothing."""
-        if not self._when or self._new < max(LEARN[0], self._learnt + 2) or not self._heard or not self._learn(self._began):
+        if not self._when or self._new < max(LEARN[0], self._learnt + 2) or not self._heard or not self._learn(self._began, True):
             return []
         got, self.mended = self.mended, []
         return got
