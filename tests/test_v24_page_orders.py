@@ -85,7 +85,7 @@ class InPassing(unittest.TestCase):
         a._answers, a.knows, a._thinks = [], lambda _: False, lambda: True
         a.unfinished = mock.Mock(work=None)
         links = (("Clay lamp", 50, 300), ("Tall oak lamp", 350, 300), ("My orders", 700, 80))
-        a._observe = lambda: page((("Our bakery opens at six", 50, 330),), links)
+        a._observe = a._look_once = lambda: page((("Our bakery opens at six", 50, 330),), links)
         mind = mock.Mock(service="nvidia")
         mind.decide.return_value = {"about_this_page": about, "orders": orders, "that_is_all": everything}
         patch = mock.patch.object(taskbrain, "talker", lambda _: mind)

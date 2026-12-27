@@ -17,7 +17,7 @@ from skyagent.inputs import Control  # noqa: E402
 PAGE = """<!doctype html><title>Clicks</title><style>body{font:18px sans-serif;margin:30px}button,input{font-size:20px;padding:10px 20px}#words{margin:40px 0;width:500px}li{line-height:26px}</style>
 <button id=c onclick="n++;this.textContent='Count '+n;tell('count '+n)">Count</button> <button onclick="tell('nothing seen')" style="transition:none">Silent</button>
 <p id=words>Only words stand here, and a click on them does nothing at all.</p>
-<input type=search id=s aria-label="Search the shop" placeholder="Search the shop" onkeydown="if(event.key=='Enter'){tell('enter '+this.value);document.getElementById('found').textContent+='Results for '+this.value+'. '}">
+<button onclick="tell('subscribed')">Subscribe</button> <input type=search id=s aria-label="Search the shop" placeholder="Search the shop" onkeydown="if(event.key=='Enter'){tell('enter '+this.value);document.getElementById('found').textContent+='Results for '+this.value+'. '}">
 <p id=found></p><ol id=l></ol>
 <script>let n=0;function tell(t){fetch('/',{method:'POST',body:JSON.stringify({t,y:scrollY})})}
 document.getElementById('l').innerHTML=Array.from({length:1500},(_,i)=>`<li><a href="#p${i}">Lamp number ${i+1}</a> <span>costs ${i%90+10} dollars</span></li>`).join('');
@@ -133,10 +133,12 @@ try:
         do("scroll to the top", lambda new, said: True)
         time.sleep(1)
         do("click count", lambda new, said: any(t.startswith("count") for t in new), ready=True)
+        for ready in (True, False):
+            do("click subscribe", lambda new, said: "subscribed" in new, ready=ready)
         import cProfile, pstats
         p = cProfile.Profile(); p.enable()
         do("click count", lambda new, said: any(t.startswith("count") for t in new))
-        p.disable(); pstats.Stats(p).sort_stats("cumtime").print_stats(45)
+        p.disable(); pstats.Stats(p).sort_stats("cumtime").print_stats(25)
         for name, work in (("reading the whole window", agent._observe), ("only which window it is", agent._glance), ("what is further down", lambda: screen.out_of_view(edge)), ("looking for what scrolls", lambda: screen.scroll_areas(edge)), ("the same part again", lambda: agent._scroll_parts(edge, False))):
             took = []
             for _ in range(4):

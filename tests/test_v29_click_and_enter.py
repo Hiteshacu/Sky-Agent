@@ -139,6 +139,37 @@ class InTheAgent(unittest.TestCase):
         self.assertIn("I see no change", self.run_it("click refresh", changed=False)[0])
         self.assertEqual(self.clicks(), 2)  # a button is not pressed twice by itself
 
+    def test_one_look_is_enough_to_understand(self) -> None:
+        self.screen.elements.append(element(9, "button", "Refresh"))
+        with mock.patch.object(am.screen, "observe", side_effect=am.screen.observe) as looks, mock.patch.object(aware.winapi, "window_text", return_value=self.screen.window.title):
+            self.run_it("click refresh")
+        self.assertEqual(self.clicks(), 1)
+        self.assertLessEqual(looks.call_count, 2)  # to understand it, and once more just before the click
+
+    def test_an_old_look_is_not_used(self) -> None:
+        a, _, _ = self.make([])
+        a._remember_look(self.screen)
+        window = self.screen.window.hwnd
+        with mock.patch.object(aware.winapi, "window_text", return_value=self.screen.window.title):
+            self.assertIs(a._just_seen(window), self.screen)
+            self.assertIsNone(a._just_seen(window + 1))
+            am.inputs.sent[0] += 1  # something was pressed since
+            self.assertIsNone(a._just_seen(window))
+            a._remember_look(self.screen)
+            a._last_look = (time.monotonic() - 5, *a._last_look[1:])
+            self.assertIsNone(a._just_seen(window))
+            a._remember_look(self.screen)
+        with mock.patch.object(aware.winapi, "window_text", return_value="Another page"):
+            self.assertIsNone(a._just_seen(window))
+
+    def test_a_button_with_exactly_this_name(self) -> None:
+        self.screen.elements += [element(9, "button", "Refresh"), element(10, "link", "Notes"), element(11, "link", "Notes")]
+        a, _, _ = self.make([])
+        a._look_once = lambda: self.screen
+        self.assertEqual(getattr(a._stands_there(["Click refresh.", "Click a fresh."]), "text", ""), 'click "refresh"')
+        for text in ("click notes", "click refreshments", "right click refresh", "refresh"):  # two of them, another name, another button of the mouse, no click
+            self.assertIsNone(a._stands_there([text]), text)
+
     def test_a_window_in_the_way_is_named(self) -> None:
         self.screen.elements.append(element(9, "button", "Refresh"))
         with mock.patch.object(am.background, "click", side_effect=am.background.NotPossible("no")):

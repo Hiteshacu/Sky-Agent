@@ -267,7 +267,7 @@ class Meant(onsite.OnSite):
         if not certain and self._plainly_said(text):
             return False
         try:
-            o = self._observe()
+            o = self._look_once()
         except (OSError, LookupError, ValueError, RuntimeError):
             return False
         return browser(o) and bool(media._address(o)) and not (o.focused is not None and o.focused.editable and len(o.focused.value or "") > 60)

@@ -239,7 +239,11 @@ _VIRTUALDESK, _ABSOLUTE = 0x4000, 0x8000
 _KEY_EXTENDED, _KEY_UP, _KEY_UNICODE = 0x0001, 0x0002, 0x0004
 
 
+sent = [0]  # how often something was pressed, moved or typed: what was seen before that is old
+
+
 def _send(*inputs: _Input) -> None:
+    sent[0] += 1
     array = (_Input * len(inputs))(*inputs)
     if winapi.user32.SendInput(len(inputs), array, ctypes.sizeof(_Input)) != len(inputs):
         raise OSError(

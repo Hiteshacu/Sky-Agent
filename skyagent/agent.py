@@ -1092,7 +1092,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
                 command = instant.Command("global_key", command.args)
             if command.action in _LOOKS_FIRST:
                 blind = self.mode == modes.DRIVE and (command.action == "press" and command.args.get("keys") in _NO_LOOK or command.action == "scroll" and not {"where", "id"} & {k for k, v in command.args.items() if v})
-                context = TurnContext(self._glance() if blind else self._observe())
+                # A click looks once more just before it is made (_recheck): the look that was needed to understand the words will do here.
+                context = TurnContext(self._glance() if blind else self._look_once() if not index and command.action in ("click_name", "click_nth") else self._observe())
                 if not self._expected or not winapi.user32.IsWindow(self._expected):
                     self._expected = 0
                 self._expected = self._expected or context.observation.window.hwnd
@@ -1515,7 +1516,9 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         hwnd = self._front()
         began = time.monotonic()
         try:
-            return screen.observe(hwnd)
+            seen = screen.observe(hwnd)
+            self._remember_look(seen)
+            return seen
         finally:
             self._looked_for += time.monotonic() - began
 
@@ -1613,7 +1616,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         try:
             result: str = handler(args, context, control)
         finally:
-            self._seen = None  # the screen is another one now, for the next words too
+            self._seen = self._last_look = None  # the screen is another one now, for the next words too
         if name != "click_name":  # it records the click it leads to
             self._record(name, args, element)
         if self.mode == modes.BACKGROUND:

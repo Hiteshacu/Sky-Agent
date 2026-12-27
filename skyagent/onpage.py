@@ -490,7 +490,7 @@ class OnPage(_Base):
         if order is None and called is None:
             return None
         try:
-            o = self._observe()
+            o = self._look_once()
             while self._still_loading(o):  # the next sentence often comes before the list is there
                 time.sleep(0.25)
                 o = self._observe()

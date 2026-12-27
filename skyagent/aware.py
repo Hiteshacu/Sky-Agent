@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from .inputs import Control
 
 GUESSING = 8.0  # seconds the task AI may think about what was said; a question to the user is quicker than more
+SAME_LOOK = 0.8  # seconds in which one reading of the window serves for understanding a sentence
 FRESH = 2.5  # seconds a look at the screen stays good for
 NUMBERS_LAST = 60.0  # seconds the numbers on the screen stay good for
 _SEEN = "text"  # an element that was only read off the screen
@@ -184,6 +185,7 @@ class Aware(Writing, _Base):
         self._looking = threading.Lock()
         self._seen: tuple[float, int, str, World] | None = None
         self._fixed: tuple[float, list[Thing]] | None = None
+        self._last_look: tuple[float, int, screen.Observation] | None = None  # when, after how many inputs, and what was seen
         self._doubts: dict[str, Reading] = {}
         self._numbered: list[screen.Element] = []
         self._numbered_at: tuple[float, int, str] = (0.0, 0, "")  # when, in which window and with which title
@@ -194,6 +196,22 @@ class Aware(Writing, _Base):
         self._start_writing()
 
     # --------------------------------------------------------------- looking
+
+    def _remember_look(self, seen: screen.Observation) -> None:
+        self._last_look = (time.monotonic(), inputs.sent[0], seen)
+
+    def _just_seen(self, window: int) -> screen.Observation | None:
+        """What was read of this window a moment ago, if nothing was pressed since and its title is the same. One sentence is looked at from several
+        sides, and each of them needs the page; reading it takes a fifth of a second."""
+        last = self._last_look
+        if last is None or self.mode != modes.DRIVE or time.monotonic() - last[0] > SAME_LOOK or last[1] != inputs.sent[0]:
+            return None
+        return last[2] if last[2].window.hwnd == window and last[2].window.title == winapi.window_text(window) else None
+
+    def _look_once(self) -> screen.Observation:
+        """For understanding a sentence only: what is done afterwards looks again."""
+        seen = self._just_seen(self.host.target_window() or winapi.root_window(winapi.foreground_window()))
+        return seen if seen is not None else self._observe()
 
     def look(self, fresh: bool = False) -> World:
         """What is there now. Called as soon as the user begins to speak, so that it is ready when they end."""
@@ -209,7 +227,9 @@ class Aware(Writing, _Base):
             focus, browser = "", False
             spots: tuple[Spotted, ...] = ()
             loading = False
-            observation = self._try_to_see(window)
+            observation = None if fresh else self._just_seen(window)
+            if observation is None and (observation := self._try_to_see(window)) is not None and not (observation.window.process in screen.BROWSER_PROCESSES and not _page_is_there(observation)):
+                self._remember_look(observation)
             if observation is not None and observation.window.process in screen.BROWSER_PROCESSES and not _page_is_there(observation):
                 observation = self._try_to_see(window, wait=True) or observation  # just opened: the page is still coming
             if observation is not None:
@@ -258,6 +278,25 @@ class Aware(Writing, _Base):
         name = names.plain(str(commands[0].args.get("name") or ""))
         there = [names.plain(t.name) for t in self._seen[3].of("control", "tab")]
         return name in there and not any(t.startswith(name + " ") for t in there)
+
+    def _stands_there(self, texts: list[str]) -> Reading | None:
+        """"Click subscribe", and one button in the window is called exactly that: nothing further down, in other windows or among the programs
+        has to be compared with it. Looking for all of that takes longer than the click."""
+        if self.mode != modes.DRIVE or product.ONLINE_AI:
+            return None
+        wanted: dict[str, str] = {}
+        for text in texts:
+            commands = instant.parse(text) if len(text.split()) <= 8 and not self.mind.learned(text) else None
+            if commands and len(commands) == 1 and commands[0].action == "click_name" and not any(v for k, v in commands[0].args.items() if k != "name"):
+                wanted[names.plain(str(commands[0].args["name"]))] = str(commands[0].args["name"])
+        if not wanted:
+            return None
+        try:
+            here = [names.plain(e.name) for e in self._look_once().elements if e.name and e.kind != "document"]
+        except (OSError, LookupError, ValueError, RuntimeError):
+            return None
+        found = [name for plain, name in wanted.items() if here.count(plain) == 1]
+        return Reading(f'click "{found[0]}"', 1.0) if len(found) == 1 else None
 
     def names_here(self) -> list[str]:
         """What may be named in the next sentence, for the speech recognition on this PC: first what is on the screen, as it was just looked at."""
@@ -321,6 +360,8 @@ class Aware(Writing, _Base):
         """What was meant by what the recognisers wrote, or by what was typed."""
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
+        if there := self._stands_there(texts):
+            return there
         plain = [t for t in texts if self._plainly_said(t)]  # one of the recognisers heard a whole command: the other one's odd words are no reason to ask the AI
         if not plain and (on := next((t for t in texts if self._said_in_passing(t)), "")):
             if all(len(t.split()) < 5 for t in texts) and (near := sense.read(texts, self.look())).score >= 0.8 and near.sure and self._plainly_said(near.text):
@@ -580,6 +621,9 @@ class Aware(Writing, _Base):
             outcome: str = self._do_click({"id": element.id, "button": button or "left"}, context, control)
         else:
             now = self._approved(safety.for_click(element), context.observation.window.hwnd)
+            last = self._last_look
+            if now is None and element.id < eyes.FIRST and last is not None and last[2] is context.observation and time.monotonic() - last[0] > 0.25:
+                now = self._observe()  # words have no control that is looked for again: the page may have moved since it was read
             if element.id >= eyes.FIRST:
                 self._as_seen(element, now)
             elif now is not None:
