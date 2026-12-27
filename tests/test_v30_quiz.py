@@ -230,7 +230,7 @@ class OneAllowForTheQuiz(unittest.TestCase):
 class WordsOfAPicture(unittest.TestCase):
     """A program or a formula in a picture is asked with the words that were read; the picture itself goes out only if they are not enough."""
 
-    def ask(self, words: str, votes: list[tuple[int | None, bool]], text: str = "What does it give for n = 8?", online: bool = True) -> tuple[quiz.Vote, list[str]]:
+    def ask(self, words: str, votes: list[tuple[int | None, bool]], text: str = "What does it give for n = 8?", online: bool = True, card: bool = True, sends: bool = True) -> tuple[quiz.Vote, list[str]]:
         options = tuple(screen.Element(i, "button", n, Rect(0, 0, 9, 9)) for i, n in enumerate(("72", "18", "36", "8")))
         run = quiz._Run.__new__(quiz._Run)
         run.brain, run.control, sent = mock.Mock(spec=["online"], online=online), Control(), []
@@ -240,7 +240,7 @@ class WordsOfAPicture(unittest.TestCase):
             return votes[len(sent) - 1]
 
         shown = Image.new("RGB", (40, 40), "white")
-        with mock.patch.object(run, "picture_of", return_value=(shown, words)), mock.patch.object(run, "may_send", return_value=True), mock.patch.object(quiz.eyes, "_sent", return_value="PICTURE"), mock.patch.object(choices, "vote", side_effect=vote):
+        with mock.patch.object(run, "picture_of", return_value=(shown, words)), mock.patch.object(run, "may_send", return_value=sends), mock.patch.object(run, "sees_quickly", return_value=card), mock.patch.object(quiz.eyes, "_sent", return_value="PICTURE"), mock.patch.object(choices, "vote", side_effect=vote):
             return run.ask(quiz.Found(choices.Question(text, options, 3, 25, None, False), "", Rect(0, 0, 40, 40))), sent
 
     def test_words_are_enough(self) -> None:
@@ -252,6 +252,17 @@ class WordsOfAPicture(unittest.TestCase):
     def test_the_model_of_the_laptop_gets_both(self) -> None:
         """No second model checks what it says."""
         self.assertEqual(self.ask("n × (n+1) / 2", [(2, True)], online=False), (quiz.Vote(2, True), ["PICTURE"]))
+
+    def test_the_laptop_without_a_graphics_card(self) -> None:
+        """Looking takes longer there: the words first, and the picture if they do not do. A drawing is always looked at."""
+        self.assertEqual(self.ask("n × (n+1) / 2", [(2, True)], online=False, card=False), (quiz.Vote(2, True), [""]))
+        self.assertEqual(self.ask("a²+ b", [(None, False), (2, True)], online=False, card=False), (quiz.Vote(2, True), ["", "PICTURE"]))
+        self.assertEqual(self.ask("", [(2, True)], "How many leaves are drawn?", online=False, card=False), (quiz.Vote(2, True), ["PICTURE"]))
+
+    def test_what_was_not_seen_is_not_sure(self) -> None:
+        """The real one said "The image shows a tree with 4 distinct leaves" of a drawing that it had not got."""
+        self.assertEqual(self.ask("", [(1, True)], "How many leaves are drawn?", online=False, sends=False), (quiz.Vote(1, False), [""]))
+        self.assertEqual(self.ask("n × (n+1) / 2", [(2, True)], online=False, sends=False), (quiz.Vote(2, True), [""]))
 
     def test_a_drawing_is_looked_at(self) -> None:
         for words, text in (("", "What is shown?"), ("Root Leaf", "Which part is marked?"), ("y = 2x", "Which graph belongs to it?")):

@@ -440,14 +440,14 @@ class _Run:
     # ------------------------------------------------------------- the answer
 
     def ask(self, f: Found) -> Vote:
-        q, shown, enough = f.question, None, False
+        q, shown, words, enough = f.question, None, "", False
         around = f.around if len(f.around) > len(q.text) + 3 else ""
         if f.picture is not None:
             shown, words = self.picture_of(f)
             around += f"\nTHE TEXT IN THE PICTURE of this question, as a program read it (single letters and signs may be wrong, such as l for 1):\n{words}" if words else "\n(There is a picture with this question.)"
-            enough = bool(getattr(self.brain, "online", False)) and bool(words) and "(This reading is poor" not in words and bool(_WRITTEN.search(words)) and not _DRAWN.search(q.text)
+            enough = bool(words) and "(This reading is poor" not in words and bool(_WRITTEN.search(words)) and not _DRAWN.search(q.text) and (bool(getattr(self.brain, "online", False)) or not self.sees_quickly())
         brain = copy.copy(self.brain) if hasattr(self.brain, "decide") else self.brain  # several may be asked at the same time
-        if shown is None or enough:  # a program or a formula is words: they say all of it, and are answered in a tenth of the time of a picture. Only where a second model checks it: the one on the laptop gets both
+        if shown is None or enough:  # a program or a formula is words: they say all of it, and are answered sooner than a picture. It is looked at only if they do not do
             by_words = Vote(*choices.vote(brain, q, self.control, around))
             if shown is None or by_words.letter is not None and by_words.sure:
                 return by_words
@@ -455,13 +455,23 @@ class _Run:
         if enough and not picture:
             return by_words
         seen = Vote(*choices.vote(brain, q, self.control, around, picture))
+        if shown is not None and not picture and not _WRITTEN.search(words):
+            return Vote(seen.letter, False)  # it has not seen the drawing: a small AI says "the image shows 4 leaves" all the same
         return by_words if enough and seen.letter is None else seen
+
+    def sees_quickly(self) -> bool:
+        """The model on this PC lies on the graphics card. Without one, the picture of a question costs 5 to 10 seconds more (measured)."""
+        return (tasker.taskbrain.on_the_card(getattr(self.brain, "model", "")) or 0.0) > 0.85
 
     def may_send(self) -> bool:
         """The picture of the question goes to an AI that can see, if the user allows pictures at all."""
-        if choices.no_pictures_now() or not hasattr(self.brain, "decide") or not isinstance(self.brain, tasker.taskbrain.TaskBrain) or not self.agent._may_look(self.brain):
+        if choices.no_pictures_now() or not hasattr(self.brain, "decide") or not isinstance(self.brain, tasker.taskbrain.TaskBrain):
             return False
-        if self.brain.online and self.agent.settings.task_eyes != "on":
+        if not self.brain.online:  # nothing leaves this PC, and the part with the question is small: it is looked at without a graphics card too
+            return eyes.can_see(self.brain)
+        if not self.agent._may_look(self.brain):
+            return False
+        if self.agent.settings.task_eyes != "on":
             return bool(self.agent._pictures_allowed(self.brain, self.window.title))
         return True
 
