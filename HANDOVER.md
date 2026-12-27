@@ -214,6 +214,7 @@ The owner asked for echo cancellation "so it listens properly" (as Wispr Flow se
 |---|---|
 | `skyagent/played.py` | records what the PC plays (WASAPI loopback of the loudspeaker in use, follows when another one is chosen). Nothing is stored |
 | `skyagent/cancel.py` | `Canceller`: learns how the loudspeaker sounds at the microphone and takes exactly that off (Kalman filter in the spectrum). `Tape`/`Cleaner`: bring the two streams together: wait for late pieces, line up again by the sound after a gap, find out how far the two clocks run apart |
+| `skyagent/atonce.py` | In the first seconds: learns the same from all of the sound at once, so that the first words are cleaned as well |
 | `skyagent/whose.py` | Silences the stretches of a sentence that are only what is left of the PC's own sound, before anything is recognised |
 | `skyagent/voice.py`, `echo.py` | the listener gets the clean microphone. The older guard (music gets quiet for a moment) stays behind it. Sky can be interrupted while it speaks |
 | `skyagent/inside.py` | "ask ChatGPT …", "type … in Slack", "in Claude start a new chat", "read the answer", "open the chat about …", "stop generating", "try again", "attach a file", "change the model", "mute myself", "ask … and paste the answer in Notepad". `wish()` reads the words, `Inside` does it. A chat is known by its box, buttons by what programs usually call them |
@@ -745,6 +746,38 @@ New in `practice/real_sound.py`: `--room` (the PC's sound comes back as from a r
 
 **Still weak:** about one start in twelve in a room with a shift still gives words. The one on real Windows was in the first second of listening: the filter had only halved the PC's sound there, and that stretch was too little like what was played (0.7) for both rules. A lower bar would silence users. A user half as loud as the PC in the very first second is heard in less than half of the cases: Sky does not know the room yet. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
 
+### New on 27 December: the very first second, at its root
+
+**The order of the owner:** mend the very first second too, and properly this time instead of one symptom after the other.
+
+**The root:** the filter in `cancel.py` learns forwards only. The words of the first second meet a filter that knows nothing yet, and no rule behind it can mend that. But one second later all of that sound is still there.
+
+What the research said: learning from all of the sound at once, where each moment counts less the more of it cannot be from the PC, works also while the user speaks ([Wang and others, 2021](https://arxiv.org/abs/2102.08551)). No source was found that cleans the *beginning* again after that; it is the new part here. The code is our own.
+
+| What | How |
+|---|---|
+| `skyagent/atonce.py` (new), `way` | After 0.6, 0.9, 1.3 … 5 seconds of sound, and when a sentence ends in that time, the way from the loudspeaker to the microphone is learnt from all of it at once (weighted least squares, conjugate gradients, about 0.1 to 0.3 s of computing). Then everything is cleaned again from the first word |
+| `moved`, `cut` | Windows loses 20 to 30 ms of the microphone's sound at times. By how much is found to the part of a sample, and the moment to 5 ms. One sample off costs most of the effect |
+| `Segmenter._from_there` in `voice.py` | What was decided about sentences was decided with the PC's sound in them. So the blocks are gone through once more; a sentence already given away is not given twice |
+| Room or headphones? (`PLAIN`, `TWICE`, `NOTHING` in `cancel.py`) | There is always a way that fits a little by chance. How far off it may be tells whether it is one. With headphones that is known after 1.3 s, and then nothing is made low any more. Before, a short word was over before the test with the low PC had ended, and was thrown away |
+| `whose.py` | In the first seconds: nobody spoke if hardly anything is left (`YOUNG`); silence before the first word and after the last |
+
+| Measured | Before | Now |
+|---|---|---|
+| **Real Windows**, commands while the PC talks, four runs, half of them with a room | 61 of 64 (`d11b8ab`) | **64 of 64** (`2129b21`) |
+| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 1 of 32 (`d11b8ab`) | **0 of 32** (`2129b21`) |
+| Simulation, the user speaks in the very first second, as loud as the PC / half as loud | 105 / 63 of 144 | **111 / 97 of 144** |
+| The same with headphones | 59 of 96, 28 lost without a word | **81 of 96**, 2 lost |
+| Simulation, nobody speaks, the first seconds, three rooms | 0 of 54 | 0 of 54 |
+| Simulation, nobody speaks, a piece is lost at the start | 6 of 64 | **0 of 64** |
+| Simulation, nobody speaks, a very weak echo | 37 of 192 | **7 of 192** |
+| Simulation, 136 commands / 128 of one or two words | 129 / 111 | 132 / 112 |
+| `listen_music.py`, laptop room, seven talks | 95 of 98 | 96 of 98 |
+
+"Before" for the simulation is `d11b8ab`, run on the same day with the same sounds. How far it could go: for 239 of the 288 starts the same words were also given to the recogniser with the PC silent. It got 200 right then; with the PC talking Sky got 143 before and gets 167 now. As loud as the PC: 99 / 89 / 91 of 119. Half as loud: 101 / 54 / 76 of 120, so the gap that is left is there.
+
+**Still weak:** a user half as loud as the PC in the very first second (see above). A very weak echo at the start still gives words in about one start in 27. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -935,7 +968,7 @@ Can be done from the phone (code, checked by the workflow):
 0. **All tasks with Nemotron again after a change:** `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/run_tasks.py king post steps` (one or two tasks at a time, no more; `SKY_LIMIT=300` for the four coding tasks). The key belongs into the settings of the cloud environment as a network secret for `integrate.api.nvidia.com` (header `Authorization`, value `Bearer` and the key); the program then sends a stand-in and never sees the key.
 
 0. **Going on after a crash, on a laptop:** start a longer task with the NVIDIA key, end Sky's process in the Task Manager in the middle of it, and look whether it comes back, says so and goes on after the last step. Then pull out the internet for two minutes in a task. Both were tried with the stand-in only.
-0a. **The very first second:** a user half as loud as the PC is missed there in more than half of the cases. Idea: remember the place of the echo from the last time for the same microphone and loudspeaker, and check it before it is used.
+0a. **Listening with a real loudspeaker and a real microphone, on a laptop:** play a talk, start Sky, and say "stop" or "scroll down" in the very first second; then the same with headphones. All of it was measured in a simulation and with a virtual sound cable on real Windows only.
 0b. **Real sites, on a laptop:** all pages so far are made up. Try a real calendar ("Monday at 1 pm, and if I am not free the next free hour"): `hours.py` needs a page that calls hours "free" or "available"; a calendar that only lists appointments does not, and then the AI decides alone.
 1. **Pictures with NVIDIA:** on 25 December its service refused every picture (error 503, "content safety screening is temporarily unavailable"). As soon as it takes them again: `SKY_ONLINE=nvidia bash practice/on_linux/tests.sh practice/point_at.py` and `… practice/run_tasks.py lockers`, with NVIDIA_API_KEY set for that command only. Then the same with Claude, ChatGPT and Grok when there is a key.
 2. The workshop with an online model: only the way there is tested, with made-up answers. Then the KiCad page: it was written from KiCad's documents and **never tried**, because KiCad is not in the cloud session.
