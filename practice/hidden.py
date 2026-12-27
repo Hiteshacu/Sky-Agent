@@ -75,7 +75,7 @@ class Page:
         self.dir=tempfile.mkdtemp(prefix="sky-edge-")
         self.p=subprocess.Popen([os.environ.get("SKY_BROWSER") or apps.browser_exe("edge"),*(["--no-sandbox"] if os.name!="nt" else []),"--headless=new","--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows","--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling",f"--user-data-dir={self.dir}","--no-first-run","--window-size=1500,1000","--mute-audio",f"http://127.0.0.1:{self.srv.server_port}/x?p={q}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     def ask(self,do,**k):
-        self.n+=1; i=self.n; self.q.put({"id":i,"do":do,**k}); end=time.time()+20
+        self.n+=1; i=self.n; self.q.put({"id":i,"do":do,**k}); end=time.time()+(90 if i==1 else 20)  # the browser starts slowly beside a model that has just been loaded
         with self.cv:
             while i not in self.got:
                 if not self.cv.wait(max(.01,end-time.time())) and time.time()>end: raise RuntimeError("the hidden page does not answer")

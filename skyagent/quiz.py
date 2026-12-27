@@ -195,6 +195,26 @@ def _empty_place(q: Question, above: list[Element], first: int) -> Rect | None:
     return Rect(left, best[0], right, best[1])
 
 
+def _up_to_the_next(place: Rect, page: Observation, seen: Rect) -> Rect:
+    """A drawing is often wider than the words above it and the choices below: a fifth leaf was cut off, and the AI rightly counted four. So it
+    reaches to the edge of the page, or to what stands beside it."""
+    beside = [e.rect for e in page.flow if e.name.strip() and e.rect.top < place.bottom - 4 and e.rect.bottom > place.top + 4]
+    left = max([seen.left, *(r.right for r in beside if r.right <= place.left + 2)])
+    right = min([seen.right, *(r.left for r in beside if r.left >= place.right - 2)])
+    return Rect(min(left, place.left), place.top, max(right, place.right), place.bottom)
+
+
+def _without_margin(shown: Image.Image) -> Image.Image:
+    """Without the empty paper around it: what is left is larger for the AI, and quicker."""
+    picture = shown.convert("RGB")
+    box = ImageChops.difference(picture, Image.new("RGB", picture.size, picture.getpixel((0, 0)))).convert("L").point([0] * 13 + [255] * 243).getbbox()
+    if box is None:
+        return shown
+    left, top, right, bottom = box
+    box = (max(0, left - 16), max(0, top - 16), min(picture.width, right + 16), min(picture.height, bottom + 16))
+    return picture.crop(box) if box[2] - box[0] >= 20 and box[3] - box[1] >= 20 else shown
+
+
 # ------------------------------------------------------------------- acting
 
 
@@ -480,16 +500,16 @@ class _Run:
         now = self.bring(f.question.key, lambda x: x.picture, whole=True)
         if now is None or now[2].picture is None:
             return None, ""
-        _, seen, again = now
-        r = again.picture
-        assert r is not None
+        page, seen, again = now
+        assert again.picture is not None
+        r = _up_to_the_next(again.picture, page, seen)
         r = Rect(max(r.left, seen.left), max(r.top, seen.top), min(r.right, seen.right), min(r.bottom, seen.bottom))
         if r.width < 20 or r.height < 20:
             return None, ""
         words = ""
         for wait in (0.7, 0.0):  # many pages load a picture only when it comes into view: an empty place is looked at once more
             o = self.agent._observe()
-            part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
+            part = _without_margin(eyes._patch(eyes._without_secrets(o), o.window_rect, r))
             with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
                 found, well = reader.lines(part)
                 words = laid_out(found)[:1500]

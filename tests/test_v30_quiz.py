@@ -269,6 +269,26 @@ class WordsOfAPicture(unittest.TestCase):
             self.assertEqual(self.ask(words, [(0, True)], text)[1], ["PICTURE"], text)
 
 
+class HowLargeAPictureIs(unittest.TestCase):
+    """The fifth of five leaves was cut off, because the drawing was wider than the text around it."""
+
+    def test_to_the_edge_or_to_what_stands_beside_it(self) -> None:
+        def things(*r: Rect) -> Any:
+            return mock.Mock(flow=[screen.Element(i, "text", "Oak", x) for i, x in enumerate(r)])
+
+        seen, place = Rect(0, 100, 1200, 900), Rect(320, 200, 880, 600)
+        self.assertEqual(quiz._up_to_the_next(place, things(Rect(320, 150, 880, 190), Rect(320, 610, 880, 640)), seen), Rect(0, 200, 1200, 600))
+        self.assertEqual(quiz._up_to_the_next(place, things(Rect(20, 300, 200, 330), Rect(1000, 400, 1190, 430), Rect(950, 700, 1190, 730)), seen), Rect(200, 200, 1000, 600))
+        self.assertEqual(quiz._up_to_the_next(place, things(Rect(500, 300, 600, 330)), seen), Rect(0, 200, 1200, 600))  # words in the picture itself
+
+    def test_the_empty_paper_is_left_out(self) -> None:
+        paper = Image.new("RGB", (800, 400), "white")
+        self.assertEqual(quiz._without_margin(paper).size, (800, 400))
+        paper.paste("green", (100, 150, 140, 180))
+        paper.paste("green", (600, 200, 640, 230))
+        self.assertEqual(quiz._without_margin(paper).size, (572, 112))
+
+
 class Said(unittest.TestCase):
     def test_what_is_to_be_answered(self) -> None:
         for said, wanted in {
