@@ -1,11 +1,11 @@
 # Hand-over note
 
-Written on 23 December 2026 and brought up to date on 26 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 27 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
 - **Sky Agent** is a voice and text agent for Windows, meant to be like OpenAI's Skydive, to run on ordinary laptops without an online AI, and to be sold by subscription.
-- The code here is **0.16.0**. GitHub builds its installer after every change (workflow **Installer**) and tries it on real Windows. Longer tasks work on the practice pages; **no real site, no real voice and no real key was tried yet**, so it is a version to try, not one to sell yet.
+- The code here is **0.16.0**. GitHub builds its installer after every change (workflow **Installer**) and tries it on real Windows. Longer tasks work on the practice pages; an NVIDIA key was tried with it, but **the newest version was not yet tried on a real site or with a real voice on a laptop**, so it is a version to try, not one to sell yet.
 - The code runs **only on Windows**. From a phone you can change the code and let GitHub run the tests; trying it with voice and mouse needs a Windows laptop.
 
 ## Going on from the phone
@@ -858,6 +858,35 @@ Never pressed: Submit, Finish, hints, "Log in". "Submit answer" after each quest
 
 **Still weak:** a question whose picture is needed takes 2 to 3 s more; several answers to one question ("choose all that apply"), matching and dragging still go the slow way; a site that draws its choices as a picture too.
 
+### Right answers with the NVIDIA key
+
+27 December, latest. The owner sent one more film (176 s): the practice quiz with the NVIDIA key, slow and with a wrong answer. **The laptop still ran the old copy.** What it showed, and what is there now:
+
+| In the film | Now |
+|---|---|
+| "please tick the correct answer" was only read out, "yes" was not understood | both answer the question (`quiz.about_a_quiz`, `yes_to_the_question`), without an AI to understand them |
+| "like that only answer all … till question 10" went the slow general way, 16 to 20 s a step | the quiz way |
+| a small program was followed wrongly | two models at once, and the values are written down step by step (`choices.FOLLOW`) |
+| a program that stands only in a picture was not answered | read on this PC by `reader.py`; NVIDIA took no pictures that day (503 for two models, no answer from the third) |
+| nobody could tell which copy was running | the greeting says "My version: …"; a double click on **Update Sky Agent.bat** brings the newest one (git copy or ZIP copy, `data` stays) |
+
+**How an answer is found** (`choices.vote`): Super VL 120b and Qwen4 35b (`Provider.solves`) answer at the same time without hidden thinking. The same letter: taken. Otherwise one of them thinks about it. A question nobody can answer is left open and told, if the page lets it be passed over; else the user is asked. If the page shows red and green after a click, Sky tells which were wrong.
+
+**Measured with the real key:**
+
+| | before | now |
+|---|---|---|
+| 24 small programs | 21 right, 10.6 s in the middle | 24 right, 2.7 s |
+| 36 other programs, only now | - | 35 right, 2.2 s |
+| 24 programs that stand only in a picture (texts read on real Windows) | 8 right, 24 s | 23 right, 2.3 s |
+| exam questions of many subjects | 55 of 60 (92 %), 1.0 s | 53 of 57 (93 %), 1.4 s: **no real gain** |
+
+**On real Windows, with fixed answers that take 1 s:** nine forms of the quiz, 1.4 to 3.0 s a question, no wrong click (run 52109793094).
+
+**Reading code in pictures** (`reader.py`, RapidOCR, Apache-2.0): 100 % of the letters right in the middle picture and 99 % in the worst, 0.6 s each on GitHub's Windows; the reader that is part of Windows: 86 and 63 %. It is a process of its own (`--read-pictures`), because it brings another copy of the engine that the speech recognition uses. If it does not start, Windows reads and the AI is told that the text is poor. It makes the installer larger: 115 MB instead of 42.
+
+**Honest limits:** a drawing without words (counting things, a graph) cannot be answered while NVIDIA refuses pictures; it is left open. Some answers stay wrong although Sky is sure of them: 3 of the 54 exam questions it was sure of. When the two models disagree (8 of 57), the thinking takes 11 to 25 s; the run asked faster than the free limit of 30 a minute for each model, so slower models had to help out. The real site and the real voice were not tried with this version.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -1024,6 +1053,10 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The same quiz with the NVIDIA key, on the laptop, first of all:** check that the greeting shows "My version: …" with the date of the last change. Say "answer all the questions from 3 to 10". Write down the seconds, and which answers the page marks as wrong. Then a question with code in a picture. If "Reading code in pictures" is not "ready" in `python -m skyagent --doctor`, the reader did not start there.
+
+**NVIDIA and pictures:** `practice/right_answers.py` and the job "A quiz in a real browser …" measure without pictures. When NVIDIA takes them again, measure drawings and graphs as well.
 
 **The quiz of the film, on the same laptop, with the online AI, first of all:** update, open the practice quiz, say "read this question, click the correct answer and then next, like that answer from one to ten". Write down the seconds that Sky tells at the end ("answered 10 questions in … s"). Over 4 s a question: the AI is slow, try the quicker model of the same service. If it stops, the sentence it says tells where.
 

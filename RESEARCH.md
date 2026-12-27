@@ -247,6 +247,8 @@ Read on 27 December, after a film in which a practice quiz was answered slowly a
 
 **In Sky** (`choices.vote`, `Provider.solves`): two models of the key answer at the same time without thinking; the same letter is taken, anything else is thought about by one model. For code the answer has a place where the value of every variable is written down step by step. What was measured with it stands in HANDOVER.md, "Right answers with the NVIDIA key".
 
+**Reading code in a picture:** [RapidOCR](https://github.com/RapidAI/RapidOCR) with the models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (both Apache-2.0) was compared with the recognition in Windows on 24 pictures of small programs; numbers in the same part of HANDOVER.md.
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.
