@@ -51,7 +51,7 @@ class Question:
 
 
 def bare(names: list[str]) -> list[str]:
-    """Choices without the letter that stands before them: "A 93", "B. 90", also when both are glued together, "C45". "Apple, Banana, Cherry" stay."""
+    """Choices without the letter that stands before them: "A 72", "B. 18", also when both are glued together, "C36". "Apple, Banana, Cherry" stay."""
     if not all(len(n) > 1 and n[0] == chr(65 + i) and not n[1].islower() for i, n in enumerate(names)):
         return names
     short = [re.sub(r"^\s*(?:[.):]|-(?!\s*\d))?\s*", "", n[1:]) for n in names]  # "A -5" is minus five

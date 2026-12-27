@@ -53,6 +53,8 @@ _WAYS = re.compile(  # what stands around a question and is no answer
     r"solution|answer|discuss|subjects?)\b.{0,24}", re.IGNORECASE)
 _NEW_ONE = re.compile(r"(?:(?:question|q)\.?\s*)?\d{1,3}\s*[.):]\s+\S.*|(?:question|q)\s*\d{1,3}\b.*|.*\?", re.IGNORECASE | re.DOTALL)
 _ABOUT_QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|questions?|mcqs?|scores?|points?|marks)\b", re.IGNORECASE)
+_WRITTEN = re.compile(r"[=+×÷*/^<>;{}²³√∑]|\w\(")  # the picture holds a program or a formula
+_DRAWN = re.compile(r"\b(?:diagram|graph|chart|map|circuit|drawing|photo|shape|colou?r)\b", re.IGNORECASE)
 _IN_A_PICTURE = re.compile(r"\b(?:picture|image|figure|diagram|graph|chart|shown|below|above|following|given)\b", re.IGNORECASE)
 
 
@@ -438,15 +440,22 @@ class _Run:
     # ------------------------------------------------------------- the answer
 
     def ask(self, f: Found) -> Vote:
-        q, picture = f.question, ""
+        q, shown, enough = f.question, None, False
         around = f.around if len(f.around) > len(q.text) + 3 else ""
         if f.picture is not None:
             shown, words = self.picture_of(f)
             around += f"\nTHE TEXT IN THE PICTURE of this question, as a program read it (single letters and signs may be wrong, such as l for 1):\n{words}" if words else "\n(There is a picture with this question.)"
-            if shown is not None and self.may_send():
-                picture = eyes._sent(shown)
+            enough = bool(words) and "(This reading is poor" not in words and bool(_WRITTEN.search(words)) and not _DRAWN.search(q.text)
         brain = copy.copy(self.brain) if hasattr(self.brain, "decide") else self.brain  # several may be asked at the same time
-        return Vote(*choices.vote(brain, q, self.control, around, picture))
+        if shown is None or enough:  # a program or a formula is words: they say all of it, and are answered in a tenth of the time of a picture
+            by_words = Vote(*choices.vote(brain, q, self.control, around))
+            if shown is None or by_words.letter is not None and by_words.sure:
+                return by_words
+        picture = eyes._sent(shown) if self.may_send() else ""
+        if enough and not picture:
+            return by_words
+        seen = Vote(*choices.vote(brain, q, self.control, around, picture))
+        return by_words if enough and seen.letter is None else seen
 
     def may_send(self) -> bool:
         """The picture of the question goes to an AI that can see, if the user allows pictures at all."""
@@ -467,14 +476,18 @@ class _Run:
         r = Rect(max(r.left, seen.left), max(r.top, seen.top), min(r.right, seen.right), min(r.bottom, seen.bottom))
         if r.width < 20 or r.height < 20:
             return None, ""
-        o = self.agent._observe()
-        part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
         words = ""
-        with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
-            found, well = reader.lines(part)
-            words = laid_out(found)[:1500]
-            if words and not well:
-                words += "\n(This reading is poor: lines and signs may be missing. If something needed is missing, the answer is ?.)"
+        for wait in (0.7, 0.0):  # many pages load a picture only when it comes into view: an empty place is looked at once more
+            o = self.agent._observe()
+            part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
+            with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
+                found, well = reader.lines(part)
+                words = laid_out(found)[:1500]
+                if words and not well:
+                    words += "\n(This reading is poor: lines and signs may be missing. If something needed is missing, the answer is ?.)"
+            if words or not wait:
+                break
+            self.control.sleep(wait)
         return part, words
 
     # --------------------------------------------------------------- the place

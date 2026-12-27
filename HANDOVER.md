@@ -887,6 +887,34 @@ Never pressed: Submit, Finish, hints, "Log in". "Submit answer" after each quest
 
 **Honest limits:** a drawing without words (counting things, a graph) cannot be answered while NVIDIA refuses pictures; it is left open. Some answers stay wrong although Sky is sure of them: 3 of the 54 exam questions it was sure of. When the two models disagree (8 of 57), the thinking takes 11 to 25 s; the run asked faster than the free limit of 30 a minute for each model, so slower models had to help out. The real site and the real voice were not tried with this version.
 
+### The whole question first: the film of 27 December, evening
+
+One more film (105 s) of the practice quiz, in Chrome: a formula as a large picture, the choices below the screen, a bar that floats over the top of the page. A wrong choice was clicked, then the menu of that bar opened, and nothing more was answered.
+
+**Why.** "Checking the question and options" was there for half a second, then the slow general way began ("Step 1: thinking…"), clicked a choice that was in view, and later clicked where the floating bar lay over the page. The same page was rebuilt (`practice/quiz.html?look=card`) and tried on real Windows, in Chrome **without** the switch `--force-renderer-accessibility` that all earlier tests used:
+
+| Real Chrome, fixed answers that take 1 s, 8 questions | card button | card box | card radio | card role |
+|---|---|---|---|---|
+| copy `bacd3e5` (27 December, 10:07 UTC) | 1 of 8, then "Step 1: thinking…" | 0, the same | 0, the same | 1, the same |
+| `4f54bf4` | 8 of 8, 3.0 s each | 8 of 8, 3.1 s | 8 of 8, 2.5 s | 8 of 8, 2.8 s |
+
+- **Most likely the laptop ran an old copy once more.** It behaves just like the old copy, and "I see the quiz …" was never on the screen. It is not proven: the version cannot be read in the film.
+- **But the newer code had a hole too:** Chrome tells what is on its pages only after the first program has asked for it. The first look of `screen.whole` gave nothing (0.3 and 0.8 s), the next one all 33 things.
+
+**What is there now**
+
+- `quiz._first_look`: looks again until there is a question, or for 1.2 s nothing new comes, 6 s at most.
+- `tasker._quiz_goes_on`: if the general way has begun nevertheless, the quick way takes over as soon as the question can be read; what was clicked a moment ago is not answered a second time.
+- `touch.lies_over`, `quiz._from_under`: is something of the page over the place of the click? Then the page is scrolled first. In `quiz.py` and for every click on a web page.
+- "A72", "C36", "A 72" as names of round buttons: the letter is taken off (`choices.bare`).
+- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
+- "… and go on like this till the end", "same way finish all the questions", "read the questions and select the answers", "scroll down … and tick the correct answer", "complete this test". "Just take the correct answer and click next", said while all are being answered, is no new task.
+- A copy of the code that is not the newest one says so 12 s after the start ("This is an OLD copy of me"), if looking for updates is not switched off; it asks GitHub for one date and tells nothing. ⋯ → "Look for updates (mine: …)" shows the date of the copy.
+
+**Measured with the real key** (Linux with the stand-in for Windows): the rebuilt page 8 of 8, 2.8 s a question (4.6 s before the change with the pictures); the page "buttons" 12 of 12, 5.1 s a question, one question there needs a real picture, which NVIDIA still refused; 18 of 18 questions with a formula in a picture (`practice/formulas.py`), 1.7 s in the middle. A page that can be read only after 9 s: 4 of 4 in both runs after the last change.
+
+**Honest limits:** the first choice in that last case is made by the general way. The real site and the real voice were not tried. The rebuilt page is like the one in the film, but it is not that page.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -1053,6 +1081,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The page of the newest film, on that laptop, first of all:** double-click `Update Sky Agent.bat`, start Sky, compare "My version: …" with the date of the last change on GitHub. If "This is an OLD copy of me" comes, the update did not work: find out why before anything else. Then the same sentence on the same page. "I see the quiz: question … of 25" must come. If "Step 1: thinking…" comes instead, `quiz.questions` does not know this page: note the names of the choices, and add the form to `practice/quiz.html`.
 
 **The same quiz with the NVIDIA key, on the laptop, first of all:** check that the greeting shows "My version: …" with the date of the last change. Say "answer all the questions from 3 to 10". Write down the seconds, and which answers the page marks as wrong. Then a question with code in a picture. If "Reading code in pictures" is not "ready" in `python -m skyagent --doctor`, the reader did not start there.
 

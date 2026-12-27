@@ -11,7 +11,7 @@ from unittest import mock
 
 from PIL import Image
 
-from skyagent import choices, product, providers, quiz, reader, relay, taskbrain
+from skyagent import choices, product, providers, quiz, reader, relay, taskbrain, ui, updates
 from skyagent.inputs import Control
 from skyagent.screen import Element
 from skyagent.winapi import Rect
@@ -32,6 +32,35 @@ class WhichCopy(unittest.TestCase):
                 self.assertEqual(product.made(), "")
                 (here / "made.txt").write_text("1798387200 1a2b3c4\n")
                 self.assertRegex(product.made(), r"^2\d Dec 2026 \d\d:\d\d \(1a2b3c4\)$")
+
+    def test_the_newest_one_is_asked_for_without_telling_anything(self) -> None:
+        class Reply:
+            def __enter__(self) -> Any: return self
+            def __exit__(self, *_: Any) -> None: pass
+            def read(self, _: int) -> bytes: return b'[{"commit": {"committer": {"date": "2026-12-27T16:00:00Z"}}}]'
+
+        with mock.patch.object(updates.urllib.request, "urlopen", return_value=Reply()) as asked:
+            self.assertEqual(updates.newest_copy(), 1798387200)
+        request = asked.call_args.args[0]
+        branch = re.search(r'set "BRANCH=(.+?)"', (ROOT / "Update Sky Agent.bat").read_text())
+        self.assertIsNotNone(branch)
+        self.assertIn(f"sha={branch[1] if branch else ''}&", request.full_url)  # the one that the update would fetch
+        self.assertEqual(dict(request.header_items()), {"User-agent": "SkyAgent"})
+        with mock.patch.object(updates.urllib.request, "urlopen", side_effect=OSError):
+            self.assertEqual(updates.newest_copy(), 0)
+
+    def test_an_old_copy_says_so_once(self) -> None:
+        window = mock.Mock(told_newest=0)
+        with mock.patch.object(updates, "newest_copy", return_value=2000), mock.patch.object(product, "made_at", return_value=(1000, "1a2b3c4")):
+            self.assertTrue(ui.App._older_copy(window))
+            ui.App._older_copy(window)
+        window.ui_queue.put.assert_called_once()
+        self.assertIn("OLD copy", window.ui_queue.put.call_args.args[0].args[0])
+        window = mock.Mock(told_newest=0)
+        for newest, mine in ((2000, 2000), (2000, 3000), (2000, 0), (0, 1000)):  # the newest, one of a developer, nobody can tell, no internet
+            with mock.patch.object(updates, "newest_copy", return_value=newest), mock.patch.object(product, "made_at", return_value=(mine, "")):
+                self.assertEqual(ui.App._older_copy(window), newest > 0)
+        window.ui_queue.put.assert_not_called()
 
     def test_the_update_keeps_the_settings(self) -> None:
         text = (ROOT / "Update Sky Agent.bat").read_bytes().decode()

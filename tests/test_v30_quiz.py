@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import time
 import unittest
+from dataclasses import replace
 from typing import Any
 from unittest import mock
 
 from PIL import Image, ImageDraw
 
-from skyagent import choices, instant, question_intent, quiz, screen, tasker, winapi
+from skyagent import choices, instant, question_intent, quiz, screen, tasker, touch, winapi
 from skyagent.agent import Agent
 from skyagent.config import Settings
 from skyagent.inputs import Control
@@ -64,12 +65,12 @@ class Reading(unittest.TestCase):
         self.assertEqual([e.name for e in glued.question.options], ["Pine", "Oak"])
 
     def test_the_letter_before_the_words(self) -> None:
-        self.assertEqual(choices.bare(["A93", "B90", "C45", "D4"]), ["93", "90", "45", "4"])
+        self.assertEqual(choices.bare(["A72", "B18", "C36", "D8"]), ["72", "18", "36", "8"])
         self.assertEqual(choices.bare(["A 6", "B. 10", "C) -5"]), ["6", "10", "-5"])
         for names in (["Apple", "Banana", "Cherry"], ["A", "B"], ["Yes", "No"], ["B 1", "A 2"]):
             self.assertEqual(choices.bare(names), names)
-        o = page(*BAR, (TEXT, "Question 3 of 25", 300, 200, 200, 30), (TEXT, "Using the formula, what is the number of 9?", 300, 260, 700, 30), *card(names=("A93", "B90", "C45", "D4"), kind=RADIO))
-        self.assertEqual([e.name for e in self.one(o).question.options], ["93", "90", "45", "4"])
+        o = page(*BAR, (TEXT, "Question 3 of 25", 300, 200, 200, 30), (TEXT, "How many trees does the formula give for n = 8?", 300, 260, 700, 30), *card(names=("A72", "B18", "C36", "D8"), kind=RADIO))
+        self.assertEqual([e.name for e in self.one(o).question.options], ["72", "18", "36", "8"])
 
     def test_choices_without_letters(self) -> None:
         f = self.one(page((TEXT, "Is bamboo a kind of grass?", 300, 240, 500, 30), *card(320, ("True", "False"))))
@@ -169,6 +170,65 @@ class InTheSecondFilm(unittest.TestCase):
             self.assertEqual(agent.about_a_quiz("no"), "")
         with mock.patch.object(agent, "_whole_page", return_value=(page((TEXT, "Notes", 300, 200, 400, 30)), SEEN)):
             self.assertEqual(agent.about_a_quiz("choose the right one"), "")
+
+
+class UnderABar(unittest.TestCase):
+    """What a click would really reach, when a bar stays at the top while the page is scrolled under it."""
+    button = screen.Element(7, "button", "D 8", Rect(300, 100, 700, 170))
+
+    def over(self, *chain: tuple[Rect, str]) -> str:
+        with mock.patch.object(screen, "at", return_value=list(chain)):
+            return touch.lies_over(self.button)
+
+    def test_the_way_is_free(self) -> None:
+        self.assertEqual(self.over(), "")  # nobody can tell
+        self.assertEqual(self.over((Rect(330, 120, 345, 150), "8"), (Rect(300, 100, 700, 170), "D 8")), "")
+        self.assertEqual(self.over((Rect(301, 101, 699, 169), "")), "")
+
+    def test_a_menu_of_the_bar_lies_over_it(self) -> None:
+        self.assertEqual(self.over((Rect(480, 110, 560, 150), "Subjects"), (Rect(0, 90, 1500, 180), "")), "Subjects")
+
+    def test_it_is_brought_to_the_middle_first(self) -> None:
+        agent, lower = Agent.__new__(Agent), Rect(300, 400, 700, 470)
+        agent.mode = "drive"
+        o = mock.Mock(window=winapi.WindowInfo(1, "Tree Questions", "Chrome_WidgetWin_1", "chrome.exe", 1))
+
+        def scroll(element: screen.Element, *_: Any) -> bool:
+            agent._brought = replace(element, rect=lower)
+            return True
+
+        with mock.patch.object(touch, "lies_over", return_value="Subjects"), mock.patch.object(agent, "_whole_page", return_value=(o, SEEN)), mock.patch.object(agent, "_scroll_to", side_effect=scroll) as scrolled:
+            self.assertEqual(agent._from_under(self.button, o, Control()).rect, lower)
+            middle = replace(self.button, rect=Rect(300, 420, 700, 490))
+            self.assertIs(agent._from_under(middle, o, Control()), middle)  # a window of the page: scrolling does not help
+        scrolled.assert_called_once()
+
+
+class WordsOfAPicture(unittest.TestCase):
+    """A program or a formula in a picture is asked with the words that were read; the picture itself goes out only if they are not enough."""
+
+    def ask(self, words: str, votes: list[tuple[int | None, bool]], text: str = "What does it give for n = 8?") -> tuple[quiz.Vote, list[str]]:
+        options = tuple(screen.Element(i, "button", n, Rect(0, 0, 9, 9)) for i, n in enumerate(("72", "18", "36", "8")))
+        run = quiz._Run.__new__(quiz._Run)
+        run.brain, run.control, sent = object(), Control(), []
+
+        def vote(_brain: Any, _q: Any, _c: Any, _around: str = "", picture: str = "") -> tuple[int | None, bool]:
+            sent.append(picture)
+            return votes[len(sent) - 1]
+
+        shown = Image.new("RGB", (40, 40), "white")
+        with mock.patch.object(run, "picture_of", return_value=(shown, words)), mock.patch.object(run, "may_send", return_value=True), mock.patch.object(quiz.eyes, "_sent", return_value="PICTURE"), mock.patch.object(choices, "vote", side_effect=vote):
+            return run.ask(quiz.Found(choices.Question(text, options, 3, 25, None, False), "", Rect(0, 0, 40, 40))), sent
+
+    def test_words_are_enough(self) -> None:
+        self.assertEqual(self.ask("n × (n+1)\n   2", [(2, True)]), (quiz.Vote(2, True), [""]))
+
+    def test_not_sure_so_it_is_looked_at(self) -> None:
+        self.assertEqual(self.ask("n × (n+1)\n   2", [(1, False), (2, True)]), (quiz.Vote(2, True), ["", "PICTURE"]))
+
+    def test_a_drawing_is_looked_at(self) -> None:
+        for words, text in (("", "What is shown?"), ("Root Leaf", "Which part is marked?"), ("y = 2x", "Which graph belongs to it?")):
+            self.assertEqual(self.ask(words, [(0, True)], text)[1], ["PICTURE"], text)
 
 
 class Said(unittest.TestCase):

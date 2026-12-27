@@ -176,6 +176,8 @@ _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 _QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|mcqs?|questions?|problems?|exercises?|puzzles?|solve|(?:sql|the) quer(?:y|ies)|coding)\b", re.IGNORECASE)
 _ONE_ANSWER = re.compile(r"(?:check|submit|confirm|save|send)(?: (?:my|your|the|this))? (?:answer|code|query|solution)|run(?: (?:my|your|the))?(?: (?:code|query|tests?))?|check", re.IGNORECASE)
 _ANSWERS = re.compile(r"\b(?:answer\w*|solv\w+|tick\w*|mark|choose|select|attend|attempt|complete|finish|do|take)\b", re.IGNORECASE)
+_GUESSES = ("the question with all its choices could not be read at once. Before a choice is clicked: read the whole question, what is in its picture (look), and every choice, "
+            "also further down. Never click a choice only because it is in view; if something needed is missing, ask the user")
 _ONE_OF_THEM = re.compile(r"\bquestions? (?:number |no\.? ?)?\d|\b(?:only|except|skip|without|don'?t|do not)\b", re.IGNORECASE)  # then the AI has to look which ones are meant
 _GOES_THROUGH = re.compile(r"\b(?:next|each|every|all|questions|quiz|mcqs|rest|until|go on)\b", re.IGNORECASE)
 _WRITES = re.compile(r"\b(?:answer|solve|complete .{0,30}(?:quiz|questions?|exercises?)|write|compose|draft|reply|respond|summar\w+|translate|comment)\b|\bquer(?:y|ies)\b", re.IGNORECASE)
@@ -988,7 +990,7 @@ class Tasker(_Base):
                 if ahead is None:
                     plan = []
                     self.host.status(f"Step {count}: thinking…")
-                    if hard and not offered and (by_page := self._quiz_goes_on(goal, observation, solved, control)):
+                    if hard and not offered and (by_page := self._quiz_goes_on(mind, goal, observation, history, solved, control)):
                         history.append(by_page[0])
                         steps.append(by_page[0][:400])
                         if by_page[1]:
@@ -1434,15 +1436,18 @@ class Tasker(_Base):
         self._in_picture = [s for s in self._in_picture if eyes.still(s, observation)] if self._in_picture else []
         return [s.element for s in self._in_picture]
 
-    def _quiz_goes_on(self, goal: str, observation: screen.Observation, solved: set[str], control: Control) -> tuple[str, bool] | None:
+    def _quiz_goes_on(self, mind: taskbrain.TaskBrain, goal: str, observation: screen.Observation, history: list[str], solved: set[str], control: Control) -> tuple[str, bool] | None:
         """The page shows a question with choices that can be read as a whole now: then the quick and sure way takes it (quiz.py), and no choice is
         clicked here only because it is in view. (what was done, is that all of the task)"""
         from . import question_intent, quiz
         from .agent import TurnContext
 
-        if not _ANSWERS.search(goal) or _ONE_OF_THEM.search(coder.plain_goal(goal)) or (page := self._whole_page()) is None:
+        if not _ANSWERS.search(goal) or _ONE_OF_THEM.search(coder.plain_goal(goal)):
             return None
-        found = [f for f in quiz.questions(page[0]) if not any(o.selected for o in f.question.options)]
+        page = self._whole_page()
+        found = [f for f in quiz.questions(page[0]) if not any(o.selected for o in f.question.options)] if page else []
+        if not found and mind.online and _GUESSES not in history and question_intent.interpret(coder.plain_goal(goal)):
+            history.append(_GUESSES)
         mark = f"whole {found[0].question.key}" if found else ""
         if not found or mark in solved:
             return None
@@ -1451,6 +1456,12 @@ class Tasker(_Base):
         only = order is not None and order[0] == "answer_choices"
         args = dict(order[1]) if order is not None and only else {"repeat": bool(_GOES_THROUGH.search(goal)), "advance": bool(_GOES_THROUGH.search(goal))}
         try:
+            clicked = [m[1] for h in history[-3:] if (m := re.search(r"clicked “(.+?)”", h))]
+            if page and any(c.endswith(e.name) for c in clicked for e in found[0].question.options):  # answered a moment ago, though the page does not say so
+                if not args.get("advance") or found[0].question.onward is None:
+                    return None
+                quiz._Run(self, args, control, page[0]).following(found[0])
+                return "that question is answered; pressed Next, a new question is open", False
             return str(self._execute("answer_choices", args, TurnContext(observation), control)), only
         except LookupError as error:  # the next one is of another kind
             told = str(error)

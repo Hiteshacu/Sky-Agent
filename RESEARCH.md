@@ -249,6 +249,18 @@ Read on 27 December, after a film in which a practice quiz was answered slowly a
 
 **Reading code in a picture:** [RapidOCR](https://github.com/RapidAI/RapidOCR) with the models of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (both Apache-2.0) was compared with the recognition in Windows on 24 pictures of small programs; numbers in the same part of HANDOVER.md.
 
+## Reading a whole page before clicking
+
+Read on 27 December, after a film in which a choice was clicked before the question was read.
+
+- [Chromium, accessibility overview](https://chromium.googlesource.com/chromium/src/+/main/docs/accessibility/overview.md): what other programs can read of a page is "off by default and enabled automatically on-demand". Measured here in Chrome on Windows: the first look gives nothing, the next one everything. [Native UI Automation](https://developer.chrome.com/blog/windows-uia-support-update) is on by default since Chrome 138.
+- [An agent with the same trouble](https://github.com/NousResearch/hermes-agent/pull/92624): only the frame of the window was there, not the page.
+- [Clicks that something else catches](https://birdeatsbug.com/blog/elementclickinterceptedexception): tools for testing websites look what lies at the point before they click; bars that stay at the top are the usual cause.
+- [Tactile](https://arxiv.org/pdf/2607.14443): the list of controls can be missing, old or full of things that are not in view. (Read in a summary only.)
+- No study was found about agents that choose an answer without having read the page to its end.
+
+**In Sky:** `quiz._first_look`, `touch.lies_over`, `quiz._from_under`; numbers in HANDOVER.md, "The whole question first".
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.
