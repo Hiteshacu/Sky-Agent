@@ -17,6 +17,7 @@ from .onpage import browser
 from .screen import Observation
 
 LONGEST = 8.0  # seconds: a longer wait is worse than asking the user
+FEW_WORDS = 3.5  # seconds for up to four words: saying them again is quicker than any longer wait
 SOONER = 1.5  # seconds, after which a second model is asked as well: most answers take half of that
 _ALLOWED = {"click_nth", "open_result", "scroll", "mute"}  # orders of the rest of the program that are of use on a page
 _KEYS = {"volumeup", "volumedown", "alt+left", "alt+right", "ctrl+plus", "ctrl+-", "ctrl+minus", "ctrl+0", "f5"}
@@ -208,6 +209,7 @@ class Meant(onsite.OnSite):
     _simple_wish = False
     _told: tuple[bool, list[str]] | tuple[()] = ()  # was it about the page, and the orders the AI gave
     _no_answer = ""  # a sentence for which the AI was too slow
+    _slow_at = -1000.0  # when the AI last gave no answer in time
     _asked_about = ""  # a sentence that the AI has looked at, and it is not about the page
 
     # ------------------------------------------------- the orders instead of it
@@ -286,9 +288,25 @@ class Meant(onsite.OnSite):
         even if one half of it sounds like an order: then only that half would be done, and perhaps the wrong one."""
         if (told := instant.directed(text)) is not None and not (told.action == "play" and meant_well(text)):
             return True
-        if instant.parse(text) is not None and not re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE):
-            return len(text.split()) <= 8 and not _CHATTY.search(text.strip(" .!?"))
-        return False
+        commands = instant.parse(text)
+        if not commands or re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE):
+            return False
+        bare = instant._clean(text)
+        if len(text.split()) <= 8 and not _CHATTY.search(bare.strip(" .!?")):
+            return True
+        return len(text.split()) <= 14 and all(self._whole(c, bare) for c in commands)
+
+    @staticmethod
+    def _whole(command: instant.Command, text: str) -> bool:
+        """Is this order complete as the rules read it, so that "please", "this" or a comma in the sentence change nothing?"""
+        if command.action in ("press", "scroll") or command.action == "type_in" and re.search(r"\btype\b", text, re.IGNORECASE):
+            return True  # "type" only types, and it was said where
+        if command.action not in ("window", "close_app", "tab", "open_app", "open_profile", "switch_window", "click_nth"):
+            return False
+        name = re.sub(r"^(?:this|that|the|my) ", "", str(command.args.get("name") or command.args.get("title") or command.args.get("what") or ""), flags=re.IGNORECASE)
+        if command.action == "close_app" and not name:
+            return False  # "close this": the page may have a window of its own open
+        return not _CHATTY.search(name)
 
     def _what_is_open(self, o: Observation) -> str:
         """The page in a few lines: enough to know what a sentence is about, and little enough for an answer in half a second."""
@@ -395,13 +413,14 @@ class Meant(onsite.OnSite):
         mind.hedge = SOONER
         self.host.status("Working out what you mean here…")
         o = self._observe()
-        ends = time.monotonic() + LONGEST
+        ends = time.monotonic() + (FEW_WORDS if len(text.split()) < 5 else LONGEST)
         try:
-            answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "") + note}],
+            with control.wondering():
+                answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "") + note}],
                                                     FORM, lambda: control.stopped or time.monotonic() > ends, 160)
         except (groq.GroqError, OSError, RuntimeError):
             control.checkpoint()
-            self._no_answer = text
+            self._no_answer, self._slow_at = text, time.monotonic()
             return ()
         given = answer.get("orders") or []
         self._told = bool(answer.get("about_this_page")), [str(x) for x in given[:6]] if isinstance(given, list) else []

@@ -17,7 +17,7 @@ import re
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -1235,8 +1235,13 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return missing
         if self.mode == modes.DRIVE and (done := self._best_guess(words, control, steps)) is not None:
             return done
-        if meant := self.predict(words, (), lambda: control.stopped):
-            if not meant.sure and not aware.yes(self.host.ask(f"Did you mean: {meant.meant}?") or ""):
+        with control.wondering():
+            meant = self.predict(words, (), lambda: control.stopped)
+        if meant:
+            commands = instant.parse(meant.meant)
+            if not meant.sure and commands is None and not self._is_work(meant.meant):
+                return RunResult(not_heard(words), False, steps)  # "Google crawler" is nothing one could do: no question about it
+            if not meant.sure and not _costs_nothing(commands) and not aware.yes(self._ask_back(f"Did you mean: {meant.meant}?")):
                 raise Declined("All right. Please say it once more, in other words.", final=True)
             self.also_heard = ()
             self.host.status(f"I take it as: {meant.meant}")
@@ -1251,13 +1256,11 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return self._answer(Step("talk", words), control, steps)  # "another one", "and in winter": the conversation goes on
         if self.mode != modes.BACKGROUND and self._thinks() and 1 < len(words.split()) <= 25:
             self.host.status("Understanding…")
-            idea = reword.suggest(self.brain, talk.words_of(words), lambda: control.stopped)
-        if idea and not (idea.sure and wants):
+            with control.wondering():
+                idea = reword.suggest(self.brain, talk.words_of(words), lambda: control.stopped)
+        if idea and not (idea.sure and wants) and not _costs_nothing([c for line in idea.lines for c in instant.parse(line) or ()]):
             shown = " and then ".join(idea.lines)
-            answer = self.host.ask(f"Do you want me to: {shown}?") or ""
-            if not aware.yes(answer):
-                if answer and not aware.no(answer) and instant.parse(answer) is not None:
-                    raise Instead(answer)
+            if not aware.yes(self._ask_back(f"Do you want me to: {shown}?")):
                 raise Declined("All right. Please say it in other words.", final=True)
             self.mind.teach(words, idea.text)
         if idea:
@@ -1284,10 +1287,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         if not commands:
             return None
         if not certain:
-            answer = self.host.ask(f"Do you want me to {reading.text.replace(chr(34), '“', 1).replace(chr(34), '”', 1)}?") or ""
-            if not aware.yes(answer):
-                if answer and not aware.no(answer) and instant.parse(answer) is not None:
-                    raise Instead(answer)
+            if not aware.yes(self._ask_back(f"Do you want me to {reading.text.replace(chr(34), '“', 1).replace(chr(34), '”', 1)}?")):
                 raise Declined("All right. Please say it in other words.", final=True)
         try:
             result = self._run_instant(commands, control, steps)
@@ -2178,7 +2178,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return "opened a new tab"
         if words and words.strip() and box is not None and safety.is_composer(box):
             return self._sent_or_not(words, to, observation, control)
-        return f"pressed {keys}" + (f" x{times}" if times > 1 else "")
+        done = _AS_WORDS.get(keys.lower()) if observation.window.process in screen.BROWSER_PROCESSES else None
+        return (done or f"pressed {keys}") + (f" x{times}" if times > 1 else "")
 
     _do_press = _do_press_keys
 
@@ -2644,6 +2645,15 @@ def _reason(error: Exception) -> str:
 
 
 _RUN = re.compile(r"(?:please )?run (?:the |my )?", re.IGNORECASE)
+
+
+_FREE_KEYS = frozenset(["volumeup", "volumedown", "pageup", "pagedown", "ctrl+plus", "ctrl+minus", "ctrl+0"])
+_AS_WORDS = {"alt+left": "went back", "alt+right": "went forward", "f5": "loaded the page again"}
+
+
+def _costs_nothing(commands: Sequence[instant.Command] | None) -> bool:
+    """If it was not meant, nothing is lost: then it is quicker to do it than to ask."""
+    return bool(commands) and all(c.action == "scroll" or c.action == "press" and c.args.get("keys") in _FREE_KEYS for c in commands or ())
 
 
 def _doing(command: instant.Command) -> str:

@@ -146,19 +146,25 @@ class Browsers(_Base):
             return None
         if wish and wish.lower() != "ask" and len(always := pick([wish], profiles)) == 1:
             return always[0]
+        return self._ask_profile(browser)
+
+    def _ask_profile(self, browser: str, first: str = "") -> names.Place | None:
+        profiles = names.profiles(browser)
+        if len(profiles) < 2:
+            return None
         running = {apps.window_profile(w.hwnd, browser) for w in self._windows() if w.process == apps.BROWSERS[browser][0]}
         offered = profiles  # the one used last comes first
         for _ in range(3):
             lines = "\n".join(f"{i}. {label(p, profiles)}{' (open)' if p.target in running else ''}" for i, p in enumerate(offered[:SHOWN], 1))
             more = f"\nand {len(offered) - SHOWN} more: say the name" if len(offered) > SHOWN else ""
-            answer = self.host.ask(f"Which {browser.title()} profile?\n{lines}{more}\nSay its name or number.") or ""
+            answer = self.host.ask(f"{first}Which {browser.title()} profile?\n{lines}{more}\nSay its name or number.") or ""
+            if other := instant.instead(answer, self._is_work, True):
+                raise Instead(other)  # something else is wanted now
             if not answer or _NO.match(answer):
                 raise Declined(f"All right, I did not open {browser.title()}.", final=True)
             found = pick([answer, *self.also_heard], offered, SHOWN)
             if len(found) == 1:
                 return found[0]
-            if not found and instant.parse(answer):
-                raise Instead(answer)  # something else is wanted now
             offered = found or offered
         raise Declined("I did not get which profile you mean, so I opened nothing.", final=True)
 
@@ -174,8 +180,11 @@ class Browsers(_Base):
         """A browser profile: "open Chrome with Hitesh". A profile's name is matched by its sound too."""
         control.checkpoint()
         name, browser = str(args.get("name") or ""), str(args.get("browser") or "")
-        # The cached desktop index may predate a new or renamed profile.
-        several = pick([name], names.profiles(browser)) if browser else exact_profiles(name)
+        # The cached desktop index may predate a new or renamed profile. Each recogniser may have heard the name in its own way.
+        said = [name, *(str(c.args["name"]) for t in self.also_heard for c in instant.parse(t) or () if c.action == "open_profile" and c.args["name"] != name)]
+        here = self._browser_here() if not browser else None
+        usual = browser or (here.browser if here else apps.preferred_browser() or "chrome")
+        several = pick(said, names.profiles(browser)) if browser else exact_profiles(name) or pick(said, names.profiles(usual))
         if len(several) == 1:
             return str(self._open_place(several[0], bool(args.get("new_window")), control))
         if len(several) > 1:
@@ -184,8 +193,10 @@ class Browsers(_Base):
                 raise Declined("I opened nothing.", final=True)
             return str(self._open_place(one[0], bool(args.get("new_window")), control))
         found = apps.places.find(name, 0.74, browser, ("profile",)) if not browser else None
-        if found is None:
-            raise LookupError(f"no {browser.title() or 'browser'} profile is called {name!r}")
+        if found is None:  # a name that was misheard: the real ones are shown, and one word is enough
+            if self.mode != modes.DRIVE or not (place := self._ask_profile(usual, f"I find no {usual.title()} profile called “{name}”. ")):
+                raise LookupError(f"no {browser.title() or 'browser'} profile is called {name!r}")
+            return str(self._open_place(place, bool(args.get("new_window")), control))
         return str(self._open_place(found[0], bool(args.get("new_window")), control))
 
     def _do_choose_profile(self, args: dict[str, Any], _: Any, control: Control) -> str:

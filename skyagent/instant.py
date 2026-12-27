@@ -19,7 +19,7 @@ class Command:
 
 
 _POLITE = re.compile(
-    r"^(please|pls|plz|or|can you|could you|would you|i want you to|i need you to|hey sky|hi sky|sky|"
+    r"^(please|pls|plz|or|oh|ah|can you|could you|would you|i want you to|i need you to|hey sky|hi sky|sky|"
     r"hey|ok|okay|okey|now|and|then|so|just|um+|uh+|uhm|hmm+|er|well|alright|all right|actually|basically|"
     r"kindly|let's|lets|go ahead and|i said|yeah|also|later|later on|after that|first of all|firstly|secondly|"
     r"finally|will you|can we|i want to|i need to|i would like to|i'd like to|try to|you have to|you need to)[,.\s]+",
@@ -99,6 +99,11 @@ _NOT_A_NAME = re.compile(
     r"all|any|every|some|and|then|\d+(?:st|nd|rd|th))\b",
     re.IGNORECASE,
 )
+_UH = re.compile(r"[\s,]*\b(?:uh+|um+|uhm+|erm+|hmm+)\b[\s,.]*", re.IGNORECASE)
+_TAKES_BACK = re.compile(r"\W*(?:(?:no|nope|nah|nahi|not that|wrong)\b[\s,.!–-]*)+", re.IGNORECASE)  # "no, no, minimize this"
+_THE_NTH = re.compile(  # "click over the Maple Leaf video, the first YouTube video": who describes a thing twice counts it at the end
+    r"(?P<verb>click|tap|press|open|play|select|choose|go to|start|watch)\b.{6,90}?(?<!\bof)(?<!\bin)(?<!\bunder)(?<!\bbelow)(?<!\babove)(?<!\bfrom)(?<!\bon)(?<!\bat)(?<!\bfor)(?<!\bafter)(?<!\bbefore)(?<!\bbeside)(?<!\bnext to)(?<!\bor)(?<!\band)(?<!\bthe)[\s,.;]+"
+    r"(?P<nth>(?:the )?(?:first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th) (?:youtube )?(?:video|result|link|product|article|song|post|item|option|photo|picture|image)s?)", re.IGNORECASE)
 _BROWSER_WORDS = "|".join(
     sorted(
         {w for _, *names in apps.BROWSERS.values() for w in names} | set(apps.BROWSERS),
@@ -307,7 +312,7 @@ _ON_PROFILE = re.compile(
 _WITH_PROFILE = re.compile(
     rf"(?:{_GO}|click(?: on)?)\s+(?:the |my |a )?(?:new )?(?P<b>{_BROWSER_WORDS})(?: browser)?,?\s+(?:with|as|using|in|on|of|for|and (?:choose|select|click(?: on)?|go to|use|pick|open))\s+(?:the |my )?(?P<n>[\w.'@ -]{{2,40}}?)\s+(?:profile|account|user|id)", re.IGNORECASE)
 _WITH_NAME = re.compile(
-    rf"(?:{_GO}|click(?: on)?)\s+(?:the |my |a |another |one more )?(?:new )?(?P<b>{_BROWSER_WORDS})(?: browser)?\s+(?:with|as|using|of|for)\s+(?:the |my )?(?P<n>[\w.'@-]{{2,30}}(?: [\w.'@-]{{1,20}})?)", re.IGNORECASE)
+    rf"(?:{_GO}|click(?: on)?)\s+(?P<more>(?:the |my |a |another |one more |1 more )?(?:new )?)(?P<b>{_BROWSER_WORDS}|(?:web )?browser)(?: browser)?(?: window)?\s+(?:with|as|using|of|for)\s+(?:the |my )?(?P<n>[\w.'@-]{{2,30}}(?: [\w.'@-]{{1,20}})?)", re.IGNORECASE)
 _PROFILE = re.compile(rf"(?:{_GO}|click(?: on)?|choose)\s+(?:the |my )?(?P<n>[\w.'@ -]{{2,40}}?)\s+(?:browser )?(?:profile|account)", re.IGNORECASE)
 
 
@@ -318,7 +323,8 @@ def _profile(t: str) -> Command | None:
             name = m["n"].strip()
             if re.search(r"\b(?:and|then|tabs?|window|search|new|page|video|link|result|settings?|website|site|this|that|it|another|other|different|my|your|the)\b|\.(?:com|in|org|net)\b", name, re.IGNORECASE) or name.lower() in apps.WEB_APPS:
                 return None
-            return Command("open_profile", {"name": name, "browser": apps.browser_key(m.groupdict().get("b") or "") or ""})
+            more = {"new_window": True} if re.match(r"another|one more|1 more|.*\bnew\b", m.groupdict().get("more") or "", re.IGNORECASE) else {}
+            return Command("open_profile", {"name": name, "browser": apps.browser_key(m.groupdict().get("b") or "") or "", **more})
     return None
 
 
@@ -334,6 +340,7 @@ _EMPTY_WORDS = r"\b(?:the|this|that|page|screen|website|site|window|here|again|o
 
 def _scroll(low: str) -> Command | None:
     """Any way of asking to scroll: how far, which way, in which part of the window."""
+    low = re.sub(r"^(?:the|to|a|it's|is) (?=scroll)", "", low)  # a breath before the word is heard as a small one
     if re.fullmatch(r"(?:further |more |little )?(?:up|down)(?: more| again| further)?", low):
         low = "scroll " + low
     m = re.fullmatch(r"(?:go|move|look|jump|(?:take|bring|get) me) (?:back )?(?:to )?(?:the )?(?:very )?(top|bottom|end|beginning)(?: of (?:the |this )?(?:page|document|screen|website))?", low)
@@ -459,7 +466,7 @@ _FILL = (
     re.compile(r"enter\s+(?P<text>.+?)\s+as\s+(?:the |my )?(?P<field>[\w' -]{2,40}?)", re.IGNORECASE | re.DOTALL),
 )
 _ITEM = "one|link|video|item|chat|conversation|message|result|mail|email|option|button|photo|picture|image|file|folder|product|song|post|row|card|story|article|news|contact|person|name|line|entry|suggestion|app|icon"
-_NTH_ITEM = re.compile(rf"(?:click|tap|press|open|play|select|choose|pick|go to|show|read|watch|start)(?: on| me)?\s+(?:the |that )?(?P<n>{_NTH}|\d+(?:st|nd|rd|th))(?:\s+(?:\w+\s+)?(?P<what>{_ITEM})s?|\s+(?P<other>[a-z]{{3,}}))?(?: (?:in|on|from) (?:the |this |my )?(?:list|page|screen|results?|left|right))?", re.IGNORECASE)
+_NTH_ITEM = re.compile(rf"(?:click|tap|press|open|play|select|choose|pick|go to|show|read|watch|start)(?: on| over| at| me)?\s+(?:the |that )?(?P<n>{_NTH}|\d+(?:st|nd|rd|th))(?:\s+(?:\w+\s+)?(?P<what>{_ITEM})s?|\s+(?P<other>[a-z]{{3,}}))?(?: (?:in|on|from) (?:the |this |my )?(?:list|page|screen|results?|left|right))?", re.IGNORECASE)
 _TURN = re.compile(r"(?:turn|switch|put)\s+(?P<on>on|off)\s+(?:the |my )?(?P<name>[\w' /-]{2,40})|(?:turn|switch|put)\s+(?:the |my )?(?P<name2>[\w' /-]{2,40}?)\s+(?P<on2>on|off)|(?P<do>enable|disable|uncheck|tick|untick|check(?= .*\b(?:checkbox|check box|box|option|switch)$))\s+(?!(?:if|whether|for|how|what|when|where|who|why|with)\b)(?:the |my )?(?P<name3>[\w' /-]{2,40}?)(?: (?:checkbox|check box|box|option|switch))?", re.IGNORECASE)
 _CHECK_SITE = re.compile(rf"(?:check|see|view|look at|get|have a look at|go through)(?: on)? (?:(?:my|the|all|new|latest|any) )*(?P<n>e-?mails?|mails?|inbox|{_SITE_NAMES})(?: (?:messages?|chats?|inbox|feed|page|account|website|site|app))?", re.IGNORECASE)
 _SNAP = re.compile(r"(?:drag|move|snap|put|push|shift)\s+(?:the |this |that |my )?(?:window|app|screen|it)\s+(?:to|on|towards)?\s*(?:the )?(?P<side>left|right)(?: hand)?(?: side| half| corner)?(?: of (?:the |my )?screen)?", re.IGNORECASE)
@@ -793,6 +800,8 @@ def parse(text: str) -> list[Command] | None:
     if media.elsewhere(text):
         return None  # "open Netflix and play a comedy movie" is not opening Netflix and playing something on YouTube
     text = names.unspell(text)
+    if _UH.search(text) and not re.match(r"type\b", _clean(text), re.IGNORECASE):
+        text = " ".join(_UH.sub(" ", text).split())
     if two := sayings.beside(_clean(text)):
         return [Command("side_by_side", {"left": two[0], "right": two[1]})]
     text = sayings.spread(_clean(text)) or text
@@ -808,7 +817,13 @@ def parse(text: str) -> list[Command] | None:
         commands = [_one(part) for part in parts]
         if all(c is not None for c in commands):
             return _fresh_window_for_typing(_one_opening(media.on_its_site([c for c in commands if c is not None])))
-    return parse(wish) if (wish := sayings.wish_behind(text)) else None
+    if wish := sayings.wish_behind(text):
+        return parse(wish)
+    if (m := _TAKES_BACK.match(text)) and text[m.end() :].strip():
+        return parse(text[m.end() :])
+    if (m := _THE_NTH.fullmatch(_clean(text))) and not _CHAINED.search(m[0].lower()):
+        return parse(f"{m['verb']} {m['nth']}")
+    return None
 
 
 _MOVES = re.compile(rf"(?P<verb>(?:please )?(?:{_GO}))\s+", re.IGNORECASE)
@@ -870,6 +885,24 @@ def _fresh_window_for_typing(commands: list[Command]) -> list[Command]:
 _AND = re.compile(r"\s+and\s+", re.IGNORECASE)
 _SENTENCE = re.compile(r"[.;,]\s+(?:and\s+)?(?:then\s+)?", re.IGNORECASE)
 _ANY = re.compile(r"[.;,]\s+(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+", re.IGNORECASE)
+
+
+_NO_ANSWER = frozenset(["scroll", "window", "open_app", "open_profile", "open_url", "open_tab", "open_folder", "close_app", "volume", "media", "mute", "brightness", "play", "screenshot", "type_in", "side_by_side"])  # what nobody says to answer a question. "The first one" and "enter" may be meant for it
+
+
+def instead(answer: str, work: Callable[[str], bool] = lambda _: False, of_these: bool = False) -> str:
+    """Another instruction in place of an answer: "no, no, minimize this and open one more browser", "scroll down". "" if it is an answer.
+    Who says something new has moved on: that is done, and the question goes away. ``of_these``: "no, open the second one" is about the things that were listed."""
+    denied = _TAKES_BACK.match(answer)
+    rest = answer[denied.end() :].strip() if denied else answer.strip()
+    if len(rest.split()) < (1 if denied else 2):
+        return ""
+    commands = parse(rest)
+    if of_these and commands and commands[0].action == "click_nth":
+        return ""
+    if commands and (denied or any(c.action in _NO_ANSWER or c.args.get("keys") in _AT_ONCE for c in commands)):
+        return rest
+    return rest if len(rest.split()) > 3 and work(rest) else ""
 
 
 # ---------------------------------------------------- commands understood before the sentence is over

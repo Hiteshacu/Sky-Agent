@@ -705,7 +705,7 @@ def mend(text: str, world: World, search: bool = False) -> str:
         found = rank(bare, known, ("site", "word", "browser", "app"))
         if found and found[0][0] >= (0.86 if search else 0.78):
             return found[0][1].name
-        if " " in bare and (found := rank(bare, world.of("control"), ())) and found[0][0] >= 0.86:
+        if " " in bare and _unknown(bare, world) > 0 and (found := rank(bare, world.of("control"), ())) and found[0][0] >= 0.86:
             return _short(found[0][1].name)  # looked for in a list that is on the screen
     if in_bar:
         text = bare

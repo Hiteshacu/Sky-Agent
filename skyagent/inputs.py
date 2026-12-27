@@ -56,6 +56,8 @@ class Control:
         self._held = 0  # something short is done on the screen meanwhile; see together.py
         self._was_held = False
         self._resting = 0  # it waits, or thinks: nothing is touched on the screen
+        self._wondering = 0
+        self.replaced = False  # the user said something else while it was only thinking: no word about it
         self.waited = 0.0  # seconds spent waiting for the user or for an errand
         # A task that goes on until the user says something else, such as slow scrolling.
         self.easy = threading.Event()
@@ -132,6 +134,23 @@ class Control:
         finally:
             self._resting -= 1
         self.checkpoint()
+
+    @contextlib.contextmanager
+    def wondering(self) -> Iterator[None]:
+        """In here it is only worked out what was meant, or looked for: whoever says something new takes its place."""
+        self._wondering += 1
+        try:
+            yield
+        finally:
+            self._wondering -= 1
+
+    def replace(self) -> bool:
+        """Give this up for new words of the user, if nothing was done yet but thinking and looking."""
+        if not self._wondering:
+            return False
+        self.replaced = True
+        self.stop()
+        return True
 
     def checkpoint(self) -> None:
         """Raise if stopped; block while paused."""

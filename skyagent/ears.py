@@ -29,7 +29,7 @@ _BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 # name: (archive, bytes, SHA-256, memory the PC should have)
 MODELS = {
     "small": ("sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27", 29_858_559, "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d", 0),
-    "large": ("sherpa-onnx-moonshine-base-en-quantized-2026-02-27", 111_266_225, "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891", 11),
+    "large": ("sherpa-onnx-moonshine-base-en-quantized-2026-02-27", 111_266_225, "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891", 6),
 }
 SECOND = "second"
 MODELS[SECOND] = ("sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8", 108_035_095, "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b", 7)

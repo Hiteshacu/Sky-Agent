@@ -70,6 +70,8 @@ _FREE_WORDS = re.compile(r"(?:please |now |sky |can you |could you )*(?:type|wri
 _COUNTS = re.compile(r"\b(?:click|open|select|choose|play|press|tap|pick|go to)(?: on)? (?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|\d+(?:st|nd|rd|th))$")
 _THING = re.compile(rf"(?:the )?(?:{instant._ITEM}|tab|window|button|box|field)s?")
 STOP_WORDS = {"stop", "stop it", "stop that", "stop now", "stop here", "stop there", "stop scrolling", "enough", "that's enough", "ok stop", "okay stop", "cancel", "cancel that", "cancel it", "abort", "ruko", "bas", "band karo"}
+_A_BREATH = re.compile(r"(?:(?:oh+|ah+|eh+|uh+|um+|er+m?|hu+h|h+m+|mm+|aha)\s*)+")  # no words for anybody
+_ADDS = re.compile(r"\W*(?:and|then|also|after that|later|next)\b", re.IGNORECASE)  # "and then scroll down" comes after it, not in its place
 PAUSE_WORDS = {"pause", "wait", "hold on", "one second", "wait a second", "wait a minute"}
 CONTINUE_WORDS = {"continue", "resume", "go on", "carry on", "keep going", "yes", "yes continue"}
 ALLOW_WORDS = {"allow", "yes allow", "allow it", "yes allow it", "i allow it"}
@@ -576,6 +578,10 @@ class App:
             return
         if self.pending and self._reply_to_prompt(words, plain, spoken):
             return
+        if spoken and _A_BREATH.fullmatch(plain):
+            if not self.busy and not self.pending:
+                self.ready()
+            return
         if plain in CLEAR_WORDS and self.drawn_on:
             self.clear_drawings()
             return
@@ -699,6 +705,9 @@ class App:
             if agent.teaching and running:  # "next", or a question about the step
                 running.tell(words)
                 continue
+            if spoken and running and not running.stopped and not followups.looks_like_one(words) and not _ADDS.match(words) and not agent._changes and running.replace():  # it was still thinking about the last words
+                self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
+                continue
             done = agent.aside(words, mode)  # "minimize Claude" does not have to wait for a long task
             if done is not None:
                 self.ui_queue.put(functools.partial(self.write, done[:1].upper() + done[1:] + ".", "muted"))
@@ -812,6 +821,8 @@ class App:
                 except Exception as error:  # noqa: BLE001 - keep the app alive on a bug.
                     guard.fault("task", error)
                     result = RunResult(f"Unexpected error: {error!r}", False)
+                if control.replaced and not result.success:
+                    result = RunResult("", False)
                 self.busy = False
                 self.control = None
                 self.running = ""
@@ -1085,6 +1096,8 @@ class App:
             return 1.7  # wait for dictated text or the rest of a tab title
         if re.search(r"\b(?:to|too|two|tool|2) (?:section|field|line|box)\b", plain) and not re.search(r"\b(?:at|dot)\b", plain):
             return 1.6  # the speaker may spell the address after the name
+        if self.pending and self.pending.kind == "ask" and (plain in YES_WORDS | NO_WORDS or re.fullmatch(r"(?:number |the )?(?:\d|one|two|three|four|five|first|second|third|fourth|fifth)(?: one)?", plain)):
+            return 0.5  # a whole answer
         if not plain or self.pending:
             return voice.END_SILENCE
         try:
@@ -1134,6 +1147,10 @@ class App:
                         command = instant.directed(words)
                         if command and command.action in ("draft_second", "focus_field"):
                             return words
+                    if other := next((r for r in readings if instant.instead(r, agent._is_work)), ""):
+                        return other  # not an answer, but something new, whichever recogniser heard it
+                    if (near := agent.heard(readings)).score >= 0.9 and instant.instead(near.text) and all(c.action == "scroll" for c in instant.parse(near.text) or ()):
+                        return near.text  # "crawl down"
                 return readings[0]
             try:
                 return agent.heard(readings).text

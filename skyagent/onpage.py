@@ -1205,6 +1205,10 @@ class OnPage(_Base):
 
     def _open_titled(self, name: str, c: Control) -> str:
         """The one with this name, also further down the page. If two fit equally well, the user chooses."""
+        with c.wondering():
+            return self._look_for(name, c)
+
+    def _look_for(self, name: str, c: Control) -> str:
         seen: list[Element] = []
         for step in range(7):
             o = self._observe()

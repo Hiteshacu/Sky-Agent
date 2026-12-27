@@ -1,0 +1,17 @@
+# Short orders with the small words people put around them. Written after a film of a real user showed that these were slow; for a new honest number write a new set.
+video|scroll down( please)?|now scroll down
+video|(the )?scroll up|the scroll up please
+video|(scroll )?down|yeah, down
+video|go back|okay, go back
+video|go forward|uh, go forward
+video|(press )?enter|enter
+video|(please )?search (it|for it)|please search it
+video|.*first (youtube )?video|and go to the first YouTube video
+video|.*first (youtube )?video|okay, now click on the birthday song video, the first YouTube video
+video|.*birthday songs?.*search.*|okay, in the search bar please type birthday songs
+video|minimi[sz]e.*|now minimize this
+desk|.*close this browser|please close this browser
+desk|.*(open )?.*browser.*|open one more browser window
+desk|(turn )?(the )?volume up.*|volume up please
+mail|scroll down( please)?|can you scroll down please
+mail|TALK|I told him that yesterday

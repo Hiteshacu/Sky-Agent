@@ -6,6 +6,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
+from skyagent.inputs import Control
 from skyagent import meant, onpage, onsite, screen, talk, taskbrain, tasker, winapi
 from skyagent.winapi import Rect
 
@@ -93,7 +94,7 @@ class InPassing(unittest.TestCase):
         return a
 
     def orders(self, said: str, *orders: str, **how: bool) -> tuple[str, ...]:
-        found: tuple[str, ...] = self.agent(list(orders), **how)._orders_for(said, mock.Mock(stopped=False))
+        found: tuple[str, ...] = self.agent(list(orders), **how)._orders_for(said, Control())
         return found
 
     def test_orders_are_read_loosely(self) -> None:

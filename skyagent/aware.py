@@ -43,6 +43,7 @@ from . import (
 from .fields import chosen, is_address, same_box
 from .groq import GroqError
 from .instant import Command
+from .meant import FEW_WORDS
 from .safety import Declined, Instead
 from .sense import MAYBE, SURE, Reading, Thing, World
 from .sight import Spotted
@@ -319,8 +320,14 @@ class Aware(Writing, _Base):
         """What was meant by what the recognisers wrote, or by what was typed."""
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
-        if on := next((t for t in texts if self._said_in_passing(t)), ""):  # what it means here is worked out when it is done
-            return Reading(on, 0.95)
+        plain = [t for t in texts if self._plainly_said(t)]  # one of the recognisers heard a whole command: the other one's odd words are no reason to ask the AI
+        if not plain and (on := next((t for t in texts if self._said_in_passing(t)), "")):
+            if all(len(t.split()) < 5 for t in texts) and (near := sense.read(texts, self.look())).score >= 0.8 and near.sure and self._plainly_said(near.text):
+                return near  # "crawl down": short, and there is one command that sounds like it
+            return Reading(on, 0.95)  # what it means here is worked out when it is done
+        if plain and len(plain) < len(texts):  # the same sentence, once whole and once with words that make no command
+            size = min(len(t.split()) for t in plain)
+            texts = [t for t in texts if t in plain or instant.parse(t) is not None or size < 6 or not 0.6 < len(t.split()) / size < 1.6]
         if any(sense.explicit(t) for t in texts):
             return sense.read(texts, self.look() if len(texts) > 1 and any(re.match(r"\W*play\b", t, re.IGNORECASE) for t in texts) else World())  # no learned click alias can override an explicit destination
         if on := next((t for t in texts if self.goes_on(t)), ""):  # "from Barkur to Bangalore", after "search a bus"
@@ -358,14 +365,24 @@ class Aware(Writing, _Base):
                 self._doubts[reading.text] = reading
         return reading
 
+    def _is_work(self, text: str) -> bool:
+        return jobs.is_job(text) or self.is_for_page(text)
+
+    def _ask_back(self, question: str, of_these: bool = False) -> str:
+        """What the user answers to a question about what was meant. A new instruction takes the place of the old one."""
+        answer = self.host.ask(question) or ""
+        if other := instant.instead(answer, self._is_work, of_these):
+            raise Instead(other)
+        return answer
+
     def predict(self, task: str, options: tuple[str, ...], stopped: Callable[[], bool]) -> guess.Guess | None:
         """What was most likely said, from its sound and from what is on the screen. None without a task AI, or if that is too slow today."""
         heard = self._hearings.pop(task, ())
-        mind = taskbrain.choose(self.settings) if heard and self._spoken and self.mode == modes.DRIVE else None
+        mind = taskbrain.choose(self.settings) if heard and self._spoken and self.mode == modes.DRIVE and time.monotonic() - self._slow_at > 20 else None  # one long wait is enough
         if mind is None:
             return None
         self.host.status("Working out what you said…")
-        ends = time.monotonic() + GUESSING
+        ends = time.monotonic() + (FEW_WORDS if len(task.split()) < 5 else GUESSING)
         try:
             observation = self._observe()
             shown = tasker.view(observation, self._words(observation)).text()
@@ -386,9 +403,9 @@ class Aware(Writing, _Base):
             options = [meant.meant, *(o for o in options if names.plain(o) != names.plain(meant.meant))][:3]
         shown = [o.replace('"', "“", 1).replace('"', "”", 1) for o in options]
         question = f"Did you mean: {shown[0]}?" if len(shown) == 1 else "Did you mean\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(shown, 1)) + "\nSay the number."
-        answer = self.host.ask(question) or ""
+        answer = self._ask_back(question)
         if unclear := len(options) > 1 and bool(_ANSWER_YES.fullmatch(answer)) and not chosen(answer, len(options)):  # yes to which one?
-            answer = self.host.ask(question) or ""
+            answer = self._ask_back(question)
             unclear = bool(_ANSWER_YES.fullmatch(answer)) and not chosen(answer, len(options))
         if not answer or _ANSWER_NO.match(answer) or unclear:
             raise Declined("All right. Please say it once more, in other words.", final=True)
@@ -491,7 +508,7 @@ class Aware(Writing, _Base):
         labels = "\n".join(f"{i}. {e.name[:40] or e.kind} ({e.kind}, {sight.place_of(e.rect, observation.window_rect)})"
                            for i, e in enumerate(found, 1))
         try:
-            answer = self.host.ask(f"{question or 'Which one? Say its number.'}\n{labels}") or ""
+            answer = self._ask_back(f"{question or 'Which one? Say its number.'}\n{labels}", True)
         finally:
             self.host.clear_drawings()
         n = chosen(answer, len(found))
@@ -912,7 +929,7 @@ class Aware(Writing, _Base):
             return None
         own = re.search(r"\bmy (.+)", self._request, re.IGNORECASE)
         tell = f" (Or tell me what it is: “my {name} is …”, and I will remember it.)" if own and names.plain(name) in names.plain(own[1]) else ""
-        answer = self.host.ask(f"I find nothing called “{name}” here. Shall I search the web for it?{tell}") or ""
+        answer = self._ask_back(f"I find nothing called “{name}” here. Shall I search the web for it?{tell}")
         if tell and self.mind.learn(answer):
             raise Instead(self._request)
         if instant.directed(answer):

@@ -778,6 +778,28 @@ What the research said: learning from all of the sound at once, where each momen
 
 **Still weak:** a user half as loud as the PC in the very first second (see above). A very weak echo at the start still gives words in about one start in 27. "Pause the music" and "mute the sound" are the commands misheard most. A real loudspeaker in a real room was still not tried.
 
+### New on 27 December, later: a film of a real user, slow and wrong
+
+The owner filmed Sky on another laptop, with an online key, on a page of search results. Sky needed 3 to 20 seconds for orders like "scroll down", took "minimize this and open one more browser of …" for a plain "no", and searched for a thing called "browser of …". The film stays out of the repository (it shows a person's screen and voice). The reasons, all in the way of a sentence, none in the internet alone:
+
+| What was seen | The reason | Now |
+|---|---|---|
+| "Please search it", "Yeah, down", "Please scroll down" took 3 to 8 s | `meant._plainly_said` counted *please*, *this*, *it* and commas as loose talk, and loose talk goes to the online AI | `_whole`: if the rules read the whole order, small words around it change nothing |
+| "Now scroll down" went to the AI as "Oh no scroller" | `aware.heard` gave the FIRST recogniser's words to the AI before the second one, which had it right, was looked at | a recogniser that heard a whole order wins; then what sounds like one short order; then the AI |
+| wrong words in the first place | the smallest speech model (30 MB) was used below 11 GB of memory | the larger one from 6 GB on (measured: 243 MB of memory instead of 116, both recognisers together 406 to 463 MB) |
+| new words waited, or were lost, while Sky was guessing | everything went into the queue | `Control.wondering()`: thinking about what was meant, or looking down a page, is given up for new words. Not when something was already done, and not for "and then …" |
+| "Did you mean: …?" for scrolling, or for something nobody can do | every guess was asked | what costs nothing is done (`agent._costs_nothing`); a guess that is no order is not asked |
+| "no, no, minimize this and open …" was only a "no" | the answer to a question was cut to yes or no | `instant.instead`: a new order in an answer takes the place of the question |
+| "browser of (name)" was no profile | the rules knew only "Chrome with (name)" | profile, also with *one more* as a new window; both recognisers' names are tried; an unknown name brings the list of the real profiles |
+| dictated words were replaced by a longer name on the page | `sense.mend` | only if the words do not exist |
+| up to 8 s for two words, then a second question to the AI | one limit for all | `FEW_WORDS` 3.5 s for up to four words; after one answer that came too late no second question for 20 s |
+
+**Measured, with the real voice of the film** (recognisers and understanding on Linux, a page pretended; clicking and reading the screen are not in it): of 21 sentences the old version sent 13 to the AI, the new one 8 with the small speech model and 4 with the larger one, one of them only "Oh", which is now ignored; then "in the search bar please type …" was mended too. With made-up voices (`practice/phrases/spoken4.txt`, short orders with small words around them, `--each 2`): near 30 -> 32 of 32, in a room with noise 25 -> 27 of 32. `spoken3.txt` unchanged. From the last word to the start (`quick.py`, no AI in it): middle 0.76 -> 0.65 s. `replay.py`: 150 of 152, the same two fail as before. The set was written by the one who wrote the rules, after the rules, and one pattern of it was corrected; take it as a comparison only.
+
+**Tried and left out:** the orders ("scroll down", "enter") as expected words for the second recogniser. It then turned "down" into "up" and cut "please search it". Names of profiles help and stay.
+
+**Not known:** how long reading a heavy page takes on that laptop. "Go to the first YouTube video" was heard at once in the film and still took 5 s.
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -944,6 +966,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The film again, on the same laptop, first of all:** update, start once with internet (it gets the larger speech model, 111 MB), and say the same sentences on the same kind of page. Write down which still take longer than 2 seconds: if "Click nth" is on the screen for long, reading the page is slow, not the hearing. With 11 GB of memory or more, switch on "Better hearing" and compare.
 
 **Sentences of real people:** 91 of 100 is what made-up sentences on made-up pages can show. Ask three people to say what they want on YouTube, in a shop and on a news page, write down what Sky missed (without names), and put it into `practice/phrases/answers.json` for `practice/replay.py`.
 
