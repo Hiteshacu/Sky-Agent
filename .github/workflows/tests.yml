@@ -326,6 +326,9 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -u practice/real_quiz.py pictures
+      - name: Programs that stand only in a picture, read by Windows
+        if: always()
+        run: python -u practice/read_pictures.py pictures/read.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

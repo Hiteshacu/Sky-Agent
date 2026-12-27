@@ -217,6 +217,27 @@ def _rest(seen: Rect, before: Image.Image | None, control: Control) -> None:
     control.sleep(0.08)
 
 
+def laid_out(lines: list[tuple[Rect, str]]) -> str:
+    """The words of a picture as they stand there: rows, and what is indented, which belongs to the meaning of code."""
+    if not lines:
+        return ""
+    letter = sorted(r.width / max(1, len(t)) for r, t in lines)[len(lines) // 2] or 1.0
+    left = min(r.left for r, _ in lines)
+    rows: list[list[tuple[Rect, str]]] = []
+    for r, t in sorted(lines, key=lambda x: x[0].center[1]):
+        if rows and abs(r.center[1] - rows[-1][0][0].center[1]) < 0.5 * min(r.height, rows[-1][0][0].height):
+            rows[-1].append((r, t))
+        else:
+            rows.append([(r, t)])
+    written = []
+    for row in rows:
+        text = ""
+        for r, t in sorted(row, key=lambda x: x[0].left):
+            text += " " * max(1 if text else 0, round((r.left - left) / letter) - len(text)) + t
+        written.append(text)
+    return "\n".join(written)
+
+
 def colour(shown: Image.Image) -> str:
     """Is a choice painted green or red? Many practice pages mark it like that as soon as it is clicked."""
     pixels = shown.convert("RGB").resize((60, 12)).tobytes()
@@ -385,7 +406,7 @@ class _Run:
         around = f.around if len(f.around) > len(q.text) + 3 else ""
         if f.picture is not None:
             shown, words = self.picture_of(f)
-            around += f"\n(In the picture of this question these words were read: {words})" if words else "\n(There is a picture with this question.)"
+            around += f"\nTHE TEXT IN THE PICTURE of this question, as a program read it (single letters and signs may be wrong, such as l for 1):\n{words}" if words else "\n(There is a picture with this question.)"
             if shown is not None and self.may_send():
                 picture = eyes._sent(shown)
         brain = copy.copy(self.brain) if hasattr(self.brain, "decide") else self.brain  # several may be asked at the same time
@@ -414,7 +435,7 @@ class _Run:
         part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
         words = ""
         with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
-            words = " / ".join(t for _, t in ocr.lines(part))[:600]
+            words = laid_out(ocr.lines(part))[:1500]
         return part, words
 
     # --------------------------------------------------------------- the place

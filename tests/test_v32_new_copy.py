@@ -9,7 +9,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from skyagent import choices, product, providers, relay, taskbrain
+from skyagent import choices, product, providers, quiz, relay, taskbrain
 from skyagent.inputs import Control
 from skyagent.screen import Element
 from skyagent.winapi import Rect
@@ -66,6 +66,44 @@ class Service(taskbrain.TaskBrain):
         if letter == "!":
             raise taskbrain.GroqError("busy")
         return {"work": "", "answer": letter, "sure": sure}
+
+
+class InAPicture(unittest.TestCase):
+    def setUp(self) -> None:
+        self.addCleanup(setattr, choices, "_no_pictures", 0.0)
+
+    def test_the_words_keep_their_rows_and_indents(self) -> None:
+        read = [(Rect(60, 40, 160, 60), "s += i * 2"), (Rect(20, 10, 200, 30), "for i in range(4):"), (Rect(20, 71, 100, 91), "print(s)"), (Rect(220, 11, 270, 31), "# sum")]
+        self.assertEqual(quiz.laid_out(read), "for i in range(4):  # sum\n    s += i * 2\nprint(s)")
+        self.assertEqual(quiz.laid_out([]), "")
+
+    def test_a_service_that_takes_no_pictures_gets_the_words(self) -> None:
+        pictures = []
+
+        def decide(mind: Any, messages: Any, form: Any, stop: Any, most: int = 260, deep: bool = False) -> dict[str, Any]:
+            pictures.append(bool(messages[-1].get("picture")))
+            if pictures[-1]:
+                raise taskbrain.GroqError("content safety screening is temporarily unavailable")
+            return {"work": "", "answer": "C", "sure": "yes"}
+
+        mind = Service({})
+        with mock.patch.object(Service, "decide", decide):
+            self.assertEqual(choices.vote(mind, question(), Control(), "THE TEXT IN THE PICTURE", "cGlj"), (2, True))
+            self.assertIn(True, pictures)
+            pictures.clear()
+            self.assertEqual(choices.vote(mind, question(), Control(), "THE TEXT IN THE PICTURE", "cGlj"), (2, True))
+            self.assertNotIn(True, pictures)  # it does not wait for the same refusal again
+
+    def test_one_that_never_answers(self) -> None:
+        def decide(mind: Any, messages: Any, form: Any, stop: Any, most: int = 260, deep: bool = False) -> dict[str, Any]:
+            while messages[-1].get("picture"):
+                if stop():
+                    raise taskbrain.GroqError("Cancelled")
+                time.sleep(0.01)
+            return {"work": "", "answer": "B", "sure": "yes"}
+
+        with mock.patch.object(Service, "decide", decide), mock.patch.object(choices, "FOR_A_PICTURE", 0.1):
+            self.assertEqual(choices.vote(Service({}), question(), Control(), "", "cGlj"), (1, True))
 
 
 class TwoTogether(unittest.TestCase):
@@ -129,6 +167,19 @@ class Thinking(unittest.TestCase):
             bodies.clear()
             mind._online([], lambda: False, 100, False)
         self.assertEqual(bodies[0]["chat_template_kwargs"], {"enable_thinking": False})
+
+    def test_who_thinks_first(self) -> None:
+        chosen = providers.PROVIDERS["nvidia"].models[0]
+        for deep, exact, first in ((True, False, FIRST), (False, False, chosen), (True, True, chosen)):
+            mind, asked = taskbrain.TaskBrain(chosen, True, "k", "nvidia", exact=exact), []
+
+            def post(body: Any, stop: Any, patience: float, asked: list[str] = asked) -> tuple[int, Any, float]:
+                asked.append(body["model"])
+                return 200, {"choices": [{"message": {"content": "fine"}}]}, 0.0
+
+            with mock.patch.object(mind, "_post", post):
+                mind._online([], lambda: False, 100, deep)
+            self.assertEqual(asked, [first])
 
     def test_thinking_long_is_not_being_slow(self) -> None:
         mind = taskbrain.TaskBrain(FIRST, True, "k", "nvidia", exact=True)

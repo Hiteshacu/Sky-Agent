@@ -235,6 +235,18 @@ Looked up on 26 December 2026, mostly from the summaries. Ideas only, no code ta
 | [Silent form rejections](https://dev.to/custodiaadmin/your-agent-thinks-it-submitted-the-form-the-server-rejected-it-silently-2e31) | a form comes back with a small red word, and the agent says "sent" | `proof.still_asks`, `proof.not_chosen` |
 | [Stuck detection](https://drewstone.github.io/posts/browser-agent-stuck-detection), [a recovery model](https://dev.to/web4browser/designing-a-recovery-model-for-ai-browser-agents-gg8) | the same step twice without a change is the sign | a sentence never starts itself again; the site's own search before the web |
 
+## Right answers, quickly: two models at once
+
+Read on 27 December, after a film in which a practice quiz was answered slowly and once wrongly.
+
+- [LLMs as a Jury](https://arxiv.org/abs/2607.10139): whether **independently trained** models, each solving a question once, agree tells better which answer is right than asking one model several times, or letting it judge itself.
+- [Cross-Model Disagreement](https://arxiv.org/abs/2603.25450): a model's own "I am sure" fails just where it matters, when it is wrong and certain. A second model notices more of that.
+- [Probabilistic Consensus](https://arxiv.org/abs/2411.06535): 73 % of the answers right with one model, 94 % of those that two agreed on (78 cases).
+- [Conformal Cascade](https://arxiv.org/abs/2607.25018): quick model first, the slow one only for what stays open; one model's confidence is a bad reason to stop.
+- **The form of the answer:** reasons first and the letter last costs nothing; the letter first makes small models clearly worse ([a study at AACL 2026](https://aclanthology.org/2026.aacl-long.209.pdf), read in a summary only).
+
+**In Sky** (`choices.vote`, `Provider.solves`): two models of the key answer at the same time without thinking; the same letter is taken, anything else is thought about by one model. For code the answer has a place where the value of every variable is written down step by step. What was measured with it stands in HANDOVER.md, "Right answers with the NVIDIA key".
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import inputs, modes, ocr, providers, safety, skills, tasker
 from .fields import page_identity
+from .groq import GroqError
 from .screen import Element, Observation
 from .winapi import Rect
 
@@ -181,22 +182,41 @@ FOLLOW = ("Solve one multiple choice question about a program. The question, the
           "If nothing has to be followed, only the reason in a few words. "
           "answer: only then the letter of the choice that equals your result, or ? if something needed is missing. sure: no if you guess.")
 SOONER = 2.0  # seconds, after which one more model of a free key is asked as well
+FOR_A_PICTURE = 10.0  # seconds for an answer to a question with a picture; then the words in it have to do
+BLIND = 600.0  # seconds in which no picture is sent after the service took none
+_no_pictures = 0.0
 LATE = 1.5  # seconds that the second of two answers may take longer than the first
 # Measured on 24 programs whose results were computed: Super VL 22 right in 1.3 s when it writes the steps down, and 17 s with Lightning thinking by itself.
 _TO_WORK_OUT = re.compile(r"(?i:\b(?:output|prints?|returns?|loop|function|program|code|query)\b)[\s\S]{0,200}[=;(){}]|(?:^.*(?:[;{}]|\w\s*[-+*/%]?=\s*[\w\"'\[]|\+\+|--).*$\s*){2,}", re.MULTILINE)
+
+_OF_A_PROGRAM = re.compile(r"\b(?:output|prints?|printed|returns?|loop|functions?|programs?|code|query|algorithm|recursion)\b", re.I)  # then the code may stand in the picture
 
 
 def vote(brain: Any, question: Question, control: Control, around: str = "", picture: str = "") -> tuple[int | None, bool]:
     """(the choice, is it sure). A question is answered in a moment, without thinking. With a key that has several models, two of them
     answer at the same time: if both say the same it is taken, and only what they do not agree on, or guess, is thought about."""
-    choices = {chr(65 + i): e.name for i, e in enumerate(question.options)}
+    global _no_pictures
     if not hasattr(brain, "decide"):
         return ask_model(brain, question, control), True
+    if picture and getattr(brain, "online", False):
+        if time.monotonic() >= _no_pictures:
+            try:
+                return _answer(brain, question, control, around, picture)
+            except (GroqError, TimeoutError):
+                if control.stopped or control.has_messages:
+                    raise
+                _no_pictures = time.monotonic() + BLIND  # the service takes none now: the next questions do not wait for that again
+        picture = ""  # the words that were read in it are in ``around``
+    return _answer(brain, question, control, around, picture)
+
+
+def _answer(brain: Any, question: Question, control: Control, around: str, picture: str) -> tuple[int | None, bool]:
+    choices = {chr(65 + i): e.name for i, e in enumerate(question.options)}
     told = json.dumps({"question": question.text, "choices": choices}, ensure_ascii=False) + (f"\n\nWITH THE QUESTION:\n{around}" if around else "")
     seen = {"picture": picture} if picture else {}
     letters = {"type": "string", "enum": [*choices, "?"]}
     online = bool(getattr(brain, "online", False))
-    code = online and bool(_TO_WORK_OUT.search(f"{question.text}\n{around}"))
+    code = online and bool(_TO_WORK_OUT.search(f"{question.text}\n{around}") or picture and _OF_A_PROGRAM.search(question.text))
     enough = threading.Event()
 
     def stop() -> bool:
@@ -221,7 +241,7 @@ def vote(brain: Any, question: Question, control: Control, around: str = "", pic
     for mind in minds:
         mind.hedge = SOONER
     try:
-        votes = _together([functools.partial(ask, mind, False) for mind in minds])
+        votes = _together([functools.partial(ask, mind, False) for mind in minds], FOR_A_PICTURE if picture else None)
         enough.set()
         given = [v for v in votes if v.letter is not None]
         if len(given) > 1 and given[0].letter == given[1].letter and (given[0].by != given[1].by or given[0].sure and given[1].sure):
@@ -253,7 +273,7 @@ def _best_two(brain: Any, shows: bool) -> tuple[str, ...]:
     return service.seeing[:2] if shows else service.solves
 
 
-def _together(asks: Sequence[Callable[[], Vote]]) -> list[Vote]:
+def _together(asks: Sequence[Callable[[], Vote]], within: float | None = None) -> list[Vote]:
     """Ask all at the same time. When the first answer is there and sure, the others get only a short while more."""
     landed: queue.Queue[Vote | Exception] = queue.Queue()
 
@@ -267,7 +287,7 @@ def _together(asks: Sequence[Callable[[], Vote]]) -> list[Vote]:
         threading.Thread(target=one, args=(ask,), name="sky-vote", daemon=True).start()
     votes: list[Vote] = []
     faults: list[Exception] = []
-    ends: float | None = None
+    ends = time.monotonic() + within if within else None
     while len(votes) + len(faults) < len(asks):
         try:
             got = landed.get(timeout=max(0.0, ends - time.monotonic()) if ends else None)
@@ -279,7 +299,7 @@ def _together(asks: Sequence[Callable[[], Vote]]) -> list[Vote]:
             votes.append(got)
             ends = time.monotonic() + LATE if got.sure and got.letter is not None else None
     if not votes:
-        raise faults[0]
+        raise faults[0] if faults else TimeoutError("no answer")
     return votes
 
 

@@ -261,7 +261,8 @@ class TaskBrain:
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         others = provider.models if provider and not self.exact else ()
         blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
-        first = tuple(m for m in self.prefers if m in (provider.seeing if shows else others)) if provider and not self.exact else ()
+        wished = self.prefers or (provider.solves if deep and provider else ())  # the ones that think best are also the quickest at it
+        first = tuple(m for m in wished if m in (provider.seeing if shows else others)) if provider and not self.exact else ()
         models = list(dict.fromkeys((*first, *(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
         most_a_minute = provider.a_minute if provider else 0
         free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
