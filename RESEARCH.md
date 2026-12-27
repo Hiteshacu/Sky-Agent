@@ -105,6 +105,13 @@ Read: its [code](https://github.com/NVIDIA/NOCA) (planner, executor, repair of a
 | "An earlier observation cannot establish a final-state requirement if later actions invalidated it" | was there, and since today a program checks it too (`proof.still_so`, `changed_after_saving`) |
 | "A conclusion is a claim to assess against its evidence" | the same. NOCA checks that a proof was named; Sky's program also looks whether it can be true |
 
+
+**Read again on 27 December (version 0.0.2, commit 0807956), only for how it clicks.** `controllers/computer_controller/services/coordinator.py` does each action in stages: *preflight* (is the target still there, does the point belong to its window - `WindowFromPoint` -, else "occluded"), *dispatch*, *return*, *capture*. A "repaint watch" is armed just before the last input and ends the waiting as soon as the screen is really painted again; that part exists for Linux only (X11 DAMAGE), not for Windows. Its results keep "sent" and "seen to work" apart. Taken over as ideas in our own code (`skyagent/touch.py`), for Windows: the look under the point, the watch (by comparing pictures of the window), and the plain word when nothing changed. Not taken: the virtual machine, the coordinates as the first way (Sky goes by the names Windows gives).
+
+Others say the same: [VeriGUI, "Don't Act Blindly"](https://arxiv.org/abs/2604.05477) checks each action against what it should have done, because agents that do not look repeat failed clicks for ever; [VLAA-GUI](https://arxiv.org/pdf/2604.21375) changes the way of clicking after "no change". A change on the screen is a hint and no proof that the task is done: Sky says only when there was NO change, and proves tasks as before.
+
+**One word is hard to hear.** A recogniser of whole sentences lives from the words around ([paper on single words](https://arxiv.org/pdf/2601.20890)). Special models for a few fixed words answer sooner ([Microsoft](https://learn.microsoft.com/en-gb/azure/ai-services/speech-service/keyword-recognition-overview)), but would be a third model on the laptop. Sky instead compares the sound of what was written with its very short orders.
+
 ## What makes instructions for an AI good
 
 | Found | Where | What Sky does with it |

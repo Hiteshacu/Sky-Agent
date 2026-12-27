@@ -180,6 +180,7 @@ The owner asked to use Sky like a normal user, to find everything that fails (li
 | `skyagent/sound.py` | volume, mute, brightness, and the players Windows knows: told exactly what is wanted. Before, "unmute" and "pause" only turned things round and could do the opposite |
 | `skyagent/daily.py` | carries these out; a screenshot is taken at once, and only said to be there when the file is |
 | `skyagent/together.py` | several things at once. **desk**: files, tables, papers, making things need no screen and run beside. **errand**: a short command that opens something of its own; the long task waits at its next safe place (never in the middle of a word), gets its window back and goes on. Everything else waits in line as before |
+| `skyagent/touch.py` | one click: what lies over the place, Sky's own window out of the way, and whether anything changed. `practice/real_click.py` tries it in real Edge |
 | `skyagent/inputs.py` | `Control.hold / release / thinking / whole`: where a long task may be held |
 | `skyagent/echo.py` | the PC's own music and voices are not the user. It learns how loud the loudspeaker arrives at the microphone. If a voice may be the user, the other programs get quiet for a moment: a singer gets quieter with them, a person does not. After a sentence they stay low for 3 seconds. `data/quiet.json` puts the loudness back after a crash |
 | `practice/phrases/everyday.txt`, `everyday2.txt` | 123 and 85 sentences; `everyday.py` shows what Sky would do |
@@ -800,6 +801,32 @@ The owner filmed Sky on another laptop, with an online key, on a page of search 
 
 **Reading a lively page:** `screen.observe` waited up to 3 s on every new page until the number of things on it stood still, and on a page with films and advertisements it never does. Now nearly still is enough (`screen._steady`: 40 things or more, and at most 6 % come or go), and "(3) Clip Tube" and "(2) Clip Tube" are the same page. This is the likely reason why "go to the first YouTube video", heard at once in the film, took 5 s; it was found in the code and not timed on that laptop. The log now has `looking`, the seconds spent reading the screen, beside `seconds`.
 
+### New on 27 December, night: "click" and "enter", and quicker
+
+The owner: "I am saying click and enter, it was not working at all." It was true, and there were several reasons.
+
+| What was wrong | Now |
+|---|---|
+| "click enter", "press the enter button", "tap enter" looked for a thing NAMED enter | `instant.key_wish`: any verb and a key's name is the key; with *click/tap/button* a control of that very name comes first |
+| "click ok" clicked wherever the mouse was ("ok" was cut off as politeness) | `_OKAY`: the button OK |
+| "submit", "submit it", "click next", "arrow down", "control c", "click twice", "right click on it", "type hello and enter" were not understood, or as names | all rules now; "submit" still asks as before |
+| "click it" went to the online AI | what Sky showed last, else where the mouse is; no AI |
+| "click" was refused when the mouse was over a menu or another window | the mouse shows which window is meant; only Sky's own window is refused |
+| Sky's own small window could catch the click | `touch.way_free`: it is gone for the moment of the click |
+| a click into another program's window lying on top | `touch.covered`: Windows presses the thing by its name underneath, or Sky names the window that is in the way |
+| nobody noticed a click that did nothing | `touch.Watch` (idea of NOCA's repaint watch): picture just before, then compared until something changes, 1 s at most. "…, but I see no change on the screen". Links, tabs and menu entries are then pressed a second way; buttons never twice |
+| "enter" after the cursor had left the search box | `_left_box`: back into the box typed in last (search boxes only, two minutes) |
+| "Press and die", "Click and go", "Grass escape" | `sense._lone`: a very short order that everything heard sounds like; when something else on the screen sounds like it too, it asks |
+| one word was heard badly | 0.3 s of quiet, as loud as the room, on both sides of anything under 1.5 s (`ears.SHORT`). A small gain: 421 to 441 of 624 |
+| "scroll down", "go back" read the whole page first | `_glance`: only which window it is. What scrolls on a page is remembered while it is the same page (`_scroll_parts`) |
+| "enter", "click here", "close this browser" waited 0.8 s | 0.3 to 0.6 s (`instant.certain`). What Enter would SEND is still asked or counted down |
+
+**Measured on Linux with made-up voices** (`practice/phrases/spoken5.txt`, `listen.py --each 2`, old version with the same sentences): both recognisers near 29 -> 38 and noisy room 22 -> 31 of 42; only the small one (`--memory 4`) near 25 -> 38, room 15 -> 24. The other sets did not change (spoken3 56 and 46 of 56, spoken4 32 and 27 of 32). Last word to start (`quick.py --each 1`): these words, middle 0.79 -> 0.59 s, 9 of 10 under 1.30 -> 0.80 s; the sentences of the film 0.76 -> 0.60 s, 1.44 -> 0.91 s; none cut. The film's real voice: 4 (small model) and 3 (larger) sentences go to the AI, one of them only "Oh"; it was 13 before today.
+
+**On real Windows** (`practice/real_click.py`, workflow "Tests", run 52087823663): still running when this was written; read its result before trusting the clicks.
+
+**Still weak:** a lone "up" is heard badly (say "scroll up"); "press tab" is often heard as "press down"; "click" in a noisy room as "great".
+
 ### Safety of the loop
 
 - A button that pays, submits, sends, books or deletes is not touched if the task does not ask for it. Sky then checks that nothing is missing, says what is ready and names the button it stopped before. "Don't send it yet" and "I'll pay myself" count too. If the task does ask for it, the Allow comes as always.
@@ -966,6 +993,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**"Click" and "enter" with the real voice, on the laptop:** put the mouse on a link and say "click"; type something into a search box and say "enter", "press enter", "click enter"; say "click okay" at a dialog. If a click does nothing, Sky says "I see no change on the screen": write down where. If it says so although something did change, `touch.differs` or `SEEN_SOON` is too strict.
 
 **The film again, on the same laptop, first of all:** update, start once with internet (it gets the larger speech model, 111 MB), and say the same sentences on the same kind of page. Write down which still take longer than 2 seconds: if "Click nth" is on the screen for long, reading the page is slow, not the hearing. With 11 GB of memory or more, switch on "Better hearing" and compare.
 
