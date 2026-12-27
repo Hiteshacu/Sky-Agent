@@ -50,6 +50,8 @@ FIXED={
 "strict":[step("type","Search products","bottle",enter=True),step("finished",text="Steel bottle ₹349, glass bottle ₹199, copper bottle ₹799."),{**ok,"kept_1":"yes"}],
 "cinema":[step("click","Mysuru"),step("click","See timings",row="River Song"),step("click","6:00 PM"),step("click","2"),step("click","Proceed to pay"),ok],
 "diary":[step("click","+ New entry"),step("type","Title","Team review"),step("type","Day","24 December 2026"),step("click","Starts"),step("click","3:00 PM"),step("click","Save"),step("finished",text="The entry is saved."),ok],
+# all of it stands far down on the page: an AI online is told so, and nobody scrolls and looks and scrolls
+**({"long":[step("type","Nickname","Maple",then=[{"action":"click","name":"Weekly letter","text":""}]),step("click","Save page"),step("finished",text="The page is saved with the nickname Maple."),ok]} if VIA else {}),
 "shop":[step("type","Search products","bottle",enter=True),step("click","Add to basket",row="Copper bottle"),step("finished",text="The copper bottle is in the basket."),ok],
 "form":[step("type","Full name","Maple Leaf"),step("type","Town","Mysore"),step("click","Age group"),step("click","18 to 60"),step("click","History"),step("click","Science"),step("click","Submit"),ok],
 "recipes":[step("click","Only necessary"),step("click","Next page"),step("click","Tomato toast"),step("finished",text="Tomato toast takes 8 minutes. You need bread, tomato and butter."),ok],

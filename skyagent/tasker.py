@@ -214,6 +214,45 @@ class View:
         return "\n".join(self.lines)
 
 
+FURTHER, FURTHER_LETTERS = 60, 4000  # what an AI online is told of the page below and above the screen
+MOST_SECONDS = 0.8  # a page that takes longer to be read as a whole is only read where it is seen
+
+
+def further(page: screen.Observation, seen: Rect, now: View) -> tuple[str, dict[int, screen.Element]]:
+    """What stands on the page below and above what can be seen. Its controls have a number too: then the AI needs no turn only for scrolling, and none for scrolling too far."""
+    number = max(now.numbered, default=0)
+    known = {names.plain(e.name) for e in now.numbered.values() if e.name}
+    found: dict[int, screen.Element] = {}
+    told = []
+    for title, part in (("FURTHER DOWN", [e for e in page.flow if e.rect.top >= seen.bottom - 6]), ("FURTHER UP", [e for e in page.flow if e.rect.bottom <= seen.top + 6])):
+        lines: list[str] = []
+        size, last = 0, ""
+        for e in part:
+            live = (e.kind in _PRESSED_KINDS or e.kind in _CHOSEN_KINDS or e.editable) and bool(e.name or e.near)
+            name = " ".join((e.name or e.near).split())
+            if not name or e.password or not live and (len(name) < 3 or names.plain(name) in known | {last}):
+                continue
+            if live and lines and names.plain(name) == last and not lines[-1].startswith("["):
+                lines.pop()  # the words beside a box are its name
+            if size > (FURTHER_LETTERS if title == "FURTHER DOWN" else FURTHER_LETTERS // 4) or len(found) >= FURTHER:
+                lines.append("…")
+                break
+            last = names.plain(name)
+            if live:
+                number += 1
+                found[number] = e
+                lines.append(f'[{number}] {e.kind} "{name[:80]}"' + (f" = {e.value[:40]}" if e.value and e.kind not in ("link", "hyperlink") else "") + (" (on)" if e.selected else ""))
+            else:
+                known.add(names.plain(name))
+                lines.append(name if len(name) <= 70 else name[:60] + "…")
+            size += len(lines[-1])
+        if lines:
+            told.append(f"{title} ON THIS PAGE, not on the screen yet:\n" + "\n".join(lines))
+    if not told:
+        return "", {}
+    return "\n\n" + "\n\n".join(told) + "\nA [number] there can be used like any other: I scroll to it by myself.", found
+
+
 def view(observation: screen.Observation, words: list[screen.Element], whole: bool = False, roomy: bool = False) -> View:
     """Everything in reading order, row by row, so that a price stands beside its button as it does for people.
     whole: the task needs the whole list ("the cheapest"), so it is said if there is more of it. roomy: for an AI that can read more."""
@@ -541,11 +580,14 @@ class Tasker(_Base):
     """Part of the agent."""
 
     _guide: knowhow.Guide | None = None
+    _long_page = ""  # a page that takes long to be read as a whole
     _just_opens: screen.Element | None = None  # a button that sounds like sending, while there is nothing yet to send
     _where: str  # the site or program the task is in
     _changed_task: str
     _request: str
     _expected: int
+    _whole_page: Any
+    _scroll_to: Any
 
     def _task_brain(self) -> taskbrain.TaskBrain | None:
         if self.mode != modes.DRIVE:
@@ -887,9 +929,10 @@ class Tasker(_Base):
                 again = "\n\nThe rows of the list on this screen, each one opens by a click: " + "; ".join(f"[{n}] {r[:70]}{'' if rounds.unopened([r], rows_opened) else ' (opened already)'}" for n, r in each[:20]) + "." + again
             that_day.read([e.name for e in now.numbered.values()])
             again = that_day.told() + again
+            beyond, off_screen = self._beyond(mind, observation, now)
             messages = [
                 {"role": "system", "content": _instructions(mind.online, sees)},
-                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}{stages.told() if stages else ''}\n\nSTEPS SO FAR:\n{_numbered(history, 420 if mind.online else 170, 24 if mind.online else 14)}{_noted(notes, 30 if mind.online else 12)}\n\nSCREEN:\n{now.text()}{again}{guide.told(f'{observation.window.title} {now.text()}') if guide else ''}\n\nThe next step:"},
+                {"role": "user", "content": f"TASK: {goal}{_listed(wanted)}{_never(self._forbidden)}{earlier}{stages.told() if stages else ''}\n\nSTEPS SO FAR:\n{_numbered(history, 420 if mind.online else 170, 24 if mind.online else 14)}{_noted(notes, 30 if mind.online else 12)}\n\nSCREEN:\n{now.text()}{beyond}{again}{guide.told(f'{observation.window.title} {now.text()}') if guide else ''}\n\nThe next step:"},
             ]
             useless = {a for a in _WITHOUT_NUMBER if led_to.get(k := f"{a}||||{here}") == NOTHING and (a != "wait" or tried[k] > 2)}
             if guide is None or guide.looked:
@@ -933,7 +976,13 @@ class Tasker(_Base):
                         return RunResult(result or _told_steps(steps) or "Done.", True, steps)
                     still = missing
                     history.append(f"Every row on this screen that fits is done. Still missing: {missing}")
+            named = plan[0] if plan else None
             ahead = ahead or _in_the_list(plan, new_list, now, goal) or _planned(plan, now, history, bool(offered), hard, opened)
+            if ahead is None and named and off_screen and not offered and not history[-1].startswith(("NOT", "scrolled to")) and (away := [e for e in off_screen.values() if names.plain(str(named.get("name") or "")) in (names.plain(e.name), names.plain(e.near))]):
+                if len(away) == 1 and self._scroll_to(away[0], control):  # the next step it named is further down
+                    history.append(f"scrolled to “{(away[0].name or away[0].near)[:60]}”")
+                    plan = plan if plan and plan[0] is named else [named, *plan]
+                    continue
             try:
                 if ahead is None:
                     plan = []
@@ -992,6 +1041,16 @@ class Tasker(_Base):
                     history.append("NOT found: nobody describes this. Try the menus, the settings, the search box of the program and the button with three dots.")
                 continue
             number = int(choice.get("number") or 0)
+            if action in ("click", "type") and number not in now.numbered and (away_from := off_screen.get(number)) is not None:
+                if self._scroll_to(away_from, control):
+                    history.append(f"scrolled to “{(away_from.name or away_from.near)[:60]}”")
+                    plan = [{"action": action, "name": away_from.name or away_from.near, "text": text}, *plan]
+                else:
+                    refused += 1
+                    history.append(f"NOT done: I could not scroll to “{(away_from.name or away_from.near)[:60]}”. Use scroll_down or scroll_up.")
+                    if refused >= 8:
+                        return RunResult(f"I could not reach “{(away_from.name or away_from.near)[:60]}” on this page. {_told_steps(steps)}".strip(), False, steps)
+                continue
             element = now.numbered.get(number)
             if action == "press" and text and _KEYS.get(text.lower()) is None and re.sub(r"\s*\+\s*", "+", text.lower()) not in _SHORTCUTS and (meant := _named(text, element, now)):
                 action, number, text = "click", meant, ""  # "press Accept": a button on the screen, and no key
@@ -1535,6 +1594,17 @@ class Tasker(_Base):
             return None
         how = {"off": "but longer tasks are switched off", "online": f"and the online AI for that is not ready. {taskbrain.about(self.settings)}"}.get(self.settings.task_ai, "and that needs Ollama with a model such as qwen3.5:9b on this laptop, or an API key")
         return RunResult(f"That takes several steps, {how.rstrip(".")}. Click ⋯ and then “Choose the AI”.", False, [])
+
+    def _beyond(self, mind: Any, observation: screen.Observation, now: View) -> tuple[str, dict[int, screen.Element]]:
+        """The rest of the page, for an AI online: the one on the laptop would need seconds to read it."""
+        site = f"{observation.window.hwnd} {_site(observation)}"
+        if not mind.online or observation.window.process not in screen.BROWSER_PROCESSES or site == self._long_page or any(e.kind == "dialog" for e in now.numbered.values()):
+            return "", {}
+        began = time.monotonic()
+        page = self._whole_page()
+        if time.monotonic() - began > MOST_SECONDS:
+            self._long_page = site
+        return further(page[0], page[1], now) if page and page[0].window.hwnd == observation.window.hwnd else ("", {})
 
     def line_ready(self) -> None:
         """The user begins to speak."""

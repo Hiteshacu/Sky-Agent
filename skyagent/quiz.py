@@ -192,6 +192,22 @@ def _span(q: Question, onward: bool) -> Rect:
     return Rect(min(r.left for r in parts), min(r.top for r in parts), max(r.right for r in parts), max(r.bottom for r in parts))
 
 
+def _rest(seen: Rect, before: Image.Image | None, control: Control) -> None:
+    """Pages glide after the wheel, and tell their places late: wait until the picture has moved and stands still."""
+    if before is None:
+        return control.sleep(0.3)
+    began, last, moved = time.monotonic(), before, False
+    while (passed := time.monotonic() - began) < 1.5:
+        control.sleep(0.05)
+        if (now := touch._picture(seen)) is None:
+            return
+        moves = touch.differs(last, now)
+        moved, last = moved or moves, now
+        if not moves and (moved or passed > 0.35):
+            break
+    control.sleep(0.08)
+
+
 class _Moved(Exception):
     """What was to be clicked is not where it was a moment ago."""
 
@@ -202,6 +218,33 @@ class Quiz(_Base):
     def about_a_quiz(self, text: str) -> bool:
         """ "Answer all of them", "solve these": orders like that mean the questions, if there are some on the page."""
         return bool(_ALL_OF_THEM.fullmatch(text.strip(" .!,"))) and self.mode == modes.DRIVE and bool((page := self._whole_page()) and questions(page[0]))
+
+    def _scroll_to(self, wanted: Element, control: Control) -> bool:
+        """Bring something of this page into view that lies further down or up; it is known by its kind, its name and how many like it come before."""
+        def like(o: Observation) -> list[Element]:
+            return [e for e in o.flow if e.kind == wanted.kind and e.name == wanted.name and e.near == wanted.near]
+
+        if (page := self._whole_page()) is None:
+            return False
+        nth = next((i for i, e in enumerate(like(page[0])) if abs(e.rect.top - wanted.rect.top) < 40 and abs(e.rect.left - wanted.rect.left) < 40), 0)
+        notch, last = float(NOTCH), None
+        for _ in range(TRIES):
+            control.checkpoint()
+            if (page := self._whole_page()) is None or len(same := like(page[0])) <= nth:
+                return False
+            seen, y = page[1], same[nth].rect.center[1]
+            if seen.top + 0.13 * seen.height <= y <= seen.bottom - 0.08 * seen.height:
+                return True
+            if last is not None:
+                if y == last[0]:
+                    return seen.top < y < seen.bottom  # the end of the page
+                notch = max(20.0, min(400.0, abs(y - last[0]) / abs(last[1])))
+            notches = max(-60, min(60, round((y - seen.center[1]) / notch))) or (1 if y > seen.center[1] else -1)
+            last, before = (y, notches), touch._picture(seen)
+            self.host.point(*seen.center)
+            inputs.scroll(*seen.center, notches, control)
+            _rest(seen, before, control)
+        return False
 
     def _whole_question(self) -> Question | None:
         """The one question of this page, also if its choices are scrolled away."""
@@ -221,6 +264,8 @@ class Quiz(_Base):
             if page is None or not found or tasker.real_exam(page[0]) or tasker.real_exam(self._observe()):
                 return
             f = found[0]
+            place = f"question {f.question.number} of {f.question.total}" if f.question.number else f"{len(found)} question{'s' * (len(found) > 1)}"
+            self.host.status(f"I see the quiz: {place}")  # said while the user is still speaking
             if f.picture is not None or any(e.selected for e in f.question.options):
                 return
             answer: Future[Vote] = Future()
@@ -365,7 +410,7 @@ class _Run:
             self.agent.host.point(*seen.center)
             looked = touch._picture(seen)
             inputs.scroll(*seen.center, notches, self.control)
-            self.rest(seen, looked)
+            _rest(seen, looked, self.control)
             after = self.still(key, which, y)
             if after is not None and after != y and abs(notches) > 1:
                 self.notch = max(20.0, min(400.0, abs(y - after) / abs(notches))) if seen.height else self.notch
@@ -379,21 +424,6 @@ class _Run:
             if now := self.there(key):
                 return now
         return None
-
-    def rest(self, seen: Rect, before: Image.Image | None) -> None:
-        """Pages glide after the wheel, and tell their places late: wait until the picture has moved and stands still."""
-        if before is None:
-            return self.control.sleep(0.3)
-        began, last, moved = time.monotonic(), before, False
-        while (passed := time.monotonic() - began) < 1.5:
-            self.control.sleep(0.05)
-            if (now := touch._picture(seen)) is None:
-                return
-            moves = touch.differs(last, now)
-            moved, last = moved or moves, now
-            if not moves and (moved or passed > 0.35):
-                break
-        self.control.sleep(0.08)
 
     def hit(self, key: tuple[Any, ...], which: Any) -> tuple[Observation, Element, Found, Image.Image | None] | None:
         """Bring it into view and click it; its place is read once more when the pointer is there already."""

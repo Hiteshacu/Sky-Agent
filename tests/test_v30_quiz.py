@@ -6,7 +6,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from skyagent import choices, instant, quiz, screen, winapi
+from skyagent import choices, instant, quiz, screen, tasker, winapi
 from skyagent.inputs import Control
 from skyagent.winapi import Rect
 
@@ -82,6 +82,21 @@ class Reading(unittest.TestCase):
         f = self.one(page((TEXT, "Question 5 of 9", 300, 200, 200, 24), (TEXT, "What does this print?", 300, 240, 500, 30), (TEXT, "total = 0\nprint(total)", 300, 300, 500, 60), *card(400, ("A 0", "B 1"))))
         self.assertIn("What does this print?", f.question.text)
         self.assertIn("total = 0\nprint(total)", f.around)
+
+
+class FurtherDown(unittest.TestCase):
+    def test_an_ai_online_is_told_what_is_not_in_view(self) -> None:
+        o = page((TEXT, "Your page", 300, 200, 200, 30), (BUTTON, "Help", 300, 300, 90, 30), (TEXT, "Letters", 300, 1500, 90, 30), (TEXT, "Weekly", 300, 1540, 90, 30), (RADIO, "Weekly", 400, 1540, 20, 20),
+                 (BUTTON, "Save page", 300, 1600, 90, 30), (TEXT, "A long word about the garden, its beds, its paths and all of its old trees.", 300, 1700, 90, 30), (BUTTON, "Up here", 300, -400, 90, 30))
+        now = tasker.View(["x"], {3: o.flow[1]})
+        told, found = tasker.further(o, SEEN, now)
+        self.assertEqual({n: e.name for n, e in found.items()}, {4: "Weekly", 5: "Save page", 6: "Up here"})
+        self.assertIn('Letters\n[4] radio "Weekly"\n[5] button "Save page"', told)
+        self.assertIn('FURTHER UP ON THIS PAGE, not on the screen yet:\n[6] button "Up here"', told)
+        self.assertNotIn("Help", told)
+
+    def test_nothing_more_nothing_told(self) -> None:
+        self.assertEqual(tasker.further(page((TEXT, "Your page", 300, 200, 200, 30)), SEEN, tasker.View()), ("", {}))
 
 
 class Said(unittest.TestCase):

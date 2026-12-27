@@ -83,8 +83,8 @@ jobs:
       - name: The same pages through each kind of API
         if: always()
         run: |
-          python practice/check_pages.py shop seats coder runner broken own lookup mail farms lockers unknown --via claude; $bad = $LASTEXITCODE
-          python practice/check_pages.py shop seats coder runner broken own lookup mail farms lockers unknown --via openai; exit ($bad -bor $LASTEXITCODE)
+          python practice/check_pages.py shop seats coder runner broken own lookup mail farms lockers unknown long --via claude; $bad = $LASTEXITCODE
+          python practice/check_pages.py shop seats coder runner broken own lookup mail farms lockers unknown long --via openai; exit ($bad -bor $LASTEXITCODE)
   sound:
     name: Listening over the PC's own sound
     runs-on: windows-latest
