@@ -218,6 +218,7 @@ jobs:
           python-version: "3.13"
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - run: python -m pip uninstall -y opencv-python-headless  # the practised program has the error “No module named cv2”
       - name: Visual Studio Code, in a folder of its own
         run: |
           curl.exe -sSL -o "$env:RUNNER_TEMP\code.zip" "https://update.code.visualstudio.com/latest/win32-x64-archive/stable"
