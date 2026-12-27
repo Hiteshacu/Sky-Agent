@@ -250,7 +250,7 @@ class WordsOfAPicture(unittest.TestCase):
         self.assertEqual(self.ask("n × (n+1)\n   2", [(1, False), (2, True)]), (quiz.Vote(2, True), ["", "PICTURE"]))
 
     def test_the_model_of_the_laptop_gets_both(self) -> None:
-        """Nobody checks what it says: with the words alone it forgot to divide by two."""
+        """No second model checks what it says."""
         self.assertEqual(self.ask("n × (n+1) / 2", [(2, True)], online=False), (quiz.Vote(2, True), ["PICTURE"]))
 
     def test_a_drawing_is_looked_at(self) -> None:

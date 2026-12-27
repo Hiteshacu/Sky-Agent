@@ -908,11 +908,13 @@ One more film (105 s) of the practice quiz, in Chrome: a formula as a large pict
 - `touch.lies_over`, `quiz._from_under`: is something of the page over the place of the click? Then the page is scrolled first. In `quiz.py` and for every click on a web page.
 - "Submit answer" after each question: allowed once, it counts for the quick way and the general way of the same task (`_allowed_in_this_task`). With the hand-back alone Sky asked three times; the job "Practice pages" found it (`coder`, `runner`).
 - "A72", "C36", "A 72" as names of round buttons: the letter is taken off (`choices.bare`).
-- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Only with an online key, where two models check each other: the laptop model, with the words alone, forgot to divide by two (42 instead of 21), so it still gets words and picture together. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
+- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Only with an online key, where two models check each other; the laptop model gets words and picture together. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
 - "… and go on like this till the end", "same way finish all the questions", "read the questions and select the answers", "scroll down … and tick the correct answer", "complete this test". "Just take the correct answer and click next", said while all are being answered, is no new task.
 - A copy of the code that is not the newest one says so 12 s after the start ("This is an OLD copy of me"), if looking for updates is not switched off; it asks GitHub for one date and tells nothing. ⋯ → "Look for updates (mine: …)" shows the date of the copy.
 
 **Measured with the real key** (Linux with the stand-in for Windows): the rebuilt page 8 of 8 in all three runs, 2.8, 2.3 and, before the change with the pictures, 4.6 s a question; the pages "buttons" and "all" 11 of 12 each, with nothing wrong: one question there shows a drawing, NVIDIA still refused the picture, so Sky asked the user or left it open; 18 of 18 questions with a formula in a picture (`practice/formulas.py`), 1.7 s in the middle. A page that can be read only after 9 s: 4 of 4 in both runs after the last change.
+
+**On GitHub's real Windows, `f0247d4`:** every job green except `quiz`, the one with the real laptop model (qwen3.5:9b): 10 of 12, twice. It miscounts the leaves in a drawing, as before, and says 42 instead of 21 for n × (n + 1) / 2 with n = 6, which was right in the run of `ad79afe`. It says so with the words alone and with words and picture, so that is **not** the cause; the cause is not known. The whole quiz of `practice/real_quiz.py` in real Chrome: all 13 forms right, with fixed answers.
 
 **Honest limits:** the first choice in that last case is made by the general way. The real site and the real voice were not tried. The rebuilt page is like the one in the film, but it is not that page.
 
@@ -1082,6 +1084,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The laptop model and formulas:** let it print its `work` for question 8 of `practice/quiz_run.py buttons --ai` (job `quiz`), then try whether writing the steps down (`choices.FOLLOW`, only used online now) mends it. Several runs, not one.
 
 **The page of the newest film, on that laptop, first of all:** double-click `Update Sky Agent.bat`, start Sky, compare "My version: …" with the date of the last change on GitHub. If "This is an OLD copy of me" comes, the update did not work: find out why before anything else. Then the same sentence on the same page. "I see the quiz: question … of 25" must come. If "Step 1: thinking…" comes instead, `quiz.questions` does not know this page: note the names of the choices, and add the form to `practice/quiz.html`.
 
