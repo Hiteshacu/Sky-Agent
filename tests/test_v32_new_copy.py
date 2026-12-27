@@ -9,7 +9,9 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from skyagent import choices, product, providers, quiz, relay, taskbrain
+from PIL import Image
+
+from skyagent import choices, product, providers, quiz, reader, relay, taskbrain
 from skyagent.inputs import Control
 from skyagent.screen import Element
 from skyagent.winapi import Rect
@@ -76,6 +78,21 @@ class InAPicture(unittest.TestCase):
         read = [(Rect(60, 40, 160, 60), "s += i * 2"), (Rect(20, 10, 200, 30), "for i in range(4):"), (Rect(20, 71, 100, 91), "print(s)"), (Rect(220, 11, 270, 31), "# sum")]
         self.assertEqual(quiz.laid_out(read), "for i in range(4):  # sum\n    s += i * 2\nprint(s)")
         self.assertEqual(quiz.laid_out([]), "")
+
+    def test_the_reader_and_what_replaces_it(self) -> None:
+        picture = Image.new("RGB", (40, 20))
+        words = [(Rect(0, 0, 9, 9), "x = 1")]
+        with mock.patch.object(reader, "there", return_value=True), mock.patch.object(reader.ocr, "lines", return_value=words) as windows:
+            with mock.patch.object(reader, "_asked", return_value=words):
+                self.assertEqual(reader.lines(picture), (words, True))
+            windows.assert_not_called()
+            with mock.patch.object(reader, "_asked", side_effect=TimeoutError):
+                self.assertEqual(reader.lines(picture), (words, False))
+        line = mock.Mock(poll=mock.Mock(return_value=True), recv=mock.Mock(return_value=[((1, 2, 3, 4), "y")]))
+        with mock.patch.object(reader, "_open", return_value=line):
+            self.assertEqual(reader._asked(picture), [(Rect(1, 2, 3, 4), "y")])
+        with mock.patch.dict("os.environ", clear=True):
+            self.assertEqual(reader.serve(), 1)  # started by somebody else: nothing happens
 
     def test_a_service_that_takes_no_pictures_gets_the_words(self) -> None:
         pictures = []

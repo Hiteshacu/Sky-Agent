@@ -46,6 +46,11 @@ REAL_ONLINE = taskbrain.TaskBrain._online  # for a test that also replaces the c
 taskbrain.on_this_pc = lambda fresh=False: []  # type: ignore[assignment]
 taskbrain.TaskBrain._laptop = taskbrain.TaskBrain._online = lambda *_, **__: (_ for _ in ()).throw(AssertionError("a test asked a real AI"))  # type: ignore[method-assign,assignment,return-value]
 
+# No test starts the helper that reads pictures.
+from skyagent import reader  # noqa: E402
+
+reader.util = type("NoParts", (), {"find_spec": staticmethod(lambda _: None)})  # type: ignore[assignment]
+
 # The same programs on every computer, not the ones that happen to be installed on this one.
 from skyagent import apps  # noqa: E402
 

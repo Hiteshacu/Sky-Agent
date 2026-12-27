@@ -15,6 +15,11 @@ if __name__ == "__main__" and len(sys.argv) == 1:  # the normal start: before an
 
     sys.exit(guard.watch())
 
+if __name__ == "__main__" and sys.argv[1:] == ["--read-pictures"]:  # a helper of the program, see reader.py
+    from . import reader
+
+    sys.exit(reader.serve())
+
 import argparse
 import io
 import os
@@ -120,7 +125,7 @@ def _doctor(settings: Settings) -> int:
         print("Microphone:", sd.query_devices(kind="input")["name"])
     except Exception as error:  # noqa: BLE001
         print("Microphone: not available -", error)
-    from . import ears, ocr, screen, spelling
+    from . import ears, ocr, reader, screen, spelling
 
     hearing = ears.Ears()
     hearing.better = settings.better_hearing
@@ -128,6 +133,9 @@ def _doctor(settings: Settings) -> int:
     print("Second recogniser:", "ready" + " (better hearing)" * (hearing.second == ears.BETTER) if hearing._other is not None else "not needed on this PC" if ears.SECOND not in ears.wanted() else "not downloaded yet")
     print("Telling voices from noise:", "ready" if ears.speech_detector() else "not available, only loudness counts")
     print("Reading words off pictures:", "ready" if ocr._worker.submit(ocr._reader).result(10) else "not part of this Windows")
+    reads = reader.works() if reader.there() or product.INSTALLED else None
+    ok = ok and reads is not False
+    print("Reading code in pictures:", "ready" if reads else "not installed, Windows reads them less well" if reads is None else "FAILED")
     print("Spelling:", "ready" if spelling.available() else "not part of this Windows")
     try:
         wrong = _office()

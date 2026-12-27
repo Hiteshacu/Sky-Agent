@@ -5,11 +5,14 @@ manifold3d==4.0.0
 mss==10.2.0
 msvc-runtime==14.51.36231
 numpy==2.5.5
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
 openpyxl==3.1.5
 pillow==13.0.0
 pypdfium2==5.16.0
 python-docx==1.2.0
 python-pptx==1.0.2
+rapidocr==3.10.1
 sherpa-onnx==2.0.4
 sounddevice==0.5.6
 uiautomation==2.0.29

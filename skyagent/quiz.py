@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageChops
 
-from . import choices, eyes, guard, inputs, modes, ocr, question_intent, safety, screen, tasker, touch, winapi
+from . import choices, eyes, guard, inputs, modes, question_intent, reader, safety, screen, tasker, touch, winapi
 from .choices import Question
 from .screen import Element, Observation
 from .winapi import Rect
@@ -375,6 +375,8 @@ class _Run:
         self.allowed = False  # to click "Submit answer" after each question
         self.began = time.monotonic()
         self.brain = agent._task_brain() or agent.brain
+        if any(f.picture is not None for f in questions(o)):
+            reader.warm_up()
 
     @staticmethod
     def _place(o: Observation) -> tuple[int, int, str]:
@@ -415,7 +417,7 @@ class _Run:
 
     def may_send(self) -> bool:
         """The picture of the question goes to an AI that can see, if the user allows pictures at all."""
-        if not hasattr(self.brain, "decide") or not isinstance(self.brain, tasker.taskbrain.TaskBrain) or not self.agent._may_look(self.brain):
+        if choices.no_pictures_now() or not hasattr(self.brain, "decide") or not isinstance(self.brain, tasker.taskbrain.TaskBrain) or not self.agent._may_look(self.brain):
             return False
         if self.brain.online and self.agent.settings.task_eyes != "on":
             return bool(self.agent._pictures_allowed(self.brain, self.window.title))
@@ -436,7 +438,10 @@ class _Run:
         part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
         words = ""
         with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
-            words = laid_out(ocr.lines(part))[:1500]
+            found, well = reader.lines(part)
+            words = laid_out(found)[:1500]
+            if words and not well:
+                words += "\n(This reading is poor: lines and signs may be missing. If something needed is missing, the answer is ?.)"
         return part, words
 
     # --------------------------------------------------------------- the place
