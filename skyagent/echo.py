@@ -19,6 +19,7 @@ REST, LONGEST_REST = 40, 160  # blocks until the next test after one that found 
 WINDOW = 5  # blocks that are looked at together: the way through the room takes time
 ENOUGH = 30  # blocks after which the room is known
 FELL, STAYED = 2.0, 1.5  # the music got that much quieter; who has not got quieter with it is that much louder beside it
+MOST_LEFT = 0.1  # of the loudspeaker's sound, once the way through the room was learnt from several seconds at once
 LESS = 0.6  # so much quieter than before the loudspeaker arrives now: it is being taken out better and better, and what was before counts no more
 
 
@@ -50,6 +51,17 @@ class Echo:
                 self._seen = deque((one for one in lately if one < self.ratio), self._seen.maxlen)
             order = sorted(self._seen)
             self.ratio, self._usual_top = order[len(order) // 2], order[int(len(order) * 0.95)]
+
+    def anew(self, levels: list[float], taken: list[float], outs: list[float]) -> None:
+        """What was played is taken out far better from now on: how much of it is left, told by the same blocks once more. ``taken``: how loud
+        what was taken out is. The user may speak in most of the blocks, so the quieter ones tell it, and it is never more than a part of that."""
+        some = [three for three in zip(levels, taken, outs, strict=True) if three[2] > HEARD]
+        self.__init__()  # type: ignore[misc]
+        if len(some) >= WINDOW:
+            left, whole = (sorted(one[at] / one[2] for one in some) for at in (0, 1))
+            self.ratio = min(left[len(left) // 4], MOST_LEFT * whole[len(whole) // 2])
+            self._usual_top, self._age = 1.6 * self.ratio, ENOUGH
+            self._seen.extend([self.ratio] * ENOUGH)
 
     @property
     def playing(self) -> bool:

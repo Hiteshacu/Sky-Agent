@@ -25,6 +25,10 @@ ROOMS = 0.0, 0.15, 0.3, 0.5, 0.8  # seconds until the walls have swallowed a sou
 WHOLE = 0.3  # what is left of a sentence together: so much as it is like the PC, less so much of how loud it still is, is compared with the next line
 WORD, BAR = (65, 125), (0.65, 0.5)  # looks, and what is asked of a sentence with so many: "stop" is like anything sooner than a long one, by chance
 # Measured with 401 sentences of users: up to 65 looks 0.64, longer ones 0.46; and 0.61 with 76 looks in the first second, when little is taken out yet
+HARDLY, LITTLE, EVENLY = 0.15, 0.36, 5.0  # nobody spoke if nowhere more than this is left of what the microphone gave; or than this, if that is not much more than elsewhere
+YOUNG = 0.3  # instead of HARDLY in the first seconds: more of the PC is left as long as little is known about the room
+FAINT = 0.1  # what is so much less loud than the loudest is only a fan
+# Measured: 401 users up to three times quieter than the PC, once the room is known: the least is 0.17. 45 half as loud in the first seconds: 0.33
 THERE = 0.003  # what is weaker than this part of the loudest does not count then: a pause, a fan
 CHANGES = 50.0  # less up and down than this in both is only hiss
 FLOOR = 30.0  # what is quieter than this counts as silence
@@ -100,7 +104,7 @@ def likeness(heard: Any, played: Any) -> Any:
     return like if late >= -2 else np.zeros(len(like))
 
 
-def _is_pc(np: Any, heard: Any, out: Any, raw: Any) -> Any:
+def _is_pc(np: Any, heard: Any, out: Any, raw: Any, hardly: float = HARDLY) -> Any:
     """For each look: is it only what is left of the PC?"""
     power, played = _power(np, heard), _power(np, out)
     rooms, now = [np.log(_in_a_room(np, played, room) + FLOOR) for room in ROOMS], np.log(power + FLOOR)
@@ -109,6 +113,15 @@ def _is_pc(np: Any, heard: Any, out: Any, raw: Any) -> Any:
     before = None
     if raw is not None:
         before = _power(np, raw)
+        whole, rest = (_around(np, one.sum(1)) for one in (before, power))
+        part = np.sqrt(rest / (whole + FAINT**2 * whole.max() + FLOOR))
+        most, usual = np.percentile(part, 95), np.percentile(part[whole > 0.03 * whole.max()], 10) if whole.max() else 0.0
+        if late >= -2 and (most < hardly or most < LITTLE and most < EVENLY * usual):
+            return np.ones(len(power), bool)
+        user = np.flatnonzero(part >= hardly)
+        if late >= -2 and len(user) and hardly > HARDLY:  # before the first word and after the last; later on so little is left there that a soft first sound counts more
+            pc[: user[0]] = True
+            pc[user[-1] + 1 :] = True
         like, room, late = _like(np, np.log(before + FLOOR), rooms)
         left = np.sqrt(_around(np, power.sum(1)) / (_around(np, before.sum(1)) + FLOOR))
         alone = (like > ALL) & (late >= -2)
@@ -135,9 +148,9 @@ def _is_pc(np: Any, heard: Any, out: Any, raw: Any) -> Any:
     return pc
 
 
-def only_the_user(blocks: Sequence[array[int]], played: Sequence[Any], before: Sequence[Any] = ()) -> list[array[int]]:
+def only_the_user(blocks: Sequence[array[int]], played: Sequence[Any], before: Sequence[Any] = (), hardly: float = HARDLY) -> list[array[int]]:
     """The same blocks, and silence where only the PC was. ``played``: what the PC played at each block (-1 to 1), None if that is not known.
-    ``before``: the blocks as the microphone gave them (-1 to 1), before the PC's sound was taken out."""
+    ``before``: the blocks as the microphone gave them (-1 to 1), before the PC's sound was taken out. ``hardly``: nobody spoke if nowhere more than this is left of it."""
     if not any(one is not None and len(one) and max(one.max(), -one.min()) > 1e-4 for one in played):
         return list(blocks)
     import numpy as np
@@ -145,7 +158,7 @@ def only_the_user(blocks: Sequence[array[int]], played: Sequence[Any], before: S
     heard = np.concatenate([np.frombuffer(block, np.int16) for block in blocks])
     out = np.concatenate([np.zeros(len(block)) if one is None else one for block, one in zip(blocks, played, strict=True)])
     raw = np.concatenate([np.zeros(len(block)) if one is None else one for block, one in zip(blocks, before, strict=True)]) if len(before) else None
-    is_pc = _is_pc(np, heard.astype(float), out * 32768.0, None if raw is None else raw * 32768.0)
+    is_pc = _is_pc(np, heard.astype(float), out * 32768.0, None if raw is None else raw * 32768.0, hardly)
     pc = np.concatenate([[False], is_pc, [False]])
     turns = np.flatnonzero(pc[1:] != pc[:-1])
     if not len(turns):

@@ -173,7 +173,8 @@ def main() -> None:
             near, heard = canceller(near, far / top / 2, n)
             level = heard if heard is not None else level
         if isinstance(canceller, Own):
-            cutter.mend(canceller.machine.cleaner.mended)
+            cutter.cleaner = canceller.machine.cleaner
+            cutter.mend(cutter.cleaner.mended, cutter.cleaner.anew)
         took = cutter.feed(near, level, options.itself, canceller.machine.cleaner.known if isinstance(canceller, Own) and heard is not None else None)
         if cutter.wants_quiet and low == 1.0:
             dips += 1

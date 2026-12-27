@@ -14,14 +14,14 @@ from collections.abc import Callable, Iterator
 from operator import mul
 from typing import Any
 
-from .cancel import Canceller, Cleaner
+from .cancel import MENDED, Canceller, Cleaner
 from .echo import SETTLE, SURE, TEST, Echo
-from .whose import only_the_user
+from .whose import HARDLY, YOUNG, only_the_user
 
 SAMPLE_RATE = 16_000
 BLOCK = 800  # 50 ms
 BLOCK_SECONDS = BLOCK / SAMPLE_RATE
-PRE_ROLL = 9  # blocks kept from before speech started, so first sounds are not cut
+PRE_ROLL, MORE = 9, 18  # blocks kept from before speech started, so first sounds are not cut; and as long as the PC's sound was only just learnt
 START_BLOCKS = 3  # this many loud blocks in a row start an utterance
 END_SILENCE = 0.8  # seconds of quiet that end it, unless the words so far say otherwise
 CHECK_AT = (6, 9, 12)  # after this many quiet blocks (0.3 s, 0.45 s, 0.6 s) the words so far are looked at
@@ -48,11 +48,16 @@ class Segmenter:
         self._keep = 0  # blocks for which it stays low after a sentence: what comes next is heard from its first word
         self.noise = 90.0
         self.active = False
-        self._recent: deque[array[int]] = deque(maxlen=PRE_ROLL)
+        self._recent: deque[array[int]] = deque(maxlen=MORE)
         self._blocks: list[array[int]] = []
         self._played: list[Any] = []  # at each of these blocks: what the PC played, and what the microphone gave before that was taken out; None if not known
         self._voices: list[bool] = []  # was a voice in it?
-        self._before: deque[tuple[Any, bool]] = deque(maxlen=PRE_ROLL)  # the same for the blocks before the start
+        self._before: deque[tuple[Any, bool]] = deque(maxlen=MORE)  # the same for the blocks before the start
+        self._past: deque[tuple[float, bool]] = deque(maxlen=MENDED)  # how loud the PC played at the newest blocks, and whether that was Sky itself
+        self._given = MENDED  # blocks since the last sentence that was given away
+        self._again = False  # the newest blocks are gone through once more
+        self._ready: list[array[int]] = []  # sentences that were found so
+        self.cleaner: Cleaner | None = None  # who takes the PC's sound out of the blocks
         self._loud = 0  # consecutive loud blocks before the start
         self._voiced = 0
         self._quiet = 0
@@ -73,14 +78,17 @@ class Segmenter:
         """The words so far; nothing if all of it was the PC's own voice."""
         try:
             played, before = zip(*(one or (None, None) for one in self._played), strict=True)
-            blocks = only_the_user(self._blocks, played, before)
+            blocks = only_the_user(self._blocks, played, before, YOUNG if self.cleaner and self.cleaner.young else HARDLY)
         except Exception:  # noqa: BLE001 - rather a word too many than none
             blocks = self._blocks
         said = sum(voice and (block is whole or any(block)) for voice, block, whole in zip(self._voices, blocks, self._blocks, strict=True))
         return _joined(blocks) if said * BLOCK_SECONDS >= MIN_SPEECH else array("h")
 
-    def mend(self, blocks: list[tuple[array[int], Any]]) -> None:
-        """The last blocks once more, cleaned better; and what the PC played at each."""
+    def mend(self, blocks: list[tuple[array[int], Any]], anew: bool = False) -> None:
+        """The last blocks once more, cleaned better; and what the PC played at each. ``anew``: nothing was known about the room until now.
+        So all that was decided about these blocks was decided with the PC's sound in them, and is decided once more."""
+        if anew:
+            return self._from_there(blocks)
         count = min(len(blocks), len(self._blocks) or len(self._recent))
         for at in range(-count, 0):
             block, played = blocks[at]
@@ -88,6 +96,24 @@ class Segmenter:
                 self._blocks[at], self._played[at] = block, played
             else:
                 self._recent[at], self._before[at] = block, (played, self._before[at][1])
+
+    def _from_there(self, blocks: list[tuple[array[int], Any]]) -> None:
+        count = min(len(blocks), len(self._past), self._given)
+        if not count:
+            return
+        blocks, past = blocks[-count:], list(self._past)[-count:]
+        keep, low = self._keep, self.wants_quiet
+        self.reset()
+        self.noise = min(self.noise, 90.0)
+        self.echo.anew([_loudness(block) for block, _ in blocks], [_taken(block, played) for block, played in blocks], [out for out, _ in past])
+        self._again = True
+        for (block, played), (out, itself) in zip(blocks, past, strict=True):
+            sentence = self.feed(block, out, itself, played)
+            if sentence is not None:
+                self._ready.append(sentence)
+        self._again = False
+        self._keep = max(self._keep, keep)
+        self.wants_quiet = self.wants_quiet or low and self.active
 
     @property
     def threshold(self) -> float:
@@ -108,8 +134,18 @@ class Segmenter:
     def feed(self, block: array[int], out: float = 0.0, itself: bool = False, played: Any = None) -> array[int] | None:
         """Add a block; returns the whole utterance when one has just ended. ``out``: how loud this PC plays now, 0 to 1. ``played``: the sound itself, and the block before that was taken out.
         ``itself``: that is Sky's own voice; only somebody who is clearly there may interrupt it."""
-        level = (sum(map(mul, block, block)) / max(len(block), 1)) ** 0.5
+        level = _loudness(block)
         self.level = level
+        if not self._again:
+            self._past.append((out, itself))
+            self._given += 1
+            if self._ready:
+                if (sentence := self._feed(block, level, out, itself, played)) is not None:
+                    self._ready.append(sentence)
+                return self._ready.pop(0)
+        return self._feed(block, level, out, itself, played)
+
+    def _feed(self, block: array[int], level: float, out: float, itself: bool, played: Any) -> array[int] | None:
         echo = self.echo
         echo.block(level, out, learn=not self.active)
         talks = self.speech(block) if self.speech else None
@@ -128,12 +164,13 @@ class Segmenter:
             self.noise += (level - self.noise) * rate
             if self._loud >= START_BLOCKS:
                 self.active = True
-                self._blocks = list(self._recent)
-                self._played, self._voices = [one for one, _ in self._before], [voice for _, voice in self._before]
+                roll = MORE if self._again else PRE_ROLL
+                self._blocks = list(self._recent)[-roll:]
+                self._played, self._voices = [one for one, _ in list(self._before)[-roll:]], [voice for _, voice in list(self._before)[-roll:]]
                 self._voiced, self._quiet = self._loud, 0
                 if echo.playing:
                     self.wants_quiet = not echo.known or echo.expected > 0.2 * level  # with headphones nothing has to be low
-                    self.testing, self._proof = 0 if echo.clear(level) or not self.wants_quiet else SETTLE + TEST, 0
+                    self.testing, self._proof = 0 if self._again or echo.clear(level) or not self.wants_quiet else SETTLE + TEST, 0
                     echo.test()
             return None
         self._blocks.append(block)
@@ -168,10 +205,18 @@ class Segmenter:
             return self.finish()
         return None
 
+    def better(self) -> None:
+        """So soon after the beginning, everything that was heard until now tells more about the room."""
+        if self.cleaner and not self._again and self._blocks:
+            self.mend(_safely(self.cleaner.better, []))
+
     def finish(self) -> array[int] | None:
+        self.better()
         whole = self.so_far() if self._voiced * BLOCK_SECONDS >= MIN_SPEECH else None
         self._keep = KEEP_LOW if self.wants_quiet and self._blocks else 0
         self.reset()
+        if whole:
+            self._given = 0
         return whole or None
 
     def forget(self) -> None:
@@ -187,6 +232,18 @@ class Segmenter:
         self._loud = self._voiced = self._quiet = 0
         self._top = 0.0
         self.testing, self.wants_quiet = 0, self._keep > 0
+
+
+def _loudness(block: array[int]) -> float:
+    return float((sum(map(mul, block, block)) / max(len(block), 1)) ** 0.5)
+
+
+def _taken(block: array[int], played: Any) -> float:
+    """How loud what was taken out of this block is."""
+    if not played or played[1] is None:
+        return 0.0
+    rest = played[1] * 32768 - block
+    return float((rest @ rest / max(1, len(rest))) ** 0.5)
 
 
 def _safely(call: Callable[..., Any], otherwise: Any, *args: Any) -> Any:
@@ -264,6 +321,7 @@ class Listener:
         self._last_out = 0.0
         self._sound: Any = None  # what the PC played during the newest block, and what the microphone gave
         self._mended: list[tuple[array[int], Any]] = []  # the blocks before it, cleaned better than before
+        self._anew = False  # so much better that all has to be decided once more
         self.echo = Echo()  # what was learnt about this room stays
         self._heard_any = False
         self.partly = partly  # gets the words so far twice a second while somebody speaks
@@ -311,7 +369,7 @@ class Listener:
             blocks.put((array("h", bytes(data)), time.perf_counter()))  # type: ignore[call-overload]
 
         segmenter = Segmenter(self.speech, self.echo)
-        clean = self._cleaned()
+        clean = self._cleaned(segmenter)
         low = False
         dead = 0  # blocks without any sound; a working microphone always has a little
         last_speech = last_block = time.monotonic()
@@ -341,7 +399,7 @@ class Listener:
                     segmenter.forget()
                 was_active = segmenter.heard
                 if self._mended:
-                    segmenter.mend(self._mended)
+                    segmenter.mend(self._mended, self._anew)
                 utterance = segmenter.feed(block, plays, itself, self._sound if got else None)
                 low = self._low(segmenter, low)
                 self.level = segmenter.shown_level
@@ -350,6 +408,7 @@ class Listener:
                     dead = -1
                     self.on_dead()
                 if utterance is None and self.early and segmenter.check_now:
+                    segmenter.better()
                     so_far = segmenter.so_far()
                     quiet = _safely(self.early, END_SILENCE, so_far, segmenter.quiet_seconds) if so_far else END_SILENCE
                     if quiet <= 0:
@@ -379,7 +438,7 @@ class Listener:
         return ""
 
 
-    def _cleaned(self) -> Callable[[array[int], float], tuple[array[int], float] | None]:
+    def _cleaned(self, segmenter: Segmenter) -> Callable[[array[int], float], tuple[array[int], float] | None]:
         """What takes the PC's own sound out of a block; None if that is not possible here."""
         played = self.played
         try:
@@ -393,6 +452,7 @@ class Listener:
         if cleaner is None:
             return lambda _block, _arrived: None
         known = played.changed
+        segmenter.cleaner = cleaner
 
         def clean(block: array[int], arrived: float) -> tuple[array[int], float] | None:
             nonlocal known
@@ -400,7 +460,7 @@ class Listener:
                 known = played.changed
                 cleaner.canceller.reset()
             got = _safely(cleaner.block, None, block, arrived)
-            self._sound, self._mended = cleaner.known, cleaner.mended
+            self._sound, self._mended, self._anew = cleaner.known, cleaner.mended, cleaner.anew
             return got  # type: ignore[no-any-return]
 
         return clean

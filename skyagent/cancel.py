@@ -16,6 +16,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import atonce
+
 RATE = 16_000
 HOP = 400  # samples; 25 ms
 PARTS = 20  # pieces of HOP: half a second for the way through the programs, the air and the room
@@ -25,16 +27,18 @@ TRUST = 0.985  # how long it is remembered whether the guesses were good: 2 s
 OTHER = 2.0  # how much what is no echo slows the learning down
 LOOK = 40  # steps (1 s) after which it is looked at whether the two sound devices run equally fast
 WAIT, STILL = 0.15, 0.2  # seconds: so long is waited for what was played; Windows gives nothing for longer than this only if nothing plays
-GAP, LONG = 400, 4 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
+GAP, LONG = 400, 7 * RATE  # samples: a pause in what is played is longer than this; so much of the tape is kept
 HISS = 3e-4  # what is less loud than this says nothing (1 is the loudest)
 SLIP = 80  # samples (5 ms); the time that Windows tells is not wrong by more
 FAR, PIECE, LATER, TRIES = 1500, 10, 2, 60  # when the place is not known: how far off it may be (94 ms), blocks that are compared, blocks after them, blocks until it gives up
 BETTER = 0.15  # so much more alike must the sound be at another place (1 is the same) before that is believed
 LEARNT = 400  # steps (10 s) after which it is worth keeping what was learnt
-FADES, ELSEWHERE = (0.7, 1.4, 3.0), 0.01  # how fast the way may get weaker from piece to piece: a big room, a small one, a cable; and how little is expected before the echo
-SEEK, FIRST, KEPT = 10, 20, 80  # steps: so often the echo's place is looked for, not before so many, and so many are learnt from once more when it is found
-MENDED, WHEN, SHORT = 60, (0, 10, 20), 160  # blocks (3 s) that are cleaned once more when the place gets known; at once, and again when more was learnt; samples that are looked at together
-PLAIN = 9.0  # times as strong as the usual other place: that is the echo
+MENDED, WHEN, SHORT = 100, (0, 10, 20), 160  # blocks (5 s) that are kept to be cleaned once more; when, after the place was another one; samples that are looked at together
+LEARN = (12, 18, 26, 36, 50, 70, 100)  # blocks with sound after which the way through the room is learnt from all of them at once (atonce.py)
+BUSY = 2.0  # so many times as long as that took it goes on listening before the next time
+PLAIN, TWICE = 2e4, 2e3  # the strongest place of the way, squared, against how far off it may be; less is only chance, unless it was at the same place the time before
+# Measured with 0.6, 0.9, 1.3, 1.8 and 2.5 s of sound. 160 rooms with many weak echoes and a user who speaks all the time: found in 35, 109, 131, 140 and
+# 155 (without the second number 35, 55, 84, 105 and 129). 240 times with headphones: "found" in 0, 0, 0, 0 and 1
 MOST = 400e-6  # two clocks are never further apart than this
 
 
@@ -129,10 +133,6 @@ class Canceller:
         self.before = self.way.copy()
         self.late: int | None = None  # samples after which the echo comes; None as long as that is not known
         self.sure_from = LEARNT  # steps after which what was learnt can tell places
-        self.guessed = -1
-        self.alike = np.zeros((self.parts, bins), complex)
-        self.loud = np.zeros(bins)
-        self.lately: deque[tuple[Any, Any]] = deque(maxlen=KEPT)
         self.apart = 0.0  # how much faster the loudspeaker's clock runs than the microphone's
 
     def save(self, file: Path) -> None:
@@ -209,6 +209,21 @@ class Canceller:
         got = np.where(np.repeat(plain < 0.1 * np.minimum(new, old), SHORT), mic, got)  # the microphone gave nothing for a moment
         return got, int(np.concatenate([[0.0], np.cumsum(old - new)]).argmin()) * SHORT
 
+    def adopt(self, way: Any, doubt: Any, fits: float, weighs: float) -> None:
+        """What was learnt from the last seconds at once (atonce.py) instead of what was learnt step by step."""
+        np = self.np
+        self.way = np.fft.rfft(way.astype(float).reshape(self.parts, self.hop), 2 * self.hop, axis=1)
+        self.doubt = np.repeat(doubt.astype(float).reshape(self.parts, self.hop).sum(1)[:, None], self.hop + 1, 1) + 1e-9
+        self.before, self.late = self.way.copy(), int(np.abs(way).argmax())
+        self.fits, self.weighs = fits, weighs
+        self.sure_from = self.steps
+
+    def forget(self) -> None:
+        """What was learnt was only chance."""
+        self.way[:], self.before[:], self.doubt[:] = 0, 0, 1
+        self.fits = self.weighs = 0.0
+        self.late = None
+
     def recall(self, before: Any) -> None:
         """What was played lately, read once more from another place."""
         np, hop = self.np, self.hop
@@ -232,48 +247,11 @@ class Canceller:
             self.doubt += (abs(slid) * turn) ** 2 * np.abs(self.way) ** 2  # what slid away has to be learnt again
         self.apart = float(np.clip(self.apart - self.gain * slid / (LOOK * self.hop), -MOST, MOST))
 
-    def _seek(self, mic: Any, out: Any) -> None:
-        """When does the echo come? A sound comes from the loudspeaker straight to the microphone, then from the walls, always weaker. Who
-        does not know when it begins has to look for it in the whole half second, and learns ten times as slowly. So that is found out
-        first, by comparing the two sounds, and then the last seconds are learnt from once more."""
-        np, hop = self.np, self.hop
-        self.lately.append((mic, out))
-        self.alike = 0.99 * self.alike + np.conj(self.played) * np.fft.rfft(np.concatenate([np.zeros(hop), mic]))
-        self.loud = 0.99 * self.loud + np.abs(self.played[0]) ** 2
-        if self.steps < FIRST or self.steps % SEEK:
-            return
-        there = np.fft.irfft(self.alike / (self.loud + 0.01 * self.loud.mean() + 1e-9), axis=1)[:, :hop].reshape(-1) ** 2
-        there = np.convolve(there, np.ones(8), "same")
-        best = int(there.argmax())
-        plain, same = there[best] > PLAIN**2 * np.median(there) + 1e-9, abs(best - self.guessed) <= 4
-        self.guessed = best if plain else -1
-        if not (plain and same):  # two voices are alike somewhere by chance, but not twice at the same place
-            return
-        self.late = best
-        later = np.arange(self.parts) - best / hop
-        again, steps, tried = list(self.lately), self.steps, []
-        self.lately.clear()
-        for fades in FADES:  # nobody knows which room this is: the one that tells best what the microphone hears
-            self.way = np.zeros((self.parts, hop + 1), complex)
-            self.doubt = np.repeat(np.where(later > -1, np.exp(-fades * np.maximum(later, 0)), ELSEWHERE)[:, None], hop + 1, 1)
-            self.steps = 0
-            self.pause()
-            left = [float(rest @ rest) / (float(one @ one) + hop * HISS) for one, two in again for rest in [self._step(one, two)]]
-            tried.append((sum(left[len(left) // 3 :]), self.way, self.doubt, self.other, self.fits, self.weighs))
-        _, self.way, self.doubt, self.other, self.fits, self.weighs = min(tried, key=lambda one: one[0])
-        self.before = self.way.copy()
-        self.steps, self.sure_from = steps, steps + LOOK
-
     def _step(self, mic: Any, out: Any) -> Any:
         np, hop = self.np, self.hop
         self.played = np.roll(self.played, 1, axis=0)
         self.played[0] = np.fft.rfft(np.concatenate([self.last, out]))
         self.last = out
-        if self.late is None and out.any():
-            self._seek(mic, out)
-            if self.late is not None:  # this moment was learnt from as well
-                guess = np.fft.irfft((self.way * self.played).sum(0))[hop:]
-                return mic - min(1.0, max(0.0, self.fits / (self.weighs + 1e-3))) * guess
         power = np.abs(self.played) ** 2
         guess = np.fft.irfft((self.way * self.played).sum(0))[hop:]
         rest = mic - guess
@@ -310,13 +288,24 @@ class Cleaner:
         self._still = 0
         self.known: tuple[Any, Any] | None = None  # what was played during the last block, and what the microphone gave
         self.mended: list[tuple[array[int], tuple[Any, Any]]] = []  # the blocks before the last one, cleaned once more, and the same about them
+        self.anew = False  # the way through the room was learnt just now: what was decided about them before does not count
         self._heard: deque[tuple[Any, Any, Any]] = deque(maxlen=MENDED)  # the newest blocks before and after they were cleaned, and what was played
-        self._since = 1000  # blocks since the place of the echo became known
+        self._since = 1000  # blocks since the echo came from another place than before
+        self._new = 0  # blocks with sound since it began to learn about this room
+        self._took = 0.0  # seconds that took the last time
+        self._learnt = 0  # how many there were when that was learnt the last time
+        self._began = 0.0  # the place of the last block on the tape
+        self._straight = 0  # blocks since the clocks of the two sounds were set against each other the last time
+        self._when = 0  # so many of them until it learns from all of them at once; 0: enough is known
+        self._by = 0.0  # by how much the place had changed within that sound
+        self._moved_ago = 0  # and how many samples ago that was
+        self._way: Any = None  # what was learnt from all of them at once
+        self._seen: int | None = None  # the strongest place in it
 
     def block(self, near: array[int], arrived: float) -> tuple[array[int], float] | None:
         """The clean block and how loud the PC plays (0 to 1); None if it is not known what the PC plays. ``arrived``: when it came in."""
         np, tape = self.canceller.np, self.tape
-        self.mended = []
+        self.mended, self.anew = [], False
         if not tape.until:
             return None
         self._in_time(len(near), arrived)
@@ -333,7 +322,7 @@ class Cleaner:
             self._line_up(np.frombuffer(near, np.int16) / 32768)
         else:
             self._watch()
-        began, looking = float(tape.at or 0.0), self.canceller.late is None
+        self._began = began = float(tape.at or 0.0)
         far = tape.take(len(near), self.canceller.apart)
         self._still = 0 if far.any() else self._still + 1
         tens = np.abs(far[: len(far) // 160 * 160]).reshape(-1, 160).max(1)
@@ -341,14 +330,102 @@ class Cleaner:
         self._raw = np.frombuffer(near, np.int16) / 32768
         self._lately.append(self._raw)
         clean = near if self._again or self._still > 20 else self.canceller.clean(near, far)
-        if looking and self.canceller.late is not None:
-            self._since = 0
         if self._since in WHEN and self._heard:
-            self._mend(began)
+            if self._when:
+                self._when = min(self._when, self._new + 1)  # learnt from all of it at once, which also tells from which moment on the place was another one
+            else:
+                self._mend(began)
         self._since += 1
+        self._straight += 1
+        self._moved_ago += len(near)
         self.known = far, self._raw
         self._heard.append((self._raw, np.frombuffer(clean, np.int16) / 32768, far))
+        if self.canceller.steps == len(near) // HOP and not self._again:  # it has just begun, or begins anew
+            self._new, self._learnt, self._when, self._way, self._by, self._seen = 0, 0, LEARN[0], None, 0.0, None
+        self._new += bool(far.any())
+        if self._when and self._new >= self._when and far.any():
+            if self._learn(began):
+                clean = self.mended.pop()[0]
+                self.anew = self._new < LEARN[2]
+            late = self._new + BUSY * self._took / (len(near) / RATE)  # on a slow PC less often
+            self._when = next((when for when in LEARN if when > late), 0 if self.canceller.late is not None else 2 * self._new)
         return clean, loud
+
+    def _learn(self, began: float) -> bool:
+        """In the first seconds little is known about the room, but all of the sound is still there. So the way through the room is learnt from
+        all of it at once, and all of it is cleaned with that. False if that did not go well. ``began``: the place of the last block on the tape."""
+        one, size, started = self.canceller, len(self._heard[-1][0]), time.perf_counter()
+        np, long, step = one.np, PARTS * HOP, 1 + one.apart
+        heard = [three for three in self._heard if len(three[0]) == size][-min(self._new + 10, self._straight) :]
+        if len(heard) < LEARN[0]:
+            return False
+        mic, count = np.concatenate([three[0] for three in heard]), len(heard) * size
+        # As the place is now. What was played before the first block still sounds in the room.
+        start = began - (count - size + long) * step
+        old = new = self.tape.read(start, long + count, one.apart)
+        since, by = atonce.moved(mic, new[long:], 2 * FAR)
+        if not by and self._by and self._moved_ago < count - long // 2:  # that was found before; now it is too near the beginning to be seen
+            since, by = count - self._moved_ago, self._by
+        if by:
+            old = self.tape.read(start + by, long + count, one.apart)  # the microphone lost something: as if the PC's sound before it had come later as well
+        way: Any = self._way if abs(by - self._by) < 1 else None
+        doubt: Any = None
+        self._by = by
+        for _ in range(2 if by else 1):
+            both, sounds, hole = mic, new, (0, 0)
+            if by:  # two pieces, each with what still sounded when it began
+                hole = since, since + long
+                both, sounds = np.concatenate([mic[:since], np.zeros(long), mic[since:]]), np.concatenate([old[: long + since], new[since:]])
+            way, doubt = atonce.way(both, sounds[min(long, int(np.argmax(sounds != 0))) :], long, way, hole)
+            bits = 1 << (long + count + long).bit_length()
+            guess, before = (np.fft.irfft(np.fft.rfft(way, bits) * np.fft.rfft(of, bits), bits)[long : long + count] for of in (new, old))
+            if by:
+                about, since = since, atonce.cut(mic, before, guess, since)
+                guess = np.concatenate([before[:since], guess[since:]])
+                if abs(about - since) <= SLIP:
+                    break
+        self._moved_ago = count - since
+        far = np.concatenate([old[long : long + since], new[long + since :]])
+        fits, weighs = 0.0, 0.0
+        for a, b in zip(mic.reshape(-1, HOP), guess.reshape(-1, HOP), strict=True):
+            loud = float(a @ a) + float(b @ b) + HOP * HISS**2
+            fits, weighs = TRUST * fits + float(a @ b) / loud, TRUST * weighs + float(b @ b) / loud
+        self._learnt, self._took = self._new, time.perf_counter() - started
+        self._sure.clear()
+        plain, where = float((way**2 / doubt).max()), int((way**2 / doubt).argmax())
+        found, self._seen = plain > PLAIN or plain > TWICE and self._seen is not None and abs(self._seen - where) <= 2, where if plain > TWICE else None
+        if not found:  # headphones, or too little was heard yet
+            if self._way is None:
+                return False
+            self._way, fits = None, 0.0  # it was chance, and is taken back
+            one.forget()
+        else:
+            self._way = way
+            one.adopt(way, doubt, fits, weighs)
+            self._sure.append((one.way.copy(), one.doubt.copy(), one.steps))
+        rest = mic - min(1.0, fits / (weighs + 1e-3)) * guess
+        new, plain = ((some.reshape(-1, SHORT) ** 2).sum(1) for some in (rest, mic))
+        rest = np.where(np.repeat(plain < 0.1 * new, SHORT), mic, rest)  # the microphone gave nothing for a moment
+        self._heard.clear()
+        self.mended = []
+        for i in range(0, len(mic), size):
+            a = slice(i, i + size)
+            self._heard.append((mic[a], rest[a], far[a]))
+            self.mended.append((array("h", np.clip(rest[a] * 32768, -32768, 32767).astype(np.int16).tobytes()), (far[a], mic[a])))
+        self.known = self.mended[-1][1]
+        return True
+
+    @property
+    def young(self) -> bool:
+        """Is little known yet about the room?"""
+        return bool(self._when)
+
+    def better(self) -> list[tuple[array[int], tuple[Any, Any]]]:
+        """A sentence has ended. If that was in the first seconds: all blocks once more, cleaned with what all of them tell. Else nothing."""
+        if not self._when or self._new < max(LEARN[0], self._learnt + 2) or not self._heard or not self._learn(self._began):
+            return []
+        got, self.mended = self.mended, []
+        return got
 
     def _mend(self, began: float) -> None:
         """The place of the echo was not known, or it was another one than before, and a second or two went by until that was noticed. Until then
@@ -380,7 +457,7 @@ class Cleaner:
         tape.at = float(tape.at or 0.0) - late
         self.canceller.recall(tape.read(tape.at - long, long, 0.0))
         tape.began = None
-        self._since = 0
+        self._since, self._way, self._seen = 0, None, None
 
     def _watch(self) -> None:
         """Windows sometimes loses a few hundredths of a second of a sound. Then all that was learnt stands in the wrong place, and learning
@@ -392,7 +469,10 @@ class Cleaner:
         if self._still or one.steps < one.sure_from or len(self._lately) < PIECE + LATER or self._sure and one.steps < self._sure[-1][2] + LOOK // 2:
             return
         late = self._place(self._sure[0][0], BETTER) if self._sure else None
-        if late is not None and abs(late) > 8:
+        if late is not None and abs(late) > 8 and self._when:
+            self._when = min(self._when, self._new + 1)  # little is known yet: whether that is so is told by all of the sound
+            self._sure.clear()
+        elif late is not None and abs(late) > 8:
             one.way, one.doubt, _ = self._sure[0]
             one.pause()
             self._move(late)
@@ -425,6 +505,7 @@ class Cleaner:
         if late is not None:
             tape.at = at - late
             one.recall(tape.read(at - late - long, long, 0.0))
+            self._straight, self._by = 0, 0.0
         if late is not None or at > float(tape.began or 0) + RATE:
             tape.began = None
 
