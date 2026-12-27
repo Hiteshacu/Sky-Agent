@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageChops
 
-from . import choices, eyes, guard, inputs, modes, ocr, question_intent, safety, screen, tasker, winapi
+from . import choices, eyes, guard, inputs, modes, ocr, question_intent, safety, screen, tasker, touch, winapi
 from .choices import Question
 from .screen import Element, Observation
 from .winapi import Rect
@@ -186,6 +186,10 @@ def _empty_place(q: Question, above: list[Element], first: int) -> Rect | None:
 # ------------------------------------------------------------------- acting
 
 
+class _Moved(Exception):
+    """What was to be clicked is not where it was a moment ago."""
+
+
 class Quiz(_Base):
     _ahead: tuple[tuple[Any, ...], Future[Vote], float] | None = None  # the first question, asked while the user was still speaking
 
@@ -336,7 +340,7 @@ class _Run:
         """Scroll until a part of the question lies well inside the page: not under a bar at its top or its bottom."""
         before: int | None = None
         for _ in range(TRIES):
-            if (now := self.there(key)) is None:
+            if (now := self.there(key) or self.soon(key)) is None:
                 return None
             _, seen, f = now
             r: Rect | None = which(f)
@@ -351,10 +355,61 @@ class _Run:
             before = y
             notches = round((y - seen.center[1]) / self.notch) or (1 if y > seen.center[1] else -1)
             self.agent.host.point(*seen.center)
+            looked = touch._picture(seen)
             inputs.scroll(*seen.center, notches, self.control)
+            self.rest(seen, looked)
             after = self.still(key, which, y)
             if after is not None and after != y and abs(notches) > 1:
                 self.notch = max(20.0, min(400.0, abs(y - after) / abs(notches))) if seen.height else self.notch
+        return None
+
+    def soon(self, key: tuple[Any, ...]) -> tuple[Observation, Rect, Found] | None:
+        """A page that is just being drawn anew has only a part of its question for a moment."""
+        ends = time.monotonic() + 1.0
+        while time.monotonic() < ends:
+            self.control.sleep(0.06)
+            if now := self.there(key):
+                return now
+        return None
+
+    def rest(self, seen: Rect, before: Image.Image | None) -> None:
+        """Pages glide after the wheel, and tell their places late: wait until the picture has moved and stands still."""
+        if before is None:
+            return self.control.sleep(0.3)
+        began, last, moved = time.monotonic(), before, False
+        while (passed := time.monotonic() - began) < 1.5:
+            self.control.sleep(0.05)
+            if (now := touch._picture(seen)) is None:
+                return
+            moves = touch.differs(last, now)
+            moved, last = moved or moves, now
+            if not moves and (moved or passed > 0.35):
+                break
+        self.control.sleep(0.08)
+
+    def hit(self, key: tuple[Any, ...], which: Any) -> tuple[Observation, Element, Found, Image.Image | None] | None:
+        """Bring it into view and click it; its place is read once more when the pointer is there already."""
+        for _ in range(TRIES):
+            now = self.bring(key, lambda x: e.rect if (e := which(x)) else None)
+            target: Element | None = which(now[2]) if now else None
+            if now is None or target is None:
+                return None
+            place = target.rect
+            self.agent.host.point(*place.center)
+            before = self.shot(now[0], target)
+
+            def there_still(place: Rect = place) -> None:
+                again = self.there(key)
+                e = which(again[2]) if again else None
+                if e is None or abs(e.rect.top - place.top) > 3 or abs(e.rect.left - place.left) > 3:
+                    raise _Moved
+
+            try:
+                inputs.click(*place.center, self.control, ready=there_still)
+            except _Moved:
+                self.control.sleep(0.12)
+                continue
+            return now[0], target, now[2], before
         return None
 
     def still(self, key: tuple[Any, ...], which: Any, before: int) -> int | None:
@@ -377,17 +432,16 @@ class _Run:
     def choose(self, f: Found, index: int) -> tuple[Found, bool]:
         """Click a choice; the question as it is afterwards, and whether the page has gone on by itself."""
         q = f.question
-        now = self.bring(q.key, lambda x: x.question.options[index].rect)
-        if now is None:
+        def option_of(x: Found) -> Element:
+            e = x.question.options[index]
+            if not self.is_answer(x, e):
+                raise safety.Unverified("This control may perform another action. I left it alone." + self.so_far())
+            return e
+
+        if (clicked := self.hit(q.key, option_of)) is None:
             raise safety.Unverified("The question changed just before the click." + self.so_far())
-        o, _, live = now
-        target = live.question.options[index]
-        if not self.is_answer(live, target):
-            raise safety.Unverified("This control may perform another action. I left it alone." + self.so_far())
-        self.agent.host.point(*target.center)
-        before = self.shot(o, target)
-        inputs.click(*target.center, self.control)
-        ends, asked = time.monotonic() + 3, live.question
+        o, target, live, before = clicked
+        ends, asked, once_more = time.monotonic() + 3, live.question, True
         while True:
             o, _ = self.look()
             there = questions(o)
@@ -399,6 +453,13 @@ class _Run:
                     return after, False
                 if option.selected is None and time.monotonic() > ends - 2.4 and self.painted(o, before, option):
                     return after, False
+                if once_more and time.monotonic() > ends - 2.2 and not option.rect.contains(*target.center):  # the page was still gliding, and the click went beside it
+                    once_more = False
+                    if (clicked := self.hit(q.key, option_of)) is None:
+                        raise safety.Unverified("The question changed just before the click." + self.so_far())
+                    o, target, live, before = clicked
+                    ends = time.monotonic() + 3
+                    continue
             elif there and q.number and there[0].question.number == q.number + 1:
                 return there[0], True
             if time.monotonic() > ends:
@@ -432,13 +493,9 @@ class _Run:
 
     def press(self, key: tuple[Any, ...], which: Any) -> Found:
         """Click the button that belongs to this question: "Next", "Submit answer"."""
-        now = self.bring(key, lambda x: e.rect if (e := which(x)) else None)
-        button: Element | None = which(now[2]) if now else None
-        if now is None or button is None:
+        if (clicked := self.hit(key, which)) is None:
             raise safety.Unverified("The page changed before Next." + self.so_far())
-        self.agent.host.point(*button.center)
-        inputs.click(*button.center, self.control)
-        return now[2]
+        return clicked[2]
 
     # ------------------------------------------------------------- the two ways
 

@@ -98,7 +98,12 @@ for name, q, said, many in RUNS:
     ok = good == many and not bad and len(given) == many
     if not ok: faults.append(name)
     print("OK  " if ok else "FAIL", f"{name:8} right {good}/{many} | {took:.1f} s, {took / many:.2f} s a question, {took / many - THINKS * Fixed.asked / many * (name != 'all'):.2f} s of it without the AI | {bad} | {said_back[:300]}", flush=True)
-    if not ok: print("     ", log[-12:])
+    if not ok:
+        print("     ", log[-12:])
+        now = screen.whole(edge)
+        if now:
+            print("      visible:", now[1], "questions:", [(f.question.number, f.question.text[:50], [(e.name, e.rect.top, e.selected) for e in f.question.options]) for f in quiz.questions(now[0])][:3])
+            print("      flow:", [(e.kind, e.name[:26], e.rect.left, e.rect.top, e.rect.bottom) for e in now[0].flow[:40]])
     winapi.user32.PostMessageW(edge, 0x0010, 0, 0); time.sleep(1.5)
     if browser.poll() is None: browser.terminate()
     shutil.rmtree(folder, ignore_errors=True)

@@ -40,9 +40,6 @@ jobs:
       - name: Clicking and Enter in a real browser, without an AI
         if: always()
         run: python -u practice/real_click.py pictures
-      - name: A quiz in a real browser with the real mouse, with fixed answers
-        if: always()
-        run: python -u practice/real_quiz.py pictures
       - name: A normal day on real windows, with music that keeps playing
         if: always()
         run: python -u practice/real_day.py pictures
@@ -289,3 +286,23 @@ jobs:
           name: unknown
           path: pictures
           retention-days: 5
+
+  quiz:
+    name: A quiz in a real browser with the real mouse
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -u practice/real_quiz.py pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quiz-pictures
+          path: pictures
