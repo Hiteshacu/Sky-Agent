@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from . import inputs, modes, ocr, providers, safety, skills, tasker
+from . import inputs, modes, ocr, providers, safety, skills, sums, tasker
 from .fields import page_identity
 from .groq import GroqError
 from .screen import Element, Observation
@@ -200,6 +200,8 @@ _TO_WORK_OUT = re.compile(r"(?i:\b(?:output|prints?|returns?|loop|function|progr
 
 _OF_A_PROGRAM = re.compile(r"\b(?:output|prints?|printed|returns?|loop|functions?|programs?|code|query|algorithm|recursion)\b", re.I)  # then the code may stand in the picture
 
+_COUNTS_OTHERWISE = re.compile(r"\b(?:binary|octal|hex(?:adecimal)?|base|bits?|mod(?:ulo|ular)?|clock|matrix|matrices|vectors?|integer division)\b", re.I)  # there 101 + 1 = 110 is true
+
 
 def vote(brain: Any, question: Question, control: Control, around: str = "", picture: str = "") -> tuple[int | None, bool]:
     """(the choice, is it sure). A question is answered in a moment, without thinking. With a key that has several models, two of them
@@ -230,6 +232,8 @@ def _answer(brain: Any, question: Question, control: Control, around: str, pictu
     letters = {"type": "string", "enum": [*choices, "?"]}
     online = bool(getattr(brain, "online", False))
     code = online and bool(_TO_WORK_OUT.search(f"{question.text}\n{around}") or picture and _OF_A_PROGRAM.search(question.text))
+    words = f"{question.text}\n{around}"
+    plain = not (_TO_WORK_OUT.search(words) or _OF_A_PROGRAM.search(question.text) or _COUNTS_OTHERWISE.search(words))  # in a program "1" + "1" may be 11
     enough = threading.Event()
 
     def stop() -> bool:
@@ -242,7 +246,11 @@ def _answer(brain: Any, question: Question, control: Control, around: str, pictu
         answer = mind.decide([{"role": "system", "content": said}, {"role": "user", "content": told, **seen}],
                              {"type": "object", "properties": form, "required": list(form)}, stop, 500 if deep else 700 if code else 160, **({"deep": True} if deep else {}))  # fmt: skip
         letter = str(answer.get("answer"))
-        return Vote(ord(letter) - 65 if letter in choices else None, answer.get("sure") != "no", str(getattr(mind, "last", "")))
+        chosen, sure = ord(letter) - 65 if letter in choices else None, answer.get("sure") != "no"
+        if plain and (found := sums.checked(str(answer.get("work") or ""))).wrong:  # it wrote 6*7/2 = 42 and took the 42
+            fits = None if found.right is None else sums.choice_of(found.right, list(choices.values()))
+            chosen, sure = (chosen, False) if fits is None else (fits, True)
+        return Vote(chosen, sure, str(getattr(mind, "last", "")))
 
     if not online:
         return ask(brain, False)[:2]

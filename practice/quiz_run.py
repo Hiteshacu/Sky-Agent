@@ -34,6 +34,13 @@ class Fixed:
 if __name__=="__main__":
     html=(S/"quiz.html").read_text(encoding="utf-8"); QUESTIONS=re.findall(r"\['([^']{12,})',\[",html); assert len(QUESTIONS)==len(RIGHT)
     if not AI: taskbrain.choose=lambda s: Fixed()
+    elif "--show" in sys.argv:  # what the real AI writes before its answer
+        real=taskbrain.TaskBrain.decide
+        def shown(self,messages,form,*a,**k):
+            got=real(self,messages,form,*a,**k)
+            if "answer" in form["properties"]: print("   it wrote:",messages[-1]["content"][:110].replace("\n"," "),"|",json.dumps(got,ensure_ascii=False)[:400],"| with picture" if messages[-1].get("picture") else "",flush=True)
+            return got
+        taskbrain.TaskBrain.decide=shown
     R=[]; only=[a for a in sys.argv[1:] if a in RUNS]
     for name,(q,said,numbers) in RUNS.items():
         if only and name not in only or name=="later" and not AI: continue
