@@ -245,7 +245,7 @@ def _answer(brain: Any, question: Question, control: Control, around: str, pictu
     for mind in minds:
         mind.hedge = SOONER
     try:
-        votes = _together([functools.partial(ask, mind, False) for mind in minds], FOR_A_PICTURE if picture else None)
+        votes = _together([functools.partial(ask, mind, False) for mind in minds], FOR_A_PICTURE if picture else None, 3 * LATE if code else LATE)
         enough.set()
         given = [v for v in votes if v.letter is not None]
         if len(given) > 1 and given[0].letter == given[1].letter and (given[0].by != given[1].by or given[0].sure and given[1].sure):
@@ -277,7 +277,7 @@ def _best_two(brain: Any, shows: bool) -> tuple[str, ...]:
     return service.seeing[:2] if shows else service.solves
 
 
-def _together(asks: Sequence[Callable[[], Vote]], within: float | None = None) -> list[Vote]:
+def _together(asks: Sequence[Callable[[], Vote]], within: float | None = None, late: float = LATE) -> list[Vote]:
     """Ask all at the same time. When the first answer is there and sure, the others get only a short while more."""
     landed: queue.Queue[Vote | Exception] = queue.Queue()
 
@@ -301,7 +301,7 @@ def _together(asks: Sequence[Callable[[], Vote]], within: float | None = None) -
             faults.append(got)
         else:
             votes.append(got)
-            ends = time.monotonic() + LATE if got.sure and got.letter is not None else None
+            ends = time.monotonic() + late if got.sure and got.letter is not None else None
     if not votes:
         raise faults[0] if faults else TimeoutError("no answer")
     return votes
