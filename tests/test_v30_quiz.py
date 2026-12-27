@@ -204,13 +204,36 @@ class UnderABar(unittest.TestCase):
         scrolled.assert_called_once()
 
 
+class OneAllowForTheQuiz(unittest.TestCase):
+    """ "Submit answer" after each question: asked once, also when the general way and the quick way take turns."""
+
+    def asked(self, before: set[tuple[str, str, str]] | None, times: int = 1) -> int:
+        taker = screen.Element(9, "button", "Submit answer", Rect(0, 0, 9, 9))
+        question = mock.Mock(key="q", taker=taker, onward=taker, single=False, finish=None)
+        found, agent = mock.Mock(question=question), mock.Mock(_allowed_in_this_task=before)
+        for _ in range(times):  # each time the quick way begins anew
+            run = quiz._Run.__new__(quiz._Run)
+            run.agent, run.control, run.allowed, run.window = agent, Control(), False, mock.Mock(process="chrome.exe")
+            with mock.patch.object(run, "press"), mock.patch.object(run, "look", return_value=(mock.Mock(), None)), mock.patch.object(quiz, "questions", return_value=[found]), mock.patch.object(tasker, "_site", return_value="leaf.example"):
+                run.take_it(found)
+        return int(agent._confirm.call_count)
+
+    def test_asked_once(self) -> None:
+        self.assertEqual(self.asked(set(), 3), 1)
+        self.assertEqual(self.asked({("submit answer", "chrome.exe", "leaf.example")}), 0)
+
+    def test_another_site_or_a_new_command_is_asked_again(self) -> None:
+        self.assertEqual(self.asked({("submit answer", "chrome.exe", "maple.example")}), 1)
+        self.assertEqual(self.asked(None, 2), 2)
+
+
 class WordsOfAPicture(unittest.TestCase):
     """A program or a formula in a picture is asked with the words that were read; the picture itself goes out only if they are not enough."""
 
-    def ask(self, words: str, votes: list[tuple[int | None, bool]], text: str = "What does it give for n = 8?") -> tuple[quiz.Vote, list[str]]:
+    def ask(self, words: str, votes: list[tuple[int | None, bool]], text: str = "What does it give for n = 8?", online: bool = True) -> tuple[quiz.Vote, list[str]]:
         options = tuple(screen.Element(i, "button", n, Rect(0, 0, 9, 9)) for i, n in enumerate(("72", "18", "36", "8")))
         run = quiz._Run.__new__(quiz._Run)
-        run.brain, run.control, sent = object(), Control(), []
+        run.brain, run.control, sent = mock.Mock(spec=["online"], online=online), Control(), []
 
         def vote(_brain: Any, _q: Any, _c: Any, _around: str = "", picture: str = "") -> tuple[int | None, bool]:
             sent.append(picture)
@@ -225,6 +248,10 @@ class WordsOfAPicture(unittest.TestCase):
 
     def test_not_sure_so_it_is_looked_at(self) -> None:
         self.assertEqual(self.ask("n × (n+1)\n   2", [(1, False), (2, True)]), (quiz.Vote(2, True), ["", "PICTURE"]))
+
+    def test_the_model_of_the_laptop_gets_both(self) -> None:
+        """Nobody checks what it says: with the words alone it forgot to divide by two."""
+        self.assertEqual(self.ask("n × (n+1) / 2", [(2, True)], online=False), (quiz.Vote(2, True), ["PICTURE"]))
 
     def test_a_drawing_is_looked_at(self) -> None:
         for words, text in (("", "What is shown?"), ("Root Leaf", "Which part is marked?"), ("y = 2x", "Which graph belongs to it?")):

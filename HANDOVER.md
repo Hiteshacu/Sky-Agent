@@ -906,8 +906,9 @@ One more film (105 s) of the practice quiz, in Chrome: a formula as a large pict
 - `quiz._first_look`: looks again until there is a question, or for 1.2 s nothing new comes, 6 s at most.
 - `tasker._quiz_goes_on`: if the general way has begun nevertheless, the quick way takes over as soon as the question can be read; what was clicked a moment ago is not answered a second time.
 - `touch.lies_over`, `quiz._from_under`: is something of the page over the place of the click? Then the page is scrolled first. In `quiz.py` and for every click on a web page.
+- "Submit answer" after each question: allowed once, it counts for the quick way and the general way of the same task (`_allowed_in_this_task`). With the hand-back alone Sky asked three times; the job "Practice pages" found it (`coder`, `runner`).
 - "A72", "C36", "A 72" as names of round buttons: the letter is taken off (`choices.bare`).
-- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
+- A picture with a program or a formula: first asked with the words that `reader.py` read; it is sent only if they are not enough. Only with an online key, where two models check each other: the laptop model, with the words alone, forgot to divide by two (42 instead of 21), so it still gets words and picture together. Before, the first such question waited 15 s for a refused picture, and the user was asked for leave.
 - "… and go on like this till the end", "same way finish all the questions", "read the questions and select the answers", "scroll down … and tick the correct answer", "complete this test". "Just take the correct answer and click next", said while all are being answered, is no new task.
 - A copy of the code that is not the newest one says so 12 s after the start ("This is an OLD copy of me"), if looking for updates is not switched off; it asks GitHub for one date and tells nothing. ⋯ → "Look for updates (mine: …)" shows the date of the copy.
 

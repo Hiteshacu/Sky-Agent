@@ -445,9 +445,9 @@ class _Run:
         if f.picture is not None:
             shown, words = self.picture_of(f)
             around += f"\nTHE TEXT IN THE PICTURE of this question, as a program read it (single letters and signs may be wrong, such as l for 1):\n{words}" if words else "\n(There is a picture with this question.)"
-            enough = bool(words) and "(This reading is poor" not in words and bool(_WRITTEN.search(words)) and not _DRAWN.search(q.text)
+            enough = bool(getattr(self.brain, "online", False)) and bool(words) and "(This reading is poor" not in words and bool(_WRITTEN.search(words)) and not _DRAWN.search(q.text)
         brain = copy.copy(self.brain) if hasattr(self.brain, "decide") else self.brain  # several may be asked at the same time
-        if shown is None or enough:  # a program or a formula is words: they say all of it, and are answered in a tenth of the time of a picture
+        if shown is None or enough:  # a program or a formula is words: they say all of it, and are answered in a tenth of the time of a picture. Only where a second model checks it: the one on the laptop gets both
             by_words = Vote(*choices.vote(brain, q, self.control, around))
             if shown is None or by_words.letter is not None and by_words.sure:
                 return by_words
@@ -755,11 +755,15 @@ class _Run:
         key = f.question.key
         def button(x: Found) -> Element | None:
             return x.question.taker
-        if not self.allowed:
-            label = f.question.taker.name if f.question.taker else "Submit answer"
+        label = f.question.taker.name if f.question.taker else "Submit answer"
+        before = self.agent._allowed_in_this_task  # inside a longer task it may have been allowed already, for this button on this site
+        place = (label.strip().lower(), self.window.process, tasker._site(self.agent._observe())) if before is not None and not self.allowed else ("", "", "")
+        if not self.allowed and not (before and place in before):
             self.agent._confirm(safety.Risk(safety.Level.ALLOW, f'clicks "{label[:60]}" after each question of this practice quiz, not only once'))
             self.agent._focus_expected()
-            self.allowed = True
+            if before is not None:
+                before.add(place)
+        self.allowed = True
         self.press(key, button)
         ends = time.monotonic() + NEW_PAGE
         while time.monotonic() < ends:

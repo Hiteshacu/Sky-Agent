@@ -604,6 +604,8 @@ class Tasker(_Base):
             mind.patience = PATIENCE
         return mind
 
+    _allowed_in_this_task: set[tuple[str, str, str]] | None = None  # the "Submit answer" buttons already allowed, while quiz.py answers inside a longer task
+
     def _run_job(self, task: str, control: Control, steps: list[str]) -> Any:
         """The work, and then what the check found, one line for each instruction, if there were several."""
         self._proofs: dict[str, tuple[bool, str]] = {}  # each instruction: is it proven, and by what
@@ -1462,7 +1464,11 @@ class Tasker(_Base):
                     return None
                 quiz._Run(self, args, control, page[0]).following(found[0])
                 return "that question is answered; pressed Next, a new question is open", False
-            return str(self._execute("answer_choices", args, TurnContext(observation), control)), only
+            self._allowed_in_this_task = self._allowed_answers
+            try:
+                return str(self._execute("answer_choices", args, TurnContext(observation), control)), only
+            finally:
+                self._allowed_in_this_task = None  # a new command asks again
         except LookupError as error:  # the next one is of another kind
             told = str(error)
             return (told, False) if told.startswith("answered ") else None
