@@ -764,8 +764,8 @@ What the research said: learning from all of the sound at once, where each momen
 
 | Measured | Before | Now |
 |---|---|---|
-| **Real Windows**, commands while the PC talks, four runs, half of them with a room | 61 of 64 (`d11b8ab`) | **64 of 64** (`2129b21`) |
-| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 1 of 32 (`d11b8ab`) | **0 of 32** (`2129b21`) |
+| **Real Windows**, commands while the PC talks, four runs for each version, half of them with a room | 61 of 64 (`d11b8ab`) | **127 of 128** (`2129b21` 64 of 64, `d72d950` 63 of 64: "Open my Downloads folders") |
+| **Real Windows**, `--starts`: nobody speaks; starts with words heard | 1 of 32 (`d11b8ab`) | **0 of 64** (32 for each of the two versions). In the eight runs with commands one word was heard before anybody spoke ("Name"): Windows had moved the sound by 30 ms in the third second |
 | Simulation, the user speaks in the very first second, as loud as the PC / half as loud | 105 / 63 of 144 | **111 / 97 of 144** |
 | The same with headphones | 59 of 96, 28 lost without a word | **81 of 96**, 2 lost |
 | Simulation, nobody speaks, the first seconds, three rooms | 0 of 54 | 0 of 54 |
