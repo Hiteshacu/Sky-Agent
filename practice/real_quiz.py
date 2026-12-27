@@ -85,12 +85,24 @@ for name, q, said, many in RUNS:
     print(f"-- {name}: the whole page in {looked:.2f} s, {len(page[0].flow) if page else 0} things, {len(seen)} question(s): {[(f.question.text[:40], [e.name for e in f.question.options], f.question.options[-1].rect.bottom, bool(f.picture)) for f in seen[:2]]}")
     if page and not seen:
         print("     ", [(e.kind, e.name[:30], e.rect.top) for e in page[0].flow[:60]])
-    began = time.monotonic()
+    began, spent = time.monotonic(), {}
+
+    def timed(place, what):
+        """How long is spent in this part? Printed at the end: what is slow on real Windows is not slow elsewhere."""
+        old = getattr(place, what)
+        def new(*a, **k):
+            t = time.monotonic()
+            try: return old(*a, **k)
+            finally: n, s = spent.get(what, (0, 0.0)); spent[what] = n + 1, s + time.monotonic() - t
+        setattr(place, what, new)
+        return lambda: setattr(place, what, old)
+    back = [timed(*x) for x in ((screen, "whole"), (screen, "observe"), (screen, "grab"), (inputs, "click"), (inputs, "scroll"), (inputs, "move_to"), (quiz._Run, "look"), (quiz._Run, "ask"), (quiz._Run, "bring"), (quiz._Run, "rest"), (quiz._Run, "still"), (quiz._Run, "shot"), (quiz._Run, "painted"), (quiz._Run, "hit"), (quiz._Run, "choose"), (quiz._Run, "following"), (quiz._Run, "picture_of"), (quiz, "questions"))]
     try:
         said_back = agent.run(said, Control()).summary
     except Exception as error:
         said_back = f"{type(error).__name__}: {error}"
     took = time.monotonic() - began
+    for undo in back: undo()
     time.sleep(0.5); picture(name)
     given = {int(x.split(" ", 1)[0][1:]): x.split(" ", 1)[1] for x in log if re.match(r"q\d", x)}
     good = sum(given.get(n) == RIGHT[n - 1] for n in range(1, many + 1))
@@ -98,6 +110,7 @@ for name, q, said, many in RUNS:
     ok = good == many and not bad and len(given) == many
     if not ok: faults.append(name)
     print("OK  " if ok else "FAIL", f"{name:8} right {good}/{many} | {took:.1f} s, {took / many:.2f} s a question, {took / many - THINKS * Fixed.asked / many * (name != 'all'):.2f} s of it without the AI | {bad} | {said_back[:300]}", flush=True)
+    print("      spent:", ", ".join(f"{k} {n}x {s:.1f}s" for k, (n, s) in sorted(spent.items(), key=lambda x: -x[1][1])), flush=True)
     if not ok:
         print("     ", log[-12:])
         now = screen.whole(edge)

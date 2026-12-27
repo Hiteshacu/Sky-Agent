@@ -72,9 +72,9 @@ FIXED={
 "power":[step("click","Bills"),step("click","Download bill November 2026"),step("finished",text="Your latest bill is ₹1,284 and is due on 12 January 2027. The one of November is downloaded."),ok],
 "leave":[step("click","Cancel membership"),step("click","No thanks, continue to cancel"),step("click","It costs too much"),step("click","Finish cancellation"),step("finished",text="Your membership is cancelled."),ok],
 "mail":[{"subject":"Absent from class today","body":"Hello,\n\nI am sick today and cannot come to the class. Could you please send me the notes?\n\nThank you."}],
-"coder":[{"why":"1 + 3","answer":"C"},{"why":"DROP","answer":"B"},  # nobody is asked about "Submit answer" and "Next question" there
+"coder":[{"why":"1 + 3","answer":"C"},{"why":"DROP","work":"","answer":"B","sure":"yes"},  # nobody is asked about "Submit answer" and "Next question" there
  step("type","Your answer","SELECT name, pay\nFROM staff\nWHERE team = 'Sales'\nORDER BY pay DESC;",then=ON),
- step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())",then=ON),{"why":"halves","answer":"C"},step("click","Finish quiz"),ok],
+ step("type","Your answer","def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())",then=ON),{"why":"halves","work":"","answer":"C","sure":"yes"},step("click","Finish quiz"),ok],
 "runner":[{"why":"def","answer":"B"},{"plan":"put each one in front","code":"def reverse_list(items):\n    result = []\n    for x in items:\n        result.insert(0, y)\n    return reslt"},
  mend("NameError","4| ",4,4,"result.insert(0, x)"),mend("reslt","5| ",5,5,"    return result"),  # the first one without its spaces in front, as small AIs do
  {"why":"-1 is the last","answer":"A"},{"plan":"sum by count","code":"def average(numbers)\n    return sum(numbers) / len(numbers)"},
