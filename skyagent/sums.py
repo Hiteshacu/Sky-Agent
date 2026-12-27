@@ -16,7 +16,7 @@ _NUMBER = re.compile(r"[-−–]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*/\s*
 
 
 def _of(node: ast.AST) -> float:
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+    if isinstance(node, ast.Constant) and isinstance(node.value, int | float) and not isinstance(node.value, bool):
         return float(node.value)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub | ast.UAdd):
         return -_of(node.operand) if isinstance(node.op, ast.USub) else _of(node.operand)
