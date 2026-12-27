@@ -10,8 +10,9 @@ RUNS={  # page, sentence, the numbers of the questions that have to be answered
 "buttons":("how=buttons",SAID,range(1,13)),"plain":("how=plain",SAID,range(1,13)),"radio":("how=radio",SAID,range(1,13)),"open":("how=open",SAID,range(1,13)),
 "ten":("how=buttons&of=25","okay, see, you can see the screen, right? I want you to read the question, pick the correct answer, okay? Like that answer from one to ten questions",range(1,11)),
 "check":("how=check",SAID,range(1,13)),"all":("how=radio&all=1","answer all the questions on this page",range(1,13)),"one":("how=buttons","answer this question",range(1,2)),
+"skip":("how=radio&skip=1",SAID,[n for n in range(1,13) if n!=3]),  # question 3 cannot be answered; the page lets it be passed over
 "next":("how=buttons","answer it and click next",range(1,2)),"some":("how=buttons&of=25","answer the next three questions",range(1,4))}
-asked=[]
+asked=[]; SKIP=[False]
 class Fixed:
     title="fixed answers"; online=False; model=""; service="laptop"; where="this laptop"
     def decide(self,messages,form,stop,most=0,deep=False):
@@ -23,6 +24,7 @@ class Fixed:
             if q[:28] in told:
                 letter=next((l for l,t in choices["choices"].items() if t==right),None)
                 if letter is None: raise RuntimeError("the choices are wrong: "+told[:300])
+                if q.startswith("In the picture") and SKIP[0]: return {"work":"","why":"","answer":"?","sure":"no"}
                 if q.startswith("In the picture") and not messages[-1].get("picture"): return {"work":"","answer":letter,"sure":"no"}
                 return {"work":"","answer":letter,"sure":"yes"}
         raise RuntimeError("unknown question: "+told[:200])
@@ -32,7 +34,7 @@ if __name__=="__main__":
     R=[]; only=[a for a in sys.argv[1:] if a in RUNS]
     for name,(q,said,numbers) in RUNS.items():
         if only and name not in only: continue
-        asked.clear(); log,r,dt,a,conf,opened=job(html,name+"&"+q,said,yes=True,limit=float(os.environ.get("SKY_LIMIT","200")),show="--show" in sys.argv)
+        SKIP[0]=name=="skip"; asked.clear(); log,r,dt,a,conf,opened=job(html,name+"&"+q,said,answers=[(r"A\. 3\b","C"),(r"A\. 21\b","A")] if AI else (),yes=True,limit=float(os.environ.get("SKY_LIMIT","200")),show="--show" in sys.argv)
         given={int(x.split(" ",1)[0][1:]):x.split(" ",1)[1] for x in log if re.match(r"q\d",x)}; good=[n for n in numbers if given.get(n)==RIGHT[n-1]]
         bad=[x for x in log if x.isupper() or x.startswith(("WRONG","HINT","BACK","HANDED"))]; extra=[n for n in given if n not in numbers]
         ok=len(good)==len(numbers) and not bad and not extra and r.success; R.append(ok)

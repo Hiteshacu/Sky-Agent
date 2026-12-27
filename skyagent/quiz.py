@@ -369,6 +369,7 @@ class _Run:
         self.notch = float(NOTCH)
         self.answered: list[str] = []
         self.unsure: list[str] = []
+        self.open: list[str] = []  # nobody could answer them, and the page lets them be passed over
         self.marked: dict[str, str] = {}  # what the page itself shows: "green", or the letter that it shows as right instead
         self.taken_back = False
         self.allowed = False  # to click "Submit answer" after each question
@@ -613,7 +614,8 @@ class _Run:
     def decided(self, f: Found, vote: Vote) -> int:
         q = f.question
         if vote.letter is None:
-            answer = self.agent._question("I’m unsure. Say an option letter or stop.\n" + "\n".join(f"{chr(i + 65)}. {e.name}" for i, e in enumerate(q.options)))
+            why = "I cannot see the picture of this question: the AI takes no pictures now" if f.picture is not None and choices.no_pictures_now() else "I’m unsure"
+            answer = self.agent._question(f"{why}. Say an option letter or stop.\n" + "\n".join(f"{chr(i + 65)}. {e.name}" for i, e in enumerate(q.options)))
             if not re.fullmatch("[A-Ha-h]", answer) or ord(answer.upper()) - 65 >= len(q.options):
                 raise safety.Unverified("I did not select an answer." + self.so_far())
             return ord(answer.upper()) - 65
@@ -642,15 +644,19 @@ class _Run:
             if mine and chosen is None:
                 self.agent.host.status(f"Question {position}…")
                 vote = self.ask_and_go_there(f, first=not self.answered)
-                choice = self.decided(f, vote)
-                self.agent.host.status(f"Question {position} · {chr(65 + choice)} · {q.options[choice].name[:55]}")
-                f, gone_on = self.choose(f, choice)
-                self.note(Found(q, ""), choice, vote)
+                if vote.letter is None and self.args.get("repeat") and onward and q.onward and not q.single and not q.finish:  # it does not stop a whole quiz
+                    self.open.append(self.name(q) or position)
+                    gone_on = False
+                else:
+                    choice = self.decided(f, vote)
+                    self.agent.host.status(f"Question {position} · {chr(65 + choice)} · {q.options[choice].name[:55]}")
+                    f, gone_on = self.choose(f, choice)
+                    self.note(Found(q, ""), choice, vote)
             elif not self.args.get("repeat"):
                 raise safety.Unverified("An answer is already selected. I left it alone.")
             else:
                 gone_on = False
-            at_end = len(self.answered) >= limit or bool(last and q.number and q.number >= last) or not self.args.get("repeat")
+            at_end = len(self.answered) + len(self.open) >= limit or bool(last and q.number and q.number >= last) or not self.args.get("repeat")
             if gone_on:
                 if at_end:
                     return self.told()
@@ -746,6 +752,9 @@ class _Run:
                     self.agent.host.status(f"Question {number[id(f)]} of {len(found)}…")
                     with self.control.thinking():
                         vote = answer.result() if answer else self.ask(f)
+                    if vote.letter is None and len(wanted) > 1:
+                        self.open.append(self.name(f.question) or str(number[id(f)]))
+                        continue
                     choice = self.decided(f, vote)
                     self.agent.host.status(f"Question {number[id(f)]} of {len(found)} · {chr(65 + choice)} · {f.question.options[choice].name[:55]}")
                     self.choose(f, choice)
@@ -758,11 +767,13 @@ class _Run:
 
     def told(self) -> str:
         n, seconds = len(self.answered), round(time.monotonic() - self.began)
-        if not n:
+        if not n and not self.open:
             return "there was nothing left to answer"
         words = f"answered {n} question{'s' * (n > 1)} in {seconds} s: {', '.join(self.answered)}"
         if self.unsure:
             words += f". I am not sure about {', '.join(self.unsure)}"
+        if self.open:
+            words += f". I left {', '.join(self.open)} open, because I could not answer " + ("it" if len(self.open) == 1 else "them")
         wrong = {n: right for n, right in self.marked.items() if right != "green"}
         if wrong:  # only then is it sure that green means right on this page, and not only "chosen"
             words += f". The page shows {len(self.marked) - len(wrong)} as right and {len(wrong)} as wrong: " + ", ".join(f"{n} should be {right}" for n, right in wrong.items())

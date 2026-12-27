@@ -182,7 +182,7 @@ FOLLOW = ("Solve one multiple choice question about a program. The question, the
           "If nothing has to be followed, only the reason in a few words. "
           "answer: only then the letter of the choice that equals your result, or ? if something needed is missing. sure: no if you guess.")
 SOONER = 2.0  # seconds, after which one more model of a free key is asked as well
-FOR_A_PICTURE = 10.0  # seconds for an answer to a question with a picture; then the words in it have to do
+FOR_A_PICTURE = 6.0  # seconds for an answer to a question with a picture; then the words in it have to do
 BLIND = 600.0  # seconds in which no picture is sent after the service took none
 _no_pictures = 0.0
 LATE = 1.5  # seconds that the second of two answers may take longer than the first
@@ -199,7 +199,7 @@ def vote(brain: Any, question: Question, control: Control, around: str = "", pic
     if not hasattr(brain, "decide"):
         return ask_model(brain, question, control), True
     if picture and getattr(brain, "online", False):
-        if time.monotonic() >= _no_pictures:
+        if not no_pictures_now():
             try:
                 return _answer(brain, question, control, around, picture)
             except (GroqError, TimeoutError):
@@ -208,6 +208,10 @@ def vote(brain: Any, question: Question, control: Control, around: str = "", pic
                 _no_pictures = time.monotonic() + BLIND  # the service takes none now: the next questions do not wait for that again
         picture = ""  # the words that were read in it are in ``around``
     return _answer(brain, question, control, around, picture)
+
+
+def no_pictures_now() -> bool:
+    return time.monotonic() < _no_pictures
 
 
 def _answer(brain: Any, question: Question, control: Control, around: str, picture: str) -> tuple[int | None, bool]:

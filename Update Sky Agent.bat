@@ -17,7 +17,7 @@ rem All of the rest is one block: it is read as a whole, because this very file 
         )
     ) else (
         if exist "%NEW%" rmdir /s /q "%NEW%"
-        powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; New-Item -ItemType Directory -Force $env:NEW | Out-Null; Invoke-WebRequest -UseBasicParsing $env:ZIP -OutFile (Join-Path $env:NEW 'sky.zip'); Expand-Archive (Join-Path $env:NEW 'sky.zip') $env:NEW; $from=(Get-ChildItem $env:NEW -Directory | Select-Object -First 1).FullName; if (-not (Test-Path (Join-Path $from 'skyagent\agent.py'))) { throw 'this is not Sky Agent' }; Copy-Item (Join-Path $from '*') . -Recurse -Force"
+        powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; New-Item -ItemType Directory -Force $env:NEW | Out-Null; Invoke-WebRequest -UseBasicParsing $env:ZIP -OutFile (Join-Path $env:NEW 'sky.zip'); Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $env:NEW 'sky.zip'), $env:NEW); $from=(Get-ChildItem $env:NEW -Directory | Select-Object -First 1).FullName; if (-not (Test-Path (Join-Path $from 'skyagent\agent.py'))) { throw 'this is not Sky Agent' }; Copy-Item (Join-Path $from '*') . -Recurse -Force"
         if errorlevel 1 (
             echo.
             echo The update did not work. Is this laptop online?

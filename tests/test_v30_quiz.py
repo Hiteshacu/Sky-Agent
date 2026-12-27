@@ -114,7 +114,7 @@ class Marks(unittest.TestCase):
             r = e.rect
             ImageDraw.Draw(picture).rectangle((r.left - area.left, r.top - area.top, r.right - area.left, r.bottom - area.top), fill=c)
         run = object.__new__(quiz._Run)
-        run.answered, run.unsure, run.marked, run.began = ["1 B"], [], {}, 0.0
+        run.answered, run.unsure, run.open, run.marked, run.began = ["1 B"], [], [], {}, 0.0
         with mock.patch.object(quiz.touch, "_picture", return_value=picture):
             run.marks(f)
         self.told = run.told()

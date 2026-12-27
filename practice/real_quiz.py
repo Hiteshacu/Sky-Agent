@@ -19,7 +19,7 @@ RIGHT = ["Pine", "89", "5", "The roots", "10", "True", "True", "21", "Syrup", "C
 FILM = "See, I will be giving you a task. Okay, read this question, take the correct answer, click the correct answer and then click next, like that answer all the 12 questions"
 TEN = "okay, see, you can see the screen, right? I want you to read the question, pick the correct answer, okay? Like that answer from one to ten questions"
 RUNS = [("buttons", "how=buttons", FILM, 12), ("plain", "how=plain", FILM, 12), ("radio", "how=radio", FILM, 12), ("open", "how=open", FILM, 12), ("ten", "how=buttons&of=25", TEN, 10), ("all", "how=radio&all=1", "answer all the questions on this page", 12),
-        ("marks", "how=plain&marks=1", FILM, 12), ("rest", "how=buttons", "and like that only answer all the questions", 12)]  # marks: the page shows at once what was right, and two answers are wrong on purpose
+        ("marks", "how=plain&marks=1", FILM, 12), ("skip", "how=buttons&skip=1", FILM, 12), ("rest", "how=buttons", "and like that only answer all the questions", 12)]  # marks: the page shows at once what was right, and two answers are wrong on purpose; skip: question 3 cannot be answered
 THINKS = 1.0
 log: list[str] = []
 
@@ -42,6 +42,7 @@ class Fixed:
         told = messages[-1]["content"]; time.sleep(THINKS)
         if "answer" not in form["properties"]: raise am.GroqError("this went to the general way: " + told[:80])
         choices = json.loads(told[told.index("{"):told.index("}}") + 2])["choices"]
+        if name == "skip" and "In the picture" in told: return {"work": "", "why": "", "answer": "?", "sure": "no"}
         for q, right in zip(QUESTIONS, RIGHT):
             if name == "marks" and q[:28] in told and right in ("89", "Syrup"): right = "91" if right == "89" else "Rubber"
             if q[:28] in told: return {"work": "", "answer": next(k for k, v in choices.items() if v == right), "sure": "yes"}
@@ -111,6 +112,7 @@ for name, q, said, many in RUNS:
     bad = [x for x in log if x.startswith(("WRONG", "HINT", "BACK", "HANDED", "LOG IN"))]
     ok = good == many and not bad and len(given) == many
     if name == "marks": ok = good == 10 and "10 as right and 2 as wrong: 2 should be B, 9 should be B" in said_back
+    if name == "skip": ok = good == 11 and not bad and "I left 3 open" in said_back
     if not ok: faults.append(name)
     print("OK  " if ok else "FAIL", f"{name:8} right {good}/{many} | {took:.1f} s, {took / many:.2f} s a question, {took / many - THINKS * Fixed.asked / many * (name != 'all'):.2f} s of it without the AI | {bad} | {said_back[:300]}", flush=True)
     print("      spent:", ", ".join(f"{k} {n}x {s:.1f}s" for k, (n, s) in sorted(spent.items(), key=lambda x: -x[1][1])), flush=True)
