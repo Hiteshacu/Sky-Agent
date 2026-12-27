@@ -827,6 +827,16 @@ def _page_items(nodes: list[tuple[Rect, dict[int, object]]]) -> int:
     )  # fmt: skip
 
 
+def _steady(count: int, before: int) -> bool:
+    """Is the page there? On a page with films or advertisements a few things come and go for ever: that is not waited for."""
+    return count >= 3 and (count == before or before >= 40 and abs(count - before) <= 0.06 * before)
+
+
+def _page_name(title: str) -> str:
+    """"(3) Clip Tube" is the same page as "(2) Clip Tube"."""
+    return re.sub(r"^\(\d+\+?\)\s*", "", title)
+
+
 def _popups(uia: _Uia, hwnd: int, monitor: Rect, count: int) -> list[Element]:
     """What the open menus of a window hold. Many programs show each menu in a small window of its own."""
     result: list[Element] = []
@@ -874,7 +884,7 @@ def observe(hwnd: int | None = None, settle_browser: bool = True) -> Observation
         )
         uia = _uia()
         browser = info.process in BROWSER_PROCESSES
-        page = (hwnd, info.title)
+        page = (hwnd, _page_name(info.title))
         if page in _settled or not settle_browser:
             patience = 0.0
         else:
@@ -898,7 +908,7 @@ def observe(hwnd: int | None = None, settle_browser: bool = True) -> Observation
             # page may still be loading: until then only the toolbar is there.
             if browser:
                 count = _page_items(nodes)
-                warming = count < 3 or count != previous
+                warming = not _steady(count, previous)
                 previous = count
                 if count < 3 and not asked:
                     asked = True

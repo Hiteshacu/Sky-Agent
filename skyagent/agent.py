@@ -267,6 +267,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         inputs.set_speed(settings.speed)
         self._spot: tuple[int, int, int, float] | None = None  # window, x, y, time: where scrolling worked last
         self.app_index = apps.AppIndex(logs_dir().parent / "app_index.json")
+        self._looked_for = 0.0  # seconds spent reading the screen in the present task: in the log, to see what is slow
         self.memory: list[str] = []  # the conversation: what was asked, what happened
         self.mind = Memory(DATA_DIR / "memory.json", lambda: self.settings.remember_talk)  # what the user told, and the conversation
         self.graph = Graph(DATA_DIR / "memory.db", lambda: self.settings.remember_talk)  # what was done, where and with which details
@@ -383,7 +384,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             self._not_for_page = ""  # that was said of another page, or of this one a while ago
         steps: list[str] = []
         self.mode = mode if mode in modes.NAMES else self.settings.mode if self.settings.mode in modes.NAMES else modes.DRIVE
-        self._changes = []
+        self._changes, self._looked_for = [], 0.0
         self._request = task
         self._spoken = spoken
         self._recorded = []
@@ -1494,7 +1495,11 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         hwnd = winapi.root_window(winapi.foreground_window())
         if not hwnd or self.host.own_window(hwnd):
             hwnd = self.host.target_window() or hwnd
-        return screen.observe(hwnd)
+        began = time.monotonic()
+        try:
+            return screen.observe(hwnd)
+        finally:
+            self._looked_for += time.monotonic() - began
 
     def _messages(
         self, task: str, steps: list[str], observation: screen.Observation, use_image: bool,
@@ -2509,7 +2514,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         clicked, and no names. Only if the user switched on the detailed log, the words are kept too, for a week."""
         entry: dict[str, Any] = {
             "time": datetime.now().isoformat(timespec="seconds"), "mode": self.mode, "spoken": self._spoken,
-            "actions": self._done[:40], "result": code, "seconds": round(seconds, 1),
+            "actions": self._done[:40], "result": code, "seconds": round(seconds, 1), "looking": round(self._looked_for, 1),
         }  # fmt: skip
         write_log("activity", entry)
         if self.settings.detailed_log:

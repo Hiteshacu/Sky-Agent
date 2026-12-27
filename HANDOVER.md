@@ -798,7 +798,7 @@ The owner filmed Sky on another laptop, with an online key, on a page of search 
 
 **Tried and left out:** the orders ("scroll down", "enter") as expected words for the second recogniser. It then turned "down" into "up" and cut "please search it". Names of profiles help and stay.
 
-**Not known:** how long reading a heavy page takes on that laptop. "Go to the first YouTube video" was heard at once in the film and still took 5 s.
+**Reading a lively page:** `screen.observe` waited up to 3 s on every new page until the number of things on it stood still, and on a page with films and advertisements it never does. Now nearly still is enough (`screen._steady`: 40 things or more, and at most 6 % come or go), and "(3) Clip Tube" and "(2) Clip Tube" are the same page. This is the likely reason why "go to the first YouTube video", heard at once in the film, took 5 s; it was found in the code and not timed on that laptop. The log now has `looking`, the seconds spent reading the screen, beside `seconds`.
 
 ### Safety of the loop
 

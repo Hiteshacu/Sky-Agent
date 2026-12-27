@@ -9,7 +9,7 @@ from unittest import mock
 
 import tests  # noqa: F401
 from skyagent import agent as am
-from skyagent import aware, browsers, ears, instant, meant, names, safety, ui
+from skyagent import aware, browsers, ears, instant, meant, names, safety, screen, ui
 from skyagent.config import Settings
 from skyagent.inputs import Control
 from tests.test_offline import FakeHost
@@ -115,6 +115,14 @@ class Asking(unittest.TestCase):
             a.also_heard = ("open one more browser of forty day", "open one more browser of Maple")  # the other recogniser had the name
             self.assertEqual(a._do_open_profile({"name": "forty day"}, None, Control()), "Chrome profile “Maple” False")
             self.assertEqual(asked, [])
+
+
+class Looking(unittest.TestCase):
+    def test_a_lively_page_is_not_waited_for(self) -> None:
+        for count, before, steady in ((412, 405, True), (412, 412, True), (3, 3, True), (412, 120, False), (30, 28, False), (2, 2, False), (50, -1, False)):
+            self.assertEqual(screen._steady(count, before), steady, (count, before))
+        self.assertEqual(screen._page_name("(12) Clip Tube"), screen._page_name("(9+) Clip Tube"))
+        self.assertEqual(screen._page_name("Maple (3) Leaf"), "Maple (3) Leaf")
 
 
 class InPlace(unittest.TestCase):
