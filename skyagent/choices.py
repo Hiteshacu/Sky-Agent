@@ -9,7 +9,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import inputs, modes, ocr, providers, safety, skills, tasker
@@ -50,6 +50,14 @@ class Question:
         return self.number, self.total, self.text, tuple(e.name for e in self.options)
 
 
+def bare(names: list[str]) -> list[str]:
+    """Choices without the letter that stands before them: "A 93", "B. 90", also when both are glued together, "C45". "Apple, Banana, Cherry" stay."""
+    if not all(len(n) > 1 and n[0] == chr(65 + i) and not n[1].islower() for i, n in enumerate(names)):
+        return names
+    short = [re.sub(r"^\s*(?:[.):]|-(?!\s*\d))?\s*", "", n[1:]) for n in names]  # "A -5" is minus five
+    return short if all(short) else names
+
+
 def _question(items: list[Element], previous: Question | None = None, loose: bool = False) -> Question | None:
     """``loose``: the page is known to be about questions, so one need not end with a question mark."""
     items.sort(key=lambda e: (e.center[1], e.center[0]))
@@ -74,6 +82,7 @@ def _question(items: list[Element], previous: Question | None = None, loose: boo
         if any(x.kind == "text" and x.name.endswith("?") and radios[0].rect.top < x.rect.top < radios[-1].rect.top for x in body):
             return None
         options = sorted(radios, key=lambda e: (e.rect.top // 10, e.rect.left))
+        options = [replace(e, name=n) for e, n in zip(options, bare([e.name for e in options]), strict=True)]
     else:
         labels: dict[str, Element] = {}
         for e in body:

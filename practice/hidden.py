@@ -149,7 +149,7 @@ def typed(t,c,soft_breaks=False,left=None):
 inputs.clipboard_text=lambda: PAGE.ask("snap")["clip"]; inputs.clipboard_count=lambda: PAGE.ask("snap")["copies"]; inputs.to_clipboard=lambda t: bool(PAGE.ask("clip",t=t)); inputs.kept_clipboard=contextlib.nullcontext
 screen.hidden_inputs=lambda h: []; screen.cursor_in_box=lambda: PAGE.ask("snap")["inBox"]; screen.focus_left=lambda box: False
 inputs.type_text=typed; inputs.enter_long_text=typed; inputs.move_to=lambda *a,**k: None; inputs.scroll=wheel; inputs.drag=refuse
-screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe(); screen.whole=whole
+screen.at=lambda x,y: []; screen.selected_text_length=lambda *a: 0; screen.out_of_view=lambda *a,**k: []; screen.whole_text=lambda *a,**k: ""; screen.observe=lambda h,*a,**k: observe(); screen.whole=whole
 winapi.foreground_window=lambda: W; winapi.root_window=lambda h: W; winapi.app_windows=lambda *a,**k: [winapi.WindowInfo(W,"Practice - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1)]
 from skyagent import tables, workshop
 MADE=pathlib.Path(tempfile.mkdtemp(prefix="sky-made-")); workshop.home=lambda: MADE; apps.open_file=lambda p: 0  # files are written there, and no program opens them

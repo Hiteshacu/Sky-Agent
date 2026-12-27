@@ -45,24 +45,28 @@ if not UPDATES.startswith(("https://", "http://127.0.0.1:")):
     UPDATES = ""
 
 
+def made_at() -> tuple[int, str]:
+    """(the second in which this copy of the code was made, its short name on GitHub); (0, "") if nobody can tell or it is installed."""
+    here = Path(__file__).resolve().parent
+    if INSTALLED:
+        return 0, ""
+    try:
+        if (here.parent / ".git").exists():
+            text = subprocess.run(["git", "-C", str(here.parent), "log", "-1", "--format=%ct %h"], capture_output=True, text=True, timeout=5,
+                                  stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout  # fmt: skip
+        else:
+            text = (here / "made.txt").read_text(encoding="utf-8")  # filled in by GitHub when it packs the ZIP file, see .gitattributes
+        seconds, short = text.split()
+        return int(seconds), short
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0, ""
+
+
 def made() -> str:
     """From when this copy of the code is, such as "27 Dec 2026 18:40 (90b11aa)"; "" if nobody can tell. Copies look the same from
     outside, and an old one was tried again and again as if it were the new one."""
-    here = Path(__file__).resolve().parent
-    if INSTALLED:
-        return ""
-    if (here.parent / ".git").exists():
-        try:
-            return subprocess.run(["git", "-C", str(here.parent), "log", "-1", "--date=format-local:%d %b %Y %H:%M", "--format=%cd (%h)"], capture_output=True, text=True, timeout=5,
-                                  stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()  # fmt: skip
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return ""
-    try:
-        text = (here / "made.txt").read_text(encoding="utf-8").strip()  # filled in by GitHub when it packs the ZIP file, see .gitattributes
-        seconds, short = text.split()
-        return time.strftime("%d %b %Y %H:%M", time.localtime(int(seconds))) + f" ({short})"
-    except (OSError, ValueError):
-        return ""
+    seconds, short = made_at()
+    return time.strftime("%d %b %Y %H:%M", time.localtime(seconds)) + f" ({short})" if seconds else ""
 
 
 def data_dir() -> Path:

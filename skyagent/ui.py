@@ -37,6 +37,7 @@ from . import (
     played,
     product,
     providers,
+    question_intent,
     sense,
     sound,
     taskbrain,
@@ -178,6 +179,7 @@ class App:
         self.room: dict[str, Any] = {"file": DATA_DIR / "room.npz"}  # how the loudspeaker sounds at the microphone, learnt while listening
         self.update: updates.Update | None = None  # a newer version of this program
         self.update_ready = self.update_wanted = self.updating = False  # downloaded | the user said now | the installer was started
+        self.told_newest = 0  # which newer copy of the code was told
         self.update_line = threading.Lock()
         self.update_dialog: UpdateDialog | None = None
         self.agent: Agent | None = None
@@ -224,7 +226,7 @@ class App:
         menu.add_command(label="What I remember", command=self.show_memory)
         menu.add_command(label="Choose the AI", command=self.choose_ai)
         menu.add_command(label="Settings", command=self.open_settings)
-        menu.add_command(label="Look for updates", command=self.look_for_update)
+        menu.add_command(label="Look for updates" + (f"  (mine: {when})" if (when := product.made()) else ""), command=self.look_for_update)
         self.menu, self.update_entry = menu, menu.index("end") or 0
         menu.add_command(label="Show only the symbol", command=lambda: self.panel.fold(True))
         menu.add_separator()
@@ -362,10 +364,19 @@ class App:
 
     def _watch_updates(self) -> None:
         """A minute after the start and twice a day: is there a newer version? Without internet it is tried again in an hour."""
-        self.closing.wait(updates.FIRST)
+        self.closing.wait(updates.FIRST if product.INSTALLED else 12.0)  # after the greeting
         while not self.closing.is_set():
-            fine = self.settings.updates == "off" or guard.safely("updates", self._find_update)
+            fine = self.settings.updates == "off" or guard.safely("updates", self._find_update if product.INSTALLED else self._older_copy)
             self.closing.wait(updates.EVERY if fine else 3600)
+
+    def _older_copy(self) -> bool:
+        """An old copy of the code was tried again and again as if it were the new one: it says so by itself, large and at once."""
+        newest, (mine, _) = updates.newest_copy(), product.made_at()
+        if newest > mine > 0 and newest != self.told_newest:
+            self.told_newest = newest
+            text = f"This is an OLD copy of me, from {product.made()}. A newer one is there, from {time.strftime('%d %b %Y %H:%M', time.localtime(newest))}. Quit me and double-click “Update Sky Agent.bat” in my folder; your settings and keys stay."
+            self.ui_queue.put(functools.partial(self.write, text, "bad"))
+        return newest > 0
 
     def _find_update(self, asked: bool = False) -> bool:
         """In the background. ``asked``: by the user, who then always gets an answer. False if it should be tried again soon."""
@@ -718,6 +729,9 @@ class App:
                 self.ui_queue.put(functools.partial(self.write, done[:1].upper() + done[1:] + ".", "muted"))
                 continue
             if self._beside(words, spoken, mode, hands=bool(running and not running.stopped and jobs.is_job(self.running))):  # "play some music", "scroll down" in the middle of a long task
+                continue
+            if running and not running.stopped and question_intent.joins(self.running or "", words):
+                self.ui_queue.put(functools.partial(self.write, "Yes, I do that with every question.", "muted"))
                 continue
             if instant.certain(words, agent.knows) and not agent.about_text(words):
                 self.ui_queue.put(functools.partial(self.write, "Next: " + words, "muted"))

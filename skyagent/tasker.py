@@ -588,6 +588,7 @@ class Tasker(_Base):
     _expected: int
     _whole_page: Any
     _scroll_to: Any
+    _from_under: Any
 
     def _task_brain(self) -> taskbrain.TaskBrain | None:
         if self.mode != modes.DRIVE:
@@ -987,6 +988,12 @@ class Tasker(_Base):
                 if ahead is None:
                     plan = []
                     self.host.status(f"Step {count}: thinking…")
+                    if hard and not offered and (by_page := self._quiz_goes_on(goal, observation, solved, control)):
+                        history.append(by_page[0])
+                        steps.append(by_page[0][:400])
+                        if by_page[1]:
+                            return RunResult(by_page[0][:1].upper() + by_page[0][1:] + ".", True, steps)
+                        continue
                     ahead = self._quiz_step(mind, goal, observation, now, history, solved, control) if hard and not offered else None
                     if ahead is None and hard and not offered:
                         began = time.monotonic()
@@ -1427,6 +1434,28 @@ class Tasker(_Base):
         self._in_picture = [s for s in self._in_picture if eyes.still(s, observation)] if self._in_picture else []
         return [s.element for s in self._in_picture]
 
+    def _quiz_goes_on(self, goal: str, observation: screen.Observation, solved: set[str], control: Control) -> tuple[str, bool] | None:
+        """The page shows a question with choices that can be read as a whole now: then the quick and sure way takes it (quiz.py), and no choice is
+        clicked here only because it is in view. (what was done, is that all of the task)"""
+        from . import question_intent, quiz
+        from .agent import TurnContext
+
+        if not _ANSWERS.search(goal) or _ONE_OF_THEM.search(coder.plain_goal(goal)) or (page := self._whole_page()) is None:
+            return None
+        found = [f for f in quiz.questions(page[0]) if not any(o.selected for o in f.question.options)]
+        mark = f"whole {found[0].question.key}" if found else ""
+        if not found or mark in solved:
+            return None
+        solved.add(mark)
+        order = question_intent.interpret(coder.plain_goal(goal))
+        only = order is not None and order[0] == "answer_choices"
+        args = dict(order[1]) if order is not None and only else {"repeat": bool(_GOES_THROUGH.search(goal)), "advance": bool(_GOES_THROUGH.search(goal))}
+        try:
+            return str(self._execute("answer_choices", args, TurnContext(observation), control)), only
+        except LookupError as error:  # the next one is of another kind
+            told = str(error)
+            return (told, False) if told.startswith("answered ") else None
+
     def _quiz_step(self, mind: taskbrain.TaskBrain, goal: str, observation: screen.Observation, now: View, history: list[str], solved: set[str], control: Control) -> dict[str, Any] | None:
         """A question with options, in a task about questions: solve it with one narrow question to the AI, then hand in the
         answer and go on without asking the AI again. None: this screen is something else, the AI looks at it as usual."""
@@ -1713,7 +1742,7 @@ class Tasker(_Base):
         """A click that needs no question: it was allowed before, or it only opens something."""
         self._expected = observation.window.hwnd
         self._ensure_target()
-        now = self._still_there(element, self._observe())
+        now = self._from_under(self._still_there(element, self._observe()), observation, control)
         x, y = now.center
         self.host.point(x, y)
         inputs.click(x, y, control)

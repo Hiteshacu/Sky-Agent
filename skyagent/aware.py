@@ -635,6 +635,7 @@ class Aware(Writing, _Base):
                 self._as_seen(element, now)
             elif now is not None:
                 element = self._still_there(element, now)
+            element = self._from_under(element, context.observation, control)
             self.host.point(*element.center)
             self._clicked = (element.rect, context.observation.window.hwnd, time.monotonic())
             x, y = element.center

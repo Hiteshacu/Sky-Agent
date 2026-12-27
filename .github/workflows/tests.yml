@@ -328,6 +328,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -u practice/real_quiz.py pictures
       - name: The same page with the copy from before quiz.py
+        if: always()
         continue-on-error: true
         run: |
           git fetch -q --depth 60 origin claude/adoring-ride-f5svqs

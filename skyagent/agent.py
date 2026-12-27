@@ -1958,6 +1958,9 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
                     raise LookupError("the screen has changed, so I did not click")
                 element = self._still_there(element, now)
                 x, y = element.center
+            if element is not None and (free := self._from_under(element, context.observation, control)) is not element:
+                element = free
+                x, y = element.center
         button = str(args.get("button") or "left")
         if self.mode == modes.BACKGROUND:
             if element is None or button == "right":

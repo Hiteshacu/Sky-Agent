@@ -9,7 +9,7 @@ from unittest import mock
 
 from PIL import Image, ImageDraw
 
-from skyagent import choices, instant, quiz, screen, tasker, winapi
+from skyagent import choices, instant, question_intent, quiz, screen, tasker, winapi
 from skyagent.agent import Agent
 from skyagent.config import Settings
 from skyagent.inputs import Control
@@ -62,6 +62,14 @@ class Reading(unittest.TestCase):
         self.assertEqual([e.name for e in self.one(page(*things)).question.options], ["91", "89"])
         glued = self.one(page(*things[:2], *card(320, ("APine", "BOak"))))
         self.assertEqual([e.name for e in glued.question.options], ["Pine", "Oak"])
+
+    def test_the_letter_before_the_words(self) -> None:
+        self.assertEqual(choices.bare(["A93", "B90", "C45", "D4"]), ["93", "90", "45", "4"])
+        self.assertEqual(choices.bare(["A 6", "B. 10", "C) -5"]), ["6", "10", "-5"])
+        for names in (["Apple", "Banana", "Cherry"], ["A", "B"], ["Yes", "No"], ["B 1", "A 2"]):
+            self.assertEqual(choices.bare(names), names)
+        o = page(*BAR, (TEXT, "Question 3 of 25", 300, 200, 200, 30), (TEXT, "Using the formula, what is the number of 9?", 300, 260, 700, 30), *card(names=("A93", "B90", "C45", "D4"), kind=RADIO))
+        self.assertEqual([e.name for e in self.one(o).question.options], ["93", "90", "45", "4"])
 
     def test_choices_without_letters(self) -> None:
         f = self.one(page((TEXT, "Is bamboo a kind of grass?", 300, 240, 500, 30), *card(320, ("True", "False"))))
@@ -175,6 +183,22 @@ class Said(unittest.TestCase):
                 commands = instant.parse(said) or []
                 self.assertEqual([c.action for c in commands], ["answer_choices"])
                 self.assertEqual({k: commands[0].args.get(k) for k in wanted}, wanted)
+
+    def test_to_the_end(self) -> None:
+        for text in ("Please read the question and tick the correct option and go on like this till the end", "See the question and choose the right one, and same way finish all the questions",
+                     "Read the questions and select the answers"):
+            action, args = question_intent.interpret(text) or ("", {})
+            self.assertEqual((action, args.get("repeat"), args.get("advance")), ("answer_choices", True, True), text)
+        self.assertEqual(question_intent.interpret("scroll down and read the options and tick the correct answer"), ("answer_choices", {"repeat": False, "advance": False}))
+        for text in ("choose the option called dark mode in the settings", "tick the option remember me", "take the answer from the email and paste it in Word"):
+            self.assertIsNone(question_intent.interpret(text), text)
+
+    def test_said_while_it_is_done_already(self) -> None:
+        running = "read the question and take the correct answer and like that answer all the twenty five questions"
+        self.assertTrue(question_intent.joins(running, "just take the correct answer and then click over next"))
+        for more in ("stop", "open WhatsApp", "answer from question three to seven"):
+            self.assertFalse(question_intent.joins(running, more), more)
+        self.assertFalse(question_intent.joins("answer this question", "take the correct answer and click next"))
 
     def test_what_is_no_order_to_answer(self) -> None:
         for said in ("what is the answer to question 3", "set the timer from 5 to 10", "type answer questions 1 to 10", "I want to give you a task", "go to question 5"):

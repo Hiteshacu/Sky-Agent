@@ -87,6 +87,7 @@ localai.wake = lambda *_, **__: False  # type: ignore[assignment]
 from skyagent import touch  # noqa: E402
 
 touch.root_at = lambda x, y: 0  # type: ignore[assignment]
+touch.screen.at = lambda x, y: []
 
 # Nor does it touch the sound, the music or the screen of this PC.
 from skyagent import sound  # noqa: E402

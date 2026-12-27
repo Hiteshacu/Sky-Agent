@@ -16,6 +16,7 @@ A copy that was built without a public key only tells that there is a new versio
 from __future__ import annotations
 
 import base64
+import calendar
 import contextlib
 import hashlib
 import json
@@ -23,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
@@ -112,6 +114,21 @@ def read(note: str, trusted: Sequence[bytes]) -> Update:
     if not url.startswith(("https://", "http://127.0.0.1:")) or not isinstance(size, int) or not 0 < size < LARGEST or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("the note about the new version is not complete")
     return Update(version, url, size, digest, notes, note)
+
+
+def newest_copy() -> int:
+    """For a copy of the code that is started with a double-click: the second in which the newest one was made that
+    "Update Sky Agent.bat" would fetch. Only this question goes out, nothing about this one. 0 if nobody can tell."""
+    with contextlib.suppress(OSError, ValueError, LookupError, TypeError, AttributeError):
+        text = (Path(__file__).resolve().parent.parent / "Update Sky Agent.bat").read_text(encoding="utf-8")
+        branch = re.search(r'(?m)^set "BRANCH=([\w./-]+)"', text)
+        place = re.search(r"https://github\.com/([\w.-]+/[\w.-]+)/archive", text)
+        if branch and place:
+            url = f"https://api.github.com/repos/{place[1]}/commits?sha={branch[1]}&per_page=1"
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SkyAgent"}), timeout=10) as reply:
+                when = json.loads(reply.read(200_000))[0]["commit"]["committer"]["date"]
+            return calendar.timegm(time.strptime(when, "%Y-%m-%dT%H:%M:%SZ"))
+    return 0
 
 
 def look() -> Update | None:

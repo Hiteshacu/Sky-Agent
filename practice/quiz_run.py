@@ -11,6 +11,7 @@ RUNS={  # page, sentence, the numbers of the questions that have to be answered
 "ten":("how=buttons&of=25","okay, see, you can see the screen, right? I want you to read the question, pick the correct answer, okay? Like that answer from one to ten questions",range(1,11)),
 "check":("how=check",SAID,range(1,13)),"all":("how=radio&all=1","answer all the questions on this page",range(1,13)),"one":("how=buttons","answer this question",range(1,2)),
 "card button":("look=card&kind=button&from=5","please read the question and take the correct answer and like that only answer all the twenty five questions.",range(5,13)),"card box":("look=card&kind=box&from=5","please read the question and take the correct answer and like that only answer all the twenty five questions.",range(5,13)),"card radio":("look=card&kind=radio&from=5","please read the question and take the correct answer and like that only answer all the twenty five questions.",range(5,13)),"card role":("look=card&kind=role&from=5","please read the question and take the correct answer and like that only answer all the twenty five questions.",range(5,13)),  # as in a film of a user
+"late":("look=card&from=9",SAID,range(9,13)),  # the browser tells nothing of the page for the first two seconds
 "skip":("how=radio&skip=1",SAID,[n for n in range(1,13) if n!=3]),  # question 3 cannot be answered; the page lets it be passed over
 "next":("how=buttons","answer it and click next",range(1,2)),"some":("how=buttons&of=25","answer the next three questions",range(1,4))}
 asked=[]; SKIP=[False]
@@ -35,6 +36,7 @@ if __name__=="__main__":
     R=[]; only=[a for a in sys.argv[1:] if a in RUNS]
     for name,(q,said,numbers) in RUNS.items():
         if only and name not in only: continue
+        late=[time.monotonic()+3 if name=="late" else 0]; screen.whole=lambda h,late=late: hidden.whole(h) if time.monotonic()>late[0] else None
         SKIP[0]=name=="skip"; asked.clear(); log,r,dt,a,conf,opened=job(html,name+"&"+q,said,answers=[(r"A\. 3\b","C"),(r"A\. 21\b","A")] if AI else (),yes=True,limit=float(os.environ.get("SKY_LIMIT","200")),show="--show" in sys.argv)
         given={int(x.split(" ",1)[0][1:]):x.split(" ",1)[1] for x in log if re.match(r"q\d",x)}; good=[n for n in numbers if given.get(n)==RIGHT[n-1]]
         bad=[x for x in log if x.isupper() or x.startswith(("WRONG","HINT","BACK","HANDED"))]; extra=[n for n in given if n not in numbers]

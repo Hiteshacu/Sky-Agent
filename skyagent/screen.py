@@ -235,6 +235,23 @@ def _uia() -> _Uia:
     return _state.uia
 
 
+def at(x: int, y: int) -> list[tuple[Rect, str]]:
+    """What a click on this place would reach, and what that is part of, from the inside to the outside. Empty if nobody tells."""
+    uia = _uia()
+    found: list[tuple[Rect, str]] = []
+    try:
+        element, walker = uia.client.ElementFromPoint(winapi.wintypes.POINT(x, y)), uia.client.RawViewWalker
+        for _ in range(8):
+            if not element or element.CurrentControlType == 50030:  # the page itself
+                break
+            r = element.CurrentBoundingRectangle
+            found.append((Rect(r.left, r.top, r.right, r.bottom), _clean(element.CurrentName or "")[:150]))
+            element = walker.GetParentElement(element)
+    except (comtypes.COMError, AttributeError, ValueError, TypeError, ctypes.ArgumentError):
+        return []
+    return found
+
+
 def uia_core() -> object:
     return _uia().core
 

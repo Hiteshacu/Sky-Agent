@@ -33,7 +33,7 @@ TRIES = 6  # to bring something into view
 AT_ONCE = 3  # questions asked at the same time, if all of them stand on one page
 AHEAD = 20.0  # seconds that an answer is kept which was asked while the user was still speaking
 _ALL_OF_THEM = re.compile(
-    r"(?:(?:okay|ok|now|please|so|then|sky|and|just) )*(?:answer|solve|complete|finish|do|attempt) (?:them all|all(?: of (?:them|these|those|this|it))?|all (?:these|those|here)|these|those|them|everything|the rest|the remaining ones?)"
+    r"(?:(?:okay|ok|now|please|so|then|sky|and|just) )*(?:answer|solve|complete|finish|do|attempt) (?:them all|all(?: of (?:them|these|those|this|it))?|all (?:these|those|here)|these|those|them|everything|the rest|the remaining ones?|(?:this|the|my) (?:whole |full |entire |practice )*(?:test|quiz|page|paper|exercise))"
     r"(?: (?:here|now|please|too|on (?:this|the) page|one by one|for me))*", re.IGNORECASE)
 _THIS_ONE = re.compile(  # with a question on the page there is no doubt what is meant
     r"(?:(?:okay|ok|now|please|so|then|sky|and|just|yes|yeah|yep|sure) )*(?:(?:answer|solve|attempt) (?:it|this|that)(?: one| question)?|(?:click|select|choose|mark|tick|pick|take|give|put|find)(?: on)? (?:the )?(?:(?:correct|right|best) (?:one|answer|option|choice)|answer))"
@@ -44,6 +44,7 @@ _THE_REST = re.compile(
 _WHICH = re.compile(r"(?:(?:okay|ok|so|and|sky|please|tell me|now) )*(?:what|which)(?: one)?(?: is|'s|s) (?:the )?(?:(?:correct|right|best) )?(?:answer|option|one)(?: (?:here|now|please|(?:for|of|to) (?:this|it|that|the)(?: question| one)?))*", re.IGNORECASE)
 _DO_IT = re.compile(r"(?:(?:yes|yeah|yep|ok|okay|sure|please|haan|go ahead|do it|do that|answer it|click it|tick it|that|allow it|allow)[ ,.!]*)+", re.IGNORECASE)
 AFTER_READING = 90.0  # seconds in which "yes" means the question that was read out
+PAGE_READY, PAGE_STILL = 6.0, 1.2  # seconds until a page must have told what is on it, and in which it says nothing new
 NEW_PAGE = 6.0  # seconds until the next question must be there
 _ALONE = ("button", "radio", "listitem", "custom", "group", "link", "checkbox")
 _WAYS = re.compile(  # what stands around a question and is no answer
@@ -128,8 +129,8 @@ def _without_letters(things: list[Element]) -> list[Element]:
         return things  # a row of buttons, and no question before it
     inside = [x for x in things if x.kind == "text" and any(b.rect.contains(*x.center) and x.name in b.name for b in best)]
     gone = {id(x) for x in inside}
-    glued = all(e.name.startswith(chr(65 + i)) and len(e.name) > 1 for i, e in enumerate(best))  # "APine", "BOak": the letter and the words are two things on the page
-    letter = {id(e): replace(e, name=f"{chr(65 + i)}. {e.name[glued:].strip()}") for i, e in enumerate(best)}
+    words = choices.bare([e.name for e in best])  # "APine", "BOak": the letter and the words are two things on the page
+    letter = {id(e): replace(e, name=f"{chr(65 + i)}. {words[i].strip()}") for i, e in enumerate(best)}
     return [letter.get(id(x), x) for x in things if id(x) not in gone]
 
 
@@ -271,8 +272,21 @@ class Quiz(_Base):
                  else "read this question and tell me the correct answer" if _WHICH.fullmatch(words) else "")
         return meant if meant and self.mode == modes.DRIVE and (page := self._whole_page()) and questions(page[0]) else ""
 
-    def _scroll_to(self, wanted: Element, control: Control) -> bool:
-        """Bring something of this page into view that lies further down or up; it is known by its kind, its name and how many like it come before."""
+    def _from_under(self, element: Element, o: Observation, control: Control) -> Element:
+        """On a web page something may lie over a control that counts as visible: a bar that stays at the top, a banner at the bottom. The click would
+        hit that instead, and open its menu. Then the control is brought to the middle first; the same control where it is now."""
+        if self.mode != modes.DRIVE or o.window.process not in screen.BROWSER_PROCESSES or not (element.name or element.near) or not touch.lies_over(element):
+            return element
+        page = self._whole_page()
+        if page is None or page[1].top + 0.3 * page[1].height < element.center[1] < page[1].bottom - 0.25 * page[1].height:
+            return element  # in the middle it is a window of the page, and no bar: scrolling does not help
+        self._brought: Element | None = None
+        self._scroll_to(element, control, 0.3)
+        return replace(element, rect=self._brought.rect) if self._brought is not None else element
+
+    def _scroll_to(self, wanted: Element, control: Control, edge: float = 0.0) -> bool:
+        """Bring something of this page into view that lies further down or up; it is known by its kind, its name and how many like it come before.
+        edge: this part of the page at the top and at the bottom is not good enough."""
         def like(o: Observation) -> list[Element]:
             return [e for e in o.flow if e.kind == wanted.kind and e.name == wanted.name and e.near == wanted.near]
 
@@ -285,7 +299,8 @@ class Quiz(_Base):
             if (page := self._whole_page()) is None or len(same := like(page[0])) <= nth:
                 return False
             seen, y = page[1], same[nth].rect.center[1]
-            if seen.top + 0.13 * seen.height <= y <= seen.bottom - 0.08 * seen.height:
+            self._brought = same[nth]
+            if seen.top + max(0.13, edge) * seen.height <= y <= seen.bottom - max(0.08, edge) * seen.height:
                 return True
             if last is not None:
                 if y == last[0]:
@@ -346,9 +361,26 @@ class Quiz(_Base):
             return screen.whole(self._expected or winapi.foreground_window())
         return None
 
+    def _first_look(self, context: Any, control: Control) -> tuple[tuple[Observation, Rect] | None, list[Found]]:
+        """A browser tells what is on its pages only from the first question on, and a page may still be loading: look again until there is a
+        question, or nothing more comes. It was given up after half a second before, and the slow general way guessed."""
+        began = since = time.monotonic()
+        things = -1
+        while True:
+            page = self._whole_page()
+            found = questions(page[0]) if page else []
+            now = time.monotonic()
+            if found or context.observation.window.process not in screen.BROWSER_PROCESSES:
+                return page, found
+            if (count := len(page[0].flow) if page else 0) != things:
+                things, since = count, now
+            if now - began > PAGE_READY or things > 0 and now - since > PAGE_STILL:
+                return page, found
+            self.host.status("Reading the whole page…")
+            control.sleep(0.15)
+
     def _do_answer_choices(self, args: dict[str, Any], context: Any, control: Control) -> str:
-        first = self._whole_page()
-        found = questions(first[0]) if first else []
+        first, found = self._first_look(context, control)
         if not found or first is None:
             return self._answer_by_sight(args, context, control)  # one question in view, maybe drawn as a picture
         limit = int(args.get("limit", 50))
@@ -367,6 +399,7 @@ class _Run:
         self.agent, self.args, self.control = agent, args, control
         self.window, self.place = o.window, self._place(o)
         self.notch = float(NOTCH)
+        self.bar = 0.13  # this part at the top of the page may lie under a bar that stays there
         self.answered: list[str] = []
         self.unsure: list[str] = []
         self.open: list[str] = []  # nobody could answer them, and the page lets them be passed over
@@ -456,7 +489,7 @@ class _Run:
             r: Rect | None = which(f)
             if r is None:
                 return now
-            top, bottom = seen.top + 0.13 * seen.height, seen.bottom - 0.08 * seen.height
+            top, bottom = seen.top + self.bar * seen.height, seen.bottom - 0.08 * seen.height
             y = r.center[1]
             if (r.top >= top and r.bottom <= bottom) if whole and r.height < bottom - top else top <= y <= bottom:
                 return now
@@ -508,6 +541,9 @@ class _Run:
             if now is None or target is None:
                 return None
             place = target.rect
+            if self.bar < 0.4 and place.center[1] < now[1].center[1] and touch.lies_over(target):
+                self.bar += 0.12
+                continue
             self.agent.host.point(*place.center)
             before = self.shot(target)
 

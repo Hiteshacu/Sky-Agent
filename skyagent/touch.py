@@ -41,6 +41,21 @@ def covered(x: int, y: int, window: int) -> str:
     return winapi.window_text(top) or "another window" if winapi.is_app_window(top) else ""
 
 
+def lies_over(target: screen.Element) -> str:
+    """The name of something of the same page that lies over the middle of ``target``, such as a bar that stays at the top while the
+    question is scrolled under it. "" if the way is free, or if nobody can tell."""
+    r = target.rect
+    chain = screen.at(*r.center)
+    if not chain:
+        return ""
+    near = lambda a: abs(a.left - r.left) <= 4 and abs(a.top - r.top) <= 4 and abs(a.right - r.right) <= 4 and abs(a.bottom - r.bottom) <= 4  # noqa: E731
+    if any(near(a) or name and name == target.name for a, name in chain):
+        return ""
+    if target.name and any(name and (name in target.name or name.endswith(target.name)) for _, name in chain[:1]):
+        return ""  # the words in it
+    return next((name for _, name in chain if name), "something")
+
+
 @contextlib.contextmanager
 def way_free(x: int, y: int) -> Iterator[None]:
     """Our own small window always lies on top. Where it covers the place, it is gone for the moment of the click."""
