@@ -99,7 +99,7 @@ class Touch(unittest.TestCase):
         pids = {1: 10, 2: 20, 3: 10, 4: 99}
         for top, real, found in ((1, True, ""), (2, True, "Notes"), (2, False, ""), (3, True, ""), (4, True, "")):  # itself, another program, an unseen window, a menu of the same program, Sky
             with mock.patch.object(touch, "root_at", return_value=top), mock.patch.object(touch.winapi, "window_pid", side_effect=pids.get), mock.patch.object(touch.winapi, "own_process_id", return_value=99), \
-                 mock.patch.object(touch.winapi.user32, "GetAncestor", return_value=0, create=True), mock.patch.object(touch.winapi, "window_text", return_value="Notes"), mock.patch.object(touch.winapi, "is_app_window", return_value=real):
+                 mock.patch.object(touch.winapi.user32, "GetAncestor", return_value=0, create=True), mock.patch.object(touch.winapi.user32, "IsWindow", return_value=True, create=True), mock.patch.object(touch.winapi, "window_text", return_value="Notes"), mock.patch.object(touch.winapi, "is_app_window", return_value=real):
                 self.assertEqual(touch.covered(5, 5, 1), found, (top, real))
 
     def test_my_own_window_steps_aside_and_comes_back(self) -> None:

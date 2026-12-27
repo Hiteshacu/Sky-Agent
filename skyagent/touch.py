@@ -30,8 +30,10 @@ def _ours(hwnd: int) -> bool:
 
 def covered(x: int, y: int, window: int) -> str:
     """The title of a strange window that lies over this place of ``window``; "" if the way is free. Our own steps aside by itself."""
+    if not window or not winapi.user32.IsWindow(window):
+        return ""  # it closed itself: nothing can lie over it
     top = root_at(x, y)
-    if not window or not top or top == window or _ours(top) or winapi.window_pid(top) == winapi.window_pid(window):
+    if not top or top == window or _ours(top) or winapi.window_pid(top) == winapi.window_pid(window):
         return ""  # a menu or a list that dropped down belongs to the same program
     if winapi.user32.GetAncestor(top, 3) == window:  # its owner is that window
         return ""

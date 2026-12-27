@@ -60,10 +60,12 @@ def picture(name):
         print("no picture:", error)
 
 
-def do(text, check, name=""):
-    """Says the sentence; ``check`` gets what the page told since then, and what Sky said."""
+def do(text, check, ready=False):
+    """Says the sentence; ``check`` gets what the page told since then, and what Sky said. ``ready``: the window was looked at while the user spoke."""
     global count
     count += 1
+    if ready:
+        agent.look(fresh=True)
     before, began = len(log), time.monotonic()
     try:
         said = agent.run(text, Control()).summary
@@ -103,7 +105,7 @@ try:
         do("click again", lambda new, said: any(t.startswith("count") for t in new))
         inputs.move_to(*where("Only words"), c) if any("Only words" in e.name for e in screen.observe(edge).elements) else inputs.move_to(where("Count")[0] + 60, where("Count")[1] + 75, c)
         do("click", lambda new, said: not new and "no change" in said)
-        do("type lemon rice in the search box", lambda new, said: "typed" in said.lower())
+        do("type lemon rice in the search box", lambda new, said: "enter lemon rice" in new)  # in a search box this is a search
         do("click enter", lambda new, said: "enter lemon rice" in new and "no change" not in said)
         inputs.click(where("Count")[0] + 60, where("Count")[1] + 75, c)  # the user clicks beside it: the box has no cursor any more
         do("press the enter button", lambda new, said: "enter lemon rice" in new)
@@ -128,7 +130,14 @@ try:
         do("scroll down", lambda new, said: "scrolled" in new)
         do("down", lambda new, said: "scrolled" in new)
         do("scroll up", lambda new, said: "scrolled" in new)
-        for name, work in (("reading the whole window", agent._observe), ("only which window it is", agent._glance), ("looking for what scrolls", lambda: screen.scroll_areas(edge)), ("the same part again", lambda: agent._scroll_parts(edge, False))):
+        do("scroll to the top", lambda new, said: True)
+        time.sleep(1)
+        do("click count", lambda new, said: any(t.startswith("count") for t in new), ready=True)
+        import cProfile, pstats
+        p = cProfile.Profile(); p.enable()
+        do("click count", lambda new, said: any(t.startswith("count") for t in new))
+        p.disable(); pstats.Stats(p).sort_stats("cumtime").print_stats(45)
+        for name, work in (("reading the whole window", agent._observe), ("only which window it is", agent._glance), ("what is further down", lambda: screen.out_of_view(edge)), ("looking for what scrolls", lambda: screen.scroll_areas(edge)), ("the same part again", lambda: agent._scroll_parts(edge, False))):
             took = []
             for _ in range(4):
                 began = time.monotonic(); work(); took.append(time.monotonic() - began)

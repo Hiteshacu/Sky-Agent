@@ -78,6 +78,11 @@ from skyagent import localai  # noqa: E402
 REAL_WAKE = localai.wake
 localai.wake = lambda *_, **__: False  # type: ignore[assignment]
 
+# Nor does it look which window of this PC lies at some place, or move one out of the way. Tests of that bring their own.
+from skyagent import touch  # noqa: E402
+
+touch.root_at = lambda x, y: 0  # type: ignore[assignment]
+
 # Nor does it touch the sound, the music or the screen of this PC.
 from skyagent import sound  # noqa: E402
 

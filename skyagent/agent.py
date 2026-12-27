@@ -1978,14 +1978,14 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
                     raise background.NotPossible("")
                 background.click(window, element, control)  # Windows presses it by its name, also under another window
                 return
-            except (background.NotPossible, LookupError, OSError) as no:
+            except (background.NotPossible, LookupError, OSError, screen.comtypes.COMError) as no:
                 raise LookupError(f"“{other[:50]}” lies over it. Move that window away, then say it again") from no
         watch = touch.Watch(window) if self._watching and self.mode == modes.DRIVE and not (element is not None and element.editable) else None
         inputs.click(x, y, control, button="right" if button == "right" else "left", count=2 if button == "double" else 1, **({"ready": watch.look} if watch else {}))
         if watch is None or watch.changed(control):
             return
         if by_name and element is not None and element.kind in ("link", "tab", "menuitem") and safety.for_click(element).level == Level.NONE:
-            with contextlib.suppress(background.NotPossible, LookupError, OSError):  # pressing these twice does no harm
+            with contextlib.suppress(background.NotPossible, LookupError, OSError, screen.comtypes.COMError):  # pressing these twice does no harm
                 background.click(window, element, control)
                 if watch.changed(control):
                     return
