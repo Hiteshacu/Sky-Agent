@@ -327,6 +327,13 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -u practice/real_quiz.py pictures
+      - name: The same page with the copy from before quiz.py
+        continue-on-error: true
+        run: |
+          git fetch -q --depth 60 origin claude/adoring-ride-f5svqs
+          git worktree add -f ../old bacd3e5
+          Copy-Item practice/quiz.html,practice/real_quiz.py ../old/practice/
+          cd ../old; python -u practice/real_quiz.py ../pictures-old card
       - name: Programs that stand only in a picture, read by Windows
         if: always()
         run: python -u practice/read_pictures.py pictures/read.json

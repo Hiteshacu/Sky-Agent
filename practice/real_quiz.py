@@ -1,7 +1,9 @@
 """A practice quiz on REAL Windows, in real Edge, with the real mouse: is every answer clicked, and how long does a question take?
 The page is practice/quiz.html from a server here. The AI is replaced by fixed answers that take one second each, so nothing leaves this computer
 and the seconds show what Sky itself needs. Only for a computer that nobody works on, such as GitHub's.
-    python practice/real_quiz.py <folder for pictures>"""
+    python practice/real_quiz.py <folder for pictures> [names of runs]
+The runs "card …" are in Chrome as people have it: without the switch that makes a browser tell every program what is on its pages. It begins to tell
+that when a program asks for the first time, so the first look may find nothing."""
 import http.server, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time
 root = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root))
@@ -9,7 +11,9 @@ if sys.platform != "win32" or not (os.environ.get("GITHUB_ACTIONS") or os.enviro
     sys.exit("this takes the mouse and the keyboard; set SKY_REAL=1 on a computer that nobody works on")
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "pictures")
 OUT.mkdir(parents=True, exist_ok=True)
-from skyagent import agent as am, apps, inputs, quiz, screen, taskbrain, winapi  # noqa: E402
+from skyagent import agent as am, apps, inputs, screen, taskbrain, winapi  # noqa: E402
+try: from skyagent import quiz  # noqa: E402
+except ImportError: quiz = None  # an old copy, to compare with
 from skyagent.config import Settings  # noqa: E402
 from skyagent.inputs import Control  # noqa: E402
 
@@ -20,6 +24,9 @@ FILM = "See, I will be giving you a task. Okay, read this question, take the cor
 TEN = "okay, see, you can see the screen, right? I want you to read the question, pick the correct answer, okay? Like that answer from one to ten questions"
 RUNS = [("buttons", "how=buttons", FILM, 12), ("plain", "how=plain", FILM, 12), ("radio", "how=radio", FILM, 12), ("open", "how=open", FILM, 12), ("ten", "how=buttons&of=25", TEN, 10), ("all", "how=radio&all=1", "answer all the questions on this page", 12),
         ("marks", "how=plain&marks=1", FILM, 12), ("skip", "how=buttons&skip=1", FILM, 12), ("rest", "how=buttons", "and like that only answer all the questions", 12)]  # marks: the page shows at once what was right, and two answers are wrong on purpose; skip: question 3 cannot be answered
+CARD = "please read the question and take the correct answer and like that only answer all the twenty five questions."
+RUNS = [*((f"card {k}", f"look=card&kind={k}&from=5", CARD, 8) for k in ("button", "box", "radio", "role")), *RUNS]
+if len(sys.argv) > 2: RUNS = [r for r in RUNS if r[0].split()[0] in sys.argv[2:]]
 THINKS = 1.0
 log: list[str] = []
 
@@ -50,8 +57,10 @@ class Fixed:
 
 
 class Host:
-    def status(self, *a, **k): pass
-    say = point = draw = clear_drawings = start_research = status
+    def status(self, text="", *a, **k):
+        if name.startswith("card"): print(f"      {time.monotonic() - began:5.1f} s  {str(text)[:90]}", flush=True)
+    def quiet(self, *a, **k): pass
+    say = point = draw = clear_drawings = start_research = quiet
     def confirm(self, what, *a): print("      asked:", " ".join(what.split())[:170]); return True
     def ask(self, q): print("      asked:", q[:200].replace("\n", " / ")); return None
     def own_window(self, h): return bool(h) and winapi.window_pid(h) == winapi.own_process_id()
@@ -74,7 +83,7 @@ def picture(name):
 for name, q, said, many in RUNS:
     log.clear(); Fixed.asked = 0
     folder = tempfile.mkdtemp()
-    browser = subprocess.Popen([apps.browser_exe("edge"), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder}", "--force-renderer-accessibility", "--start-maximized", "--new-window", f"http://127.0.0.1:{server.server_port}/?{q}"])
+    browser = subprocess.Popen([apps.browser_exe("chrome" if name.startswith("card") else "edge"), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder}", *([] if name.startswith("card") else ["--force-renderer-accessibility"]), "--start-maximized", "--new-window", f"http://127.0.0.1:{server.server_port}/?{q}"])
     edge, ends = 0, time.monotonic() + 40
     while not edge and time.monotonic() < ends:
         time.sleep(0.5)
@@ -83,7 +92,11 @@ for name, q, said, many in RUNS:
         faults.append(name); print("FAIL", name, "the browser did not open"); browser.kill(); continue
     winapi.focus_window(edge); time.sleep(2.5)
     agent = am.Agent(Settings(), Host())
-    began = time.monotonic(); page = screen.whole(edge); looked = time.monotonic() - began
+    if name == "card button" and quiz:  # what a program sees from the first look on
+        t0 = time.monotonic()
+        for _ in range(8):
+            t1 = time.monotonic(); p = screen.whole(edge); print(f"   look at {t1 - t0:.2f} s took {time.monotonic() - t1:.2f} s: {len(p[0].flow) if p else None} things, {len(quiz.questions(p[0])) if p else 0} question(s)", flush=True); time.sleep(0.2)
+    began = time.monotonic(); page = None if not quiz or name.startswith("card") and name != "card button" else screen.whole(edge); looked = time.monotonic() - began
     seen = quiz.questions(page[0]) if page else []
     print(f"-- {name}: the whole page in {looked:.2f} s, {len(page[0].flow) if page else 0} things, {len(seen)} question(s): {[(f.question.text[:40], [e.name for e in f.question.options], f.question.options[-1].rect.bottom, bool(f.picture)) for f in seen[:2]]}")
     if page and not seen:
@@ -99,7 +112,7 @@ for name, q, said, many in RUNS:
             finally: n, s = spent.get(what, (0, 0.0)); spent[what] = n + 1, s + time.monotonic() - t
         setattr(place, what, new)
         return lambda: setattr(place, what, old)
-    back = [timed(*x) for x in ((screen, "whole"), (screen, "observe"), (screen, "grab"), (inputs, "click"), (inputs, "scroll"), (inputs, "move_to"), (quiz._Run, "look"), (quiz._Run, "ask"), (quiz._Run, "bring"), (quiz, "_rest"), (quiz._Run, "still"), (quiz._Run, "shot"), (quiz._Run, "painted"), (quiz._Run, "hit"), (quiz._Run, "choose"), (quiz._Run, "following"), (quiz._Run, "picture_of"), (quiz, "questions"))]
+    back = [timed(*x) for x in (() if not quiz else ((screen, "whole"), (screen, "observe"), (screen, "grab"), (inputs, "click"), (inputs, "scroll"), (inputs, "move_to"), (quiz._Run, "look"), (quiz._Run, "ask"), (quiz._Run, "bring"), (quiz, "_rest"), (quiz._Run, "still"), (quiz._Run, "shot"), (quiz._Run, "painted"), (quiz._Run, "hit"), (quiz._Run, "choose"), (quiz._Run, "following"), (quiz._Run, "picture_of"), (quiz, "questions")))]
     try:
         said_back = agent.run(said, Control()).summary
     except Exception as error:
@@ -107,8 +120,9 @@ for name, q, said, many in RUNS:
     took = time.monotonic() - began
     for undo in back: undo()
     time.sleep(0.5); picture(name)
+    first = 5 if name.startswith("card") else 1
     given = {int(x.split(" ", 1)[0][1:]): x.split(" ", 1)[1] for x in log if re.match(r"q\d", x)}
-    good = sum(given.get(n) == RIGHT[n - 1] for n in range(1, many + 1))
+    good = sum(given.get(n) == RIGHT[n - 1] for n in range(first, first + many))
     bad = [x for x in log if x.startswith(("WRONG", "HINT", "BACK", "HANDED", "LOG IN"))]
     ok = good == many and not bad and len(given) == many
     if name == "marks": ok = good == 10 and "10 as right and 2 as wrong: 2 should be B, 9 should be B" in said_back
@@ -118,7 +132,7 @@ for name, q, said, many in RUNS:
     print("      spent:", ", ".join(f"{k} {n}x {s:.1f}s" for k, (n, s) in sorted(spent.items(), key=lambda x: -x[1][1])), flush=True)
     if not ok:
         print("     ", log[-12:])
-        now = screen.whole(edge)
+        now = screen.whole(edge) if quiz else None
         if now:
             print("      visible:", now[1], "questions:", [(f.question.number, f.question.text[:50], [(e.name, e.rect.top, e.selected) for e in f.question.options]) for f in quiz.questions(now[0])][:3])
             print("      flow:", [(e.kind, e.name[:26], e.rect.left, e.rect.top, e.rect.bottom) for e in now[0].flow[:40]])
