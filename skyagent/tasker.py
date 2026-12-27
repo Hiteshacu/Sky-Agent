@@ -1664,17 +1664,23 @@ class Tasker(_Base):
             return False
         return self.settings.task_eyes != "off" if mind.online else (taskbrain.on_the_card(mind.model) or 0.0) > 0.85
 
+    def _pictures_allowed(self, mind: taskbrain.TaskBrain, title: str) -> bool:
+        """The user is asked once before the first picture goes out."""
+        try:
+            self._confirm(Risk(Level.ALLOW, f"sends a picture of the window “{title[:60]}” to {mind.where}, now and whenever the text of a window is not enough for a task (Settings, Tasks, Pictures switches it off)"))
+        except Declined:
+            self._no_look = True
+            return False
+        self.settings.task_eyes = "on"
+        self.settings.save()
+        self._focus_expected()
+        return True
+
     def _look_at_picture(self, mind: taskbrain.TaskBrain, question: str, observation: screen.Observation, control: Control) -> str:
         """What the picture of this window shows, for the history; the things in it get numbers from the next step on."""
         if mind.online and self.settings.task_eyes != "on":
-            try:
-                self._confirm(Risk(Level.ALLOW, f"sends a picture of the window “{observation.window.title[:60]}” to {mind.where}, now and whenever the text of a window is not enough for a task (Settings, Tasks, Pictures switches it off)"))
-            except Declined:
-                self._no_look = True
+            if not self._pictures_allowed(mind, observation.window.title):
                 return "NOT looked at: the user does not want a picture to be sent. Go on with the text"
-            self.settings.task_eyes = "on"
-            self.settings.save()
-            self._focus_expected()
             observation = self._observe()
         self.host.status("Looking at the picture of this window…")
         whole, mind.patience = mind.patience, min(mind.patience, FOR_A_PICTURE)  # it is a help; without it the work goes on by the text

@@ -1,0 +1,106 @@
+"""A practice quiz on REAL Windows, in real Edge, with the real mouse: is every answer clicked, and how long does a question take?
+The page is practice/quiz.html from a server here. The AI is replaced by fixed answers that take one second each, so nothing leaves this computer
+and the seconds show what Sky itself needs. Only for a computer that nobody works on, such as GitHub's.
+    python practice/real_quiz.py <folder for pictures>"""
+import http.server, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time
+root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root))
+if sys.platform != "win32" or not (os.environ.get("GITHUB_ACTIONS") or os.environ.get("SKY_REAL")):
+    sys.exit("this takes the mouse and the keyboard; set SKY_REAL=1 on a computer that nobody works on")
+OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "pictures")
+OUT.mkdir(parents=True, exist_ok=True)
+from skyagent import agent as am, apps, inputs, quiz, screen, taskbrain, winapi  # noqa: E402
+from skyagent.config import Settings  # noqa: E402
+from skyagent.inputs import Control  # noqa: E402
+
+HTML = (root / "practice" / "quiz.html").read_text(encoding="utf-8")
+QUESTIONS = re.findall(r"\['([^']{12,})',\[", HTML)
+RIGHT = ["Pine", "89", "5", "The roots", "10", "True", "True", "21", "Syrup", "Carbon dioxide", "5", "Arborist"]
+FILM = "See, I will be giving you a task. Okay, read this question, take the correct answer, click the correct answer and then click next, like that answer all the 12 questions"
+TEN = "okay, see, you can see the screen, right? I want you to read the question, pick the correct answer, okay? Like that answer from one to ten questions"
+RUNS = [("buttons", "how=buttons", FILM, 12), ("plain", "how=plain", FILM, 12), ("radio", "how=radio", FILM, 12), ("open", "how=open", FILM, 12), ("ten", "how=buttons&of=25", TEN, 10), ("all", "how=radio&all=1", "answer all the questions on this page", 12)]
+THINKS = 1.0
+log: list[str] = []
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        raw = HTML.encode()
+        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+
+    def do_POST(self):
+        log[:] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["log"]; self.send_response(204); self.end_headers()
+
+    def log_message(self, *_): pass
+
+
+class Fixed:
+    title = where = "fixed answers"; online = False; model = ""; service = "laptop"; asked = 0
+    def decide(self, messages, form, stop, most=0, deep=False):
+        Fixed.asked += 1
+        told = messages[-1]["content"]; time.sleep(THINKS)
+        if "answer" not in form["properties"]: raise am.GroqError("this went to the general way: " + told[:80])
+        choices = json.loads(told[told.index("{"):told.index("}}") + 2])["choices"]
+        for q, right in zip(QUESTIONS, RIGHT):
+            if q[:28] in told: return {"work": "", "answer": next(k for k, v in choices.items() if v == right), "sure": "yes"}
+        raise am.GroqError("unknown question: " + told[:200])
+
+
+class Host:
+    def status(self, *a, **k): pass
+    say = point = draw = clear_drawings = start_research = status
+    def confirm(self, what, *a): print("      asked:", " ".join(what.split())[:170]); return True
+    def ask(self, q): print("      asked:", q[:200].replace("\n", " / ")); return None
+    def own_window(self, h): return bool(h) and winapi.window_pid(h) == winapi.own_process_id()
+    def target_window(self): return edge
+
+
+taskbrain.choose = lambda s: Fixed()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+edge, faults = 0, []
+
+
+def picture(name):
+    try:
+        screen.grab(winapi.Rect(0, 0, winapi.user32.GetSystemMetrics(0), winapi.user32.GetSystemMetrics(1))).save(OUT / f"quiz-{name}.png")
+    except Exception as error:
+        print("no picture:", error)
+
+
+for name, q, said, many in RUNS:
+    log.clear(); Fixed.asked = 0
+    folder = tempfile.mkdtemp()
+    browser = subprocess.Popen([apps.browser_exe("edge"), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder}", "--force-renderer-accessibility", "--start-maximized", "--new-window", f"http://127.0.0.1:{server.server_port}/?{q}"])
+    edge, ends = 0, time.monotonic() + 40
+    while not edge and time.monotonic() < ends:
+        time.sleep(0.5)
+        edge = next((w.hwnd for w in winapi.app_windows() if w.title.startswith("Tree Questions")), 0)
+    if not edge:
+        faults.append(name); print("FAIL", name, "the browser did not open"); browser.kill(); continue
+    winapi.focus_window(edge); time.sleep(2.5)
+    agent = am.Agent(Settings(), Host())
+    began = time.monotonic(); page = screen.whole(edge); looked = time.monotonic() - began
+    seen = quiz.questions(page[0]) if page else []
+    print(f"-- {name}: the whole page in {looked:.2f} s, {len(page[0].flow) if page else 0} things, {len(seen)} question(s): {[(f.question.text[:40], [e.name for e in f.question.options], f.question.options[-1].rect.bottom, bool(f.picture)) for f in seen[:2]]}")
+    if page and not seen:
+        print("     ", [(e.kind, e.name[:30], e.rect.top) for e in page[0].flow[:60]])
+    began = time.monotonic()
+    try:
+        said_back = agent.run(said, Control()).summary
+    except Exception as error:
+        said_back = f"{type(error).__name__}: {error}"
+    took = time.monotonic() - began
+    time.sleep(0.5); picture(name)
+    given = {int(x.split(" ", 1)[0][1:]): x.split(" ", 1)[1] for x in log if re.match(r"q\d", x)}
+    good = sum(given.get(n) == RIGHT[n - 1] for n in range(1, many + 1))
+    bad = [x for x in log if x.startswith(("WRONG", "HINT", "BACK", "HANDED", "LOG IN"))]
+    ok = good == many and not bad and len(given) == many
+    if not ok: faults.append(name)
+    print("OK  " if ok else "FAIL", f"{name:8} right {good}/{many} | {took:.1f} s, {took / many:.2f} s a question, {took / many - THINKS * Fixed.asked / many * (name != 'all'):.2f} s of it without the AI | {bad} | {said_back[:300]}", flush=True)
+    if not ok: print("     ", log[-12:])
+    winapi.user32.PostMessageW(edge, 0x0010, 0, 0); time.sleep(1.5)
+    if browser.poll() is None: browser.terminate()
+    shutil.rmtree(folder, ignore_errors=True)
+print("faults:", faults or "none")
+os._exit(1 if faults else 0)

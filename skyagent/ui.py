@@ -1088,6 +1088,8 @@ class App:
         if self.settings.wake_word and not self.pending:
             woken = _WAKE.match(text)
             words = text[woken.end() :] if woken else ""
+        if words and not self.busy and not self.pending:
+            agent.begin_ahead(words)
         plain = _plain(words)
         if plain in STOP_WORDS and (self.busy or self.pending or self.open_jobs):
             self.ui_queue.put(functools.partial(self._stop_said, words))  # before everything that waits

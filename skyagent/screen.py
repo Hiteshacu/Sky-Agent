@@ -83,6 +83,7 @@ class Observation:
     texts: list[tuple[Rect, str]] = field(default_factory=list)  # every piece of plain text and where it is
     blocks: dict[str, str] = field(default_factory=dict)  # texts of several lines as they are written, such as code; see _blocks
     menu: list[Element] = field(default_factory=list)  # the entries of a menu that is open
+    flow: list[Element] = field(default_factory=list)  # controls and texts in the order in which the page is written; only of a whole page
     _screenshot: Image.Image | None = None
 
     @property
@@ -201,14 +202,17 @@ class _Uia:
             client.CreatePropertyCondition(_OFFSCREEN, False),
         )
         self.condition = client.CreateAndCondition(usable, any_kind)
+        self.everywhere = client.CreateAndCondition(client.CreatePropertyCondition(_ENABLED, True), any_kind)  # also what is scrolled away
         self.cache = client.CreateCacheRequest()
         self.cache.AutomationElementMode = 0
         for prop in (_BOUNDS, *_PROPERTIES):
             self.cache.AddProperty(prop)
 
     def snapshot(self, hwnd: int) -> list[tuple[Rect, dict[int, object]]]:
-        root = self.client.ElementFromHandle(hwnd)
-        found = root.FindAllBuildCache(4, self.condition, self.cache)
+        return self._read(self.client.ElementFromHandle(hwnd), self.condition)
+
+    def _read(self, root: Any, condition: Any) -> list[tuple[Rect, dict[int, object]]]:
+        found = root.FindAllBuildCache(4, condition, self.cache)
         nodes: list[tuple[Rect, dict[int, object]]] = []
         for index in range(found.Length):
             try:
@@ -356,6 +360,36 @@ def web_page(hwnd: int, limit: int = 120_000) -> WebPage | None:
         return WebPage(url, text.replace("\ufffc", " "), element)
     except (comtypes.COMError, ValueError):
         return None
+
+
+def whole(hwnd: int) -> tuple[Observation, Rect] | None:
+    """A web page with everything that is scrolled out of view, each thing at the place where it would be, and the part of the
+    screen where the page shows. So the way to a thing is known, and nobody has to scroll to and fro to look for it."""
+    with winapi.physical_pixels():
+        hwnd = winapi.root_window(hwnd)
+        info = winapi.window_info(hwnd)
+        page = web_page(hwnd, 0) if info.process in BROWSER_PROCESSES else None
+        if page is None:
+            return None
+        window = winapi.window_rect(hwnd)
+        try:
+            r = page.element.CurrentBoundingRectangle
+            seen = Rect(max(r.left, window.left), max(r.top, window.top), min(r.right, window.right), min(r.bottom, window.bottom))
+            nodes = _uia()._read(page.element, _uia().everywhere)
+        except comtypes.COMError:
+            return None
+        if seen.width < 50 or seen.height < 50 or not nodes:
+            return None
+        return as_whole(info, winapi.monitor_rect_for_window(hwnd), nodes, seen, page.url), seen
+
+
+def as_whole(info: winapi.WindowInfo, monitor: Rect, nodes: list[tuple[Rect, dict[int, object]]], seen: Rect, url: str = "") -> Observation:
+    nodes = [(r, p) for r, p in nodes if p.get(_TYPE) != 50030 and seen.left <= r.center[0] <= seen.right]  # beside the page: a drawer that is shut
+    area = Rect(seen.left, min([seen.top, *(r.top for r, _ in nodes)]), seen.right, max([seen.bottom, *(r.bottom for r, _ in nodes)]))
+    flow: list[Element] = []
+    elements, text, texts = _build(nodes, area, flow)
+    elements.append(Element(len(elements) + 1, "document", _page_name(info.title), area, value=url or None))
+    return Observation(info, area, monitor, elements, text, texts=texts, blocks=_blocks(nodes), flow=flow)
 
 
 def links(page: WebPage) -> list[Link]:
@@ -729,7 +763,7 @@ def _clean(text: object) -> str:
     return " ".join(_PRIVATE_USE.sub(" ", str(text or "")).split())
 
 
-def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect) -> tuple[list[Element], str, list[tuple[Rect, str]]]:
+def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect, flow: list[Element] | None = None) -> tuple[list[Element], str, list[tuple[Rect, str]]]:
     elements: list[Element] = []
     texts: list[tuple[Rect, str]] = []
     for rect, p in nodes:
@@ -747,6 +781,8 @@ def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect) -> tuple[lis
         if type_id == 50020:
             if name:
                 texts.append((visible, name))
+                if flow is not None:
+                    flow.append(Element(-len(texts), "text", name, visible))
             continue
         if type_id in (50025, 50026, 50006) and not (p[_HAS_INVOKE] or p[_FOCUSABLE]):
             continue  # Layout containers and decorative images.
@@ -780,6 +816,8 @@ def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect) -> tuple[lis
                 class_name=_clean(p[_CLASS])[:80],
             )
         )
+        if flow is not None:
+            flow.append(elements[-1])
     return elements, _join_text(texts, elements), texts
 
 

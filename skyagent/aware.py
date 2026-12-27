@@ -367,6 +367,8 @@ class Aware(Writing, _Base):
             return Reading(on, 0.95)
         if there := self._stands_there(texts):
             return there
+        if all_of_it := next((t for t in texts if self.about_a_quiz(t)), ""):
+            return Reading(all_of_it if instant.parse(all_of_it) else "answer all the questions", 1.0)
         plain = [t for t in texts if self._plainly_said(t)]  # one of the recognisers heard a whole command: the other one's odd words are no reason to ask the AI
         if not plain and (on := next((t for t in texts if self._said_in_passing(t)), "")):
             if all(len(t.split()) < 5 for t in texts) and (near := sense.read(texts, self.look())).score >= 0.8 and near.sure and self._plainly_said(near.text):

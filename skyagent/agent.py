@@ -67,6 +67,7 @@ from .aware import Aware, not_heard
 from .brain import Brain
 from .browsers import Browsers, _EMPTY, exact_profiles
 from .choices import Choices
+from .quiz import Quiz
 from .coder import Coding
 from .design import Designing
 from .filepick import FilePick
@@ -254,7 +255,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host

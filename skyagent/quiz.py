@@ -1,0 +1,584 @@
+"""A practice quiz answered quickly: the whole page is read in one look, also what is scrolled away; the AI gets only the
+question and its choices; the program finds the place, scrolls exactly there, clicks and looks whether it was taken.
+
+Measured on a film of the owner's friend: the general loop needed 16 to 20 seconds for each step and answered nothing, because
+the choices lay below the screen. choices.py reads one question that is in view, also from a picture; here is the rest."""
+from __future__ import annotations
+
+import contextlib
+import copy
+import re
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+from PIL import Image, ImageChops
+
+from . import choices, eyes, guard, inputs, modes, ocr, question_intent, safety, screen, tasker, winapi
+from .choices import Question
+from .screen import Element, Observation
+from .winapi import Rect
+
+if TYPE_CHECKING:
+    from typing import Any as _Base
+
+    from .inputs import Control
+else:
+    _Base = object
+
+NOTCH = 100  # pixels that one notch of the wheel moves a page, until it was seen
+TRIES = 6  # to bring something into view
+AT_ONCE = 3  # questions asked at the same time, if all of them stand on one page
+AHEAD = 20.0  # seconds that an answer is kept which was asked while the user was still speaking
+_ALL_OF_THEM = re.compile(
+    r"(?:(?:okay|ok|now|please|so|then|sky|and|just) )*(?:answer|solve|complete|finish|do|attempt) (?:them all|all(?: of (?:them|these|those|this|it))?|all (?:these|those|here)|these|those|them|everything|the rest|the remaining ones?)"
+    r"(?: (?:here|now|please|too|on (?:this|the) page|one by one|for me))*", re.IGNORECASE)
+NEW_PAGE = 6.0  # seconds until the next question must be there
+_ALONE = ("button", "radio", "listitem", "custom", "group", "link", "checkbox")
+_WAYS = re.compile(  # what stands around a question and is no answer
+    r"\W*(?:next|previous|prev|back|skip|submit|finish|end|hint|use hint|help|report|share|save|menu|start|restart|reset|review|clear|mark|flag|bookmark|home|"
+    r"log ?in|log ?out|sign ?(?:in|up|out)|settings|close|cancel|continue|check|subscribe|comment|leave a comment|reply|print|download|show|view|explain|explanation|"
+    r"solution|answer|discuss|subjects?)\b.{0,24}", re.IGNORECASE)
+_NEW_ONE = re.compile(r"(?:(?:question|q)\.?\s*)?\d{1,3}\s*[.):]\s+\S.*|(?:question|q)\s*\d{1,3}\b.*|.*\?", re.IGNORECASE | re.DOTALL)
+_ABOUT_QUESTIONS = re.compile(r"\b(?:quiz(?:zes)?|questions?|mcqs?|scores?|points?|marks)\b", re.IGNORECASE)
+_IN_A_PICTURE = re.compile(r"\b(?:picture|image|figure|diagram|graph|chart|shown|below|above|following|given)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Found:
+    """A question on the whole page."""
+
+    question: Question
+    around: str  # everything that stands with it: code, a table, a hint what to do
+    picture: Rect | None = None  # an empty place between the question and its choices, as large as a picture
+
+
+@dataclass
+class Vote:
+    letter: int | None
+    sure: bool = True
+
+
+# ------------------------------------------------------------------ reading
+
+
+def _things(o: Observation) -> list[Element]:
+    """In the order in which the page is written. The order on the screen would mix a bar that stays at the top with the
+    question that is scrolled under it."""
+    return [e for e in o.flow if e.name.strip() and not e.editable and not e.password and (e.kind == "text" or e.kind in _ALONE)]
+
+
+def _groups(things: list[Element]) -> list[tuple[int, int]]:
+    """Where the choices of each question begin and end."""
+    if radios := [i for i, e in enumerate(things) if e.kind == "radio"]:
+        groups = [[radios[0], radios[0]]]
+        names = {things[i].name for i in radios}
+        for a, b in zip(radios, radios[1:], strict=False):
+            if any(e.kind == "text" and e.name not in names and _NEW_ONE.fullmatch(e.name) for e in things[a + 1 : b]):
+                groups.append([b, b])
+            groups[-1][1] = b
+        end = lambda i: next((j for j in range(i + 1, min(i + 3, len(things))) if things[j].kind == "text" and things[j].name in things[i].name), i)  # noqa: E731 - its own words come after it
+        return [(a, end(b)) for a, b in groups]
+    found: list[tuple[int, int]] = []
+    begun, last, letter = -1, -1, ""
+    for i, e in enumerate(things):
+        m = choices._LABEL.fullmatch(e.name)
+        if not m or e.kind == "text" and len(e.name) > 2 and e.name[1] not in ".):-":
+            continue
+        if m[1] == "A":
+            if begun >= 0 and letter > "A":
+                found.append((begun, last))
+            begun, last, letter = i, i, "A"
+        elif begun >= 0 and m[1] in (letter, chr(ord(letter) + 1)):  # the same once more: a button and the words in it
+            last, letter = i, m[1]
+    if begun >= 0 and letter > "A":
+        found.append((begun, last))
+    result = []
+    for a, b in found:  # the words that stand beside or in the last box
+        if len(things[b].name) < 3 and b + 1 < len(things) and things[b + 1].kind == "text":
+            b += 1
+        result.append((a, b))
+    return result
+
+
+def _without_letters(things: list[Element]) -> list[Element]:
+    """Choices that are only a row or a column of boxes of the same size, as "Yes" and "No"; they get their letters here."""
+    boxes = [e for e in things if e.kind in _ALONE and e.kind != "radio" and not _WAYS.fullmatch(e.name) and not choices._NUMBER.fullmatch(e.name)]
+    best: list[Element] = []
+    for i, e in enumerate(boxes):
+        same = [x for x in boxes[i:] if x.kind == e.kind and abs(x.rect.width - e.rect.width) <= 0.1 * e.rect.width and abs(x.rect.height - e.rect.height) <= 0.35 * e.rect.height]
+        near = all(b.rect.top - a.rect.bottom < 2 * a.rect.height for a, b in zip(same, same[1:], strict=False))
+        if 2 <= len(same) <= 8 and near and len({x.name for x in same}) == len(same) and len(same) > len(best):
+            best = same
+    if not best:
+        return things
+    begin = next(i for i, e in enumerate(things) if e is best[0])
+    if not any(choices._NUMBER.fullmatch(e.name) for e in things) and not any(e.kind == "text" and (e.name.rstrip().endswith(("?", ":", "…", "...")) or "__" in e.name) for e in things[max(0, begin - 6) : begin]):
+        return things  # a row of buttons, and no question before it
+    inside = [x for x in things if x.kind == "text" and any(b.rect.contains(*x.center) and x.name in b.name for b in best)]
+    gone = {id(x) for x in inside}
+    glued = all(e.name.startswith(chr(65 + i)) and len(e.name) > 1 for i, e in enumerate(best))  # "APine", "BOak": the letter and the words are two things on the page
+    letter = {id(e): replace(e, name=f"{chr(65 + i)}. {e.name[glued:].strip()}") for i, e in enumerate(best)}
+    return [letter.get(id(x), x) for x in things if id(x) not in gone]
+
+
+def _before(things: list[Element], first: Element) -> list[Element]:
+    """What leads to the choices, without what only lies over it or beside it: a bar that stays, a list of links in a column of its own."""
+    kept, top = [], first.rect.top
+    for e in reversed(things):
+        if e.rect.top <= top + max(6, e.rect.height // 2):
+            kept.append(e)
+            top = min(top, e.rect.top)
+    return kept[::-1]
+
+
+def questions(o: Observation) -> list[Found]:
+    """Every question of a page that has all its choices, from the top to the bottom."""
+    things = _things(o)
+    groups = _groups(things)
+    drawn = not groups
+    if drawn:
+        things = _without_letters(things)
+        groups = _groups(things)
+    loose = any(_ABOUT_QUESTIONS.search(t) for _, t in o.texts)
+    found, begin = [], 0
+    for n, (a, b) in enumerate(groups):
+        before = _before(things[begin:a], things[a])
+        marker = next((i for i in range(len(before) - 1, -1, -1) if choices._NUMBER.fullmatch(before[i].name)), None)
+        before = before[marker:] if marker is not None else before[-40:]
+        after = things[b + 1 :] if n == len(groups) - 1 else []
+        begin = b + 1
+        asks = next((e.name for e in reversed(before) if e.kind == "text" and _NEW_ONE.fullmatch(e.name) and len(e.name) > 6), "")
+        if (q := choices._question([*before, *things[a : b + 1]], loose=loose or marker is not None or bool(asks))) is None:
+            continue
+        if asks and asks not in q.text and not _NEW_ONE.fullmatch(q.text):
+            q = replace(q, text=asks[:1200])  # right above the choices stands a piece of code or the words under a picture
+        onward = [e for e in after if choices._NEXT.fullmatch(e.name)]
+        buttons = [e for e in onward if e.kind != "text"] or onward
+        takers = [e for e in after if e.kind == "button" and tasker._ONE_ANSWER.fullmatch(e.name.strip())]
+        q = replace(q, onward=buttons[0] if len(buttons) == 1 else None, finish=any(choices._FINAL.fullmatch(e.name) for e in after),
+                    single=bool(takers), taker=takers[0] if len(takers) == 1 else None, lettered=q.lettered and not drawn)
+        above = [e for e in before[marker is not None :] if e.kind == "text"]
+        around = "\n".join(o.blocks.get(e.name, e.name) for e in above)[-3000:]
+        found.append(Found(q, around, _empty_place(q, above, min(e.rect.top for e in q.options))))
+    return found
+
+
+def _empty_place(q: Question, above: list[Element], first: int) -> Rect | None:
+    """A picture is told by nothing but the place it takes: a wide gap in the text before the choices."""
+    rows = sorted({(e.rect.top, e.rect.bottom) for e in above})
+    if not rows:
+        return None
+    lines = sorted(b - t for t, b in rows)
+    usual, edge, best = max(24, lines[len(lines) // 2]), rows[0][1], (0, 0)
+    for t, b in [*rows[1:], (first, first)]:
+        if t - edge > best[1] - best[0]:
+            best = (edge, t)
+        edge = max(edge, b)
+    if best[1] - best[0] < (90 if _IN_A_PICTURE.search(q.text) else max(130, 4 * usual)):
+        return None
+    left, right = min(e.rect.left for e in (*above, *q.options)), max(e.rect.right for e in (*above, *q.options))
+    return Rect(left, best[0], right, best[1])
+
+
+# ------------------------------------------------------------------- acting
+
+
+class Quiz(_Base):
+    _ahead: tuple[tuple[Any, ...], Future[Vote], float] | None = None  # the first question, asked while the user was still speaking
+
+    def about_a_quiz(self, text: str) -> bool:
+        """ "Answer all of them", "solve these": orders like that mean the questions, if there are some on the page."""
+        return bool(_ALL_OF_THEM.fullmatch(text.strip(" .!,"))) and self.mode == modes.DRIVE and bool((page := self._whole_page()) and questions(page[0]))
+
+    def _whole_question(self) -> Question | None:
+        """The one question of this page, also if its choices are scrolled away."""
+        page = self._whole_page()
+        found = questions(page[0]) if page else []
+        return found[0].question if len(found) == 1 else None
+
+    def begin_ahead(self, text: str) -> None:
+        """The user is still speaking, and it is clear already that questions are to be answered: the first one is read and asked now."""
+        goal = question_intent.interpret(text)
+        if not goal or goal[0] != "answer_choices" or goal[1].get("from") or self._ahead and time.monotonic() - self._ahead[2] < AHEAD:
+            return
+
+        def work() -> None:
+            page = self._whole_page()
+            found = questions(page[0]) if page else []
+            if page is None or not found or tasker.real_exam(page[0]) or tasker.real_exam(self._observe()):
+                return
+            f = found[0]
+            if f.picture is not None or any(e.selected for e in f.question.options):
+                return
+            answer: Future[Vote] = Future()
+            self._ahead = (f.question.key, answer, time.monotonic())
+            try:
+                answer.set_result(_Run(self, goal[1], inputs.Control(), page[0]).ask(f))
+            except Exception as error:  # noqa: BLE001 - only a short cut: it is asked again when the work begins
+                answer.set_exception(error)
+
+        self._ahead = None
+        threading.Thread(target=lambda: guard.safely("quiz ahead", work), name="sky-quiz-ahead", daemon=True).start()
+
+    def _asked_ahead(self, key: tuple[Any, ...], control: Control) -> Vote | None:
+        ahead, self._ahead = self._ahead, None
+        if ahead is None or ahead[0] != key or time.monotonic() - ahead[2] > AHEAD:
+            return None
+        while not ahead[1].done():
+            control.checkpoint()
+            if control.has_messages:
+                return None
+            time.sleep(0.02)
+        return None if ahead[1].exception() else ahead[1].result()
+
+    def _whole_page(self) -> tuple[Observation, Rect] | None:
+        with contextlib.suppress(OSError, RuntimeError, ValueError, screen.comtypes.COMError):
+            return screen.whole(self._expected or winapi.foreground_window())
+        return None
+
+    def _do_answer_choices(self, args: dict[str, Any], context: Any, control: Control) -> str:
+        first = self._whole_page()
+        found = questions(first[0]) if first else []
+        if not found or first is None:
+            return self._answer_by_sight(args, context, control)  # one question in view, maybe drawn as a picture
+        limit = int(args.get("limit", 50))
+        if not 1 <= limit <= 50:
+            raise ValueError("Please choose between 1 and 50 questions per run.")
+        if tasker.real_exam(context.observation) or tasker.real_exam(first[0]):
+            raise safety.Declined("This looks like a real test that counts for something. I only help with practice pages.", final=True)
+        run = _Run(self, args, control, first[0])
+        if limit > 1:
+            self._remember_whole(self._request)
+        return run.all_on_one_page(found, limit) if len(found) > 1 else run.one_after_the_other(found[0], limit)
+
+
+class _Run:
+    def __init__(self, agent: Any, args: dict[str, Any], control: Control, o: Observation) -> None:
+        self.agent, self.args, self.control = agent, args, control
+        self.window, self.place = o.window, self._place(o)
+        self.notch = float(NOTCH)
+        self.answered: list[str] = []
+        self.unsure: list[str] = []
+        self.taken_back = False
+        self.allowed = False  # to click "Submit answer" after each question
+        self.began = time.monotonic()
+        self.brain = agent._task_brain() or agent.brain
+
+    @staticmethod
+    def _place(o: Observation) -> tuple[int, int, str]:
+        """The same site in the same window; the address may name the question and change with it."""
+        address = next((e.value or "" for e in o.elements if e.kind == "document"), "")
+        return o.window.hwnd, o.window.pid, re.sub(r"^\w+://", "", address).split("/")[0].lower()
+
+    # -------------------------------------------------------------- looking
+
+    def look(self) -> tuple[Observation, Rect]:
+        self.control.checkpoint()
+        if self.control.has_messages:
+            raise safety.Instead(self.control.take_messages()[-1])
+        now = self.agent._whole_page()
+        if now is None or self._place(now[0]) != self.place:
+            raise safety.Unverified("The active page changed. I stopped the question sequence." + self.so_far())
+        return now
+
+    def there(self, key: tuple[Any, ...]) -> tuple[Observation, Rect, Found] | None:
+        o, seen = self.look()
+        return next(((o, seen, f) for f in questions(o) if f.question.key == key), None)
+
+    def so_far(self) -> str:
+        return f" {len(self.answered)} question(s) are answered." if self.answered else ""
+
+    # ------------------------------------------------------------- the answer
+
+    def ask(self, f: Found) -> Vote:
+        q, picture = f.question, ""
+        around = f.around if len(f.around) > len(q.text) + 3 else ""
+        if f.picture is not None:
+            shown, words = self.picture_of(f)
+            around += f"\n(In the picture of this question these words were read: {words})" if words else "\n(There is a picture with this question.)"
+            if shown is not None and self.may_send():
+                picture = eyes._sent(shown)
+        brain = copy.copy(self.brain) if hasattr(self.brain, "decide") else self.brain  # several may be asked at the same time
+        return Vote(*choices.vote(brain, q, self.control, around, picture))
+
+    def may_send(self) -> bool:
+        """The picture of the question goes to an AI that can see, if the user allows pictures at all."""
+        if not hasattr(self.brain, "decide") or not isinstance(self.brain, tasker.taskbrain.TaskBrain) or not self.agent._may_look(self.brain):
+            return False
+        if self.brain.online and self.agent.settings.task_eyes != "on":
+            return bool(self.agent._pictures_allowed(self.brain, self.window.title))
+        return True
+
+    def picture_of(self, f: Found) -> tuple[Image.Image | None, str]:
+        assert f.picture is not None
+        now = self.bring(f.question.key, lambda x: x.picture, whole=True)
+        if now is None or now[2].picture is None:
+            return None, ""
+        _, seen, again = now
+        r = again.picture
+        assert r is not None
+        r = Rect(max(r.left, seen.left), max(r.top, seen.top), min(r.right, seen.right), min(r.bottom, seen.bottom))
+        if r.width < 20 or r.height < 20:
+            return None, ""
+        o = self.agent._observe()
+        part = eyes._patch(eyes._without_secrets(o), o.window_rect, r)
+        words = ""
+        with contextlib.suppress(OSError, ValueError, RuntimeError, TimeoutError):
+            words = " / ".join(t for _, t in ocr.lines(part))[:600]
+        return part, words
+
+    # --------------------------------------------------------------- the place
+
+    def bring(self, key: tuple[Any, ...], which: Any, whole: bool = False) -> tuple[Observation, Rect, Found] | None:
+        """Scroll until a part of the question lies well inside the page: not under a bar at its top or its bottom."""
+        before: int | None = None
+        for _ in range(TRIES):
+            if (now := self.there(key)) is None:
+                return None
+            _, seen, f = now
+            r: Rect | None = which(f)
+            if r is None:
+                return now
+            top, bottom = seen.top + 0.13 * seen.height, seen.bottom - 0.08 * seen.height
+            y = r.center[1]
+            if (r.top >= top and r.bottom <= bottom) if whole and r.height < bottom - top else top <= y <= bottom:
+                return now
+            if before is not None and y == before:
+                return now if seen.top < y < seen.bottom else None  # the end of the page: more is not possible
+            before = y
+            notches = round((y - seen.center[1]) / self.notch) or (1 if y > seen.center[1] else -1)
+            self.agent.host.point(*seen.center)
+            inputs.scroll(*seen.center, notches, self.control)
+            after = self.still(key, which, y)
+            if after is not None and after != y and abs(notches) > 1:
+                self.notch = max(20.0, min(400.0, abs(y - after) / abs(notches))) if seen.height else self.notch
+        return None
+
+    def still(self, key: tuple[Any, ...], which: Any, before: int) -> int | None:
+        """Pages glide: wait until it moves no more."""
+        last, ends = None, time.monotonic() + 1.2
+        while time.monotonic() < ends:
+            now = self.there(key)
+            r = which(now[2]) if now else None
+            if r is None:
+                return None
+            y = int(r.center[1])
+            if y == last and (y != before or time.monotonic() > ends - 0.8):
+                return y
+            last = y
+            self.control.sleep(0.04)
+        return last
+
+    # -------------------------------------------------------------- the clicks
+
+    def choose(self, f: Found, index: int) -> tuple[Found, bool]:
+        """Click a choice; the question as it is afterwards, and whether the page has gone on by itself."""
+        q = f.question
+        now = self.bring(q.key, lambda x: x.question.options[index].rect)
+        if now is None:
+            raise safety.Unverified("The question changed just before the click." + self.so_far())
+        o, _, live = now
+        target = live.question.options[index]
+        if not self.is_answer(live, target):
+            raise safety.Unverified("This control may perform another action. I left it alone." + self.so_far())
+        self.agent.host.point(*target.center)
+        before = self.shot(o, target)
+        inputs.click(*target.center, self.control)
+        ends, asked = time.monotonic() + 3, live.question
+        while True:
+            o, _ = self.look()
+            there = questions(o)
+            after = next((x for x in there if x.question.key == q.key), None)
+            if after is not None:
+                option = after.question.options[index]
+                if option.selected or option.selected is None and (after.question.onward and not asked.onward or after.question.single and not asked.single
+                                                                    or after.question.finish and not asked.finish):
+                    return after, False
+                if option.selected is None and time.monotonic() > ends - 2.4 and self.painted(o, before, option):
+                    return after, False
+            elif there and q.number and there[0].question.number == q.number + 1:
+                return there[0], True
+            if time.monotonic() > ends:
+                raise safety.Unverified(f"I could not verify selection on question {self.name(q)}. I stopped before Next." + self.so_far())
+            self.control.sleep(0.06)
+
+    @staticmethod
+    def is_answer(f: Found, target: Element) -> bool:
+        """Lettered boxes and radio buttons between a question and "Next" are answers, whatever they say: "Delete the file" may be right.
+        A box without a letter that does something else on many pages is not clicked."""
+        return target.kind == "radio" or target.kind == "text" or f.question.lettered or not choices._UNSAFE.match(target.name) and safety.for_click(target).level == safety.Level.NONE
+
+    def shot(self, o: Observation, e: Element) -> Image.Image | None:
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            o = self.agent._observe()
+            r = e.rect
+            return eyes._patch(o.screenshot(), o.window_rect, Rect(r.left - 24, r.top - 6, r.right + 6, r.bottom + 6)).convert("RGB")
+        return None
+
+    def painted(self, o: Observation, before: Image.Image | None, e: Element) -> bool:
+        """No word tells that it is chosen, but it looks different now, also after the pointer has left it."""
+        if before is None:
+            return False
+        inputs.move_to(e.rect.left - 40, e.rect.top - 30, self.control)
+        self.control.sleep(0.25)
+        after = self.shot(o, e)
+        if after is None or after.size != before.size:
+            return False
+        changed = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > 14 else 0).histogram()[255]
+        return changed > 0.02 * after.width * after.height
+
+    def press(self, key: tuple[Any, ...], which: Any) -> Found:
+        """Click the button that belongs to this question: "Next", "Submit answer"."""
+        now = self.bring(key, lambda x: e.rect if (e := which(x)) else None)
+        button: Element | None = which(now[2]) if now else None
+        if now is None or button is None:
+            raise safety.Unverified("The page changed before Next." + self.so_far())
+        self.agent.host.point(*button.center)
+        inputs.click(*button.center, self.control)
+        return now[2]
+
+    # ------------------------------------------------------------- the two ways
+
+    @staticmethod
+    def name(q: Question) -> str:
+        return str(q.number) if q.number else (m[1] if (m := re.match(r"(?:question|q)?\s*(\d{1,3})\s*[.):]", q.text, re.IGNORECASE)) else "")
+
+    def decided(self, f: Found, vote: Vote) -> int:
+        q = f.question
+        if vote.letter is None:
+            answer = self.agent._question("I’m unsure. Say an option letter or stop.\n" + "\n".join(f"{chr(i + 65)}. {e.name}" for i, e in enumerate(q.options)))
+            if not re.fullmatch("[A-Ha-h]", answer) or ord(answer.upper()) - 65 >= len(q.options):
+                raise safety.Unverified("I did not select an answer." + self.so_far())
+            return ord(answer.upper()) - 65
+        if self.agent.settings.ask_before_every_action:
+            self.agent._confirm(safety.Risk(safety.Level.ALLOW, f"Select {q.options[vote.letter].name}?"))
+        return vote.letter
+
+    def note(self, f: Found, choice: int, vote: Vote) -> None:
+        name = self.name(f.question) or str(len(self.answered) + 1)
+        self.answered.append(f"{name} {chr(65 + choice)}")
+        if vote.letter is not None and not vote.sure:
+            self.unsure.append(name)
+
+    def one_after_the_other(self, f: Found, limit: int) -> str:
+        done: set[tuple[Any, ...]] = set()
+        onward, last = bool(self.args.get("advance")), int(self.args.get("until") or 0)
+        start = int(self.args.get("from") or 0)
+        while True:
+            q = f.question
+            if q.key in done:
+                raise safety.Unverified("The page returned to a previous question. I stopped." + self.so_far())
+            done.add(q.key)
+            position = f"{q.number} of {q.total}" if q.number else str(len(self.answered) + 1)
+            mine = not (start and q.number and q.number < start)
+            chosen = next((e for e in q.options if e.selected), None)
+            if mine and chosen is None:
+                self.agent.host.status(f"Question {position}…")
+                with self.control.thinking():
+                    vote = (None if self.answered else self.agent._asked_ahead(q.key, self.control)) or self.ask(f)
+                choice = self.decided(f, vote)
+                self.agent.host.status(f"Question {position} · {chr(65 + choice)} · {q.options[choice].name[:55]}")
+                f, gone_on = self.choose(f, choice)
+                self.note(Found(q, ""), choice, vote)
+            elif not self.args.get("repeat"):
+                raise safety.Unverified("An answer is already selected. I left it alone.")
+            else:
+                gone_on = False
+            at_end = len(self.answered) >= limit or bool(last and q.number and q.number >= last) or not self.args.get("repeat")
+            if gone_on:
+                if at_end:
+                    return self.told()
+                continue
+            if f.question.single and onward:
+                f = self.take_it(f)
+            if not onward or q.number == q.total != 0 or f.question.finish or at_end and self.args.get("repeat"):
+                return self.told()
+            if not f.question.onward:
+                if self.agent._task_brain() is not None and mine and self.answered:
+                    raise LookupError(choices.HANDED_OVER.replace(" and pressed Next", "").format(len(self.answered)))
+                if not mine:
+                    raise safety.Unverified(f"Question {start} is not open, and this page goes on only when question {q.number} is answered.")
+                raise safety.Unverified("I could not identify a unique Next button." + self.so_far())
+            if self.agent.settings.ask_before_every_action:
+                self.agent._confirm(safety.Risk(safety.Level.ALLOW, "Click Next?"))
+            f = self.following(f)
+            if at_end:
+                return self.told() + ". The next question is open"
+
+    def take_it(self, f: Found) -> Found:
+        """ "Submit answer", "Check": takes the answer to this one question. One Allow for the whole quiz, and it says so."""
+        key = f.question.key
+        def button(x: Found) -> Element | None:
+            return x.question.taker
+        if not self.allowed:
+            label = f.question.taker.name if f.question.taker else "Submit answer"
+            self.agent._confirm(safety.Risk(safety.Level.ALLOW, f'clicks "{label[:60]}" after each question of this practice quiz, not only once'))
+            self.agent._focus_expected()
+            self.allowed = True
+        self.press(key, button)
+        ends = time.monotonic() + NEW_PAGE
+        while time.monotonic() < ends:
+            o, _ = self.look()
+            there = questions(o)
+            after = next((x for x in there if x.question.key == key), None)
+            if after and (after.question.onward and not after.question.single or after.question.finish):
+                return after
+            self.control.sleep(0.08)
+        raise LookupError(choices.HANDED_OVER.replace(" and pressed Next", "").format(len(self.answered)))
+
+    def following(self, f: Found) -> Found:
+        """Press "Next" and wait for a new question with its choices."""
+        q = f.question
+        self.press(q.key, lambda x: None if x.question.finish else x.question.onward)
+        ends = time.monotonic() + NEW_PAGE
+        while time.monotonic() < ends:
+            o, _ = self.look()
+            for new in questions(o)[:1]:
+                k = new.question.key
+                if k[2:] != q.key[2:] and (not q.number or new.question.number == q.number + 1 and new.question.total == q.total):
+                    if tasker.real_exam(o):
+                        raise safety.Declined("This looks like a real test that counts for something. I only help with practice pages.", final=True)
+                    return new
+            self.control.sleep(0.08)
+        if self.agent._task_brain() is not None:
+            raise LookupError(choices.HANDED_OVER.format(len(self.answered)))  # the next one is of another kind: code, a text, several answers
+        raise safety.Unverified("I could not verify a new question after Next." + self.so_far())
+
+    def all_on_one_page(self, found: list[Found], limit: int) -> str:
+        """Every question stands there already: the AI is asked about the next ones while the first are clicked."""
+        start, last = int(self.args.get("from") or 0), int(self.args.get("until") or 0)
+        number = {id(f): int(self.name(f.question) or i) for i, f in enumerate(found, 1)}
+        if not self.args.get("repeat"):  # "answer this question": the one that is in view
+            _, seen = self.look()
+            found = [f for f in found if seen.top <= f.question.options[0].center[1] <= seen.bottom][:1] or found[:1]
+        wanted = [f for f in found if not any(o.selected for o in f.question.options) and number[id(f)] >= start and (not last or number[id(f)] <= last)][:limit]
+        if not wanted:
+            raise safety.Unverified("An answer is already selected. I left it alone.")
+        with ThreadPoolExecutor(AT_ONCE, "sky-quiz") as pool:
+            votes: list[Future[Vote] | None] = [None if f.picture else pool.submit(self.ask, f) for f in wanted]  # a picture must be in view first
+            try:
+                for f, answer in zip(wanted, votes, strict=True):
+                    self.agent.host.status(f"Question {number[id(f)]} of {len(found)}…")
+                    with self.control.thinking():
+                        vote = answer.result() if answer else self.ask(f)
+                    choice = self.decided(f, vote)
+                    self.agent.host.status(f"Question {number[id(f)]} of {len(found)} · {chr(65 + choice)} · {f.question.options[choice].name[:55]}")
+                    self.choose(f, choice)
+                    self.note(f, choice, vote)
+            finally:
+                for answer in votes:
+                    if answer:
+                        answer.cancel()
+        return self.told()
+
+    def told(self) -> str:
+        n, seconds = len(self.answered), round(time.monotonic() - self.began)
+        if not n:
+            return "there was nothing left to answer"
+        words = f"answered {n} question{'s' * (n > 1)} in {seconds} s: {', '.join(self.answered)}"
+        if self.unsure:
+            words += f". I am not sure about {', '.join(self.unsure)}"
+        return words + ". I did not press Submit"
