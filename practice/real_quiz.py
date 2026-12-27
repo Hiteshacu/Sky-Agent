@@ -96,7 +96,7 @@ for name, q, said, many in RUNS:
             finally: n, s = spent.get(what, (0, 0.0)); spent[what] = n + 1, s + time.monotonic() - t
         setattr(place, what, new)
         return lambda: setattr(place, what, old)
-    back = [timed(*x) for x in ((screen, "whole"), (screen, "observe"), (screen, "grab"), (inputs, "click"), (inputs, "scroll"), (inputs, "move_to"), (quiz._Run, "look"), (quiz._Run, "ask"), (quiz._Run, "bring"), (quiz._Run, "rest"), (quiz._Run, "still"), (quiz._Run, "shot"), (quiz._Run, "painted"), (quiz._Run, "hit"), (quiz._Run, "choose"), (quiz._Run, "following"), (quiz._Run, "picture_of"), (quiz, "questions"))]
+    back = [timed(*x) for x in ((screen, "whole"), (screen, "observe"), (screen, "grab"), (inputs, "click"), (inputs, "scroll"), (inputs, "move_to"), (quiz._Run, "look"), (quiz._Run, "ask"), (quiz._Run, "bring"), (quiz, "_rest"), (quiz._Run, "still"), (quiz._Run, "shot"), (quiz._Run, "painted"), (quiz._Run, "hit"), (quiz._Run, "choose"), (quiz._Run, "following"), (quiz._Run, "picture_of"), (quiz, "questions"))]
     try:
         said_back = agent.run(said, Control()).summary
     except Exception as error:

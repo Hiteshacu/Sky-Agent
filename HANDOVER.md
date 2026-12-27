@@ -181,6 +181,8 @@ The owner asked to use Sky like a normal user, to find everything that fails (li
 | `skyagent/daily.py` | carries these out; a screenshot is taken at once, and only said to be there when the file is |
 | `skyagent/together.py` | several things at once. **desk**: files, tables, papers, making things need no screen and run beside. **errand**: a short command that opens something of its own; the long task waits at its next safe place (never in the middle of a word), gets its window back and goes on. Everything else waits in line as before |
 | `skyagent/touch.py` | one click: what lies over the place, Sky's own window out of the way, and whether anything changed. `practice/real_click.py` tries it in real Edge |
+| `skyagent/quiz.py` | practice questions one after the other: the whole page in one look, answers, Next. `practice/quiz_run.py` tries it on Linux, `practice/real_quiz.py` in real Edge |
+| `skyagent/wire.py` | the line to the AI's service that stays open between questions |
 | `skyagent/inputs.py` | `Control.hold / release / thinking / whole`: where a long task may be held |
 | `skyagent/echo.py` | the PC's own music and voices are not the user. It learns how loud the loudspeaker arrives at the microphone. If a voice may be the user, the other programs get quiet for a moment: a singer gets quieter with them, a person does not. After a sentence they stay low for 3 seconds. `data/quiet.json` puts the loudness back after a crash |
 | `practice/phrases/everyday.txt`, `everyday2.txt` | 123 and 85 sentences; `everyday.py` shows what Sky would do |
@@ -823,9 +825,38 @@ The owner: "I am saying click and enter, it was not working at all." It was true
 
 **Measured on Linux with made-up voices** (`practice/phrases/spoken5.txt`, `listen.py --each 2`, old version with the same sentences): both recognisers near 29 -> 38 and noisy room 22 -> 31 of 42; only the small one (`--memory 4`) near 25 -> 38, room 15 -> 24. The other sets did not change (spoken3 56 and 46 of 56, spoken4 32 and 27 of 32). Last word to start (`quick.py --each 1`): these words, middle 0.79 -> 0.59 s, 9 of 10 under 1.30 -> 0.80 s; the sentences of the film 0.76 -> 0.60 s, 1.44 -> 0.91 s; none cut. The film's real voice: 4 (small model) and 3 (larger) sentences go to the AI, one of them only "Oh"; it was 13 before today.
 
-**On real Windows** (`practice/real_click.py`, workflow "Tests", run 52087823663): still running when this was written; read its result before trusting the clicks.
+**On real Windows** (`practice/real_click.py`, real Edge, a page with 1,500 links, run 52092538042): 20 of 20 orders arrived. "click count" 1.24 s, "click" where the mouse is 0.65 s, "click enter" and "press the enter button" 1.3 s, right click 0.6 s, scroll 0.3 to 0.9 s, typing into the search box 2.55 s; a click that does nothing takes 1.6 s, because Sky waits for a change before it says "I see no change on the screen".
 
 **Still weak:** a lone "up" is heard badly (say "scroll up"); "press tab" is often heard as "press down"; "click" in a noisy room as "great".
+
+### New on 27 December, last: quizzes as quick as in the film of Skydive
+
+The owner sent three films: twice Sky, once Skydive, the last two with the same practice quiz (25 questions, one on a page, choices below the edge of the screen). **Skydive: 10 answers in about 27 s, 1.5 to 3 s each, 11 s for one with a picture. Sky: 0 answers in 95 s.** The films were made with the version from before the fixes of that afternoon; but the quiz failed on the newest version as well (0 of 12 on a page built like it).
+
+**Why:** the code for quizzes only worked when the question and all its choices were in view, with a letter before each. Else the general loop took over: 16 to 20 s for a step, scrolling blindly past the choices, opening a menu under the mouse.
+
+**Now** (`skyagent/quiz.py`, new):
+
+| Part | How |
+|---|---|
+| Seeing | `screen.whole`: the whole page in one look, also what is scrolled away, in the order in which it is written (`Observation.flow`). `quiz.questions`: every question with its choices; with letters, glued letters, no letters, radio buttons, two columns, several on one page. What only lies over it (a bar that stays at the top) is left out (`_before`) |
+| Asking | `choices.vote`: only the question and the choices, a short answer `{work, answer, sure}`. Only if the AI is not sure, or a program has to be followed, it is asked again with time to think. A picture in the question is brought into view, read, and sent if the AI can see and the user allows pictures |
+| Moving | `_Run.bring` scrolls by the exact distance, once, while the AI thinks, so that the choices and "Next" are in view together; `_rest` waits until the page stands still; the place is read once more when the mouse is there (`hit`) |
+| Checking | an answer counts when the page shows it as chosen; "Next" when the next number is there |
+| Beginning early | `Quiz.begin_ahead`: when the words so far say it, the first question is read and asked while the user still speaks |
+| Words | "from one to ten", "questions 3 to 7", "till question ten", "do 5 questions", "answer all of them", and a lead-in such as "see, I will be giving you a task" (`question_intent.py`) |
+
+Never pressed: Submit, Finish, hints, "Log in". "Submit answer" after each question is asked about once. A real exam is still refused.
+
+**Measured on real Windows** (`practice/real_quiz.py`, job "A quiz in a real browser …", real Edge, real mouse, fixed answers that take 1 s each): 70 of 70 answers right in six forms of the page, 1.5 to 2.6 s a question. The first try there had only 35: Edge was still gliding when Sky clicked. **With the real Qwen (qwen3.5:9b) on GitHub's computer without a graphics card** (`installer.yml`, `[quiz]`): 11 of 12, twice, 12 s a question; it miscounted the leaves in a picture and did not say that it was unsure. **Not measured:** Nemotron or another service with a real key (none here), and the real site of the film.
+
+**The same day, for all tasks:**
+- `wire.py`: the line to the AI's service stays open. Before, every question made a new secure connection. Against NVIDIA's real server, without a key: 0.17 -> 0.056 s; from far away each trip counts more. It is made ready while the user speaks; nothing is sent.
+- `tasker.further`: an AI online is told what stands further down (and up) on the page, with numbers. It clicks or types there at once, and the program scrolls. On a page of nearly 20 parts (`check_pages.py long --via claude`): 2 questions instead of one for every screen. Pages that take over 0.8 s to read as a whole are left out. The laptop's model gets the old, short text.
+- `Together._by_hand`: "scroll down", "click the first link" during a long task are done between two of its steps. In the film they waited until the task was over.
+- "up fully", "full down", "pull it up", "first one", "the last one", "open a new tab in Chrome", "go to the videos section" need no AI any more.
+
+**Still weak:** a question whose picture is needed takes 2 to 3 s more; several answers to one question ("choose all that apply"), matching and dragging still go the slow way; a site that draws its choices as a picture too.
 
 ### Safety of the loop
 
@@ -993,6 +1024,10 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The quiz of the film, on the same laptop, with the online AI, first of all:** update, open the practice quiz, say "read this question, click the correct answer and then next, like that answer from one to ten". Write down the seconds that Sky tells at the end ("answered 10 questions in … s"). Over 4 s a question: the AI is slow, try the quicker model of the same service. If it stops, the sentence it says tells where.
+
+**Quizzes, open:** "choose all that apply" and matching in `quiz.py`; the next question can only be asked ahead if the page shows it.
 
 **"Click" and "enter" with the real voice, on the laptop:** put the mouse on a link and say "click"; type something into a search box and say "enter", "press enter", "click enter"; say "click okay" at a dialog. If a click does nothing, Sky says "I see no change on the screen": write down where. If it says so although something did change, `touch.differs` or `SEEN_SOON` is too strict.
 

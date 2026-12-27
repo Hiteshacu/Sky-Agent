@@ -143,6 +143,28 @@ The same by the free Qwen3.5 9B on a PC without a graphics card (`ab750d2`): 31 
 
 Thinking longer did not help; the program's own look did. The three new rules were written after seeing which endings slipped through, so these 32 are no independent proof for them: new false endings belong into `practice/checks.json`.
 
+## Who is quick, and why: Skydive, Freefall, NOCA, Sky
+
+Looked at on 27 December, after films of Sky and Skydive with the same practice quiz.
+
+**Read:** the code of [Freefall](https://github.com/walidboulanouar/freefall) (MIT, commit f5e19ab: `brain/loop.py`, `brain/prompt.py`, `brain/settle.py`, `BENCHMARKS.md`) and of [NOCA](https://github.com/NVIDIA/NOCA) (Apache 2.0, commit 0807956). Ideas only, no code. **Not read:** Skydive itself; it is closed, there is no paper, and the pages of OpenAI cannot be opened from here. What is said about it comes from summaries of [OpenAI's page](https://openai.com/index/meet-skydive/), [VentureBeat](https://venturebeat.com/orchestration/openai-unveils-skydive-a-persistent-audio-visual-agent-that-controls-your-entire-computer-by-voice-in-near-realtime), [an attempt to explain it](https://dev.to/its-tahir/openai-hasnt-published-a-paper-on-skydive-so-i-pieced-together-how-it-works-from-the-livestream-19j2), and from the film.
+
+| | Skydive | Freefall | NOCA | Sky |
+|---|---|---|---|---|
+| Sees | the screen as a running film | a picture when something changed | pictures of a virtual machine | the names and places Windows gives; a picture where there are none |
+| Hears and thinks | one model for voice and screen | speech to text, then any model | text only | speech to text on the PC, then rules, then a model |
+| First step after the last word | while the user still speaks | 0.9 s for "scroll", about 2.1 s for a search (its own simulation, 1.2 s of it a pretended model) | not made for that | 0.3 to 1.3 s for a plain order on real Windows, plus the hearing (middle 0.6 s) |
+| Several steps for one question to the AI | not known | up to 6 lines, each one done as soon as it is written | one after the other; with Nemotron one for each question | the step and up to 4 more, each checked on the screen first |
+| Waits after a step | not known | asks "still changing?" on every new picture | "repaint watch", Linux only | until the page stands still, no fixed pause |
+| Plain orders without a model | not known | find, back, reload, new tab, undo, scroll | none | many ways to say things (clicks, keys, scrolling, tabs, windows, video, quiz) |
+| Line to the service | always open | opened when the session starts (first step of a search 2.45 -> 0.92 s in its simulation, through one of its services) | n/a | kept open and made while the user speaks, since today |
+| Its own tests with real models | 2 minutes for a task instead of 11 (OpenAI's word) | 26 of 30 small tasks with its two best models, 3.4 and 3.8 s in the middle | OSWorld 88.1 %, minutes for a task | see HANDOVER; no fair common test exists |
+| Runs on | Mac, paid | Mac; Windows as a preview | a virtual machine | Windows |
+
+**What Sky took over, in its own way:** the open line (`wire.py`), beginning while the user speaks (`Quiz.begin_ahead`), "I see the quiz" before the sentence is over, orders by hand while a long task runs (`Together._by_hand`), no fixed pauses in a quiz.
+**What Sky does otherwise, and why:** Freefall and NOCA send a picture, wait, get one screen's worth of steps, and scroll to see more. Windows tells Sky the whole page, with what is scrolled away, in 0.02 to 0.07 s on the practice quiz. So a quiz costs one question of about 470 characters for each answer instead of about 4,750, and an AI online can click something far down the page without a turn for scrolling (`tasker.further`).
+**What stays better in Skydive:** a model that hears and sees by itself knows what "this one here" is while it is said, and it needs no names from the program: games, drawings and odd programs. Sky needs a second AI for that, which takes seconds.
+
 ## How Skydive did in the same kind of work
 
 People show [a wolf in Blender in 3 min 22 s](https://www.mindstudio.ai/blog/skydive-creative-use-cases). Others report [mixed results, and half of a week's Pro limit used in 90 minutes](https://x.com/Stefan_3D_AI/status/2132965291277873291), or [silly errors and a second round for a cabin](https://damex.digital/blog/openai-skydive-review/). Two leading models [failed at 3D prints in opposite ways](https://www.xda-developers.com/asked-claude-gpt-design-3d-prints-failed-opposite-ways/). The reel with the phone cover itself was not found, so nothing is claimed about it.
