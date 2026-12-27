@@ -186,6 +186,12 @@ def _empty_place(q: Question, above: list[Element], first: int) -> Rect | None:
 # ------------------------------------------------------------------- acting
 
 
+def _span(q: Question, onward: bool) -> Rect:
+    """From the first choice to the last, with "Next" if that is pressed afterwards."""
+    parts = [e.rect for e in (*q.options, *((q.onward, q.taker) if onward else ())) if e is not None]
+    return Rect(min(r.left for r in parts), min(r.top for r in parts), max(r.right for r in parts), max(r.bottom for r in parts))
+
+
 class _Moved(Exception):
     """What was to be clicked is not where it was a moment ago."""
 
@@ -352,8 +358,10 @@ class _Run:
                 return now
             if before is not None and y == before:
                 return now if seen.top < y < seen.bottom else None  # the end of the page: more is not possible
-            before = y
-            notches = round((y - seen.center[1]) / self.notch) or (1 if y > seen.center[1] else -1)
+            before, aim, all_of_it = y, y, _span(f.question, bool(self.args.get("advance")))
+            if not whole and all_of_it.height < bottom - top and all_of_it.top <= r.top and r.bottom <= all_of_it.bottom:
+                aim = all_of_it.center[1]  # then the next click needs no scrolling
+            notches = round((aim - (top + bottom) / 2) / self.notch) or (1 if y > seen.center[1] else -1)
             self.agent.host.point(*seen.center)
             looked = touch._picture(seen)
             inputs.scroll(*seen.center, notches, self.control)
@@ -396,7 +404,7 @@ class _Run:
                 return None
             place = target.rect
             self.agent.host.point(*place.center)
-            before = self.shot(now[0], target)
+            before = self.shot(target)
 
             def there_still(place: Rect = place) -> None:
                 again = self.there(key)
@@ -451,7 +459,7 @@ class _Run:
                 if option.selected or option.selected is None and (after.question.onward and not asked.onward or after.question.single and not asked.single
                                                                     or after.question.finish and not asked.finish):
                     return after, False
-                if option.selected is None and time.monotonic() > ends - 2.4 and self.painted(o, before, option):
+                if option.selected is None and time.monotonic() > ends - 2.4 and self.painted(before, option):
                     return after, False
                 if once_more and time.monotonic() > ends - 2.2 and not option.rect.contains(*target.center):  # the page was still gliding, and the click went beside it
                     once_more = False
@@ -472,20 +480,18 @@ class _Run:
         A box without a letter that does something else on many pages is not clicked."""
         return target.kind == "radio" or target.kind == "text" or f.question.lettered or not choices._UNSAFE.match(target.name) and safety.for_click(target).level == safety.Level.NONE
 
-    def shot(self, o: Observation, e: Element) -> Image.Image | None:
-        with contextlib.suppress(OSError, ValueError, RuntimeError):
-            o = self.agent._observe()
-            r = e.rect
-            return eyes._patch(o.screenshot(), o.window_rect, Rect(r.left - 24, r.top - 6, r.right + 6, r.bottom + 6)).convert("RGB")
-        return None
+    def shot(self, e: Element) -> Image.Image | None:
+        r = e.rect
+        shown = touch._picture(Rect(r.left - 24, r.top - 6, r.right + 6, r.bottom + 6))
+        return shown.convert("RGB") if shown else None
 
-    def painted(self, o: Observation, before: Image.Image | None, e: Element) -> bool:
+    def painted(self, before: Image.Image | None, e: Element) -> bool:
         """No word tells that it is chosen, but it looks different now, also after the pointer has left it."""
         if before is None:
             return False
         inputs.move_to(e.rect.left - 40, e.rect.top - 30, self.control)
         self.control.sleep(0.25)
-        after = self.shot(o, e)
+        after = self.shot(e)
         if after is None or after.size != before.size:
             return False
         changed = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > 14 else 0).histogram()[255]
@@ -534,8 +540,7 @@ class _Run:
             chosen = next((e for e in q.options if e.selected), None)
             if mine and chosen is None:
                 self.agent.host.status(f"Question {position}…")
-                with self.control.thinking():
-                    vote = (None if self.answered else self.agent._asked_ahead(q.key, self.control)) or self.ask(f)
+                vote = self.ask_and_go_there(f, first=not self.answered)
                 choice = self.decided(f, vote)
                 self.agent.host.status(f"Question {position} · {chr(65 + choice)} · {q.options[choice].name[:55]}")
                 f, gone_on = self.choose(f, choice)
@@ -564,6 +569,22 @@ class _Run:
             f = self.following(f)
             if at_end:
                 return self.told() + ". The next question is open"
+
+    def ask_and_go_there(self, f: Found, first: bool) -> Vote:
+        """While the AI works on it, the choices and "Next" are brought into view: afterwards two clicks are left."""
+        if f.picture is not None:  # it has to be in view itself, to be looked at
+            with self.control.thinking():
+                return self.ask(f)
+        key, onward = f.question.key, bool(self.args.get("advance"))
+
+        def asked() -> Vote:
+            return (self.agent._asked_ahead(key, self.control) if first else None) or self.ask(f)
+
+        with ThreadPoolExecutor(1, "sky-quiz") as pool:
+            answer = pool.submit(asked)
+            self.bring(key, lambda x: _span(x.question, onward), whole=True)
+            with self.control.thinking():
+                return answer.result()
 
     def take_it(self, f: Found) -> Found:
         """ "Submit answer", "Check": takes the answer to this one question. One Allow for the whole quiz, and it says so."""
