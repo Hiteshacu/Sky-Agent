@@ -165,8 +165,9 @@ class Quickly(unittest.TestCase):
             self.assertFalse(agent.whole_name(more_may_come), more_may_come)
 
     def test_some_quiet_behind_the_last_word(self) -> None:
-        quiet, voice = array("h", [20, -20] * 2400), array("h", [4000, -4000] * 4000)
-        for samples, longer in ((voice + quiet, 9600), (quiet + voice, 0)):  # a sound that was cut off is not repeated
+        quiet, voice = array("h", [20, -20] * 2400), array("h", [4000, -4000] * 10_000)
+        word = voice[:8000]
+        for samples, longer in ((voice + quiet, 9600), (quiet + voice, 0), (word + quiet, 19_200)):  # a sound that was cut off is not repeated; one word gets quiet on both sides
             recogniser = mock.Mock()
             recogniser.create_stream.return_value.result.text = "Go back"
             self.assertEqual(ears.Ears._read(recogniser, samples), "Go back")

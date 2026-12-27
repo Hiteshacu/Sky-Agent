@@ -127,8 +127,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(instant.certain("Scroll down.", known), "now")
         self.assertEqual(instant.certain("Please minimize Claude.", known), "now")
         self.assertEqual(instant.certain("open Chrome", known), "soon")
+        self.assertEqual(instant.certain("press enter", known), "soon")  # what would be sent by it is still asked or counted down
         for text in ("Please minimize chlorine", "open volume", "close Chrome", "type hello", "search for cats", "send it", "click OK",
-                     "delete", "paste", "I went back home", "do a research on cars", "press enter", "save", ""):  # fmt: skip
+                     "delete", "paste", "I went back home", "do a research on cars", "save", ""):  # fmt: skip
             self.assertEqual(instant.certain(text, known), "", text)
 
 

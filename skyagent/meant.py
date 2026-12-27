@@ -80,6 +80,7 @@ _THIS_ONE = re.compile(r"\bin (?:the colou?r )?(?!the\b|my\b|a\b|an\b|this\b|tha
 _COUNTED = re.compile(r"\bthe (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b", re.IGNORECASE)
 _COUNTS = re.compile(r"\b(?:opening|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|next|one after|\d+(?:st|nd|rd|th)|the \d+|(?:number|no\.?|video|result|item|post|product|the(?! one\b)) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))\b", re.IGNORECASE)  # "three lamps" is not "the third"
 
+_POINTED = re.compile(r"(?:(?:double |right |left |single )?click|tap|press)(?: on| at)? (?:it|this|that)(?: (?:one|link|button|picture|image|photo|box|icon|thing|place))?(?: once| twice| again)?", re.IGNORECASE)
 _CHATTY = re.compile(r"[,;:!?—–…]|\.\s| - |\b(?:i|i['’]?m|i['’]?d|i['’]?ve|i['’]?ll|we|you|me|my|can|could|would|just|okay|ok|please|so|but|because|this|that|these|those|it)\b", re.IGNORECASE)
 NEVER_A_PAGE = ("later", "design", "start", "unclear", "sketch", "teach", "mark")  # work whose sentences are never about a page
 
@@ -289,6 +290,8 @@ class Meant(onsite.OnSite):
         if (told := instant.directed(text)) is not None and not (told.action == "play" and meant_well(text)):
             return True
         commands = instant.parse(text)
+        if len(commands or ()) == 1 and commands and commands[0].action in ("click_here", "do_shown") and _POINTED.fullmatch(instant._clean(text)):
+            return True  # "click it": what was shown a moment ago, or what the mouse points at
         if not commands or re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE):
             return False
         bare = instant._clean(text)

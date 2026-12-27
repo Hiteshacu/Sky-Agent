@@ -37,6 +37,9 @@ jobs:
       - name: Text in the real Notepad and a real browser, without an AI
         if: always()
         run: python -u practice/real_text.py pictures
+      - name: Clicking and Enter in a real browser, without an AI
+        if: always()
+        run: python -u practice/real_click.py pictures
       - name: A normal day on real windows, with music that keeps playing
         if: always()
         run: python -u practice/real_day.py pictures

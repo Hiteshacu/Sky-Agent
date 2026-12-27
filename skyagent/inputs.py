@@ -271,7 +271,9 @@ def to_absolute(x: int, y: int) -> tuple[int, int]:
 def move_to(x: int, y: int, control: Control, smooth: bool = True) -> None:
     with winapi.physical_pixels():
         sx, sy = winapi.cursor_pos()
-        steps = MOVE_STEPS if smooth else 1
+        near = max(abs(x - sx), abs(y - sy))
+        steps = 1 if not smooth or near < 3 else MOVE_STEPS
+        smooth = steps > 1
         for step in range(1, steps + 1):
             control.checkpoint()
             t = step / steps
@@ -289,10 +291,15 @@ _BUTTONS = {
 }
 
 
-def click(x: int, y: int, control: Control, button: str = "left", count: int = 1) -> None:
+def click(x: int, y: int, control: Control, button: str = "left", count: int = 1, ready: Callable[[], None] | None = None) -> None:
+    """``ready`` is called when the pointer is there, just before the button goes down."""
+    from . import touch
+
     down, up = _BUTTONS[button]
-    with control.whole():
+    with control.whole(), touch.way_free(x, y):
         move_to(x, y, control)
+        if ready:
+            ready()
         for index in range(count):
             control.checkpoint()
             _send(_mouse(down))

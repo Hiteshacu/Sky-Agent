@@ -168,6 +168,7 @@ class _Base:
     is_for_page: Any
     _observe: Any
     _do_click: Any
+    _touch: Any
     _do_type_text: Any
     _do_open_app: Any
     _do_open_folder: Any
@@ -586,7 +587,7 @@ class Aware(Writing, _Base):
             self.host.point(*element.center)
             self._clicked = (element.rect, context.observation.window.hwnd, time.monotonic())
             x, y = element.center
-            inputs.click(x, y, control, count=2 if button == "double" else 1, button="right" if button == "right" else "left")
+            self._touch(x, y, control, button or "left", element, context.observation.window.hwnd)
             outcome = f"{button + ' ' if button else ''}clicked “{skills.short_name(element, context.observation)}”"
         self._recorded = None
         return outcome

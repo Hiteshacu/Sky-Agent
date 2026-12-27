@@ -77,7 +77,7 @@ class InstantTests(unittest.TestCase):
     def test_spoken_sentences(self) -> None:
         self.check("Open Chrome. Search for WhatsApp.", [
             ("open_app", {"name": "Chrome"}), ("web_search", {"query": "WhatsApp", "browser": None})])
-        self.check("type hello and press enter", [("type", {"text": "hello"}), ("press", {"keys": "enter", "times": 1})])
+        self.check("type hello and press enter", [("type", {"text": "hello"}), ("press", {"keys": "enter"})])
         self.check("can you open notepad for me please", [("open_app", {"name": "notepad"})])
         self.check("Open YouTube and search lofi music", [
             ("open_url", {"url": "https://www.youtube.com/results?search_query=lofi+music", "browser": None})])
@@ -212,6 +212,7 @@ class AgentLoopTests(unittest.TestCase):
         )
         patches = [
             mock.patch.object(agent_module.screen, "observe", return_value=self.screen),
+            mock.patch.object(agent_module.screen, "glance", return_value=self.screen),
             mock.patch.object(agent_module.screen, "annotated_jpeg", return_value="data:image/jpeg;base64,"),
             mock.patch.object(agent_module.winapi, "foreground_window", return_value=1234),
             mock.patch.object(agent_module.winapi, "root_window", side_effect=lambda h: h),

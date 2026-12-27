@@ -84,6 +84,40 @@ _CLICK_HERE = {
     "double click": "double", "double click here": "double", "double-click": "double",
     "right click": "right", "right click here": "right", "right-click": "right",
 }  # fmt: skip
+_KEY_SAID = {  # keys as people call them
+    "enter": "enter", "return": "enter", "inter": "enter", "escape": "escape", "esc": "escape", "tab": "tab", "space": "space", "space bar": "space", "spacebar": "space", "backspace": "backspace", "back space": "backspace",
+    "delete": "delete", "down arrow": "down", "arrow down": "down", "up arrow": "up", "arrow up": "up", "left arrow": "left", "arrow left": "left", "right arrow": "right", "arrow right": "right", "home": "home", "end": "end",
+}  # fmt: skip
+_ONLY_WITH_KEY = {"return", "inter", "delete", "home", "end", "tab"}  # alone, or with "click", these may be something else
+_KEY_WISH = re.compile(rf"(?:(?P<verb>press|hit|click|tap|push|use|give|do|strike)(?: on)?(?: (?:the|an|a))? )?(?P<key>{'|'.join(sorted(_KEY_SAID, key=len, reverse=True))})(?P<word> (?:key|button))?(?: (?:once|here|it))?", re.IGNORECASE)
+_OKAY = re.compile(r"\W*(?:(?:please|now|and|then|so|just)\W+)*(?:click|press|tap|hit|choose|select)(?: on)?(?: the)? (?:ok|okay|o k)(?: button)?\W*", re.IGNORECASE)
+_NEXT_BUTTON = re.compile(r"(?:click|press|tap|hit)(?: on)?(?: the)? (?P<name>next|previous|back|continue|submit)(?P<kind> button| option)?|(?P<alone>next|previous|submit)(?: (?:it|this|that|the form))?", re.IGNORECASE)
+_COMBINATION = re.compile(r"(?:control|ctrl) (?:shift )?[a-z]", re.IGNORECASE)
+_THEN_ENTER = re.compile(r"(?P<what>(?:please )?type\b.*?\S),? (?:and|then|and then) (?:enter|hit it|press it)[.!]*", re.IGNORECASE | re.DOTALL)
+_AT_THE_POINTER = re.compile(r"(?P<how>double |right |left |single )?click(?: (?:on|at))?(?: (?:it|this|that|here|there|the (?:link|button|picture|image|photo|box|icon|page|screen)|this (?:one|link|button|picture|image|photo|box|icon|thing|place)|where (?:the|my) (?:mouse|pointer|cursor|arrow) is|with the mouse|the mouse))?(?: (?P<n>once|once more|again|twice|one time|two times))?", re.IGNORECASE)
+
+
+def key_wish(text: str) -> Command | None:
+    """"Click enter", "press the enter button", "arrow down": a key, whatever verb it was said with."""
+    m = _KEY_WISH.fullmatch(text)
+    if not m or not (m["verb"] or m["word"]) and m["key"].lower() in _ONLY_WITH_KEY - {"tab"}:
+        return None
+    key, verb = m["key"].lower(), (m["verb"] or "").lower()
+    if key in ("home", "end", "delete", "return") and not m["word"]:
+        if verb not in ("press", "hit") or key == "home":
+            return None  # "click home" is a link
+    if key == "tab" and verb not in ("", "press", "hit"):
+        return None
+    named = verb in ("click", "tap") or (m["word"] or "").strip().lower() == "button"
+    return Command("press", {"keys": _KEY_SAID[key], **({"named": key} if named else {})})  # ``named``: a button with that name comes first
+
+
+def whole_order(text: str) -> bool:
+    """"Click okay", "next", "press the enter button": nothing in it is left to guess."""
+    t = _clean(text)
+    return bool(_OKAY.fullmatch(text) or key_wish(t) or (m := _NEXT_BUTTON.fullmatch(t)) and m["alone"])
+
+
 _AGAIN = {
     "again": "same", "once more": "same", "one more time": "same", "do it again": "same",
     "do that again": "same", "more": "same", "keep going": "same", "a bit more": "little",
@@ -641,7 +675,7 @@ def _general(t: str) -> Command | None:
         return Command("redraft", {"text": (m["text"] or m["text2"]).strip(" \"“”")})
     if m := re.fullmatch(r"replace that with (.+)", t, re.IGNORECASE | re.DOTALL):
         return Command("retype", {"text": m[1]})
-    if (m := _OTHER_CLICK.fullmatch(t)) and t.lower() not in _CLICK_HERE:
+    if (m := _OTHER_CLICK.fullmatch(t)) and t.lower() not in _CLICK_HERE and not _AT_THE_POINTER.fullmatch(t):
         return Command("click_name", {"name": m["name"], "button": m["button"].lower()})
     for pattern in _FILL:
         if (m := pattern.fullmatch(t)) and not _CHAINED.search(m["text"].lower()) and not re.search(r"\b(?:form|details|this|everything|application)\b|^(?:the|that|my|a)$", m["field"], re.IGNORECASE):
@@ -701,8 +735,16 @@ def _one(text: str) -> Command | None:
         return target
     if not _HANDS.match(text) and not text.startswith(("click \"", "type \"")) and (found := _letter(text)):
         return found
+    if _OKAY.fullmatch(text):  # here "okay" is no politeness, but the button
+        return Command("click_name", {"name": "OK", "kind": ""})
     t = text.strip(" .!?") if text.lower().strip(" .!?") in _KEY_NAMES else _clean(text)  # "search now": here "now" belongs to it
     low = t.lower()
+    if low not in _KEY_NAMES and (key := key_wish(t)):
+        return key
+    if m := _NEXT_BUTTON.fullmatch(t):
+        return Command("click_name", {"name": (m["name"] or m["alone"]).lower(), "kind": (m["kind"] or "").strip().replace("option", "")})
+    if _COMBINATION.fullmatch(t):
+        return Command("press", {"keys": "+".join(low.replace("control", "ctrl").split())})
     if low not in _KEY_NAMES and low not in _BROWSER_KEYS and (found := _general(t)):
         return found
     if not re.match(r"type\b", low) and (found := _windows(t) or _browser(t) or _profile(t) or _scroll(low) or _research(t)):
@@ -714,6 +756,9 @@ def _one(text: str) -> Command | None:
         return Command("press", {"keys": _BROWSER_KEYS[low]}, "browser")
     if low in _CLICK_HERE:
         return Command("click_here", {"button": _CLICK_HERE[low]})
+    if m := _AT_THE_POINTER.fullmatch(t):
+        how = (m["how"] or "").strip().lower()
+        return Command("click_here", {"button": "right" if how == "right" else "double" if how == "double" or (m["n"] or "") in ("twice", "two times") else "left"})
     if low in _AGAIN:
         return Command("again", {"how": _AGAIN[low]})
 
@@ -799,6 +844,8 @@ def parse(text: str) -> list[Command] | None:
         return [target]
     if media.elsewhere(text):
         return None  # "open Netflix and play a comedy movie" is not opening Netflix and playing something on YouTube
+    if (m := _THEN_ENTER.fullmatch(text.strip())) and (typed := parse(m["what"])):  # "type hello and enter": nobody dictates that word at the end
+        return [*typed, Command("press", {"keys": "enter"})]
     text = names.unspell(text)
     if _UH.search(text) and not re.match(r"type\b", _clean(text), re.IGNORECASE):
         text = " ".join(_UH.sub(" ", text).split())
@@ -926,6 +973,10 @@ def certain(text: str, known: Callable[[Command], bool]) -> str:
         if c.action == "press" and c.args.get("keys") in _AT_ONCE or c.action in ("tell", "volume", "look_at", "media", "mute", "brightness", "screenshot"):
             continue
         if c.action == "scroll" and c.args.get("where", "") in ("", "left", "right", "middle"):
+            continue
+        if c.action == "click_here" or c.action == "press" and c.args.get("keys") in ("enter", "escape", "tab") or c.action == "close_app" and c.args.get("name") == "browser":
+            if c.action != "click_here" or len(_clean(text).split()) < 2:
+                sure = "soon"  # "click ... on Search", "enter ... the name"
             continue
         if c.action == "window" and (not c.args["name"] or known(c)):
             continue

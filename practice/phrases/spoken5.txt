@@ -1,0 +1,22 @@
+# "Click", "enter" and other very short orders, alone and with small words. A real user said that these did not work at all.
+video|(press )?enter|enter
+video|(press )?enter|press enter
+video|((click|press) )?(on )?enter|click enter
+video|((click|press) )?(on )?(the )?enter( button)?|press the enter button
+video|(now )?(press )?enter|now enter
+video|click( here)?|click
+video|click( here)?|click here
+video|(click|press)( on)? .?"?subscribe"?.*|click on subscribe
+video|(click|press)( on)? .?"?skip ad"?.*|click skip ad
+video|(go )?back|back
+video|(go )?(to )?(the )?next( page)?.*|next
+quiz|(click|press)( on)? .?"?next.*|click next
+quiz|(click|press)( on)? .?"?previous"?.*|click on previous
+quiz|(please )?((click|press)( on)? )?.?"?submit.*|click submit
+quiz|(please )?((click|press)( on)? )?.?"?submit.*|submit it
+desk|(press )?escape|press escape
+desk|(click|press)( on)? .?"?ok(ay)?"?|click okay
+desk|(press )?tab|press tab
+video|(scroll )?down|down
+video|(scroll )?up|up
+mail|(click|press)( on)? .?"?compose"?.*|click compose

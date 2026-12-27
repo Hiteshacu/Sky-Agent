@@ -58,6 +58,7 @@ from . import (
     talk,
     taskbrain,
     teacher,
+    touch,
     unfinished,
     winapi,
     wishes,
@@ -267,6 +268,10 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         inputs.set_speed(settings.speed)
         self._spot: tuple[int, int, int, float] | None = None  # window, x, y, time: where scrolling worked last
         self.app_index = apps.AppIndex(logs_dir().parent / "app_index.json")
+        self._watching = False  # a single order is being done: after a click the screen is watched for an answer
+        self._unmoved = False  # the last click changed nothing that can be seen
+        self._typed_at: tuple[screen.Element, int, float] | None = None  # the box I typed in last
+        self._scrolling: tuple[Any, float, list[screen.ScrollArea]] | None = None  # what scrolls on this page
         self._looked_for = 0.0  # seconds spent reading the screen in the present task: in the log, to see what is slow
         self.memory: list[str] = []  # the conversation: what was asked, what happened
         self.mind = Memory(DATA_DIR / "memory.json", lambda: self.settings.remember_talk)  # what the user told, and the conversation
@@ -1086,7 +1091,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             if command.action == "press" and command.args.get("keys") in _GLOBAL_KEYS:
                 command = instant.Command("global_key", command.args)
             if command.action in _LOOKS_FIRST:
-                context = TurnContext(self._observe())
+                blind = self.mode == modes.DRIVE and (command.action == "press" and command.args.get("keys") in _NO_LOOK or command.action == "scroll" and not {"where", "id"} & {k for k, v in command.args.items() if v})
+                context = TurnContext(self._glance() if blind else self._observe())
                 if not self._expected or not winapi.user32.IsWindow(self._expected):
                     self._expected = 0
                 self._expected = self._expected or context.observation.window.hwnd
@@ -1098,6 +1104,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             if command.action == "type" and context:
                 self._ensure_target()
                 self._place_to_type(context, control, str(command.args.get("text") or ""))
+            self._watching, self._unmoved = command.action in _WATCHED or command.action == "press" and command.args.get("keys") == "enter", False
             try:
                 outcome = self._execute(command.action, dict(command.args), context, control)
                 if command.action == "type" and context:
@@ -1113,6 +1120,11 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
                 # the user had the mouse for a moment: once more, on the screen as it is now
                 context = TurnContext(self._observe()) if context else None
                 outcome = self._execute(command.action, dict(command.args), context, control)
+            finally:
+                self._watching = False
+            if self._unmoved:
+                self._unmoved = False
+                outcome += ", but I see no change on the screen"
             if command.action in ("open_app", "open_profile", "open_url", "switch_window") and self.mode == modes.DRIVE:
                 outcome += self._locked(control)
             steps.append(outcome)
@@ -1489,12 +1501,18 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             control.sleep(0.35)
         return RunResult(f"Stopped after {self.settings.max_steps} steps; the task may be unfinished.", False, steps)
 
+    def _front(self) -> int:
+        hwnd = winapi.root_window(winapi.foreground_window())
+        return self.host.target_window() or hwnd if not hwnd or self.host.own_window(hwnd) else hwnd
+
+    def _glance(self) -> screen.Observation:
+        """Only which window is in front and where: reading a long page takes a while, and "scroll down" does not need it."""
+        return screen.glance(self._front())
+
     def _observe(self) -> screen.Observation:
         if self.mode == modes.BACKGROUND and self._expected:
             return background.read_page(self._expected)
-        hwnd = winapi.root_window(winapi.foreground_window())
-        if not hwnd or self.host.own_window(hwnd):
-            hwnd = self.host.target_window() or hwnd
+        hwnd = self._front()
         began = time.monotonic()
         try:
             return screen.observe(hwnd)
@@ -1946,12 +1964,32 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return f"{how} {element.label()}"
         self.host.point(x, y)
         self._clicked = (element.rect if element else winapi.Rect(x - 12, y - 12, x + 12, y + 12), self._window(context), time.monotonic())
-        if button == "double":
-            inputs.click(x, y, control, count=2)
-        else:
-            inputs.click(x, y, control, button=button if button in ("left", "right") else "left")
+        self._touch(x, y, control, button, element, context.observation.window.hwnd if context else 0)
         what = f"({args.get('x')},{args.get('y')})" if element is None else element.label() if product.ONLINE_AI or not element.name else f"“{skills.short_name(element, context.observation if context else None)}”"
         return f"{'double-' if button == 'double' else ''}clicked {what}"
+
+    def _touch(self, x: int, y: int, control: Control, button: str = "left", element: screen.Element | None = None, window: int = 0) -> None:
+        """Is the way free, click, and - for a single order of the user - see whether anything happens."""
+        self._unmoved = False
+        by_name = element is not None and element.id < 10_000 and button not in ("right", "double")
+        if self.mode == modes.DRIVE and (other := touch.covered(x, y, window)):
+            try:
+                if not by_name or element is None:
+                    raise background.NotPossible("")
+                background.click(window, element, control)  # Windows presses it by its name, also under another window
+                return
+            except (background.NotPossible, LookupError, OSError) as no:
+                raise LookupError(f"“{other[:50]}” lies over it. Move that window away, then say it again") from no
+        watch = touch.Watch(window) if self._watching and self.mode == modes.DRIVE and not (element is not None and element.editable) else None
+        inputs.click(x, y, control, button="right" if button == "right" else "left", count=2 if button == "double" else 1, **({"ready": watch.look} if watch else {}))
+        if watch is None or watch.changed(control):
+            return
+        if by_name and element is not None and element.kind in ("link", "tab", "menuitem") and safety.for_click(element).level == Level.NONE:
+            with contextlib.suppress(background.NotPossible, LookupError, OSError):  # pressing these twice does no harm
+                background.click(window, element, control)
+                if watch.changed(control):
+                    return
+        self._unmoved = True
 
     def _window(self, context: TurnContext | None) -> int:
         return context.observation.window.hwnd if context else self._expected
@@ -2027,17 +2065,24 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
 
     def _do_click_here(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         """Click where the user's own pointer is."""
-        x, y = winapi.cursor_pos()
-        under = winapi.root_window(winapi.user32.WindowFromPoint(winapi.wintypes.POINT(x, y)))
-        if self.mode == modes.BACKGROUND or under != self._expected:
-            raise LookupError("the pointer is not over the window in front")
+        if self.mode == modes.BACKGROUND:
+            raise LookupError("in Background mode I do not click at the pointer")
         assert context is not None
+        x, y = winapi.cursor_pos()
+        under = touch.root_at(x, y)
+        if self.host.own_window(under):
+            raise Declined("The mouse is over my own window. Put it where I shall click, or say the name of the thing.", final=True)
+        if under and under != self._expected and not touch.covered(x, y, self._expected):
+            pass  # a menu that is open belongs to the window in front
+        elif under and under != self._expected:  # the mouse shows which window is meant
+            context.observation = screen.observe(under)
+            self._expected = under
         inside = [e for e in context.observation.elements if e.rect.contains(x, y) and e.kind != "document"]
         element = min(inside, key=lambda e: e.rect.width * e.rect.height, default=None)
         if element is not None and (now := self._approved(safety.for_click(element), context.observation.window.hwnd)) is not None:
             x, y = self._still_there(element, now).center
         button = str(args.get("button") or "left")
-        inputs.click(x, y, control, button="right" if button == "right" else "left", count=2 if button == "double" else 1)
+        self._touch(x, y, control, button, element, self._expected)
         self._recorded = None
         return f"{button + ' ' if button != 'left' else ''}clicked {f'“{skills.short_name(element, context.observation)}”' if element and element.name else 'at the pointer'}"
 
@@ -2045,6 +2090,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         """"Do it", after I have pointed at something: click exactly that."""
         assert context is not None
         shown, self._shown = self._shown, None
+        if shown is None and _HERE.fullmatch(self._request.strip(" .!")):
+            return self._do_click_here({"button": "left"}, context, control)  # nothing was pointed at by me, so the user does it with the mouse
         if shown is None or time.monotonic() - shown[2] > 120 or shown[1] != context.observation.window.hwnd:
             raise LookupError("I am not sure what you mean by “it”. Please say its name")
         self.host.clear_drawings()
@@ -2145,6 +2192,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             control.sleep(0.1)
             inputs.press("enter", control)
         where = f" into {field.label()}" if field else ""
+        if box := field or observation.focused:
+            self._typed_at = (box, observation.window.hwnd, time.monotonic())
         return f'typed "{_begins(text)}"{where}' + (" and pressed Enter" if enter else "")
 
     def _do_type(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
@@ -2158,6 +2207,11 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return "selected it" if "shift+" in keys else f"pressed {keys}"
         inputs.parse_keys(keys)
         observation = self._current(context)
+        if args.get("named") and context is not None and (button := next((e for e in observation.elements if not e.editable and e.kind != "document" and _plain_name(e.name) == args["named"]), None)):
+            return self._click_element(button, context, control)  # there really is a button called "Enter"
+        if self._watching and keys == "enter" and context is not None and (box := self._left_box(observation)):
+            self._touch(*box.center, control, "left", box, observation.window.hwnd)  # the words stand there, but the cursor is no longer in the box
+            context.observation = observation = self._observe()
         times = max(1, min(int(args.get("times") or 1), 30))
         risk = safety.for_keys(keys, observation.focused, observation)
         # "close this tab" said by the user is the approval, and Ctrl+Shift+T brings it back.
@@ -2171,7 +2225,12 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return f"pressed {keys}" + (f" x{times}" if times > 1 else "")
         box = observation.focused
         words, to = (words_in(box, observation), self._receiver(observation)) if risk.level and keys.lower() in ("enter", "return", "ctrl+enter") else ("", "")
+        watch = touch.Watch(observation.window.hwnd) if self._watching and keys == "enter" and not words and (box is None or not box.editable or safety.is_search_field(box)) else None  # a new line is hard to see
+        if watch is not None:
+            watch.look()
         inputs.press(keys, control, times)
+        if watch is not None:
+            self._unmoved = not watch.changed(control)
         if keys == "ctrl+t" and observation.window.process in screen.BROWSER_PROCESSES:
             previous = sum(e.kind == "tab" for e in observation.elements)
             def opened(o: screen.Observation) -> bool:
@@ -2185,6 +2244,13 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
             return self._sent_or_not(words, to, observation, control)
         done = _AS_WORDS.get(keys.lower()) if observation.window.process in screen.BROWSER_PROCESSES else None
         return (done or f"pressed {keys}") + (f" x{times}" if times > 1 else "")
+
+    def _left_box(self, observation: screen.Observation) -> screen.Element | None:
+        """The box I typed in a moment ago, if the cursor is nowhere now: "enter" is meant for it."""
+        typed, focus = self._typed_at, observation.focused
+        if typed is None or time.monotonic() - typed[2] > 120 or typed[1] != observation.window.hwnd or focus is not None and focus.kind != "document":
+            return None
+        return next((e for e in observation.elements if e.editable and not e.password and e.kind == typed[0].kind and e.name == typed[0].name and (e.value or "").strip() and safety.is_search_field(e)), None)
 
     _do_press = _do_press_keys
 
@@ -2246,7 +2312,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         window = self._window(context)
         if self.mode == modes.BACKGROUND:
             return self._scroll_in_background(args, context, control, direction, horizontal, sign)
-        areas = screen.scroll_areas(window, horizontal)
+        areas = self._scroll_parts(window, horizontal)
         places = self._scroll_places(args, context, areas)
         for x, y, area in places:
             control.checkpoint()
@@ -2275,10 +2341,19 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
                 return self._keep_scrolling(x, y, area, horizontal, sign, direction, window, control)
             if notches > first:
                 inputs.scroll(x, y, sign * (notches - first), control, horizontal=horizontal)
-            control.sleep(0.25)
+            control.sleep(0.12)
             ended = area is not None and _at_end(area, horizontal, sign)
             return f"scrolled {direction}" + (f", to the {_END_NAMES[direction]}" if ended else "")
         raise LookupError(f"nothing in this window can be scrolled {direction} (it may already be at the {_END_NAMES[direction]})")
+
+    def _scroll_parts(self, window: int, horizontal: bool) -> list[screen.ScrollArea]:
+        """The parts that scroll. Looking for them goes through the whole page, so for the next "scroll down" on the same page they are kept."""
+        key = (window, winapi.window_text(window), str(winapi.window_rect(window)), horizontal, threading.get_ident())
+        if self._scrolling and self._scrolling[0] == key and time.monotonic() - self._scrolling[1] < SPOT_SECONDS and all(a.percent(horizontal) is not None for a in self._scrolling[2]):
+            return self._scrolling[2]
+        areas = screen.scroll_areas(window, horizontal)
+        self._scrolling = (key, time.monotonic(), areas) if areas else None
+        return areas
 
     def _scroll_in_background(self, args: dict[str, Any], context: TurnContext, control: Control, direction: str,
                               horizontal: bool, sign: int) -> str:
@@ -2313,8 +2388,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Choices, Events, Media, Trav
         return percent if percent is not None else _picture(window)
 
     def _scrolled(self, before: Any, area: screen.ScrollArea | None, horizontal: bool, window: int, control: Control) -> bool:
-        for _ in range(5):
-            control.sleep(0.12)
+        for wait in (0.05, 0.07, 0.12, 0.12, 0.12, 0.12):
+            control.sleep(wait)
             now = self._scroll_state(area, horizontal, window)
             if isinstance(before, float) and isinstance(now, float):
                 if abs(now - before) > 0.001:
@@ -2604,6 +2679,7 @@ def _research_summary(outcome: browse.Outcome) -> str:
     return f"I read {len(outcome.pages)} pages in your browser about {outcome.topic}.{where}\n{short[:900]}"
 
 
+_WATCHED = frozenset({"click_name", "click_here", "click_nth", "click_number", "do_shown", "open_result"})
 _LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number", "find_on_page"})
 _NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
@@ -2652,6 +2728,8 @@ def _reason(error: Exception) -> str:
 _RUN = re.compile(r"(?:please )?run (?:the |my )?", re.IGNORECASE)
 
 
+_HERE = re.compile(r"\W*(?:(?:please|now|okay|ok|and|just|so|then)\W+)*(?:click|tap|press)(?: on)? (?:it|that|that one|that thing)(?: please| now)?\W*", re.IGNORECASE)
+_NO_LOOK = frozenset(["alt+left", "alt+right", "f5", "ctrl+tab", "ctrl+shift+tab", "pageup", "pagedown", "ctrl+plus", "ctrl+minus", "ctrl+0"])  # nothing on the page matters for these
 _FREE_KEYS = frozenset(["volumeup", "volumedown", "pageup", "pagedown", "ctrl+plus", "ctrl+minus", "ctrl+0"])
 _AS_WORDS = {"alt+left": "went back", "alt+right": "went forward", "f5": "loaded the page again"}
 

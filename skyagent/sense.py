@@ -184,7 +184,7 @@ def _phrases(world: World) -> list[str]:
     more: tuple[str, ...] = _BACK if world.browser else ()
     if world.focus in ("chat", "text", "search") or world.typed or any(re.match(r"(?:type|write) a message|message\b", t.name, re.IGNORECASE) for t in world.of("field")):
         more = (*more, *_DRAFTS, *_MESSAGES)
-    return [*instant._KEY_NAMES, *instant._BROWSER_KEYS, *instant._CLICK_HERE, *more]
+    return ["press enter", "press escape", "press tab", "click okay", *instant._KEY_NAMES, *instant._BROWSER_KEYS, *instant._CLICK_HERE, *more]
 
 
 def _variants(clause: str, world: World) -> Iterator[tuple[str, float]]:
@@ -1025,6 +1025,10 @@ def read(heard: Sequence[str], world: World) -> Reading:
         return Reading(text, 1.0)
     if clear := next((t for t in heard if sayings.certain(t)), ""):
         return Reading(clear, 1.0)
+    if exact := next((t for t in heard if instant.whole_order(t)), ""):
+        return Reading(exact, 1.0)
+    if lone := _lone(heard, world):
+        return lone
     if world.focus == "text" and len(heard) > 1:
         # Only remove a stutter when the second recogniser confirms the shorter version.
         for text in heard:
@@ -1053,6 +1057,43 @@ def read(heard: Sequence[str], world: World) -> Reading:
     if apart and readings[best].score >= SURE and not readings[best].choices and any(c.action in ("web_search", "type", "play") for c in instant.parse(readings[best].text) or ()):
         return Reading(readings[best].text, SURE - 0.02)  # any nonsense can be searched for or typed: ask
     return readings[best]
+
+
+# Very short orders. One word gives a recogniser little to go by, so what it writes is often a word that only sounds like it.
+_LONE = {"click": "click", "click it": "click", "click here": "click here", "click enter": "press enter", "press enter": "press enter", "enter": "press enter",
+         "press escape": "press escape", "escape": "press escape", "press tab": "press tab", "press space": "press space", "go back": "go back", "next": "next", "submit": "submit", "click okay": "click okay"}  # fmt: skip
+
+
+def _an_order(text: str, world: World) -> bool:
+    """Is it a command as it stands? "Press Enday" is none unless something here is called that."""
+    commands = instant.parse(text)
+    if not commands or commands[0].action != "click_name" or not re.match(r"\W*press\b", text, re.IGNORECASE):
+        return bool(commands)
+    return any(alike(str(commands[0].args["name"]), _short(t.name)) >= SURE for t in world.of("control", "field", "tab"))
+
+
+def _lone(heard: Sequence[str], world: World) -> Reading | None:
+    """"Click and go", "press and die", "grass escape": no command as it stands, and one very short order sounds just like it."""
+    said = [re.sub(r"[^\w' ]", "", h.lower()).strip() for h in heard]
+    if not said or any(not s or len(s.split()) > 4 or _an_order(h, world) or talk.clearly(h) or offline.only_talk(h) for s, h in zip(said, heard, strict=True)):
+        return None
+
+    def near(words: str) -> float:
+        points = [alike(s, words) for s in said]
+        return 0.6 * max(points) + 0.4 * sum(points) / len(points)
+
+    points: dict[str, float] = {}
+    for words, meaning in _LONE.items():
+        points[meaning] = max(points.get(meaning, 0.0), near(words))
+    best = max(points, key=lambda m: points[m])
+    # What stands on the screen, and all other commands, may be meant just as well.
+    others = [near(m) for m in points if m != best and not (best.startswith("click") and m.startswith("click"))]
+    others += [near(p) for p in _phrases(world) if " " in p and p not in _LONE] + [near(_short(t.name).lower()) for t in world.of("control", "field", "tab", "app", "site") if len(t.name) < 40]
+    single = all(" " not in s for s in said)  # one word that people really say is more often just that word; "gleak" is none
+    needed = 0.8 if not single else 0.85 if any(_a_word(s, world) for s in said) else 0.74
+    if points[best] < needed:
+        return None
+    return Reading(best, 0.95 if points[best] - max(others, default=0.0) >= 0.06 else SURE - 0.05)  # something else sounds like it too: ask
 
 
 def _by_all(heard: Sequence[str], best: Reading, world: World, apart: bool) -> Reading | None:

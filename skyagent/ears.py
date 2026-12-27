@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import math
 import os
 import re
 import shutil
@@ -39,6 +40,8 @@ _FILES = ("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 _SECOND_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
 EXPECTED = 2.0  # how much the names on the screen count: more of it, and they are heard where nobody said them
 MOST_NAMES = 150
+SHORT = 24_000  # samples: one or two words
+_HUSH = [(i * i * 7919 % 10_007) / 5003.5 - 1 for i in range(4800)]  # 0.3 s of even noise, from -1 to 1
 MAX_SECONDS = 20  # longer speech is dictation: for the better recognition only
 
 
@@ -335,6 +338,10 @@ class Ears:
         factor = min(0.7 / loudest, 20 / 32768)  # quiet microphones are common on laptops
         stream = recogniser.create_stream(names) if names else recogniser.create_stream()
         # Sky waits only a moment after the last word. With too little quiet behind it that word is misheard more often.
+        if 0 < len(samples) < SHORT:  # and a single word also with nothing before it
+            room = math.sqrt(sum(s * s for s in samples[-1600:]) / len(samples[-1600:]))  # as loud as the room is after the word
+            hush = array("h", (int(h * max(2.0, min(room, loudest / 20)) * 1.7) for h in _HUSH))
+            samples = hush + samples + hush
         end = samples[-1600:]
         if len(samples) > 8000 and max(map(abs, end)) < loudest / 5:
             samples = samples + end * 6

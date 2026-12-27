@@ -126,8 +126,11 @@ def observe():
     if program: els[:]=[e for e in els if e.kind!="document" and e.rect.top>=TOP]
     o=screen.Observation(winapi.WindowInfo(W,d["title"],"MapleStudio","maplestudio.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
     o.blocks=d.get("blocks",{}); o._screenshot=im; return o
-def clicked(x,y,c,button="left",count=1): (dialog_open() if picking() and x>620 and x<700 and y>495 else None) if picking() else PAGE.ask("click",x=x,y=y-TOP)
-inputs.click=clicked
+def clicked(x,y,c,button="left",count=1,ready=None):
+    if ready: ready()
+    if not picking(): PAGE.ask("click",x=x,y=y-TOP)
+    elif x>620 and x<700 and y>495: dialog_open()
+inputs.click=clicked; am.Agent._glance=lambda s: s._observe()
 inputs.press=lambda k,c,repeat=1: [dialog_key(k) if picking() else PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None):
     if picking(): PICK["name"]=t if PICK["all"] else PICK["name"]+t; PICK["all"]=False

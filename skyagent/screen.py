@@ -866,6 +866,17 @@ def open_menu(elements: Sequence[Element], popped: Sequence[Element] = ()) -> li
     return [e for c in columns if len(c) > 1 for e in c] + [e for e in popped if e.name and e.kind in ("menuitem", "listitem")]
 
 
+def glance(hwnd: int) -> Observation:
+    """Which window it is and where, without anything that is in it."""
+    with winapi.physical_pixels():
+        hwnd = winapi.root_window(hwnd)
+        if not hwnd:
+            raise RuntimeError("No window is in front")
+        rect, monitor = winapi.window_rect(hwnd), winapi.monitor_rect_for_window(hwnd)
+        clip = Rect(max(rect.left, monitor.left), max(rect.top, monitor.top), min(rect.right, monitor.right), min(rect.bottom, monitor.bottom))
+        return Observation(winapi.window_info(hwnd), clip, monitor, [], "")
+
+
 def observe(hwnd: int | None = None, settle_browser: bool = True) -> Observation:
     """Read the front window (or ``hwnd``)."""
     with winapi.physical_pixels():

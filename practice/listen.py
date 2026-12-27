@@ -135,15 +135,16 @@ def main() -> None:
     ask.add_argument("--set", default="spoken.txt")
     ask.add_argument("--part", default="1/1")
     ask.add_argument("-v", action="store_true")
+    ask.add_argument("--memory", type=float, default=16.0, help="GB the laptop has: under 6 the small first recogniser is used, under 7 the second one is not")
     ask.add_argument("--typed", action="store_true", help="the sentences themselves instead of what was heard: are the patterns right?")
     ask.add_argument("--better", action="store_true", help="with the larger recogniser, the setting Better hearing")
     options = ask.parse_args()
     part, parts = map(int, options.part.split("/"))
     ears.folder = lambda model: Path(os.environ["SKY_SPEECH"]) / ears.MODELS[model][0]  # type: ignore[assignment]
-    ears.memory_gb = lambda: 16.0  # type: ignore[assignment]
+    ears.memory_gb = lambda: options.memory  # type: ignore[assignment]
     hearing = ears.Ears()
     hearing.better = options.better
-    if not hearing.load() or not hearing.second:
+    if not hearing.load() or not hearing.second and options.memory >= 7:
         sys.exit(f"the recognisers do not work: {hearing.problem}")
     _all_words("ok")
     spelling.available, spelling.known = lambda: True, lambda word: word.lower() in _KNOWN  # type: ignore[assignment]  # for the spelling checker of Windows
