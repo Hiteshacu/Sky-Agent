@@ -280,7 +280,7 @@ class Aware(Writing, _Base):
         return name in there and not any(t.startswith(name + " ") for t in there)
 
     def _stands_there(self, texts: list[str]) -> Reading | None:
-        """"Click subscribe", and one button in the window is called exactly that: nothing further down, in other windows or among the programs
+        """"Click subscribe", and one button in the window is called that, or begins with it ("Subscribe now"), and no other one nearly so: nothing further down, in other windows or among the programs
         has to be compared with it. Looking for all of that takes longer than the click."""
         if self.mode != modes.DRIVE or product.ONLINE_AI:
             return None
@@ -292,11 +292,16 @@ class Aware(Writing, _Base):
         if not wanted:
             return None
         try:
-            here = [names.plain(e.name) for e in self._look_once().elements if e.name and e.kind != "document"]
+            here = [e.name for e in self._look_once().elements if e.name and e.kind != "document"]
         except (OSError, LookupError, ValueError, RuntimeError):
             return None
-        found = [name for plain, name in wanted.items() if here.count(plain) == 1]
-        return Reading(f'click "{found[0]}"', 1.0) if len(found) == 1 else None
+        found = [name for plain, name in wanted.items() if sum(names.plain(h) == plain for h in here) == 1]
+        if len(found) == 1:
+            return Reading(f'click "{found[0]}"', 1.0)
+        fits = sorted(((max(sense.fit(name, Thing(h, "control")) for name in wanted.values()), h) for h in here), reverse=True) if not found else []
+        if fits and fits[0][0] >= 0.97 and (len(fits) < 2 or fits[1][0] < 0.85) and '"' not in fits[0][1]:
+            return Reading(f'click "{fits[0][1]}"', fits[0][0])
+        return None
 
     def names_here(self) -> list[str]:
         """What may be named in the next sentence, for the speech recognition on this PC: first what is on the screen, as it was just looked at."""

@@ -167,6 +167,9 @@ class InTheAgent(unittest.TestCase):
         a, _, _ = self.make([])
         a._look_once = lambda: self.screen
         self.assertEqual(getattr(a._stands_there(["Click refresh.", "Click a fresh."]), "text", ""), 'click "refresh"')
+        self.screen.elements += [element(12, "button", "Count 3"), element(13, "button", "Lamp one"), element(14, "button", "Lamp two")]
+        self.assertEqual(getattr(a._stands_there(["Click count."]), "text", ""), 'click "Count 3"')
+        self.assertIsNone(a._stands_there(["Click lamp"]))  # which of them?
         for text in ("click notes", "click refreshments", "right click refresh", "refresh"):  # two of them, another name, another button of the mouse, no click
             self.assertIsNone(a._stands_there([text]), text)
 
