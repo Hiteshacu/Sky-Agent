@@ -25,6 +25,7 @@ MOST = 4  # things beside the task on the screen
 
 _OPENS = frozenset(["open_app", "open_folder", "open_url", "web_search", "open_tab", "open_profile", "visit_site", "play", "media", "side_by_side"])
 _IN_IT = frozenset(["type", "press", "scroll", "format", "clear_field", "find_on_page"])
+_BY_HAND = frozenset(["scroll", "click_name", "click_nth", "press", "tab", "open_result", "look_at"])
 _NEVER = frozenset(["send", "close_app", "delete_message", "delete_what", "message", "email", "switch_window", "click_here", "click_number", "again", "go_back"])
 _WANTS_IT = re.compile(r"\W*(?:please |now |then |and |can you |could you )*(?:open|show|save|send|e-?mail|rename|move|copy|share|attach|read)(?: me)? (?:it|that|them|this|the (?:table|file|document|report|chart|slides?|presentation|website|site|page|app|game|program|folder|result)s?)\b", re.IGNORECASE)
 
@@ -38,6 +39,7 @@ class Side:
     spoken: bool = False
     making: bool = False
     doing: str = ""  # its last message
+    hands: bool = False  # on the screen as it is, and not in a window of its own
     window: int = 0  # where an errand goes on: the window of the one before
     control: Control = field(default_factory=Control)
     after: list[str] = field(default_factory=list)  # what is to be done with the result
@@ -101,21 +103,30 @@ class Together:
 
     # ---------------------------------------------------------------- what to do
 
-    def take(self, words: str, spoken: bool = False, mode: str | None = None) -> Side | None:
-        """Start it beside the running task, if that is possible. None: it has to wait for its turn."""
+    def take(self, words: str, spoken: bool = False, mode: str | None = None, hands: bool = False) -> Side | None:
+        """Start it beside the running task, if that is possible. None: it has to wait for its turn.
+        ``hands``: a long task runs, and "scroll down" or "click the first one" would be of no use when that is done."""
         agent, main = self.agent(), self.main()
         if agent is None or len(self.sides) >= MOST:
             return None
         sort, window = kind(agent, words, mode), 0
         if not sort and main is not None and self._goes_on(agent, words, mode):
             sort, window = "errand", self._last[0]
+        if by_hand := not sort and hands and self._by_hand(agent, words, mode):
+            sort = "errand"
         if not sort or sort == "errand" and main is None:
             return None
-        side = Side(words, sort, spoken, making=sort == "desk" and agent.own_way(words) is None, window=window)
+        side = Side(words, sort, spoken, making=sort == "desk" and agent.own_way(words) is None, hands=by_hand, window=window)
         with self._lock:
             self.sides.append(side)
         threading.Thread(target=self._work, args=(side, agent), name=f"sky-{sort}", daemon=True).start()
         return side
+
+    @staticmethod
+    def _by_hand(agent: Agent, words: str, mode: str | None) -> bool:
+        """One plain thing to do on the screen as it is now."""
+        commands = instant.parse(words) if (mode or agent.settings.mode) == modes.DRIVE and not product.ONLINE_AI else None
+        return bool(commands) and all(c.action in _BY_HAND for c in commands or ()) and bool(instant.certain(words, agent.knows))
 
     def _goes_on(self, agent: Agent, words: str, mode: str | None) -> bool:
         """"Open Notepad" was an errand a moment ago: "type hello" is meant for that window."""
@@ -205,7 +216,7 @@ class Together:
 
         result: RunResult | None = RunResult("", True)
         try:
-            other = twin(agent, self.host_for(side), apart=side.kind == "errand")
+            other = twin(agent, self.host_for(side), apart=side.kind == "errand" and not side.hands)
             if side.kind == "errand":
                 with self.screen(side) as free:
                     if free:

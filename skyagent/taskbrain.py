@@ -183,10 +183,17 @@ class TaskBrain:
 
     _cut = False  # was the last answer cut off, because it was too long?
 
+    def line_ready(self) -> None:
+        """Online: the secure connection is made while the user speaks, so that the first question does not wait for it. Nothing is sent."""
+        if self.online:
+            groq._OPENER.warm(self._base)
+
     def warm_up(self, instructions: str, form: Mapping[str, Any]) -> None:
         """Load the model while the user is still speaking; the first time it takes long. The instructions that every
         step begins with are read already."""
-        if self.online or time.monotonic() - _last_warm[0] < 120:
+        if self.online:
+            return self.line_ready()
+        if time.monotonic() - _last_warm[0] < 120:
             return
         _last_warm[0] = time.monotonic()
 

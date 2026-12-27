@@ -266,7 +266,7 @@ def _browser(t: str) -> Command | None:
     if m := re.fullmatch(rf"(?:switch|change|choose|select)(?: the| my| to another| to a different| another)?(?: (?P<b>{_BROWSER_WORDS}|browser))? profile", low):
         return Command("choose_profile", {"browser": apps.browser_key(m["b"] or "") or ""})
     m = re.fullmatch(rf"(?:{_GO})\s+(?:the |my |an? |that )?(?:(?:same|existing|old|already open(?:ed)?|opened|previous|earlier)(?: browser| chrome)? )?(?P<name>[\w.'() -]{{2,40}}?) tab(?: (?:(?:which|that) (?:is|was) (?:already )?(?:open|opened|there)|again))?(?: (?:in|on) (?:the |my )?(?:{_BROWSER_WORDS}|browser))?", low)
-    if m and not re.fullmatch(rf"(?:{_NTH}|next|previous|new|other|another|one more|last|same|current|this|that|browser|chrome|\d+|(?:a |the )?new|right|left|closed|empty|incognito|private)(?: .*)?", m["name"]):
+    if m and " and " not in m["name"] and not re.fullmatch(rf"(?:{_NTH}|next|previous|new|other|another|one more|last|same|current|this|that|browser|chrome|\d+|(?:a |the )?new|right|left|closed|empty|incognito|private)(?: .*)?", m["name"]):
         return Command("tab", {"name": t[m.start("name") : m.end("name")]})
     m = re.fullmatch(rf"{_CLOSE}\s+(?:the |my )?(?:window|app|screen|page) (?:of |called |named )?(?P<name>[\w.+ -]{{2,30}})", low)
     if m and not re.search(r"\b(?:and|then|tab|this|that)\b", m["name"]):
@@ -369,6 +369,9 @@ _KEEP = (r"\b(?:keep(?: on)?|continue|continuously|continuous|slowly|non ?stop|a
          r"start(?= scrolling)|(?:until|till) i (?:say|tell)(?: you)?(?: to)? stop)\b")
 _TO_END = (r"\b(?:(?:all the way|completely|fully)(?: (?:to|till) the (?:very )?(?P<e1>top|bottom|end|start|beginning))?|"
            r"(?:to|till|until|upto|up to|at) (?:the )?(?:very |page |last )?(?P<e2>top|bottom|end|start|beginning|last)(?: of (?:the |this )?(?:page|document|screen|website|chat|list|file))?)\b")
+_ONLY_NTH = re.compile(r"(?:the |that )?(?P<n>first|second|third|fourth|fifth|sixth|last) (?P<what>one|video|link|result|option|item|picture|image)")
+_SECTION = re.compile(r"(?:go|move|switch|change|jump|come|take me)(?: over| back)? (?:in)?to (?:the |my )?(?P<name>(?!next|previous|last|first|other|top|bottom|left|right|middle|cent)[\w&'-]+(?: [\w&'-]+){0,2}) (?:section|category|heading)|"
+                      r"(?:open|show|select|choose)(?: me)? (?:the |my )?(?P<name2>(?!next|previous|last|first|other|top|bottom|left|right|middle|cent|new)[\w&'-]+(?: [\w&'-]+){0,2}) (?:section|category)", re.IGNORECASE)
 _EMPTY_WORDS = r"\b(?:the|this|that|page|screen|website|site|window|here|again|once|please|of|it|to|and|my|on|in|at|side|wards?|direction|by|only|now|for|me|some)\b"
 
 
@@ -663,6 +666,8 @@ def _general(t: str) -> Command | None:
         return Command("delete_message", {"scope": "me" if scope in ("me", "myself") else "everyone"} if scope else {})
     if re.fullmatch(r"(?:delete|remove)(?: (?:it|that|this|that one|this one))?", low):
         return Command("delete_what")
+    if m := _SECTION.fullmatch(t):
+        return Command("click_name", {"name": m["name"] or m["name2"], "kind": ""})
     if (m := _FOCUS_FIELD.fullmatch(t)) and (_field_name(m["field"] or m["line"]) == "To" or not _NOT_A_NAME.search(m["field"] or m["line"])):
         return Command("focus_field", {"name": _field_name(m["field"] or m["line"])})
     if m := _WRITE_IT_THERE.fullmatch(t):
@@ -741,6 +746,8 @@ def _one(text: str) -> Command | None:
     low = t.lower()
     if low not in _KEY_NAMES and (key := key_wish(t)):
         return key
+    if m := _ONLY_NTH.fullmatch(low) or _ONLY_NTH.fullmatch(text.lower().strip(" .!?")):  # "first one", after the list was looked at
+        return Command("click_nth", {"n": -1 if m["n"] == "last" else _ORDINALS[m["n"]], "what": "" if m["what"] == "one" else m["what"]})
     if m := _NEXT_BUTTON.fullmatch(t):
         return Command("click_name", {"name": (m["name"] or m["alone"]).lower(), "kind": (m["kind"] or "").strip().replace("option", "")})
     if _COMBINATION.fullmatch(t):

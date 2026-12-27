@@ -1536,6 +1536,11 @@ class Tasker(_Base):
         how = {"off": "but longer tasks are switched off", "online": f"and the online AI for that is not ready. {taskbrain.about(self.settings)}"}.get(self.settings.task_ai, "and that needs Ollama with a model such as qwen3.5:9b on this laptop, or an API key")
         return RunResult(f"That takes several steps, {how.rstrip(".")}. Click ⋯ and then “Choose the AI”.", False, [])
 
+    def line_ready(self) -> None:
+        """The user begins to speak."""
+        if self.settings.mode == modes.DRIVE and self.settings.task_ai == "online" and (mind := taskbrain.choose(self.settings)):
+            mind.line_ready()
+
     def prepare_for(self, words: str) -> None:
         """Called while the user is still speaking: have the task AI in memory if this becomes a job."""
         if self.settings.mode == modes.DRIVE and (jobs.is_job(words) or self._is_making(words)) and (mind := taskbrain.choose(self.settings)):

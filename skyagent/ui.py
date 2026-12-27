@@ -712,7 +712,7 @@ class App:
             if done is not None:
                 self.ui_queue.put(functools.partial(self.write, done[:1].upper() + done[1:] + ".", "muted"))
                 continue
-            if self._beside(words, spoken, mode):  # "play some music" in the middle of a long task
+            if self._beside(words, spoken, mode, hands=bool(running and not running.stopped and jobs.is_job(self.running))):  # "play some music", "scroll down" in the middle of a long task
                 continue
             if instant.certain(words, agent.knows) and not agent.about_text(words):
                 self.ui_queue.put(functools.partial(self.write, "Next: " + words, "muted"))
@@ -739,7 +739,7 @@ class App:
                 continue
             self.ui_queue.put(functools.partial(self._routed, words, spoken, plan, mode, era))
 
-    def _beside(self, words: str, spoken: bool, mode: str | None) -> bool:
+    def _beside(self, words: str, spoken: bool, mode: str | None, hands: bool = False) -> bool:
         """What can be done beside the task on the screen, or belongs to such work, does not wait for its turn."""
         agent = self.agent
         if agent is None or agent.teaching:
@@ -748,7 +748,7 @@ class App:
             if side := self.together.belongs(words):
                 self.ui_queue.put(functools.partial(self.write, f"I add that to: {side.words[:80]}" if side.making and words not in side.after else f"When it is ready: {words}", "muted"))
                 return True
-            started = self.together.take(words, spoken, mode)
+            started = self.together.take(words, spoken, mode, hands)
         except Exception as error:  # noqa: BLE001 - then it takes its turn like everything else
             guard.fault("beside", error)
             return False
@@ -1222,6 +1222,8 @@ class App:
             if self.speaker.speaking:  # interrupted: let the user speak
                 self.speaker.silence()
             self._look_ahead()
+            if self.agent:
+                guard.safely("line", self.agent.line_ready)
         # While speaking, and then long enough to transcribe and understand it.
         self.hold_until = time.monotonic() + (60 if on else 8)
         if not self.busy:

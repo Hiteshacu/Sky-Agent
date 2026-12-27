@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import product, providers
+from . import product, providers, wire
 
 BASE_URL = "https://api.groq.com/openai/v1"
 # Groq's firewall rejects Python's default User-Agent with HTTP 403 (error 1010).
@@ -482,7 +482,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER = wire.Lines(urllib.request.build_opener(_NoRedirect))
 
 
 def _purpose(messages: Sequence[Mapping[str, Any]], extra: Mapping[str, Any], quick: bool) -> str:

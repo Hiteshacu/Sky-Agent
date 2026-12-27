@@ -13,6 +13,8 @@ _MUSIC = r"(?:music|songs?|video|audio|track|tune|playlist|film|movie|playback|p
 _IT = rf"(?:(?:the|this|that|my) )?{_MUSIC}"
 _SCREEN = r"(?:(?:the|my) )?(?:screen|display|monitor|laptop|brightness)"
 _PAGE = r"(?:(?:the|this|my) )?(?:web ?page|page|website|site|document|file|article)"
+_MOVE = r"(?:(?:scroll|go|move|pull|slide|take|bring)(?: (?:it|me|this|the (?:page|screen)))? )?"
+_WHOLLY = r"(?:full|fully|completely|entirely|all the way)"
 _MUCH = r"(?: (?:a )?(?:(?:little|tiny|bit|little bit|lot|slightly|much)(?: more)?|more))?"
 
 # (what is said, the action, its details)
@@ -29,6 +31,10 @@ _TABLE: tuple[tuple[re.Pattern[str], str, dict[str, object]], ...] = tuple((re.c
     (rf"(?:(?:make|turn|set) )?{_SCREEN}{_MUCH} (?:brighter|lighter)|(?:make it|turn it){_MUCH} brighter|(?:increase|raise|turn up)(?: up)? (?:the )?(?:screen )?brightness{_MUCH}|(?:turn |put )?(?:the )?brightness up{_MUCH}|{_SCREEN} (?:is|'s) (?:way |much )?too dark|(?:it|this) is too dark", "brightness", {"change": 25}),
     (rf"(?:(?:make|turn|set) )?{_SCREEN}{_MUCH} (?:darker|dimmer)|(?:make it|turn it){_MUCH} (?:darker|dimmer)|dim {_SCREEN}{_MUCH}|(?:decrease|lower|reduce|turn down) (?:the )?(?:screen )?brightness{_MUCH}|(?:turn |put )?(?:the )?brightness down{_MUCH}|{_SCREEN} (?:is|'s) (?:way |much )?too bright|(?:it|this) is too bright", "brightness", {"change": -25}),
     (r"(?:(?:bring|get|open|give me) (?:me )?(?:back )?|re-?open |restore |undo closing )(?:the |that |my )?(?:last |recently |just |closed )*tab(?: (?:that |which )?(?:i|you|we)(?: have)? (?:just |accidentally )?closed)?(?: (?:back|again|by mistake|by accident))*|(?:bring|get) (?:the |that |my )?tab back|i (?:just |accidentally |have )*closed (?:the|that|a|my) (?:wrong )?tab(?: by (?:mistake|accident))?(?:,? (?:and |so |please |can you )*(?:(?:bring|get|open|have) (?:it|that)(?: back| again)?|(?:restore|re-?open) (?:it|that)))?", "press!", {"keys": "ctrl+shift+t"}),
+    (rf"{_MOVE}{_WHOLLY} up(?:wards?)?|{_MOVE}up(?:wards?)? {_WHOLLY}", "scroll", {"direction": "up", "to_end": True}),
+    (rf"{_MOVE}{_WHOLLY} down(?:wards?)?|{_MOVE}down(?:wards?)? {_WHOLLY}", "scroll", {"direction": "down", "to_end": True}),
+    (r"(?:pull|push|drag|move|slide|bring) (?:it|this|the (?:page|screen)) up(?:wards?)?", "scroll", {"direction": "up"}),
+    (r"(?:pull|push|drag|move|slide|bring) (?:it|this|the (?:page|screen)) down(?:wards?)?", "scroll", {"direction": "down"}),
     (r"(?:go |scroll |take me |jump )?(?:all the way )?(?:back )?(?:(?:to )?(?:the )?(?:very )?top)(?: of (?:the |this )?(?:page|document|site))?", "scroll", {"direction": "up", "to_end": True}),
     (rf"(?:make |put |turn |open |show |watch )?{_IT}(?: in| to| into| on)?(?: the)? (?:full ?screen|bigger|full size|whole screen)(?: mode)?|(?:play|watch|show|open|put) (?:it|this|that) (?:in|on|to|into) (?:the )?(?:full ?screen|whole screen)(?: mode)?|full ?screen(?: the)? video", "full_video", {}),
     (rf"zoom in(?: (?:on|to|into))?(?: {_PAGE}| (?:the |this )?(?:screen|window|text|here))", "press", {"keys": "ctrl+plus"}),
@@ -165,6 +171,9 @@ def _known(name: str) -> bool:
     return low in apps.WEB_APPS or low in apps.BUILTINS or low in _PROGRAMS or apps.browser_key(low) is not None or low.removesuffix(" folder") in apps.FOLDERS
 
 
+_TAB_IN = re.compile(r"(?:open|make|create|start) (?:a |an |the |one )?(?:new |more |another |other )*tab (?:in|on|of|at|inside|with) (?:the |my )?(?P<b>[\w ]{2,20}?)(?: browser)?", re.IGNORECASE)
+
+
 def spread(text: str) -> str:
     """"Open Notepad and Calculator" → "open Notepad and open Calculator". Only if a name in it is a known program or site,
     and none of the parts is an instruction or a longer phrase: "open Salt and Pepper" stays one name."""
@@ -178,6 +187,8 @@ def spread(text: str) -> str:
         return f"open {named['n']}" if re.search(r"\w\.[a-z]{2,8}$", named["n"], re.IGNORECASE) or _known(named["n"]) else ""  # "open the website example.com"
     if site := re.fullmatch(r"(?:open|go to|start|launch) (?:the |my )?(?P<n>[\w .+-]{2,30}?) (?:website|web ?site|site|web ?page|page|app|application|program|homepage)", m[0], re.IGNORECASE):
         return f"open {site['n']}" if _known(site["n"]) else ""  # "open the Wikipedia website"
+    if (tab := _TAB_IN.fullmatch(m[0])) and (apps.browser_key(tab["b"]) or tab["b"].lower() == "browser"):  # "open a new tab in Chrome"
+        return f"open {tab['b']} and new tab"
     names = [n for n in _BETWEEN.split(m["rest"]) if n]
     if not 2 <= len(names) <= 6 or any(len(n.split()) > 3 for n in names):
         return ""
