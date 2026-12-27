@@ -22,6 +22,7 @@ class Provider:
     terms: str  # what the free tier does with your data
     paid: bool = False  # costs money with every step: only for the tasks, and only if the user chose it (taskbrain.py)
     listens: tuple[str, ...] = ()  # the model that best understands what a person means in passing (meant.py), if it is not the first
+    solves: tuple[str, ...] = ()  # the two that answer questions of a quiz best; both are asked at the same time (choices.vote)
     a_minute: int = 0  # how many questions a minute one model of a free key takes; 0: not known
 
 
@@ -48,6 +49,9 @@ PROVIDERS: dict[str, Provider] = {
          "qwen/qwen4-35b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         ("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"),
         "For trying things out, not for business use; NVIDIA may keep what is sent.", listens=("nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b"),  # 34 of 40 sentences right, Lightning 27, Qwen4 35 but half as quick, Nano Omni 22
+        # 72 exam questions with known answers on 27 December, without thinking: Super VL 65 right, Qwen4 66, Lightning 62, Nano Omni 57, all
+        # in about 1 s. The first two said the same 68 times, and 64 of these were right. With thinking: Super VL 68 in 4 s, Lightning 62 in 17 s.
+        solves=("nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b"),
         a_minute=30,  # each model on its own: relay.py
     ),
     "zai": Provider(

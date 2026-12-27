@@ -261,11 +261,12 @@ class TaskBrain:
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         others = provider.models if provider and not self.exact else ()
         blind = shows and provider is not None and not self.exact and self.model not in provider.seeing
-        first = tuple(m for m in self.prefers if m in others) if not shows else ()
+        first = tuple(m for m in self.prefers if m in (provider.seeing if shows else others)) if provider and not self.exact else ()
         models = list(dict.fromkeys((*first, *(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
         most_a_minute = provider.a_minute if provider else 0
         free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
-        asks = {m: _Asks(_says_no.get(f"{self._base} {m}", 0), f"{self._base} {m}" in _no_form, deep) for m in models}
+        depth = " deep" if deep else ""  # what a model does not take when it shall think says nothing about its quick answers
+        asks = {m: _Asks(_says_no.get(f"{self._base} {m}{depth}", 0), f"{self._base} {m}" in _no_form, deep) for m in models}
         gone: set[str] = set()  # this service does not know them (any more), or they do not take this question
         flying: dict[str, float] = {}  # the models that are asked right now, and since when
         landed: queue.Queue[tuple[str, bool, tuple[int, Any, float]]] = queue.Queue()
@@ -294,7 +295,8 @@ class TaskBrain:
         try:
             while True:
                 if stop():
-                    self._were_slow(flying)
+                    if not deep:
+                        self._were_slow(flying)
                     raise GroqError("Cancelled")
                 patient = time.monotonic() - began < self.patience
                 left = [m for m in models if m not in gone and m not in flying and (patient or not asks[m].spent(len(models) > 1))]
@@ -317,7 +319,7 @@ class TaskBrain:
                         self._wait(min(relay.rest(f"{self._base} {m}", most_a_minute) for m in left), stop, began, len(models) > 1)
                         continue
                     ask(ready[0])
-                elif free and len(flying) < (3 if self.hedge else 2) and ready and len(models) > 1 and time.monotonic() - max(flying.values()) > (HEDGE * 3 if deep else self.hedge or HEDGE):
+                elif free and len(flying) < (3 if self.hedge else 2) and ready and len(models) > 1 and time.monotonic() - max(flying.values()) > (self.hedge or HEDGE) * (3 if deep else 1):
                     ask(ready[0])  # the first one lets us wait: whoever answers first is taken
                 try:
                     model, held, (status, reply, pause) = landed.get(timeout=0.05)
@@ -327,7 +329,7 @@ class TaskBrain:
                 mine, known = asks[model], f"{self._base} {model}"
                 if status == 200:
                     line_down = 0
-                    _says_no[known] = mine.refused
+                    _says_no[known + depth] = mine.refused
                     if isinstance(reply, dict) and reply.get("stop_reason") == "refusal":
                         raise GroqError(f"{self._at} declined to help with this.")
                     text, cut = _words_of(reply)
@@ -335,7 +337,7 @@ class TaskBrain:
                         if mine.formless:  # only now is it sure that the form was what it did not take
                             _no_form.add(known)
                         relay.good(known, most_a_minute)
-                        if self.hedge:
+                        if self.hedge and not deep:  # thinking may take its time
                             relay.took(known, took)
                             self._were_slow(flying)
                         _works.add(self._base)
@@ -444,7 +446,7 @@ class TaskBrain:
         itself holds the model to it, so that no answer comes in a wrong form."""
         if self._service != "claude":
             held = {"response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": answers.schema(form)}}} if form else {}
-            return {"model": model, "messages": [_openly(m) for m in messages], **_extras(self._service, refused, deep, most), **held}
+            return {"model": model, "messages": [_openly(m) for m in messages], **_extras(self._service, refused, deep, most, model), **held}
         told = "\n\n".join(str(m["content"]) for m in messages if m["role"] == "system")
         body: dict[str, Any] = {
             "model": model, "max_tokens": most + THOUGHTS,  # its thoughts count too
@@ -540,13 +542,13 @@ def _for_ollama(message: Mapping[str, Any]) -> dict[str, Any]:
     return {**{k: v for k, v in message.items() if k != "picture"}, **({"images": [message["picture"]]} if message.get("picture") else {})}
 
 
-def _extras(service: str, refused: int, deep: bool, most: int) -> dict[str, Any]:
+def _extras(service: str, refused: int, deep: bool, most: int, model: str = "") -> dict[str, Any]:
     """What goes with a question, from all to nothing special: services know different switches."""
     if service in ("openai", "grok"):  # they think first unless they are told how much
         return {"max_completion_tokens": most + THOUGHTS, **({"reasoning_effort": "medium" if deep else "low"} if refused == 0 else {})} if refused < 2 else {"max_tokens": most + THOUGHTS}
     if refused == 0:
         effort: dict[str, Any] = {"reasoning_effort": "medium" if deep else "none"} if service == "own" else {}  # Ollama and LM Studio know only this switch
-        if service == "nvidia" and deep:  # measured: the same right program after 2.3 s instead of 8 s, or of 45 s when it thinks in circles
+        if service == "nvidia" and deep and "nemotron" in model:  # the others there refuse this switch; measured: the same right program after 2.3 s instead of 8 s, or of 45 s when it thinks in circles
             effort = {"reasoning_budget": BUDGET}
         return {"temperature": 0, "max_tokens": most + (THOUGHTS if deep else 300), "chat_template_kwargs": {"enable_thinking": deep}, **effort}
     if refused == 1:

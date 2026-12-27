@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 VERSION = "0.16.0"
@@ -41,6 +43,26 @@ if SERVER and not SERVER.startswith(("https://", "http://127.0.0.1:")):
     SERVER = ""
 if not UPDATES.startswith(("https://", "http://127.0.0.1:")):
     UPDATES = ""
+
+
+def made() -> str:
+    """From when this copy of the code is, such as "27 Dec 2026 18:40 (90b11aa)"; "" if nobody can tell. Copies look the same from
+    outside, and an old one was tried again and again as if it were the new one."""
+    here = Path(__file__).resolve().parent
+    if INSTALLED:
+        return ""
+    if (here.parent / ".git").exists():
+        try:
+            return subprocess.run(["git", "-C", str(here.parent), "log", "-1", "--date=format-local:%d %b %Y %H:%M", "--format=%cd (%h)"], capture_output=True, text=True, timeout=5,
+                                  stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()  # fmt: skip
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return ""
+    try:
+        text = (here / "made.txt").read_text(encoding="utf-8").strip()  # filled in by GitHub when it packs the ZIP file, see .gitattributes
+        seconds, short = text.split()
+        return time.strftime("%d %b %Y %H:%M", time.localtime(int(seconds))) + f" ({short})"
+    except (OSError, ValueError):
+        return ""
 
 
 def data_dir() -> Path:

@@ -16,7 +16,8 @@ _START = re.compile(
     r"i need you to|you (?:need|have) to|can you|could you|would you|will you|are you able to) )*"
     r"(?:read|look|see|listen|first|you can see|answer|solve|complete|do|choose|click|select|mark|tick|pick|"
     r"take|keep|continue|start|go through|find|check|tell me|what|which|is|how many|on (?:the|this) (?:page|screen|quiz))\b")
-_CHOOSE = re.compile(r"\b(?:click|select|choose|mark|tick|pick|take|tap|check)(?: on)? (?:the |a )?(?:correct|right|best) (?:answer|option|choice)s?\b")
+_CHOOSE = re.compile(  # "answer the correct answer", and what a recogniser makes of "tick"
+    r"\b(?:click|select|choose|mark|tick|pick|take|tap|check|answer|put|enter|stick|thick|ticked|tik|tig|kick|attempt)(?: on| with)? (?:the |a )?(?:correct|right|best) (?:answer|option|choice)s?\b")
 _SOLVE = re.compile(r"\b(?:answer(?:ing)?|solve|complete|do|choose|finish|attempt)(?: all| each| every)? (?:of )?(?:an? |the |these |this |those |my |visible |remaining |next )*(?:practice )?" + _OBJECT + r"\b")
 _READ = re.compile(r"\b(?:read|see|show|tell me|look at|what is|what s|what are|is|how many|check) (?:me |out |out loud |the |this |that |my |a |current |visible |first |browser |on screen |quiz |multiple choice )*(?:question|questions|mcq|options|choices)\b")
 _NEXT = re.compile(r"\b(?:click|press|go|move|tap|hit|choose|select)(?: on| to)? (?:the )?next\b|\b(?:next button|then next)\b")
@@ -30,6 +31,8 @@ _LEAD_IN = re.compile(  # "See, I will be giving you a task. Okay, read this que
     r"^(?:(?:okay|ok|so|now|see|look|listen|hey|hi|well|alright|all right|sky|and|then|please|yes|yeah|uh|um|here) )*"
     r"(?:(?:i (?:will|am going to|ll|want to|shall|would like to)|i m going to) (?:be )?(?:giv(?:e|ing)|tell(?:ing)?) you (?:to do )?(?:a|one|some|this|the|another)? ?(?:new |small |simple |little )?(?:task|job|work|thing|something|quiz)s?(?: to do| now| then| here)*"
     r"|(?:here|this) is (?:a|the|your|my) (?:new )?(?:task|job|quiz)(?: for you)?|(?:do|can) you see (?:the|my|this) (?:screen|page|quiz)(?: right)?|you can see (?:the|my|this) (?:screen|page|quiz)(?: right)?)(?: |$)")
+_LIKE_THAT = re.compile(r"^(?:(?:and|so|then|now|ok|okay|please|just|do) )*(?:in )?(?:like (?:that|this)|(?:the )?same (?:way|thing))(?: only| itself)? (?=\w)")  # "and like that only answer all the questions"
+_ONLY_A_RANGE = re.compile(r"(?:(?:and|so|then|now|ok|okay|please|just|only|till|kill|tell|until|i mean|no) )*(?:from )?(?:the )?(?:questions?|mcqs?) (?:number |no )?" + _N + r" (?:to|till|until|through|up to) (?:the )?(?:questions? |mcqs? )?(?:number |no )?" + _N + r"(?: (?:only|please|now))*")
 _IT_AND_ON = re.compile(r"\b(?:answer|solve) (?:it|this|that|them|all of them|all of these|everything)\b.{0,30}\bnext\b")
 _ADVICE = re.compile(r"\b(?:how (?:do|can|should)|should i|if i|whether|why|instructions for|explain how|show me how|how to)\b")
 _NO_ACTION = re.compile(r"\b(?:never|don t|dont|do not|avoid|without|no clicking|only read|read only|not click)\b")
@@ -43,6 +46,9 @@ def interpret(text: str) -> tuple[str, dict[str, object]] | None:
     words = " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
     while (m := _LEAD_IN.match(words)) and m.end() < len(words):
         words = words[m.end():]
+    words = _LIKE_THAT.sub("", words)
+    if (only := _ONLY_A_RANGE.fullmatch(words)) and 0 < (first := _number(only[1])) <= (last := _number(only[2])):  # said after "answer all the questions", or by itself
+        return "answer_choices", {"repeat": True, "advance": True, "until": last, **({"from": first} if first > 1 else {})}
     if not _START.match(words) or _ADVICE.search(words) or re.match(r"(?:do|did|can) (?:i|we|they|people|students)\b", words):
         return None
     if re.search(r"\b(?:type|dictate|paste|send|write|search for) (?:the words |the text )?(?:read|choose|click|answer|solve)\b", words):

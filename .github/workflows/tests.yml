@@ -52,6 +52,31 @@ jobs:
       - name: Making things with real programs, with fixed answers instead of an AI
         if: always()
         run: python practice/check_making.py
+      - name: Update by double-click, of a copy from the ZIP file and of one from git
+        timeout-minutes: 5
+        run: |
+          $env:SKY_QUIET = "1"
+          foreach ($kind in "zip", "git") {
+            $at = "$env:RUNNER_TEMP\my copy $kind"
+            if ($kind -eq "zip") {
+              New-Item -ItemType Directory $at | Out-Null
+              Copy-Item "Update Sky Agent.bat" $at
+            } else {  # one step behind
+              git clone -q --depth 5 --branch claude/adoring-ride-f5svqs "https://github.com/$env:GITHUB_REPOSITORY" $at
+              git -C $at reset -q --hard HEAD~1
+              if (-not (Test-Path "$at\Update Sky Agent.bat")) { git -C $at merge -q --ff-only origin/claude/adoring-ride-f5svqs }
+            }
+            New-Item -ItemType Directory -Force "$at\data" | Out-Null
+            Set-Content "$at\data\settings.json" "mine"
+            cmd /c "`"$at\Update Sky Agent.bat`""
+            if ($LASTEXITCODE) { throw "$kind : the update failed" }
+            if ((Get-Content "$at\data\settings.json") -ne "mine") { throw "$kind : the settings are gone" }
+            Push-Location $at
+            $made = & "$env:pythonLocation\python.exe" -c "from skyagent import product; print(product.made())"
+            Pop-Location
+            echo "$kind : $made"
+            if ($made -notmatch "\(\w{7,}\)") { throw "$kind : it does not know from when it is" }
+          }
       - name: The settings window
         if: always()
         run: python practice/look_settings.py pictures

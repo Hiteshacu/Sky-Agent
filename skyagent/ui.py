@@ -413,6 +413,11 @@ class App:
             self.ui_queue.put(functools.partial(self.write, f"Version {found.version} is ready. I install it when you quit me or start me the next time, or now: ⋯ → Update to {found.version}.", "muted"))
         return True
 
+    @staticmethod
+    def _which_copy() -> str:
+        when = product.made()
+        return f"{product.NAME} {product.VERSION}" + (f" of {when}" if when else "")
+
     def _show_update_entry(self) -> None:
         if self.update:
             self.menu.entryconfigure(self.update_entry, label=f"Update to {self.update.version}")
@@ -420,7 +425,7 @@ class App:
     def look_for_update(self) -> None:
         """The menu entry, the button in Settings, or "update yourself"."""
         if not product.INSTALLED:
-            self.write(f"This is the version for developers, {product.VERSION}: it is updated with git. An installed copy updates itself.")
+            self.write(f"You have {self._which_copy()}. For the newest one, quit me and double-click “Update Sky Agent.bat” in my folder. An installed copy updates itself.")
         elif not updates.possible():
             self.write("The Microsoft Store updates this copy.")
         elif self.update and self.update.url:
@@ -587,7 +592,7 @@ class App:
             return
         if self._look_and_speed(plain):
             return
-        if plain in ANSWERS_ONLY and not (self.agent and self.agent.mind.was_asked()):
+        if plain in ANSWERS_ONLY and not (self.agent and (self.agent.mind.was_asked() or self.agent.yes_to_the_question(plain))):
             self.write(f"› {words}", "you")
             self.write("Nothing is waiting for confirmation. What would you like me to do?")
             return
@@ -1647,7 +1652,7 @@ class App:
         elif self.again:
             self.panel.say("Something went wrong inside me, so I started again. If you were in the middle of something, please say it once more.", bad=True)
         elif self.agent:
-            self.panel.say("Hi! What shall I do?", said="Press Ctrl+Space and talk, or click here and type.", seconds=9)
+            self.panel.say("Hi! What shall I do?", said="Press Ctrl+Space and talk, or click here and type." + (f"\nMy version: {when}" if (when := product.made()) else ""), seconds=9)
         if updates.possible() and (told := guard.safely("updates", updates.news)):
             self.write(told, "" if told.startswith("✓") else "bad")
         self.root.mainloop()

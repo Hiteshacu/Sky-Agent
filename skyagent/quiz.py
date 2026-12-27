@@ -35,6 +35,15 @@ AHEAD = 20.0  # seconds that an answer is kept which was asked while the user wa
 _ALL_OF_THEM = re.compile(
     r"(?:(?:okay|ok|now|please|so|then|sky|and|just) )*(?:answer|solve|complete|finish|do|attempt) (?:them all|all(?: of (?:them|these|those|this|it))?|all (?:these|those|here)|these|those|them|everything|the rest|the remaining ones?)"
     r"(?: (?:here|now|please|too|on (?:this|the) page|one by one|for me))*", re.IGNORECASE)
+_THIS_ONE = re.compile(  # with a question on the page there is no doubt what is meant
+    r"(?:(?:okay|ok|now|please|so|then|sky|and|just|yes|yeah|yep|sure) )*(?:(?:answer|solve|attempt) (?:it|this|that)(?: one| question)?|(?:click|select|choose|mark|tick|pick|take|give|put|find)(?: on)? (?:the )?(?:(?:correct|right|best) (?:one|answer|option|choice)|answer))"
+    r"(?: (?:here|now|please|too|for (?:me|this|that|it)|(?:for|of|in|to) (?:this|the|that)(?: above| below)? (?:one|question|page)))*", re.IGNORECASE)
+_THE_REST = re.compile(
+    r"(?:(?:okay|ok|now|please|so|then|sky|and|just|yes|yeah) )*(?:(?:do|answer|solve) (?:the )?(?:same(?: thing)?|this|it|like (?:this|that))(?: only)? (?:for|with|to|in) (?:all|every|each|the (?:other|rest|next|remaining))\b.{0,30}|(?:continue|go on|carry on|keep going|keep answering)(?: (?:like (?:that|this)|the same way|answering|with (?:the (?:rest|others|next(?: ones)?)|all(?: of them)?)))(?: only)?)"
+    r"(?: (?:questions?|ones?|too|now|please))*", re.IGNORECASE)
+_WHICH = re.compile(r"(?:(?:okay|ok|so|and|sky|please|tell me|now) )*(?:what|which)(?: one)?(?: is|'s|s) (?:the )?(?:(?:correct|right|best) )?(?:answer|option|one)(?: (?:here|now|please|(?:for|of|to) (?:this|it|that|the)(?: question| one)?))*", re.IGNORECASE)
+_DO_IT = re.compile(r"(?:(?:yes|yeah|yep|ok|okay|sure|please|haan|go ahead|do it|do that|answer it|click it|tick it|that|allow it|allow)[ ,.!]*)+", re.IGNORECASE)
+AFTER_READING = 90.0  # seconds in which "yes" means the question that was read out
 NEW_PAGE = 6.0  # seconds until the next question must be there
 _ALONE = ("button", "radio", "listitem", "custom", "group", "link", "checkbox")
 _WAYS = re.compile(  # what stands around a question and is no answer
@@ -208,6 +217,18 @@ def _rest(seen: Rect, before: Image.Image | None, control: Control) -> None:
     control.sleep(0.08)
 
 
+def colour(shown: Image.Image) -> str:
+    """Is a choice painted green or red? Many practice pages mark it like that as soon as it is clicked."""
+    pixels = shown.convert("RGB").resize((60, 12)).tobytes()
+    green = red = 0
+    for i in range(0, len(pixels), 3):
+        r, g, b = pixels[i : i + 3]
+        green += g >= r + 12 and g >= b + 8
+        red += r >= g + 12 and r >= b + 8
+    least = 0.03 * len(pixels) / 3
+    return "green" if green > least and green > 2 * red else "red" if red > least and red > 2 * green else ""
+
+
 class _Moved(Exception):
     """What was to be clicked is not where it was a moment ago."""
 
@@ -215,9 +236,19 @@ class _Moved(Exception):
 class Quiz(_Base):
     _ahead: tuple[tuple[Any, ...], Future[Vote], float] | None = None  # the first question, asked while the user was still speaking
 
-    def about_a_quiz(self, text: str) -> bool:
-        """ "Answer all of them", "solve these": orders like that mean the questions, if there are some on the page."""
-        return bool(_ALL_OF_THEM.fullmatch(text.strip(" .!,"))) and self.mode == modes.DRIVE and bool((page := self._whole_page()) and questions(page[0]))
+    read_out = -1e9  # when a question was read out, and the user was asked whether it shall be answered
+
+    def yes_to_the_question(self, text: str) -> bool:
+        return time.monotonic() - self.read_out < AFTER_READING and bool(_DO_IT.fullmatch(text.strip(" .!,?")))
+
+    def about_a_quiz(self, text: str) -> str:
+        """ "Answer all of them", "pick the right one", "do the same for the rest", "yes" after a question was read out: orders like that mean
+        the questions, if there are some on the page. What was meant, in words that need no page, or ""."""
+        words = re.sub(r"\s*[,.]\s+", " ", text.strip(" .!,?"))
+        meant = ("answer this question" if self.yes_to_the_question(words) or _THIS_ONE.fullmatch(words)
+                 else "answer all the questions" if _ALL_OF_THEM.fullmatch(words) or _THE_REST.fullmatch(words)
+                 else "read this question and tell me the correct answer" if _WHICH.fullmatch(words) else "")
+        return meant if meant and self.mode == modes.DRIVE and (page := self._whole_page()) and questions(page[0]) else ""
 
     def _scroll_to(self, wanted: Element, control: Control) -> bool:
         """Bring something of this page into view that lies further down or up; it is known by its kind, its name and how many like it come before."""
@@ -317,6 +348,7 @@ class _Run:
         self.notch = float(NOTCH)
         self.answered: list[str] = []
         self.unsure: list[str] = []
+        self.marked: dict[str, str] = {}  # what the page itself shows: "green", or the letter that it shows as right instead
         self.taken_back = False
         self.allowed = False  # to click "Submit answer" after each question
         self.began = time.monotonic()
@@ -425,7 +457,23 @@ class _Run:
                 return now
         return None
 
-    def hit(self, key: tuple[Any, ...], which: Any) -> tuple[Observation, Element, Found, Image.Image | None] | None:
+    def marks(self, f: Found) -> None:
+        """Does the page show which choice was right? The one that was taken is red then, and another one green."""
+        name = self.name(f.question) or str(len(self.answered))
+        taken = next((ord(a.split()[1]) - 65 for a in self.answered if a.split()[0] == name), None)
+        if taken is None or taken >= len(f.question.options):
+            return
+        area = _span(f.question, False)
+        if (shown := touch._picture(area)) is None:
+            return
+        colours = [colour(shown.crop((r.left - area.left, r.top - area.top, r.right - area.left, r.bottom - area.top))) for r in (e.rect for e in f.question.options)]
+        others = [i for i, c in enumerate(colours) if c == "green" and i != taken]
+        if colours[taken] == "red" and len(others) == 1:
+            self.marked[name] = chr(65 + others[0])
+        elif colours[taken] == "green" and not others:
+            self.marked[name] = "green"
+
+    def hit(self, key: tuple[Any, ...], which: Any, see: Any = None) -> tuple[Observation, Element, Found, Image.Image | None] | None:
         """Bring it into view and click it; its place is read once more when the pointer is there already."""
         for _ in range(TRIES):
             now = self.bring(key, lambda x: e.rect if (e := which(x)) else None)
@@ -439,8 +487,10 @@ class _Run:
             def there_still(place: Rect = place) -> None:
                 again = self.there(key)
                 e = which(again[2]) if again else None
-                if e is None or abs(e.rect.top - place.top) > 3 or abs(e.rect.left - place.left) > 3:
+                if again is None or e is None or abs(e.rect.top - place.top) > 3 or abs(e.rect.left - place.left) > 3:
                     raise _Moved
+                if see:
+                    see(again[2])
 
             try:
                 inputs.click(*place.center, self.control, ready=there_still)
@@ -527,9 +577,9 @@ class _Run:
         changed = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > 14 else 0).histogram()[255]
         return changed > 0.02 * after.width * after.height
 
-    def press(self, key: tuple[Any, ...], which: Any) -> Found:
+    def press(self, key: tuple[Any, ...], which: Any, see: Any = None) -> Found:
         """Click the button that belongs to this question: "Next", "Submit answer"."""
-        if (clicked := self.hit(key, which)) is None:
+        if (clicked := self.hit(key, which, see)) is None:
             raise safety.Unverified("The page changed before Next." + self.so_far())
         return clicked[2]
 
@@ -587,6 +637,9 @@ class _Run:
             if f.question.single and onward:
                 f = self.take_it(f)
             if not onward or q.number == q.total != 0 or f.question.finish or at_end and self.args.get("repeat"):
+                if mine and (now := self.there(f.question.key)):
+                    self.control.sleep(0.25)  # colours fade in
+                    self.marks(now[2])
                 return self.told()
             if not f.question.onward:
                 if self.agent._task_brain() is not None and mine and self.answered:
@@ -640,7 +693,7 @@ class _Run:
     def following(self, f: Found) -> Found:
         """Press "Next" and wait for a new question with its choices."""
         q = f.question
-        self.press(q.key, lambda x: None if x.question.finish else x.question.onward)
+        self.press(q.key, lambda x: None if x.question.finish else x.question.onward, self.marks)
         ends = time.monotonic() + NEW_PAGE
         while time.monotonic() < ends:
             o, _ = self.look()
@@ -689,4 +742,9 @@ class _Run:
         words = f"answered {n} question{'s' * (n > 1)} in {seconds} s: {', '.join(self.answered)}"
         if self.unsure:
             words += f". I am not sure about {', '.join(self.unsure)}"
+        wrong = {n: right for n, right in self.marked.items() if right != "green"}
+        if wrong:  # only then is it sure that green means right on this page, and not only "chosen"
+            words += f". The page shows {len(self.marked) - len(wrong)} as right and {len(wrong)} as wrong: " + ", ".join(f"{n} should be {right}" for n, right in wrong.items())
+        elif self.marked and len(self.marked) == n:
+            words += ". The page shows " + ("it" if n == 1 else "all of them") + " in green"
         return words + ". I did not press Submit"

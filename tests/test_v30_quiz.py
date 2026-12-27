@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import json
+import time
 import unittest
 from typing import Any
 from unittest import mock
 
+from PIL import Image, ImageDraw
+
 from skyagent import choices, instant, quiz, screen, tasker, winapi
+from skyagent.agent import Agent
+from skyagent.config import Settings
 from skyagent.inputs import Control
 from skyagent.winapi import Rect
 
@@ -99,6 +104,65 @@ class FurtherDown(unittest.TestCase):
         self.assertEqual(tasker.further(page((TEXT, "Your page", 300, 200, 200, 30)), SEEN, tasker.View()), ("", {}))
 
 
+class Marks(unittest.TestCase):
+    def shown(self, *colours: str) -> dict[str, str]:
+        o = page((TEXT, "Which tree keeps its needles?", 300, 200, 400, 30), *card(300))
+        f = quiz.questions(o)[0]
+        area = quiz._span(f.question, False)
+        picture = Image.new("RGB", (area.width, area.height), "white")
+        for e, c in zip(f.question.options, colours, strict=True):
+            r = e.rect
+            ImageDraw.Draw(picture).rectangle((r.left - area.left, r.top - area.top, r.right - area.left, r.bottom - area.top), fill=c)
+        run = object.__new__(quiz._Run)
+        run.answered, run.unsure, run.marked, run.began = ["1 B"], [], {}, 0.0
+        with mock.patch.object(quiz.touch, "_picture", return_value=picture):
+            run.marks(f)
+        self.told = run.told()
+        return run.marked
+
+    def test_red_and_green(self) -> None:
+        self.assertEqual(self.shown("#d8f3e6", "#fbe0e2", "white", "white"), {"1": "A"})
+        self.assertIn("0 as right and 1 as wrong: 1 should be A", self.told)
+
+    def test_green_alone_may_only_mean_chosen(self) -> None:
+        self.assertEqual(self.shown("white", "#d8f3e6", "white", "white"), {"1": "green"})
+        self.assertNotIn("right", self.told)
+
+    def test_other_colours_say_nothing(self) -> None:
+        self.assertEqual(self.shown("#eeeeee", "#e3dcff", "#eeeeee", "#eeeeee"), {})
+        self.assertEqual(self.shown("white", "#fbe0e2", "white", "white"), {})
+
+
+class InTheSecondFilm(unittest.TestCase):
+    def test_every_sentence_is_understood(self) -> None:
+        one, ten = {"repeat": False, "advance": False}, {"repeat": True, "advance": True, "until": 10, "from": 3}
+        for said, args in {
+            "Okay listen i'm giving you a task okay you can see the question please stick the correct answer for this": one,
+            "Please read the question and answer the correct answer for the verb question": one,
+            "Please read the question and tick the correct answer for the above question": one,
+            "And like that only answer all the questions": {"repeat": True, "advance": True},
+            "Kill from question number three to ten": ten, "Till from question number 3 to 10.": ten, "Answer all the questions from 3 to 10": ten,
+        }.items():
+            with self.subTest(said):
+                commands = instant.parse(said)
+                self.assertEqual([(c.action, c.args) for c in commands or []], [("answer_choices", args)])
+
+    def test_with_a_question_on_the_page(self) -> None:
+        agent = Agent(Settings(), mock.Mock())
+        o = page((TEXT, "Which tree keeps its needles?", 300, 200, 400, 30), *card(300))
+        with mock.patch.object(agent, "_whole_page", return_value=(o, SEEN)):
+            for said, meant in {"choose the right one": "answer this", "pick the answer for this": "answer this", "do the same for the rest": "answer all", "continue like that": "answer all",
+                                "do this for all the questions": "answer all", "what is the correct answer": "read this", "yes": "", "open the calculator": "", "pick a colour": "", "go on": "",
+                                "select the right window": "", "what is the capital of Peru": ""}.items():  # fmt: skip
+                with self.subTest(said):
+                    self.assertTrue(agent.about_a_quiz(said).startswith(meant) if meant else not agent.about_a_quiz(said), agent.about_a_quiz(said))
+            agent.read_out = time.monotonic()  # it was read out a moment ago
+            self.assertEqual(agent.about_a_quiz("Yes, please."), "answer this question")
+            self.assertEqual(agent.about_a_quiz("no"), "")
+        with mock.patch.object(agent, "_whole_page", return_value=(page((TEXT, "Notes", 300, 200, 400, 30)), SEEN)):
+            self.assertEqual(agent.about_a_quiz("choose the right one"), "")
+
+
 class Said(unittest.TestCase):
     def test_what_is_to_be_answered(self) -> None:
         for said, wanted in {
@@ -147,10 +211,15 @@ class Asking(unittest.TestCase):
         mind = Mind({"work": "", "answer": "B", "sure": "no"}, {"why": "", "answer": "?"})
         self.assertEqual(choices.vote(mind, self.question().question, Control()), (1, False))  # its first guess, and that is said
 
-    def test_a_program_is_thought_about_at_once(self) -> None:
-        mind = Mind({"why": "", "answer": "C"})
-        self.assertEqual(choices.vote(mind, self.question().question, Control(), "What does this program print?\ntotal = 0"), (2, True))
-        self.assertEqual([deep for _, deep in mind.asked], [True])
+    def test_a_program_is_followed_in_the_open(self) -> None:
+        for code in ("What does this program print?\ntotal = 0", "x = 4\ny = x * 2\nWhat is y?", "for (i = 0; i < 3; i++) {\n  s += i;\n}"):
+            mind = Mind({"work": "total=0", "answer": "C", "sure": "yes"})
+            self.assertEqual(choices.vote(mind, self.question().question, Control(), code), (2, True))
+            messages, deep = mind.asked[0]
+            self.assertFalse(deep)
+            self.assertIn("after every step", messages[0]["content"])
+        for plain in ("Which program has the most users?", "What is a loop in a river called?", "If 3x = 12, what is x?"):
+            self.assertFalse(choices._TO_WORK_OUT.search(plain), plain)
 
 
 class Ahead(unittest.TestCase):
