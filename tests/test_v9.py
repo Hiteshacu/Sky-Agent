@@ -354,7 +354,7 @@ class HearingTests(unittest.TestCase):
         self.assertEqual((reading.text, reading.sure), ("type hi", False))
 
     def test_the_tab_named_last_counts(self) -> None:
-        self.assertEqual(sense.read(["Go back to the same row, a tab, whatsapp tab."], self.world).text, 'go to the "(125) WhatsApp" tab')
+        self.assertEqual(sense.read(["Go back to the same row, a tab, whatsapp tab."], self.world).text, 'go to the "WhatsApp" tab')
         for text in ("Go back to the same tab.", "go back to the previous tab", "go back to the tab where I was"):
             self.assertEqual([(c.action, c.args) for c in instant.parse(text) or ()], [("go_back", {"what": "tab"})], text)
         self.assertEqual((instant.parse("open file no 5") or [])[0].args["name"], "file no 5")
@@ -437,7 +437,7 @@ class ListeningTests(unittest.TestCase):
     def test_an_ordinal_waits_for_its_noun(self) -> None:
         app = mock.Mock(busy=False, pending=None, open_jobs=0)
         app.agent.doubts.return_value = False
-        app.settings.wake_word = False
+        app.settings.wake_word = app.ears.judges = False
         app._local_speech.return_value = app.ears.ready = True
         app._special.return_value = ""
         app.agent.heard.side_effect = lambda r: mock.Mock(text=r[0])
@@ -449,7 +449,7 @@ class ListeningTests(unittest.TestCase):
         app = mock.Mock(busy=False, pending=None, open_jobs=0)
         app.agent.doubts.return_value = app.agent.about_text.return_value = False
         app.agent.whole_name.return_value = False
-        app.settings.wake_word = False
+        app.settings.wake_word = app.ears.judges = False
         app._special.return_value = ""
         app.agent.heard.side_effect = lambda r: mock.Mock(text=r[0])
         app.ears.readings.return_value = [words]

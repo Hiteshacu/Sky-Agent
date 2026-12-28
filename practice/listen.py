@@ -17,13 +17,14 @@ import threading
 import time
 from array import array
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from skyagent import agent as agent_module  # noqa: E402
-from skyagent import ears, instant, jobs, sense, sight, spelling, taskbrain  # noqa: E402
+from skyagent import ears, instant, jobs, sense, sight, spelling, taskbrain, ui  # noqa: E402
 from skyagent.config import Settings  # noqa: E402
 from skyagent.sense import Thing, World  # noqa: E402
 from skyagent.winapi import Rect  # noqa: E402
@@ -137,7 +138,7 @@ def main() -> None:
     ask.add_argument("-v", action="store_true")
     ask.add_argument("--memory", type=float, default=16.0, help="GB the laptop has: under 6 the small first recogniser is used, under 7 the second one is not")
     ask.add_argument("--typed", action="store_true", help="the sentences themselves instead of what was heard: are the patterns right?")
-    ask.add_argument("--better", action="store_true", help="with the larger recogniser, the setting Better hearing")
+    ask.add_argument("--better", action="store_true", help="with the larger recogniser for doubtful sentences, the setting Better hearing")
     options = ask.parse_args()
     part, parts = map(int, options.part.split("/"))
     ears.folder = lambda model: Path(os.environ["SKY_SPEECH"]) / ears.MODELS[model][0]  # type: ignore[assignment]
@@ -154,6 +155,7 @@ def main() -> None:
 
     agent = agent_module.Agent(Settings(), FakeHost(True))
     agent._seen = None
+    judged = SimpleNamespace(ears=hearing, settings=Settings())
     result: dict[str, dict[str, int]] = {}
     voices = list(VOICES.items())
     with mock.patch.object(taskbrain, "choose", return_value=object()):
@@ -170,6 +172,8 @@ def main() -> None:
                 for how, wave in (("typed", clean),) if options.typed else (("near", clean), ("room", room(clean, i * 10 + k))):
                     samples = array("h", (np.clip(wave, -1, 1) * 32000).astype(np.int16).tobytes())
                     texts = [text] if options.typed else hearing.readings(samples, agent.names_here())
+                    if texts and hearing.judges:
+                        texts = ui.App._weighed(judged, samples, texts, agent)  # type: ignore[arg-type]
                     agent._doubts.clear()
                     reading = agent.heard(texts) if texts else sense.Reading("", 0.0)
                     unsure = agent._doubts.get(reading.text)

@@ -780,6 +780,10 @@ def _clean(text: object) -> str:
     return " ".join(_PRIVATE_USE.sub(" ", str(text or "")).split())
 
 
+# What a browser itself writes behind the title of a tab: "Inbox - High memory usage - 814 MB", "Lofi - Audio playing"
+_TAB_NOTE = re.compile(r"(?: [-–—] (?:(?:high )?memory usage(?: [-–—] [\d.,]+ ?[kmg]b)?|audio (?:playing|muted)|inactive tab(?: [-–—] [\d.,]+ ?[kmg]b freed up)?))+$", re.IGNORECASE)
+
+
 def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect, flow: list[Element] | None = None) -> tuple[list[Element], str, list[tuple[Rect, str]]]:
     elements: list[Element] = []
     texts: list[tuple[Rect, str]] = []
@@ -795,6 +799,8 @@ def _build(nodes: list[tuple[Rect, dict[int, object]]], clip: Rect, flow: list[E
         if not isinstance(type_id, int) or type_id not in KINDS:
             continue  # e.g. a table (50036) returned alongside its editable children
         name = _clean(p[_NAME])
+        if type_id == 50019:
+            name = _TAB_NOTE.sub("", name)
         if type_id == 50020:
             if name:
                 texts.append((visible, name))

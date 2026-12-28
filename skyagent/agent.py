@@ -1070,9 +1070,10 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
         hwnd = self.host.target_window()
         front = winapi.root_window(winapi.foreground_window())
         if winapi.recording_toolbar(front) or winapi.recording_toolbar(hwnd):
-            hwnd = next((w.hwnd for w in self._windows() if not winapi.user32.IsIconic(w.hwnd)), 0)
-            if not hwnd or (front != hwnd and not winapi.focus_window(hwnd, timeout=1)):
-                raise RuntimeError("The recording toolbar has focus. Bring the target window forward.")
+            if not hwnd or winapi.recording_toolbar(hwnd):
+                hwnd = next((w.hwnd for w in self._windows() if not winapi.user32.IsIconic(w.hwnd)), 0)
+            if hwnd and front != hwnd and not winapi.is_desktop(hwnd):  # with nothing but the desktop there is no window to go to, and most orders need none
+                winapi.focus_window(hwnd, timeout=1)
         elif hwnd and front != hwnd and (not front or self.host.own_window(front) or not winapi.is_app_window(front)):
             winapi.focus_window(hwnd, timeout=1)
 
@@ -1261,6 +1262,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
             self.also_heard = ()
             self.host.status(f"I take it as: {meant.meant}")
             raise Instead(meant.meant)
+        if self._spoken and len({names.plain(t) for t in self.also_heard}) > 1 and not self._is_work(words) and not re.search(rf"\b(?:{'|'.join([*sense._VERBS, *sense._OTHER_VERBS])})\b", words, re.IGNORECASE):
+            return RunResult(not_heard(words), False, steps)  # the recognisers did not agree, and nothing in it is an order: a wrong job costs more than saying it again
         if len(words.split()) >= 4 and not talk.is_talk(words) and (worked := self._run_job(words, control, steps)) is not None:
             return worked
         if sight.is_a_place(words) and offline._VERBS.match(talk.bare_instruction(words)):
@@ -2182,7 +2185,7 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
             inputs.click(*field.center, control)
             control.sleep(0.15)
         left = self._box_moved(field or observation.focused)
-        if args.get("replace"):
+        if args.get("replace") or self._old_search(target, observation):
             inputs.press("ctrl+a", control)
         elif screen.selected_text_length() > 0:
             # Typing would replace the selection; move past it so nothing is overwritten.
@@ -2202,6 +2205,14 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
         if box := field or observation.focused:
             self._typed_at = (box, observation.window.hwnd, time.monotonic())
         return f'typed "{_begins(text)}"{where}' + (" and pressed Enter" if enter else "")
+
+    @staticmethod
+    def _old_search(box: screen.Element | None, observation: screen.Observation) -> bool:
+        """A search box that still holds what this page shows the results of: new words take its place, and are not put behind it."""
+        if box is None or not safety.is_search_field(box):
+            return False
+        old = names.plain(words_in(box, observation) or "")
+        return bool(old) and f" {old} " in f" {names.plain(observation.window.title)} "
 
     def _do_type(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         return self._do_type_text(args, context, control)

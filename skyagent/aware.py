@@ -369,6 +369,13 @@ class Aware(Writing, _Base):
             return there
         if of_a_quiz := next((meant for t in texts if (meant := self.about_a_quiz(t))), ""):
             return Reading(of_a_quiz, 1.0)
+        if not any(instant.parse(t) for t in texts) and (bare := [b for t in texts if (b := sense.bare_order(t))]):
+            twice = max(bare, key=lambda b: sum(names.plain(b) == names.plain(o) for o in bare))
+            if sum(names.plain(twice) == names.plain(o) for o in bare) > 1 or len(texts) == 1 and self._plainly_said(twice):
+                texts = [twice]
+            elif len(twice.split()) > 1:
+                self._doubts[twice] = Reading(twice, sense.SURE - 0.02)
+                return self._doubts[twice]
         plain = [t for t in texts if self._plainly_said(t)]  # one of the recognisers heard a whole command: the other one's odd words are no reason to ask the AI
         if not plain and (on := next((t for t in texts if self._said_in_passing(t)), "")):
             if all(len(t.split()) < 5 for t in texts) and (near := sense.read(texts, self.look())).score >= 0.8 and near.sure and self._plainly_said(near.text):
@@ -413,6 +420,18 @@ class Aware(Writing, _Base):
             if reading.score >= MAYBE:
                 self._doubts[reading.text] = reading
         return reading
+
+    def clear(self, text: str) -> bool:
+        """A whole command, and what it names is here: nothing to doubt."""
+        if instant.parse(text) is None or not self._plainly_said(text):
+            return False
+        reading = sense.read([text], self.look())
+        return reading.sure and reading.score >= 0.8
+
+    def agreed(self, texts: list[str], alike: bool = False) -> bool:
+        """Did both quick recognisers hear the same clear command?"""
+        meant = {repr([(c.action, {k: names.plain(v) if isinstance(v, str) else v for k, v in c.args.items()}) for c in instant.parse(t) or ()]) for t in texts}
+        return (alike or len(texts) > 1) and len(meant) == 1 and self.clear(texts[0])
 
     def _is_work(self, text: str) -> bool:
         return jobs.is_job(text) or self.is_for_page(text)
@@ -1048,4 +1067,4 @@ def not_heard(text: str) -> str:
     if len(text.split()) > 1 and offline._VERBS.match(text):
         return (f"I understood “{text[:120]}”, but I do not know how to do that yet. Try it in other words, or say “when I say …, open …” and I will learn it. "
                 "To click something without a name, say “show numbers”.")
-    return f"I heard “{text[:120]}”, but that fits nothing here. Please say it once more, for example {offline.EXAMPLES}."
+    return f"I heard “{text[:120]}”. I did not get what to do with it. Please say it once more, for example {offline.EXAMPLES}."

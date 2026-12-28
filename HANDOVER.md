@@ -858,6 +858,32 @@ Never pressed: Submit, Finish, hints, "Log in". "Submit answer" after each quest
 
 **Still weak:** a question whose picture is needed takes 2 to 3 s more; several answers to one question ("choose all that apply"), matching and dragging still go the slow way; a site that draws its choices as a picture too.
 
+### New on 28 December: a film of 23 spoken orders, and like talking with a person
+
+The owner sent a film of Sky with an online AI: "slow speed", "understanding the screen", "it should be like communication with a person". The film and its words stay out of this repository. Of 23 orders 5 were done right within 3.5 s, 3 right after 8 to 14 s, 2 half, 13 wrong or not at all. The longest wait was 34 s.
+
+**The causes, and what was done (all general):**
+
+| What happened | Cause | Now |
+|---|---|---|
+| "Go to the new tab" clicked "New chat"; "Microsoft Word" became "Microsoft To Do" | a word that both names share counted as likeness | `sense._rest_differs`: only the words that differ decide; "Microsoft/Google … X" is also X |
+| "type" heard as "take" or "time", another program opened | the two quick recognisers disagree, and the wrong one was believed | the larger recogniser is a judge now (`ears.judge`, `ui._weighed`, `aware.agreed`): it listens only if the two quick ones do not agree on a clear order |
+| "Working out what you mean…" for 8 to 26 s at plain sentences | small words ("uh", "just", "okay") and long names made a sentence "unclear", and the AI was asked up to twice, each time with its own limit | `meant._plainly_said` looks at the sentence without them, a name in quotes is one word; 6 s for all questions about one sentence together (`LONGEST`) |
+| "The recording toolbar has focus" stopped every order | an error where none was needed | it goes on; the window in front is used if there is one |
+| a search for "search_web" | the AI gave the name of the action as its words | refused in `tasker`, it must give the words |
+| "Close the window", "open the fifth chat", "remove and everything" not known; "In the fifth chat, click on fifth chat" | no rule | rules in `instant.py`, `instant.said_once` |
+| new words were put behind the old search | the box still held the old search | `agent._old_search`: they take its place, if the page shows the results of the old ones |
+| "Go to WhatsApp", said to a question, was taken as "no" | only some orders could replace a question | `instant.instead` |
+| "High memory usage - 814 MB" read out | Chrome writes that behind the title of a tab | `screen._TAB_NOTE`; the number of unread messages is left out too |
+| the end of a sentence that came late ("in the WhatsApp") was taken as a new order | the order was done early, after a pause | `ui._TAIL`: dropped, if an order was done just before |
+| a noise became a job of 34 s | four unclear words were enough for a job | if the recognisers disagree and there is no order in it, Sky says what it heard and asks |
+
+"Better hearing" is **on by default** now, on PCs with 12 GB or more (`Settings.exact_hearing`, a new name, so that old settings files get it too): 487 MB once, 0.9 GB of memory. It can be switched off in Settings, Voice.
+
+**Measured here (Linux, the sound of the film through Sky's own listening, no real clicks):** of the 23 orders, 6 led to the right action at once before the change, and 21 now. One is asked first ("type …", heard as noise by all three), one is unclear to every recogniser. The judge needs 0.35 to 1.2 s with two threads. The rules were made with this film, so this is no test with new sentences. With the made-up voices (54 sentences of `spoken.txt` and `spoken2.txt`): near 50 → 52, room 42 → 43 right, wrong ones the same.
+
+**Not measured:** the time on the owner's laptop, and the same sentences on real windows.
+
 ### Right answers with the NVIDIA key
 
 27 December, latest. The owner sent one more film (176 s): the practice quiz with the NVIDIA key, slow and with a wrong answer. **The laptop still ran the old copy.** What it showed, and what is there now:
@@ -1100,6 +1126,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 ## Next steps
 
+**The film of 28 December, on the same laptop, first of all:** update (`Update Sky Agent.bat`), start once with internet and wait for "Better hearing is ready", then say the same sentences. Write down the seconds from the end of each sentence. If "Working out what you mean here…" still comes at a plain sentence, add it to `tests/test_v34_like_a_person.py` with made-up names. If the laptop has less than 12 GB, the judge is not there: then "type" and names are misheard more often.
+
 **The laptop model and programs:** functions that call themselves. Let Sky run such a program itself, in a safe way, or say that it is not sure. Then the page "buttons" once more with the NVIDIA key: the drawing is sent whole now.
 
 **The page of the newest film, on that laptop, first of all:** double-click `Update Sky Agent.bat`, start Sky, compare "My version: …" with the date of the last change on GitHub. If "This is an OLD copy of me" comes, the update did not work: find out why before anything else. Then the same sentence on the same page. "I see the quiz: question … of 25" must come. If "Step 1: thinking…" comes instead, `quiz.questions` does not know this page: note the names of the choices, and add the form to `practice/quiz.html`.
@@ -1114,7 +1142,7 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 **"Click" and "enter" with the real voice, on the laptop:** put the mouse on a link and say "click"; type something into a search box and say "enter", "press enter", "click enter"; say "click okay" at a dialog. If a click does nothing, Sky says "I see no change on the screen": write down where. If it says so although something did change, `touch.differs` or `SEEN_SOON` is too strict.
 
-**The film again, on the same laptop, first of all:** update, start once with internet (it gets the larger speech model, 111 MB), and say the same sentences on the same kind of page. Write down which still take longer than 2 seconds: if "Click nth" is on the screen for long, reading the page is slow, not the hearing. With 11 GB of memory or more, switch on "Better hearing" and compare.
+**The film again, on the same laptop, first of all:** update, start once with internet (it gets the larger speech model, 111 MB), and say the same sentences on the same kind of page. Write down which still take longer than 2 seconds: if "Click nth" is on the screen for long, reading the page is slow, not the hearing.
 
 **Sentences of real people:** 91 of 100 is what made-up sentences on made-up pages can show. Ask three people to say what they want on YouTube, in a shop and on a news page, write down what Sky missed (without names), and put it into `practice/phrases/answers.json` for `practice/replay.py`.
 

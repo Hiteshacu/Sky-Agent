@@ -79,7 +79,7 @@ class Settings:
     wake_word: bool = False
     # Understand plain commands on this PC, without internet (a download of 30 to 220 MB, once).
     local_speech: bool = True
-    better_hearing: bool = False  # a larger second speech recognition (487 MB once, 0.9 GB of memory)
+    exact_hearing: bool = True  # a larger speech recognition for doubtful sentences (487 MB once, 0.9 GB of memory; only on PCs with enough of it)
     voice_language: str = ""  # e.g. "en" or "hi"; empty lets Whisper detect it
     hotkey: str = "ctrl+space"
     pause_when_user_moves_mouse: bool = True

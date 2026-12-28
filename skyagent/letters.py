@@ -49,7 +49,7 @@ _WRITE = r"(?:type|write|send|say|tell|message|text|drop|put|reply)(?: to)?(?: (
 _A_MESSAGE = r"(?:\s+(?:a |an |the |this |some |any |one )?(?:message|messages|msg|text|texts|something))?"
 _NOBODY = re.compile(
     r"(?:me|us|him|her|them|it|you|this|that|there|here|everyone|someone|somebody|people|the|a|an|my|and|to|out|up|down|for|in|on|of|word|"
-    r"new|unread|first|second|third|last|next|cheapest|best|nearest|latest|all|mail|email|e-mail|something|anything|chat|chats|message|messages|text|file|files|document|page|tab|link|result|website|video)\b(?!\s+\w)|"
+    r"new|unread|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)|last|next|cheapest|best|nearest|latest|all|mail|email|e-mail|something|anything|chat|chats|message|messages|text|file|files|document|page|tab|link|result|website|video)\b(?!\s+\w)|"
     r".*\b(?:and|then|website|page|tab|file|folder|document|button|video|link|result|results|settings|notepad|google|chrome|browser|box|field|bar|menu|icon|app|window|word|calculator|how|what|where|when|why|the way)\b", re.IGNORECASE)
 
 _PATTERNS = [re.compile(p, re.IGNORECASE | re.DOTALL) for p in (

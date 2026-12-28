@@ -180,8 +180,8 @@ class SettingsDialog:
             note("Your voice is understood on this laptop, in English. It is not sent anywhere.")
             megabytes = ears.MODELS[ears.BETTER][1] // 1_000_000
             if ears.better_possible():
-                add("Better hearing", "better_hearing", "check", text="hear words more exactly, with a larger speech recognition")
-                note(f"Helps most when you dictate or talk. It is downloaded once ({megabytes} MB), needs 0.9 GB of memory, and answers come a little later.")
+                add("Better hearing", "exact_hearing", "check", text="hear words more exactly, with a larger speech recognition")
+                note(f"It listens once more when a sentence was not clear, which takes about half a second. Clear commands stay as quick. It is downloaded once ({megabytes} MB) and needs 0.9 GB of memory.")
             else:
                 note("Better hearing, with a larger speech recognition, needs a PC with 12 GB of memory or more.")
 
@@ -351,7 +351,7 @@ class SettingsDialog:
 
     def save(self) -> None:
         new = self._values()
-        switched_off = self.app.settings.better_hearing and not new.better_hearing
+        switched_off = self.app.settings.exact_hearing and not new.exact_hearing
         for item in fields(new):
             setattr(self.app.settings, item.name, getattr(new, item.name))
         notes: dict[str, list[str]] = {}

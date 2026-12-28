@@ -21,23 +21,23 @@ class Command:
 _POLITE = re.compile(
     r"^(please|pls|plz|or|oh|ah|can you|could you|would you|i want you to|i need you to|hey sky|hi sky|sky|"
     r"hey|ok|okay|okey|now|and|then|so|just|um+|uh+|uhm|hmm+|er|well|alright|all right|actually|basically|"
-    r"kindly|let's|lets|go ahead and|i said|yeah|also|later|later on|after that|first of all|firstly|secondly|"
+    r"kindly|let's|lets|go ahead and|i said|yeah|again(?=,)|also|later|later on|after that|first of all|firstly|secondly|"
     r"finally|will you|can we|i want to|i need to|i would like to|i'd like to|try to|you have to|you need to)[,.\s]+",
     re.IGNORECASE,
 )
-_ABLE = re.compile(r"^(?:can|could|would|will)\s+(?:you\s+)?(?=(?:please\s+)?(?:delete|remove|erase|clear|open|close|send|type|write|click|scroll|go|search|minimi[sz]e|maximi[sz]e|switch|press|undo|cancel|discard|unsend)\b)", re.IGNORECASE)
+_ABLE = re.compile(r"^(?:(?:can|could|would|will)\s+(?:you\s+)?|you\s+(?:can|could|may|should|have to|need to)\s+(?:(?:now|just|also)\s+)*)(?=(?:please\s+|just\s+)?(?:delete|remove|erase|clear|open|close|send|type|write|click|scroll|go|search|minimi[sz]e|maximi[sz]e|switch|press|undo|cancel|discard|unsend)\b)", re.IGNORECASE)
 _DELETES = re.compile(r"(?:delete|remove|unsend)\b", re.IGNORECASE)
 _TRAILING = re.compile(r"[,\s]+(please|for me|now|thanks|thank you|okay|ok|sir|bro)$", re.IGNORECASE)
 _HURRY = re.compile(r"^((?:open|close|launch|minimi[sz]e|maximi[sz]e|restore|hide|show|scroll|click|press|go|switch|refresh|reload|mute|unmute|pause|remove|bring|put|get|take)\b.+?)[,\s]+(?:quickly|fast|right away|right now|immediately|for a (?:moment|minute|second|while)|for now)$", re.IGNORECASE)
 _FILLER = re.compile(  # a "sentence" that says nothing: "Okay."
-    r"\W*(?:(?:okay|ok|yeah|yes|so|um+|uh+|hmm+|please|now|well|right|alright|and|then|later|good|great|thanks|thank you)\W*)+",
+    r"\W*(?:(?:okay|ok|oh|ah|yeah|yes|so|just|um+|uh+|hmm+|please|now|well|right|alright|and|then|later|good|great|thanks|thank you)\W*)+",
     re.IGNORECASE,
 )
 _THEN = re.compile(
     r"\s*(?:[,.]\s*|\s+)(?:and\s+then|then|and\s+after\s+that|after\s+that|and\s+later|later(?:\s+on)?|and\s+now)[,\s]+", re.IGNORECASE
 )
 _KEY_NAMES = {
-    "page up": "pageup", "page down": "pagedown", "close window": "alt+f4", "close this window": "alt+f4",
+    "page up": "pageup", "page down": "pagedown", "close window": "alt+f4", "close this window": "alt+f4", "close the window": "alt+f4", "close that window": "alt+f4", "close my window": "alt+f4", "close the current window": "alt+f4",
     "make it bold": "ctrl+b", "make this bold": "ctrl+b", "make that bold": "ctrl+b", "bold this": "ctrl+b", "bold it": "ctrl+b", "make it italic": "ctrl+i", "make this italic": "ctrl+i", "underline this": "ctrl+u", "underline it": "ctrl+u",
     "select this line": "home shift+end", "select the line": "home shift+end", "select this word": "ctrl+left ctrl+shift+right",
     "bold": "ctrl+b", "italic": "ctrl+i", "underline": "ctrl+u", "undo that": "ctrl+z",
@@ -71,7 +71,7 @@ _BROWSER_KEYS = {
     "reopen tab": "ctrl+shift+t", "reopen closed tab": "ctrl+shift+t",
     "go back": "alt+left", "back": "alt+left", "go forward": "alt+right", "forward": "alt+right",
     "refresh": "f5", "reload": "f5", "refresh page": "f5", "reload page": "f5",
-    "refresh the page": "f5", "reload the page": "f5", "open the new tab": "ctrl+t", "open a tab": "ctrl+t", "open tab": "ctrl+t", "open one more tab": "ctrl+t", "open another tab": "ctrl+t",
+    "refresh the page": "f5", "reload the page": "f5", "open the new tab": "ctrl+t", "go to a new tab": "ctrl+t", "go to new tab": "ctrl+t", "switch to a new tab": "ctrl+t", "open a tab": "ctrl+t", "open tab": "ctrl+t", "open one more tab": "ctrl+t", "open another tab": "ctrl+t",
     "one more tab": "ctrl+t", "add a new tab": "ctrl+t", "create a new tab": "ctrl+t", "close the current tab": "ctrl+w", "go to next tab": "ctrl+tab",
     "go to the next tab": "ctrl+tab", "go to previous tab": "ctrl+shift+tab", "go to the previous tab": "ctrl+shift+tab", "switch tab": "ctrl+tab",
     "open a new window": "ctrl+n", "new window": "ctrl+n", "open a private window": "ctrl+shift+n", "open private window": "ctrl+shift+n", "open an incognito window": "ctrl+shift+n", "open incognito": "ctrl+shift+n", "incognito window": "ctrl+shift+n",
@@ -168,6 +168,9 @@ _SITE_SEARCH = {
 _SITES = "|".join(sorted(_SITE_SEARCH, key=len, reverse=True))
 
 
+_AND_ALL = re.compile(r"^(remove|delete|clear|erase) and (?=(?:everything|all|it|that|this)\b)", re.IGNORECASE)  # "remove, uh, everything"
+
+
 def _clean(text: str) -> str:
     text = re.sub(r"^type(?:,| what,?)\s+(?=(?:i want you to|please|open|close|go to|click|search|scroll|minimi[sz]e|maximi[sz]e|find|send)\b)", "", text.strip().rstrip(".!?"), flags=re.IGNORECASE)
     while True:
@@ -176,6 +179,7 @@ def _clean(text: str) -> str:
         if not re.match(r"type\b", stripped, re.IGNORECASE):  # typed words are kept exactly
             kept = _DELETES.match(stripped) and re.search(r"for me[.!?]*$", stripped, re.IGNORECASE)  # "delete it for me": not politeness, but for whom
             stripped = (stripped if kept else _HURRY.sub(r"\1", _TRAILING.sub("", stripped))).rstrip(".!?")
+        stripped = _AND_ALL.sub(r"\1 ", stripped)
         if stripped == text:
             return _SAME_AS_OPEN.sub(r"open \g<x>", re.sub(r"^shut (?=(?:the|this|that|my|it|all)\b)", "close ", re.sub(r"^visit (?=\S)", "open ", text, flags=re.IGNORECASE), flags=re.IGNORECASE))
         text = stripped
@@ -839,6 +843,17 @@ def _one(text: str) -> Command | None:
     return None
 
 
+_TAB_OF = re.compile(rf"(?P<what>(?:{_GO}|click(?: on)?|close) (?:the |my |a )?(?:[\w.'-]+ ){{1,4}}tab) (?:of|in|on|from) (?:the |my )?(?P<browser>{_BROWSER_WORDS})(?: browser)?", re.IGNORECASE)
+# "In the fifth chat, click on fifth chat": who thinks aloud says the place twice
+_WHERE_FIRST = re.compile(r"(?:in|on|at|from|to) (?:the |my |that )?(?P<where>[\w' -]{2,40}?),? (?P<what>(?:(?:please|just) )?(?:click|tap|open|press|select|choose|go to|play|close|show)\b.+)", re.IGNORECASE)
+
+
+def said_once(text: str) -> str:
+    """"In the fifth chat, click on fifth chat" is "click on fifth chat"."""
+    m = _WHERE_FIRST.fullmatch(_clean(text))
+    return m["what"] if m and set(names.plain(m["where"]).split()) <= set(names.plain(m["what"]).split()) else text
+
+
 def parse(text: str) -> list[Command] | None:
     """Return the commands if every part of the request is an instant command."""
     # Split an explicit hand-off before a destination field can swallow the next instruction.
@@ -856,6 +871,10 @@ def parse(text: str) -> list[Command] | None:
     text = names.unspell(text)
     if _UH.search(text) and not re.match(r"type\b", _clean(text), re.IGNORECASE):
         text = " ".join(_UH.sub(" ", text).split())
+    if (m := _TAB_OF.fullmatch(_clean(text))) and (inside := parse(m["what"])) and len(inside) == 1:
+        return [Command("open_app", {"name": m["browser"]}), *inside]
+    if (short := said_once(text)) != text and (inside := parse(short)):
+        return inside
     if two := sayings.beside(_clean(text)):
         return [Command("side_by_side", {"left": two[0], "right": two[1]})]
     text = sayings.spread(_clean(text)) or text
@@ -956,6 +975,8 @@ def instead(answer: str, work: Callable[[str], bool] = lambda _: False, of_these
         return ""
     if commands and (denied or any(c.action in _NO_ANSWER or c.args.get("keys") in _AT_ONCE for c in commands)):
         return rest
+    if not of_these and commands and commands[0].action in ("switch_window", "tab", "click_nth", "open_result") and re.match(rf"(?:{_GO}|click|tap)\b", _clean(rest), re.IGNORECASE):
+        return rest  # "go to WhatsApp" is no yes and no no
     return rest if len(rest.split()) > 3 and work(rest) else ""
 
 

@@ -67,6 +67,8 @@ _UNFINISHED = frozenset(
     ["a", "an", "the", "my", "to", "in", "on", "at", "of", "for", "with", "and", "or", "then", "open", "launch", "start", "click", "search", "find", "go", "type", "write", "send", "message", "tell", "close", "minimize", "maximize", "switch", "play", "is", "um", "uh", "about", "from", "by", "into"]
 )
 _LONG = re.compile(r"(?:please |now |sky |can you |could you |i want you to )*(?:book|reserve|compare|list|read (?:each|every|all|the)|fill|find (?:me )?(?:the |a |an )|solve|answer|design|make|create|build|remind|tell me (?:when|once|as soon as)|let me know|wait (?:until|till)|every|put (?:the|all|my)|collect|rename|sort|organi[sz]e|tidy|teach|research|copy|replace|remove (?:the|every)|delete (?:the|every)|select (?:from|the)|move the|insert|add)\b")
+_TAIL = re.compile(r"\W*(?:in|on|of|from|at|inside) (?:the|my|this|that) \w+(?: \w+)?\W*", re.IGNORECASE)  # where something is, and no order
+JUDGED_EARLY = 8 * 16_000  # samples: what is longer is judged once, at its end
 _FREE_WORDS = re.compile(r"(?:please |now |sky |can you |could you )*(?:type|write|find|search|look for|google|play)\b")
 _COUNTS = re.compile(r"\b(?:click|open|select|choose|play|press|tap|pick|go to)(?: on)? (?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|\d+(?:st|nd|rd|th))$")
 _THING = re.compile(rf"(?:the )?(?:{instant._ITEM}|tab|window|button|box|field)s?")
@@ -148,7 +150,7 @@ class App:
         self.doubtful = False  # the recognisers did not agree on the last words
         self.heard_at: tuple[str, float] = ("", 0.0)  # the last spoken words that were taken
         self.ears = ears.Ears()
-        self.ears.better = settings.better_hearing
+        self.ears.better = settings.exact_hearing
         self.getting_ears = self.getting_brain = self.getting_better = self.better_changed = False
         self.showing = threading.Event()  # a piece of speech is just being shown
         self.closing = threading.Event()
@@ -999,11 +1001,11 @@ class App:
 
     def better_hearing(self) -> None:
         """The setting "Better hearing" was switched, or the program starts with it: get the larger recognition if needed, and change over."""
-        on = self.ears.better = self.settings.better_hearing and ears.better_possible()
+        on = self.ears.better = self.settings.exact_hearing and ears.better_possible()
         if self.getting_better:
             self.better_changed = True  # looked at again when that is done
             return
-        if on == (self.ears.second == ears.BETTER):
+        if on == self.ears.judges:
             return
         self.getting_better, self.better_changed = True, False
         new = on and not ears.installed(ears.BETTER)
@@ -1031,11 +1033,11 @@ class App:
                 while self.getting_brain and not stopped():  # the first start: what is needed comes first
                     self.closing.wait(1)
                 if new:
-                    say(f"Getting better hearing ({ears.MODELS[ears.BETTER][1] // 1_000_000} MB, only once). I go on listening as before meanwhile.", "muted")
+                    say(f"Getting better hearing ({ears.MODELS[ears.BETTER][1] // 1_000_000} MB, only once), so that I mishear less. I go on listening as before meanwhile. You can switch it off in Settings, Voice.", "muted")
                     ears.download(ears.BETTER, show, stopped)
                 if self.ears.ready:
                     self.ears.load()
-                    if self.ears.better and self.ears.second != ears.BETTER:
+                    if self.ears.better and not self.ears.judges:
                         say("Better hearing does not work on this PC. I go on listening as before.", "bad")
                         return
                 if new:
@@ -1100,6 +1102,8 @@ class App:
         readings = self.ears.readings(samples, agent.names_here()) if offline else [self.ears.hear(samples)]
         text = readings[0] if readings else ""
         if offline and text and not self.pending and not self._special(readings):
+            if self.ears.judges and len(samples) <= JUDGED_EARLY:
+                readings = App._weighed(self, samples, readings, agent)
             text = agent.heard(readings).text if len(readings) and not self.settings.wake_word else text
         words = text
         if text and not self.busy:
@@ -1139,6 +1143,15 @@ class App:
         # minutes may wait half a second longer; to begin with half of it costs more.
         return 1.4 if jobs.is_job(words) or _LONG.match(plain) or workshop.makes(words) else 1.1 if _FREE_WORDS.match(plain) else voice.END_SILENCE
 
+    def _weighed(self, samples: array[int], readings: list[str], agent: Agent) -> list[str]:
+        """The readings, after the larger recogniser listened too if the quick ones do not agree on something clear."""
+        if not readings:
+            return readings
+        said = [_WAKE.sub("", r, count=1) for r in readings] if self.settings.wake_word else readings
+        if agent.agreed(said, self.ears.alike) or not (judged := self.ears.judge(samples, agent.names_here())):
+            return readings
+        return [judged] if agent.clear(_WAKE.sub("", judged, count=1) if self.settings.wake_word else judged) else [judged, *(r for r in readings if r != judged)]
+
     def _understood(self, wav: bytes, agent: Agent) -> str:
         """The words in a recording: from Whisper, or from this PC when Whisper is slow, busy or away."""
         settings = self.settings
@@ -1148,7 +1161,10 @@ class App:
         if not product.ONLINE_AI:
             if not self.ears.ready:
                 raise RuntimeError(self.ears.problem or "the speech recognition is still being downloaded; please type for a moment")
-            readings = self.ears.readings(array("h", wav[44:]), agent.names_here())
+            samples = array("h", wav[44:])
+            readings = self.ears.readings(samples, agent.names_here())
+            if self.ears.judges and not self._special(readings):
+                readings = App._weighed(self, samples, readings, agent)
             if settings.wake_word and readings:
                 woken = [r for r in readings if _WAKE.match(r)]
                 if woken and not self.pending:
@@ -1283,6 +1299,10 @@ class App:
             if not self.busy:
                 self.ready()
             return  # "click the first ... contact": the end of what is done already
+        if _TAIL.fullmatch(text) and time.monotonic() - at < 4 and not self.pending and instant.parse(last):
+            if not self.busy:
+                self.ready()
+            return  # "go to Maple Leaf" is done already, and "in the WhatsApp" came after it
         self.heard_at = (text, time.monotonic())
         if text and self.settings.wake_word and not self.pending:
             woken = _WAKE.match(text)

@@ -261,6 +261,20 @@ Read on 27 December, after a film in which a choice was clicked before the quest
 
 **In Sky:** `quiz._first_look`, `touch.lies_over`, `quiz._from_under`; numbers in HANDOVER.md, "The whole question first".
 
+## Quick, and like talking with a person
+
+Read on 28 December, after a film in which plain sentences took up to 34 seconds.
+
+- [Voice agents that call tools](https://arxiv.org/pdf/2611.19118): each call of a tool or an AI adds about a second, in every design. What needs no AI must not ask one.
+- [When is a sentence over?](https://www.assemblyai.com/blog/turn-detection-endpointing-voice-agent): looking at the words is better than a fixed time of silence. Sky does this already (`ui._early`).
+- [Repairing what was misheard](https://arxiv.org/pdf/2501.06129): several readings, their sound and the list of possible commands together. (Read in a summary only.)
+- [Indian English](https://arxiv.org/pdf/2307.10587): recognisers make clearly more mistakes with it.
+- [Who repairs a misunderstanding](https://arxiv.org/pdf/2403.02421): people have to do most of it themselves. An assistant should say what it heard, and take a new order at any time.
+- [Microsoft on errors](https://learn.microsoft.com/en-us/windows/win32/lwef/provide-good-error-recovery): ask only before what is serious; otherwise do it and make it easy to take back.
+- [Voice Access in Windows](https://support.microsoft.com/en-gb/accessibility/windows/voice-access/history-of-voice-access-updates): "uh" and "um" are left out, and commands may be said freely.
+
+**In Sky:** `ears.judge`, `aware.agreed`, `meant._plainly_said`, `instant.instead`; numbers in HANDOVER.md, "New on 28 December".
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

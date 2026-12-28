@@ -128,9 +128,9 @@ def _doctor(settings: Settings) -> int:
     from . import ears, ocr, reader, screen, spelling
 
     hearing = ears.Ears()
-    hearing.better = settings.better_hearing
+    hearing.better = settings.exact_hearing
     print("Offline speech:", f"ready ({hearing.model} model)" if hearing.load() else hearing.problem or "not downloaded yet; that happens when the microphone is first used")
-    print("Second recogniser:", "ready" + " (better hearing)" * (hearing.second == ears.BETTER) if hearing._other is not None else "not needed on this PC" if ears.SECOND not in ears.wanted() else "not downloaded yet")
+    print("Second recogniser:", "ready" + " (better hearing)" * hearing.judges if hearing._other is not None else "not needed on this PC" if ears.SECOND not in ears.wanted() else "not downloaded yet")
     print("Telling voices from noise:", "ready" if ears.speech_detector() else "not available, only loudness counts")
     print("Reading words off pictures:", "ready" if ocr._worker.submit(ocr._reader).result(10) else "not part of this Windows")
     reads = reader.works() if reader.there() or product.INSTALLED else None

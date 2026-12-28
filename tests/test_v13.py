@@ -44,7 +44,7 @@ class Speech(unittest.TestCase):
 
     def test_named_input_pauses(self):
         app = mock.Mock(busy=False, pending=None, open_jobs=0)
-        app.settings.wake_word = False
+        app.settings.wake_word = app.ears.judges = False
         app.agent.heard.side_effect = lambda readings: sense.Reading(readings[0], 1)
         app._special.return_value = ""
         for words in ("In the terminal, I want you to write.", "Open older tabs in the same browser",

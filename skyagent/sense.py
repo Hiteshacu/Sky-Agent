@@ -85,7 +85,29 @@ def _short_forms(name: str, words: int) -> Iterator[tuple[str, float]]:
             yield " ".join(spoken[:size]), 0.03 if size == words else 0.06
 
 
+_MAKER = re.compile(r"^(?:microsoft|ms|google|adobe|mozilla|apple|autodesk) (?=\w)", re.IGNORECASE)  # "Microsoft Word" is called "Word" in the Start menu
+
+
+def _rest_differs(said: str, name: str) -> bool:
+    """Both begin or end alike, and only the other word tells them apart: "Microsoft Word" and "Microsoft To Do", "new tab" and "New chat".
+    What they share is no reason to take one for the other."""
+    a, b = said.split(), name.split()
+    front = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
+    back = next((i for i, (x, y) in enumerate(zip(a[front:][::-1], b[front:][::-1], strict=False)) if x != y), 0)
+    if not front and not back:
+        return False
+    one, other = (" ".join(w[front : len(w) - back]) for w in (a, b))
+    return min(len(one), len(other)) > 1 and alike(one, other) < 0.6
+
+
 def fit(said: str, thing: Thing) -> float:
+    points = _fit(said, thing)
+    if points < 0.97 and (bare := _MAKER.sub("", said.strip())) != said.strip() and not _MAKER.match(thing.name) and names.plain(bare) == names.plain(thing.name):
+        return 0.98
+    return points
+
+
+def _fit(said: str, thing: Thing) -> float:
     count = len(said.split())
     plain = names.plain(said)
     best = 0.0
@@ -98,7 +120,11 @@ def fit(said: str, thing: Thing) -> float:
                 return 1.0 - less
             if len(plain) > 4 and names.plain(form).replace(" ", "") == plain.replace(" ", ""):
                 best = max(best, 0.97 - less)  # "login" for "Log in"
+            if less in (0.03, 0.06) and plain.startswith(names.plain(form) + " "):
+                continue  # only the beginning of its name, and they said something else after it
             points = alike(said, form)
+            if points > best + less and points >= 0.5 and _rest_differs(plain, names.plain(form)):
+                points = min(points, MAYBE - 0.1)
             if points > best + less:
                 best = min(points, 0.98) - less
     if best < 0.9 and 1 < count <= 7 and _same_words(plain, names.plain(thing.name)):
@@ -152,14 +178,14 @@ _HEARD = {
     "refresh": "replace repress", "delete": "believe", "scroll": "school scrawl crawl stroll scrolls", "search": "such church surge", "play": "nate blay pay plate lay blame", "press": "breast dress",
     "select": "selected", "minimize": "minimum minimise minimized", "maximize": "maximum", "switch": "which witch", "send": "then sent", "paste": "face based taste past waste", "copy": "coffee", "double": "devil trouble", "right": "write light", "go": "goto", "zoom": "soon",
 }  # fmt: skip
-_OTHER_VERBS = frozenset(["read", "answer", "book", "skip", "list", "check", "mark", "add", "reply", "solve", "look", "call", "tell"])  # not commands of one step, but words that were meant
+_OTHER_VERBS = frozenset(["read", "answer", "book", "skip", "list", "check", "mark", "add", "reply", "solve", "look", "call", "tell", "remove"])  # not commands of one step, but words that were meant
 _VERB = {heard: verb for verb, words in _HEARD.items() for heard in words.split()}
 _VERBS = (
     "open", "close", "click", "type", "write", "search", "scroll", "minimize", "maximize", "switch", "go", "press", "select", "play", "pause", "refresh", "delete", "launch", "start", "erase",
     "send", "zoom", "restore", "message", "copy", "paste", "undo", "double", "turn", "drag", "right", "show", "take", "stop", "find", "make", "choose", "rename", "clear",
 )  # fmt: skip
 _LAST = {  # the kind of thing at the end of a command, and what is written for it
-    "tab": "tan ten 10 then than gamb damp stab tap time jam top tabs dab", "tabs": "jams champs taps", "window": "win no windows", "chat": "chair chats jet", "page": "pitch base peach",
+    "tab": "tan ten 10 then than gamb damp stab tap time jam top tabs dab", "tabs": "jams champs taps", "window": "win no windows", "chat": "chair chats jet chart charts", "page": "pitch base peach",
     "profile": "file", "screen": "strain scream green string strange", "button": "bottom", "video": "radio", "left": "net lift lef", "word": "world", "top": "chalk talk stock",
 }  # fmt: skip
 _ENDS = {heard: word for word, forms in _LAST.items() for heard in forms.split()}
@@ -175,7 +201,7 @@ def _for_people(name: str) -> bool:
 _WEIGHTY = re.compile(r"\b(?:chats?|conversations?|contacts?|groups?|accounts?|files?|folders?|e?mails?|profiles?|me|everyone|all|every|everything|not|don't|dont|never|both|other)\b")
 
 
-_DRAFTS = ("erase everything", "clear everything", "erase the message box", "erase the text", "clear the text", "delete everything")
+_DRAFTS = ("erase everything", "clear everything", "remove everything", "erase the message box", "erase the text", "clear the text", "delete everything")
 _MESSAGES = ("delete the message", "delete the last message", "delete that message", "send this message", "send the message")
 _BACK = ("go back to the same tab", "go back to the previous tab")
 
@@ -510,6 +536,7 @@ def _say(command: Command, thing: Thing) -> str:
         button = str(args.get("button") or "")
         return f'{button + " " if button else ""}click "{name}"'
     if thing.kind == "tab":
+        name = re.sub(r"^\(\d+\+?\)\s*(?=\S)", "", name)  # how many are unread may change before it is clicked
         return f'go to the "{name}" tab'
     if thing.kind == "profile":
         return f"open {name} profile" + (f" in {args['browser']}" if args.get("browser") else "")
@@ -570,7 +597,7 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
     said = str(args.get(key) or "")
     if not said:
         return clause, 1.0, ()
-    if said.lower() in ("browser", "web browser", "the browser", "the window in front"):
+    if said.lower() in ("browser", "web browser", "the browser", "this browser", "my browser", "the window in front"):
         return clause, 1.0, ()
     if command.action == "type_in":
         command = Command("type_in", args := {**args, "text": _for_field(str(args["text"]), said, world)})
@@ -592,6 +619,10 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
             found = [(min(p, SURE - 0.01), t) for p, t in found]  # it may be on the page that is still coming: ask
     if command.action == "type_in" and len(found) > 1 and not re.search(r"address|url", said, re.IGNORECASE):
         found = [f for f in found if not re.match(r"address and search", f[1].name, re.IGNORECASE)] or found  # the page's own box first
+    if command.action == "click_name" and args.get("kind") == "tab" and (tabs := rank(f"{said} tab", world.of("tab"))) and tabs[0][0] >= 0.95:
+        found = tabs  # "the new tab": it is called "New Tab"
+    elif command.action == "click_name" and args.get("kind") == "tab" and said.lower() == "new" and world.browser:
+        return "open a new tab", 0.96, ()  # none is open: that is what they want
     if command.action == "tab" and any(t.kind == "tab" and p > 0.8 for p, t in found):
         found = [f for f in found if f[1].kind == "tab"]
     if args.get("button") and said.lower() in ("file", "folder", "page", "link", "image", "picture", "text", "it", "here", "there", "item", "video", "screen"):
@@ -1005,11 +1036,35 @@ def explicit(text: str) -> bool:
     return bool(instant.directed(text) or offline.direct_reply(text) or q and q.about == "visible_text")
 
 
+_LEAD_IN = re.compile(r"\W*(?:(?:so|for|the|of|or|a|and|uh|um|i|good|there|are|at|in|to|just|okay|oh|get|got|time)\W+){1,4}(?=(?P<verb>\w+)\b)", re.IGNORECASE)
+_OF_THE_BROWSER = re.compile(rf"(?<=\btab) (?:of|in|on|from) (?:the |my |this )?(?P<b>{instant._BROWSER_WORDS})(?: browser)?(?=\W*$)", re.IGNORECASE)
+
+
+_TAKEN = re.compile(r"^\W*(?:(?:just|please|okay|now|so)\W+)*(?:take|tight|tie) (?!(?:a|an|the|this|that|it|me|my|us|out|away|back|off|down|over|notes?|care|one|all|some|screenshots?|pictures?|photos?|look)\b)(?=\w)", re.IGNORECASE)
+
+
+def _orders_in(heard: Sequence[str]) -> set[str]:
+    return {names.plain(instant._clean(h)) for h in heard if instant.parse(h) is not None}
+
+
+def bare_order(text: str) -> str:
+    """The command behind little words that were only half heard: "The type of tea" from "So, type tea", "I remove that" from "Uh, remove that". "" if there is none."""
+    m = _LEAD_IN.match(text)
+    if not m or len(text.split()) > 9 or instant.parse(text) is not None or not _like_a_command(rest := text[m.end() :].strip()):
+        return ""
+    rest = re.sub(r"^type (?:of|for) (?=\w)", "type ", rest, flags=re.IGNORECASE)
+    return rest if instant.parse(rest) else ""
+
+
 def read(heard: Sequence[str], world: World) -> Reading:
     """The best reading of a sentence. ``heard``: what each recogniser wrote, the better one first."""
-    heard = list(dict.fromkeys(once(h.strip()) for h in heard if h.strip() and not _STUCK.search(h)))
+    heard = list(dict.fromkeys(instant.said_once(once(h.strip())) for h in heard if h.strip() and not _STUCK.search(h)))
     if not heard:
         return Reading("", 0.0)
+    if world.browser and world.front:  # "the new tab of the Chrome", with Chrome in front
+        heard = [_OF_THE_BROWSER.sub(lambda m: "" if any(names.plain(m["b"]) in names.plain(f) for f in world.front) else m[0], h) for h in heard]
+    if world.focus:  # nobody "takes" a name; where words can go, "type" was said
+        heard = [_TAKEN.sub("type ", h) for h in heard]
     for text in heard:
         if offline.direct_reply(text) or (q := sight.question(text)) and q.about == "visible_text":
             return Reading(text, 1.0)
@@ -1043,6 +1098,7 @@ def read(heard: Sequence[str], world: World) -> Reading:
                     simple = re.sub(r"\ba (?=[aeiou])", "", names.plain(short))
                     if names.plain(other) in (names.plain(short), simple):
                         return Reading(other, 0.95)
+    said_by = list(heard)
     if again := _correction(heard, world):
         return again
     heard += [t for t in _joined(heard, world) if t not in heard]
@@ -1054,7 +1110,8 @@ def read(heard: Sequence[str], world: World) -> Reading:
         return asked
     if readings[best].score < MAYBE:
         return Reading(heard[0], readings[best].score)
-    if apart and readings[best].score >= SURE and not readings[best].choices and any(c.action in ("web_search", "type", "play") for c in instant.parse(readings[best].text) or ()):
+    twice = len(_orders_in(heard)) == 1 < sum(instant.parse(h) is not None for h in said_by)  # two of three heard the same order
+    if apart and not twice and readings[best].score >= SURE and not readings[best].choices and any(c.action in ("web_search", "type", "play") for c in instant.parse(readings[best].text) or ()):
         return Reading(readings[best].text, SURE - 0.02)  # any nonsense can be searched for or typed: ask
     return readings[best]
 
@@ -1104,6 +1161,8 @@ def _by_all(heard: Sequence[str], best: Reading, world: World, apart: bool) -> R
     if not said or len(chat) == len(heard) or best.choices and best.score >= SURE:
         return None
     needed = 0.8 if len(heard) == 1 else 0.72 if chat else 0.64  # typed, or heard by one alone: then it is probably right as it is
+    if best.score >= SURE and apart and len(_orders_in(heard)) == 1 and any(c.action == "type" for c in instant.parse(best.text) or ()):
+        return None  # one of them heard a whole order, the other one only noise: that order is asked about
     if best.score >= SURE and not apart and any(c.action in _TARGETS for c in instant.parse(best.text) or ()):
         return None  # it names something that is really here
 

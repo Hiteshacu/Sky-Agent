@@ -1750,6 +1750,8 @@ class Tasker(_Base):
         if action == "open":
             return self._open_named(text, said, control)
         if action == "search_web":
+            if names.plain(text.replace("_", " ")) in ("", "search web", "search", "web search"):  # the name of the action in place of the words
+                raise ValueError("search_web needs the words to search for as its text")
             return str(self._execute("web_search", {"query": text[:200]}, None, control))
         if action == "ask_user":
             return f"the user answered “{text[:120]}” with: {self._question(text or 'What should I do here?')}"

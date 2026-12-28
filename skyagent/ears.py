@@ -2,8 +2,9 @@
 
 Two small recognisers of different makes listen to the same words: they seldom make the same mistake, and
 sense.py takes the reading that fits what is on the screen. They are Moonshine v2 (MIT licence) and, on PCs with
-enough memory, NVIDIA's Parakeet 110M (CC-BY-4.0), run by sherpa-onnx (Apache-2.0). Who switches on "Better
-hearing" gets the much larger Parakeet Ultra (CC-BY-4.0) in place of the 110M.
+enough memory, NVIDIA's Parakeet 110M (CC-BY-4.0), run by sherpa-onnx (Apache-2.0). With "Better hearing" the much
+larger Parakeet Ultra (CC-BY-4.0) listens once more, but only when the two quick ones do not agree on a clear
+command: a plain "scroll down" stays as fast as it is, and a doubtful sentence costs half a second instead of a wrong click.
 Parakeet is also told the names on the screen: "Udupi" beside the pointer is heard as that, and not as "you do be".
 """
 
@@ -34,7 +35,7 @@ MODELS = {
 }
 SECOND = "second"
 MODELS[SECOND] = ("sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8", 108_035_095, "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b", 7)
-BETTER = "better"  # only when it is switched on: three times the memory of the 110M
+BETTER = "better"  # the judge for doubtful sentences: three times the memory of the 110M
 MODELS[BETTER] = ("sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", 487_134_290, "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09", 11)
 _FILES = ("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 _SECOND_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
@@ -228,12 +229,17 @@ class Ears:
         self._recogniser: Any = None
         self._other: Any = None
         self._takes_names = False  # can the second recogniser be told what is on the screen?
+        self._judge: Any = None  # the large one, for what the two quick ones do not agree on
+        self._judge_names = False
+        self._judge_lock = threading.Lock()
+        self._judged: tuple[array[int] | None, str] = (None, "")
         self._lock = threading.Lock()
         self._other_lock = threading.Lock()
         self._last: tuple[array[int] | None, list[str]] = (None, [])  # the last recording, and what was understood
         self._loading = threading.Lock()
         self.better = False  # the setting "Better hearing"
         self.model = self.second = ""
+        self.alike = False  # did both quick recognisers write the same for the last words?
         self.seconds = 0.0  # how long the first recogniser took for the last words
         self.problem = ""
 
@@ -245,6 +251,7 @@ class Ears:
         """Load what this PC should use now. Also after a change: what is there goes on listening until the new one is ready."""
         with self._loading:
             self._load_other()
+            self._load_judge()
             model = usable()
             if not model or model == self.model:
                 return self.ready
@@ -262,36 +269,65 @@ class Ears:
             return self.ready
 
     def _load_other(self) -> None:
-        """The second recogniser: the better one if it is switched on and works, else the usual one."""
-        choices = [m for m, use in ((BETTER, self.better and better_possible()), (SECOND, SECOND in wanted())) if use and installed(m)]
-        for model in choices:
-            if model == self.second:
-                return
-            try:
-                import sherpa_onnx
-
-                encoder, decoder, joiner, tokens = (str(folder(model) / f) for f in _SECOND_FILES)
-                threads = 4 if model == BETTER and (os.cpu_count() or 2) >= 8 else 2
-                parts = {"encoder": encoder, "decoder": decoder, "joiner": joiner, "tokens": tokens, "num_threads": threads, "model_type": "nemo_transducer"}
-                takes_names = True
-                try:
-                    new = sherpa_onnx.OfflineRecognizer.from_transducer(**parts, decoding_method="modified_beam_search", modeling_unit="bpe", bpe_vocab=_pieces(model), hotwords_score=EXPECTED)
-                    self._read(new, array("h", bytes(32_000)), expected(["Settings"]))
-                except Exception:  # noqa: BLE001 - then without the names on the screen, as before
-                    new, takes_names = sherpa_onnx.OfflineRecognizer.from_transducer(**parts), False
-                    self._read(new, array("h", bytes(32_000)))
-            except Exception:  # noqa: BLE001 - the next one, or the first alone, is enough to go on
-                continue
+        """The second quick recogniser."""
+        if SECOND not in wanted() or not installed(SECOND) or self.second != SECOND and (new := self._transducer(SECOND)) is None:
             with self._other_lock:
-                self._other, self.second, self._takes_names = new, model, takes_names
+                self._other, self.second = None, ""
+        elif self.second != SECOND and new is not None:
+            with self._other_lock:
+                (self._other, self._takes_names), self.second = new, SECOND
                 self._last = (None, [])
-            return
-        with self._other_lock:
-            self._other, self.second = None, ""
+
+    def _load_judge(self) -> None:
+        """The large one, if it is switched on, here and works."""
+        if not (self.better and better_possible() and installed(BETTER)):
+            with self._judge_lock:
+                self._judge, self._judged = None, (None, "")
+        elif self._judge is None and (new := self._transducer(BETTER)) is not None:
+            with self._judge_lock:
+                self._judge, self._judge_names = new
+
+    @property
+    def judges(self) -> bool:
+        return self._judge is not None
+
+    def _transducer(self, model: str) -> tuple[Any, bool] | None:
+        """The recogniser, and whether it can be told the names on the screen. None: it does not work here."""
+        try:
+            import sherpa_onnx
+
+            encoder, decoder, joiner, tokens = (str(folder(model) / f) for f in _SECOND_FILES)
+            threads = 4 if model == BETTER and (os.cpu_count() or 2) >= 8 else 2
+            parts = {"encoder": encoder, "decoder": decoder, "joiner": joiner, "tokens": tokens, "num_threads": threads, "model_type": "nemo_transducer"}
+            try:
+                new = sherpa_onnx.OfflineRecognizer.from_transducer(**parts, decoding_method="modified_beam_search", modeling_unit="bpe", bpe_vocab=_pieces(model), hotwords_score=EXPECTED)
+                self._read(new, array("h", bytes(32_000)), expected(["Settings"]))
+                return new, True
+            except Exception:  # noqa: BLE001 - then without the names on the screen, as before
+                new = sherpa_onnx.OfflineRecognizer.from_transducer(**parts)
+                self._read(new, array("h", bytes(32_000)))
+                return new, False
+        except Exception:  # noqa: BLE001 - the others are enough to go on
+            return None
+
+    def judge(self, samples: array[int], names: Iterable[str] = ()) -> str:
+        """What the large recogniser understood; "" without one. Asked early, while it is still quiet, the answer is there when it is needed."""
+        if self._judge is None or not samples or len(samples) > MAX_SECONDS * 16_000:
+            return ""
+        with self._judge_lock:
+            before, known = self._judged
+            if before and _only_quiet_since(before, samples):
+                return known
+            if self._judge is None:  # it was just switched off
+                return ""
+            text = _unquoted(self._read(self._judge, samples, expected(names)) if self._judge_names else self._read(self._judge, samples))
+            self._judged = samples, text
+            return text
 
     def readings(self, samples: array[int], names: Iterable[str] = ()) -> list[str]:
         """What each of the recognisers understood, the better one first. ``names``: what is on the screen."""
         if not samples or len(samples) > MAX_SECONDS * 16_000 or self._other is None:
+            self.alike = False
             return [t for t in (_unquoted(self.hear_all(samples)),) if t]
         before, known = self._last
         if before and _only_quiet_since(before, samples):
@@ -309,6 +345,7 @@ class Ears:
         self.seconds = time.monotonic() - started
         helper.join(3)
         found = list(dict.fromkeys(_unquoted(t) for t in (first, second[0]) if t))
+        self.alike = bool(first and second[0]) and len(found) == 1
         self._last = (samples, found) if found and not helper.is_alive() else (None, [])
         return found
 

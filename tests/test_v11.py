@@ -334,7 +334,7 @@ class Hearing(unittest.TestCase):
 
 
 class BetterHearing(unittest.TestCase):
-    """The larger second recognition: only when it is switched on, and never at the cost of hearing nothing."""
+    """The larger recognition for doubtful sentences: beside the two quick ones, and never at the cost of hearing nothing."""
 
     def setUp(self) -> None:
         self.here = {"large", ears.SECOND, ears.BETTER}
@@ -361,14 +361,21 @@ class BetterHearing(unittest.TestCase):
         self.assertTrue(self.ears.load())
         return self.ears.second
 
-    def test_off_by_default_and_never_part_of_the_first_download(self) -> None:
-        self.assertFalse(Settings().better_hearing)
-        self.assertEqual(self.second(False), ears.SECOND)
+    def test_it_can_be_switched_off_and_is_never_part_of_the_first_download(self) -> None:
+        self.assertTrue(Settings().exact_hearing)
+        self.assertEqual((self.second(False), self.ears.judges), (ears.SECOND, False))
         self.assertNotIn(ears.BETTER, ears.wanted())
 
     def test_on_and_off_again(self) -> None:
-        self.assertEqual([self.second(on) for on in (True, True, False)], [ears.BETTER, ears.BETTER, ears.SECOND])
-        self.assertEqual(self.made, ["ultra", "110m"])
+        self.assertEqual([(self.second(on), self.ears.judges) for on in (True, True, False)], [(ears.SECOND, True), (ears.SECOND, True), (ears.SECOND, False)])
+        self.assertEqual(self.made, ["110m", "ultra"])
+
+    def test_the_same_sentence_is_judged_once(self) -> None:
+        self.second(True)
+        words = array("h", [3000, -3000] * 8000)
+        with mock.patch.object(ears.Ears, "_read", return_value="open Word") as read:
+            self.assertEqual([self.ears.judge(words), self.ears.judge(words + array("h", bytes(3200)))], ["open Word"] * 2)
+            self.assertEqual(read.call_count, 1)
 
     def test_a_download_that_is_stopped_while_unpacking_is_not_lost(self) -> None:
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(ears, "DATA_DIR", Path(folder)):
@@ -398,7 +405,7 @@ class BetterHearing(unittest.TestCase):
         self.here.add(ears.BETTER)
         self.broken, self.memory = "", 8.0
         self.assertEqual(self.second(True), ears.SECOND)
-        self.assertFalse(ears.better_possible())
+        self.assertFalse(ears.better_possible() or self.ears.judges)
 
 
 if __name__ == "__main__":

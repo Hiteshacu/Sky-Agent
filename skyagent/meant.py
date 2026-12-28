@@ -15,8 +15,9 @@ from . import groq, instant, media, modes, names, onpage, onsite, product, provi
 from .inputs import Control
 from .onpage import browser
 from .screen import Observation
+from .writing import TYPED_AGAIN
 
-LONGEST = 8.0  # seconds: a longer wait is worse than asking the user
+LONGEST = 6.0  # seconds, for all questions about one sentence together: a longer wait is worse than asking the user
 FEW_WORDS = 3.5  # seconds for up to four words: saying them again is quicker than any longer wait
 SOONER = 1.5  # seconds, after which a second model is asked as well: most answers take half of that
 _ALLOWED = {"click_nth", "open_result", "scroll", "mute"}  # orders of the rest of the program that are of use on a page
@@ -211,6 +212,7 @@ class Meant(onsite.OnSite):
     _told: tuple[bool, list[str]] | tuple[()] = ()  # was it about the page, and the orders the AI gave
     _no_answer = ""  # a sentence for which the AI was too slow
     _slow_at = -1000.0  # when the AI last gave no answer in time
+    _thought_until = 0.0  # when the questions about this sentence must be over
     _asked_about = ""  # a sentence that the AI has looked at, and it is not about the page
 
     # ------------------------------------------------- the orders instead of it
@@ -294,10 +296,16 @@ class Meant(onsite.OnSite):
             return True  # "click it": what was shown a moment ago, or what the mouse points at
         if not commands or re.match(r"\W*(?:put on|turn|find)\b", text, re.IGNORECASE):
             return False
-        bare = instant._clean(text)
-        if len(text.split()) <= 8 and not _CHATTY.search(bare.strip(" .!?")):
+        if len(commands) == 1 and commands[0].action in ("delete_what", "clear_draft", "type") and (commands[0].action == "type" or self._just_typed()):
+            return True  # "type ..." only types, whatever the words are; "remove that", and I typed something a moment ago
+        bare = re.sub(r'"[^"]*"', "name", instant._clean(text))  # in quotes stands what something here is really called: "Maple (You)" is no talk with me
+        if len(bare.split()) <= 8 and not _CHATTY.search(bare.strip(" .!?")):
             return True
-        return len(text.split()) <= 14 and all(self._whole(c, bare) for c in commands)
+        return len(bare.split()) <= 14 and all(self._whole(c, bare) for c in commands)
+
+    def _just_typed(self) -> bool:
+        last = self._typed
+        return bool(last.text) and time.monotonic() - last.at < 2 * TYPED_AGAIN
 
     @staticmethod
     def _whole(command: instant.Command, text: str) -> bool:
@@ -360,13 +368,15 @@ class Meant(onsite.OnSite):
         if first and not first[0].startswith("answer:") or self._no_answer == text or not self._told or any(x.lower().startswith("answer") for x in self._told[1]):
             return first
         about, given = self._told
-        o = self._observe()
+        o = self._look_once()
         if a_longer_task(text, [""]) or _HANDS_ON.search(text) or len(text.split()) > 40 or to_be_typed(text, o):
             return first
         if everyday := self._everyday(text, o, about):
             self._simple_wish = True
             return (everyday,)
         if not about or not given:
+            return first
+        if self._thought_until - time.monotonic() < 1.5:
             return first
         second = self._asked_once(text, control, f"\n(You answered: {' / '.join(given)[:200]}. That was not said in the sentence, or this page does not have it. Choose again: another order from the list, or answer if they want to be told something.)")
         return second if second and (not second[0].startswith("answer:") or not first) else first
@@ -415,8 +425,10 @@ class Meant(onsite.OnSite):
             mind.prefers = service.listens
         mind.hedge = SOONER
         self.host.status("Working out what you mean here…")
-        o = self._observe()
+        o = self._look_once()
         ends = time.monotonic() + (FEW_WORDS if len(text.split()) < 5 else LONGEST)
+        ends = min(ends, self._thought_until) if note else ends
+        self._thought_until = ends if not note else self._thought_until
         try:
             with control.wondering():
                 answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "") + note}],
