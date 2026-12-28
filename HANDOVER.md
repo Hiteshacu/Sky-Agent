@@ -884,7 +884,7 @@ The owner sent a film of Sky with an online AI: "slow speed", "understanding the
 
 **Not measured:** the time on the owner's laptop, and the same sentences on real windows.
 
-**On GitHub's Windows:** all jobs passed in one of the two runs of this change, but for these. (1) The text recognition of Windows gave nothing within 6 s in 3 of 6 runs of `practice/read_pictures.py`, at its first use. Sky gets it ready at the start now (`ocr.warm_up`). (2) "An installed copy updates itself" failed once in four runs ("the next start installs it"), and nobody saw why. The check runs twice now and writes down what it saw. If it fails again, read that first. (3) Opening a website took 26.6 s once; Chrome needs 5 to 19 s there in older runs.
+**On GitHub's Windows:** the last run of this change (`b419b28`) passed all 19 jobs. Before it: (1) the text recognition of Windows gave nothing within 6 s in 3 of 6 runs of `practice/read_pictures.py`, at its first use. Sky gets it ready at the start now (`ocr.warm_up`). In the last run it was ready after 0.5 to 1.3 s in all three, so the slow case did not come again and the cure is not proven. (2) "An installed copy updates itself" failed once in six runs ("the next start installs it"), and nobody saw why. The check runs twice now and writes down what it saw. If it fails again, read that first. (3) Opening a website took 26.6 s once; Chrome needs 5 to 19 s there in other runs.
 
 ### Right answers with the NVIDIA key
 
