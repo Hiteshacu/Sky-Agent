@@ -47,7 +47,15 @@ def close():  # as with its own "Quit"
     for h in found: ctypes.windll.user32.PostMessageW(h,0x10,0,0)
     return len(found)
 faults=[]
-def want(good,what): print("right" if good else "WRONG","|",what,flush=True); faults.append(what) if not good else None
+def seen():  # what there is when something went wrong
+    print("  version",version(),"| copies",inner(),"| state",state.read_text()[-300:] if state.exists() else "none",flush=True)
+    print(shell("Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SkyAgent|Setup' } | ForEach-Object { '  ' + $_.ProcessId + ' ' + $_.Name + ' ' + $_.CommandLine }"),flush=True)
+    for log in (data/"updates"/"install.log",data/"logs"/"crash.log"):
+        if log.exists(): print(f"  {log.name}:\n"+"\n".join(log.read_text(encoding="utf-8",errors="replace").splitlines()[-25:]),flush=True)
+    print("  files:",[(f.name,f.stat().st_size) for d in ("speech","updates") if (data/d).exists() for f in (data/d).iterdir()],flush=True)
+def want(good,what):
+    print("right" if good else "WRONG","|",what,flush=True)
+    if not good: faults.append(what); seen()
 settings=data/"settings.json"; data.mkdir(parents=True,exist_ok=True); settings.write_text(json.dumps({"chosen":True,"task_ai":"off","about_me":"Maple Leaf"}))
 put_old(); want(version().startswith(OLD),"the old version is installed")
 publish(Ed25519PrivateKey.generate()); start(); want(until(lambda: "/update.json" in asked,120),"it looks for a new version by itself"); time.sleep(6)
