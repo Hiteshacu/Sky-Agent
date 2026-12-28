@@ -6,10 +6,10 @@ For programs that do not tell what their buttons are called (games, remote deskt
 from __future__ import annotations
 
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .winapi import Rect
 
@@ -36,6 +36,13 @@ def lines(picture: Image.Image, left: int = 0, top: int = 0) -> list[tuple[Rect,
     """The pieces of text in a picture and where they are; ``left``/``top``: where the picture is on the screen.
     Windows allows waiting for the result only in a thread that has no windows of its own, so it gets one."""
     return _worker.submit(_lines, picture, left, top).result(timeout=6)
+
+
+def warm_up() -> Future[list[tuple[Rect, str]]]:
+    """Read one word in the background: the first time Windows may need more than the six seconds that anybody waits for it."""
+    picture = Image.new("RGB", (240, 60), "white")
+    ImageDraw.Draw(picture).text((20, 20), "Hello there", fill="black")
+    return _worker.submit(_lines, picture, 0, 0)
 
 
 def _lines(picture: Image.Image, left: int, top: int) -> list[tuple[Rect, str]]:

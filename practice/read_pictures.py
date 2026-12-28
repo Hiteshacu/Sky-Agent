@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 import programs  # noqa: E402
 from skyagent import ocr, quiz, reader  # noqa: E402
 
+began = time.monotonic(); ocr.warm_up().result(90)  # as Sky does it when it starts
+print(f"the reader of Windows was ready after {time.monotonic() - began:.1f} s", flush=True)
 out, good, windows, took = [], [], [], []
 same = lambda a, b: difflib.SequenceMatcher(None, "".join(a.split()), "".join(b.split()), autojunk=False).ratio()  # noqa: E731
 for i, (_, question, choices, right) in enumerate(programs.make(4, 2)):

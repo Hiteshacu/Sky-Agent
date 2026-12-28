@@ -33,6 +33,7 @@ from . import (
     look,
     modes,
     names,
+    ocr,
     offline,
     played,
     product,
@@ -330,6 +331,7 @@ class App:
         if not product.ONLINE_AI:
             self.root.after(3000, self._take_up)
             self._prepare_offline()
+            guard.safely("reader", ocr.warm_up)
             self.better_hearing()
             if self.settings.setting_up:
                 self.set_up_local_ai()
