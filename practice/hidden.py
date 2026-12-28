@@ -47,7 +47,7 @@ if(b=='down'){const n=end(to)+1;p=n>v.length?v.length:Math.min(end(n),n+to-begin
 if(p!==null){sh?e.setSelectionRange(Math.min(p,from),Math.max(p,from),p<from?'backward':'forward'):e.setSelectionRange(p,p);return true}
 if(k=='ctrl+a'){e.select();window.__all=1;return true}if(k=='ctrl+c'){if(s!=t){window.__clip=v.slice(s,t);window.__copies=(window.__copies||0)+1}return true}
 if(k=='ctrl+v'){e.setRangeText(window.__clip||'',s,t,'end');window.__all=0;fire(e);return true}if(k=='delete'){e.setRangeText('',s,s==t?t+1:t,'end');window.__all=0;fire(e);return true}window.__all=0;return false}
-function key(k){const e=document.activeElement||document.body;if(e.tagName=='TEXTAREA'&&!/^(enter|esc|tab|backspace|alt.*)$/.test(k)&&keyInBox(e,k))return;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',right:'ArrowRight',left:'ArrowLeft','shift+n':'N','shift+p':'P','shift+.':'>','shift+,':'<',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
+function key(k){const e=document.activeElement||document.body;if(e.tagName=='TEXTAREA'&&!/^(enter|esc|tab|backspace|alt.*)$/.test(k)&&keyInBox(e,k))return;if(k=='ctrl+a'){window.__all=1;return}if(k=='alt+left'){history.back();return}const n={f2:'F2',enter:'Enter',esc:'Escape',tab:'Tab',down:'ArrowDown',up:'ArrowUp',right:'ArrowRight',left:'ArrowLeft','shift+n':'N','shift+p':'P','shift+.':'>','shift+,':'<',backspace:'Backspace'}[k]||k;if(k=='backspace'&&'value' in e){e.value=window.__all?'':e.value.slice(0,-1);window.__all=0;e.dispatchEvent(new Event('input',{bubbles:true}))}if(k=='tab'){const f=[...document.querySelectorAll('input,select,button,textarea')];f[(f.indexOf(e)+1)%f.length]?.focus()}e.dispatchEvent(new KeyboardEvent('keydown',{key:n,bubbles:true}))}
 (async()=>{let out=null;for(;;){try{const c=await(await fetch('/cmd',{method:'POST',body:JSON.stringify(out)})).json();out=null;if(c){let error='';try{if(c.do=='click')click(c.x,c.y);if(c.do=='type')type(c.t);if(c.do=='give')__give(c.t);if(c.do=='clip')window.__clip=c.t;if(c.do=='key')key(c.t);if(c.do=='scroll')scrollBy(0,c.t);if(c.do=='go'){location.href=c.t;await new Promise(()=>{})}}catch(e){error=c.do+': '+e}if(c.do!='snap')await new Promise(r=>setTimeout(r,60));out={id:c.id,error,snap:snap(c.all)}}}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()</script>"""
 class Page:
     def __init__(self, html):
@@ -88,7 +88,7 @@ class Page:
         self.p.terminate()
         if os.name=="nt": subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True)
         self.srv.shutdown()
-TOP=90
+TOP=90; PROGRAM=re.compile(r" - Maple (Studio|Mail|Settings|Sheets|Photos|Calendar|Tunes|Meet|Files|Stock|Paint)$")
 # The window "Open" of Windows, which a page brings up for an upload. The real one is tested by real_upload.py.
 PICK={"name":"","folder":"","all":False}
 def dialog():
@@ -122,9 +122,9 @@ def observe(all=False):
         c=t[2]
         if c.startswith("rgb("): dr.rectangle([t[3][0],t[3][1]+TOP,t[3][2],t[3][3]+TOP],fill=tuple(int(x) for x in c[4:-1].split(",")))
     for r,data in d.get("canvas",[]): im.paste(Image.open(io.BytesIO(base64.b64decode(data.split(",")[1]))).convert("RGB").resize((r[2]-r[0],r[3]-r[1])),(r[0],r[1]+TOP))
-    program=d["title"].endswith(" - Maple Studio")  # this page stands for a program of its own, without a browser around it
+    program=PROGRAM.search(d["title"])  # this page stands for a program of its own, without a browser around it
     if program: els[:]=[e for e in els if e.kind!="document" and e.rect.top>=TOP]
-    o=screen.Observation(winapi.WindowInfo(W,d["title"],"MapleStudio","maplestudio.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
+    o=screen.Observation(winapi.WindowInfo(W,d["title"],"Maple"+program[1],f"maple{program[1].lower()}.exe",1) if program else winapi.WindowInfo(W,d["title"]+" - Personal - Microsoft Edge","Chrome_WidgetWin_1","msedge.exe",1),Rect(0,0,w,h+TOP),Rect(0,0,w,h+TOP),els,"\n".join(t for _,t in texts),None,texts)
     if all: o.flow=[e for _,e in sorted([*order,*((t[4],screen.Element(-i,"text",t[1],R(t[0]))) for i,t in enumerate(d["texts"],1))],key=lambda x:x[0])]
     o.blocks=d.get("blocks",{}); o._screenshot=im; return o
 def whole(hwnd):
@@ -141,6 +141,8 @@ def clicked(x,y,c,button="left",count=1,ready=None):
     if not picking(): PAGE.ask("click",x=x,y=y-TOP)
     elif x>620 and x<700 and y>495: dialog_open()
 inputs.click=clicked; am.Agent._glance=lambda s: s._observe()
+FIRST=[]  # when the first thing was done on the page
+def noted(do): return lambda *a,**k: (FIRST.append(time.time()),do(*a,**k))[1]
 inputs.press=lambda k,c,repeat=1: [dialog_key(k) if picking() else PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None):
     if picking(): PICK["name"]=t if PICK["all"] else PICK["name"]+t; PICK["all"]=False
@@ -172,14 +174,19 @@ if os.environ.get("SKY_TRACE"):  # what the task AI is shown and what it answers
         s=time.time(); r=_decide(self,messages,form,*a,**k)
         with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,1),"shown":messages[-1]["content"],"answer":r},ensure_ascii=False)+"\n")
         return r
-    taskbrain.TaskBrain.decide=decide
+    taskbrain.TaskBrain.decide=decide; _answer=getattr(taskbrain.TaskBrain,"answer",None)
+    def answer(self,messages,*a,**k):
+        s=time.time(); r=_answer(self,messages,*a,**k)
+        with open(os.environ["SKY_TRACE"],"a",encoding="utf-8") as f: f.write(json.dumps({"seconds":round(time.time()-s,2),"shown":messages[-1]["content"],"answer":r,"model":self.last.split("/")[-1][:24]},ensure_ascii=False)+"\n")
+        return r
+    taskbrain.TaskBrain.answer=answer
 from web import stand_in
 SEARCHED,NOTED=stand_in()  # the web and Notepad of the practice: a few pages of our own, and a list
 _whole=screen.web_page
 def whole_page(hwnd,limit=0):  # as in a real browser: all of its text, also of buttons and of what is out of view
     if found:=_whole(hwnd,limit): return found
     d=PAGE.ask("snap") if PAGE else None
-    return screen.WebPage(d["title"],d["page"],None) if d and not d.get("pick") and not d["title"].endswith(" - Maple Studio") else None
+    return screen.WebPage(d["title"],d["page"],None) if d and not d.get("pick") and not PROGRAM.search(d["title"]) else None
 screen.web_page=whole_page
 from skyagent import filepick
 SHOTS=pathlib.Path(tempfile.mkdtemp(prefix="sky-shots-"))/"Screenshots"; SHOTS.mkdir()
@@ -187,7 +194,8 @@ for i,n in enumerate(("Screenshot (4).png","Screenshot (9).png","Screenshot (2).
     (SHOTS/n).write_bytes(b"x"); os.utime(SHOTS/n,(1_790_000_000+i*3600,)*2)
 filepick.screenshots=lambda: SHOTS
 MARKED=[]
-def job(html,q,text,answers=(),yes=False,limit=110,show=True):
+SAID=[]  # what was said aloud in the middle of the work
+def job(html,q,text,answers=(),yes=False,limit=110,show=True,meanwhile=None):
     """Run one task on one page, or several sentences one after the other; (what the page noticed, the result, seconds, questions, confirmations, tried to open)."""
     global PAGE
     PICK.update(name="",folder="",all=False); PAGE=Page(html); PAGE.open(q); ANS=list(answers); asked=[]; conf=[]; opened=[]
@@ -199,7 +207,7 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
             fits=next((i for i,w in enumerate(ANS) if isinstance(w,str) or re.search(w[0],x,re.I)),None); a=ANS.pop(fits) if fits is not None else None; a=a if a is None or isinstance(a,str) else a[1]  # (words of the question, the answer)
             asked.append((x,a)); print("   ASKED:",x.replace(chr(10)," / ")[:200],"->",a,flush=True) if show else None; return a
         def own_window(s,h): return False
-        def say(s,x,*k): print("   SAYS:",x[:200],flush=True) if show else None
+        def say(s,x,*k): SAID.append(x); print("   SAYS:",x[:200],flush=True) if show else None
         def draw(s,shapes,*k):
             """A pupil who clicks what is marked, a moment later."""
             MARKED[:]=[x.text for x in shapes]; r=shapes[0].rect
@@ -209,16 +217,26 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True):
     apps.open_app=lambda i,n,w=False: no(n); apps.open_place=lambda p,*k: no(p.name); apps.open_url=lambda u,b=None,**k: no(u); A._open_browser=lambda s,k,n,c: no(k).message if hasattr(no(k),"message") else "opened"
     try:
         for _ in range(40):
-            try: observe(); break
+            try:
+                if observe().window.title!="Practice - Microsoft Edge" and "Loading" not in observe().window.title: break
+                time.sleep(.1)
             except RuntimeError: time.sleep(.2)
         a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
         if ONLINE: go_online(a.settings)
         a.mind.save=lambda: None; config.Settings.save=lambda s: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
-        s=time.time()
+        s=time.time(); FIRST.clear(); inputs.click,inputs.press,inputs.type_text=[f if getattr(f,"noted",0) else noted(f) for f in (inputs.click,inputs.press,inputs.type_text)]
+        for f in (inputs.click,inputs.press,inputs.type_text): f.noted=1
+        SAID.clear()
+        if meanwhile:  # as in the app (ui._router): what is said while a sentence is carried out goes to the work, and what comes too late is the next sentence
+            def talk():
+                while time.time()-s<.3 if meanwhile[0]=="at once" else not FIRST: time.sleep(.02)
+                c.tell(meanwhile[1])
+            threading.Thread(target=talk,daemon=True).start()
         for said in [text] if isinstance(text,str) else text:
             if not isinstance(text,str): print("   SAID:",said,flush=True)
             r=a.run(a.heard([said]).text,c,mode="drive",spoken=True)
             if not isinstance(text,str): print("   ->",r.success,r.summary[:300].replace("\n"," / "),f"({time.time()-s:.0f}s)",flush=True)
-        dt=time.time()-s; t.cancel(); time.sleep(.2)
+        for later in c.take_messages(): SAID.append(r.summary); r=a.run(a.heard([later]).text,c,mode="drive",spoken=True)
+        dt=time.time()-s; FIRST[:]=[x-s for x in FIRST[:1]]; t.cancel(); time.sleep(.2)
         return PAGE.state.get("log",[]),r,dt,asked,conf,opened
     finally: PAGE.close()

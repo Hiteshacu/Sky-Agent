@@ -1,0 +1,162 @@
+{
+ "change": {
+  "other mail": [
+   [
+    "Open Cedar Bank's email",
+    "Wait, no, Elm Travel"
+   ],
+   [
+    "Let me get Cedar's message",
+    "Actually, it's Travel from Elm"
+   ]
+  ],
+  "other song": [
+   [
+    "Play Slow Boat for me",
+    "Nah, goat song's better"
+   ],
+   [
+    "Can you queue Slow Boat",
+    "Hold up, do Goat Song instead"
+   ]
+  ],
+  "other cell": [
+   [
+    "Make this lamp 450",
+    "No, 480, not 450"
+   ],
+   [
+    "Set lamp price to 450",
+    "Wait, should be 480"
+   ]
+  ],
+  "other size": [
+   [
+    "Blow up the text to 150",
+    "Actually 125's fine"
+   ],
+   [
+    "Scale everything to 150 percent",
+    "Nah, just do 125"
+   ]
+  ]
+ },
+ "add": {
+  "flag too": [
+   [
+    "Ugh, open Birch Roofing's email already!",
+    "Can you also put a flag on it while you're at it?"
+   ],
+   [
+    "Oh, it's the one from Birch Roofing, right?",
+    "Yeah, make sure it's got that flag thing too, thanks."
+   ]
+  ],
+  "dark too": [
+   [
+    "Turn on the night light, please.",
+    "And can you make everything else dark colors too?"
+   ],
+   [
+    "Night mode's not on yet?",
+    "Oh, and do the dark theme as well, why don't you."
+   ]
+  ],
+  "bold too": [
+   [
+    "Select cell A2 already.",
+    "Make it bold while you're there, please."
+   ],
+   [
+    "A2 is the one with 'Table' in it, right?",
+    "Oh, and bold it up a bit, thanks."
+   ]
+  ]
+ },
+ "ask": {
+  "when": [
+   [
+    "Can you find the emails from Goat School and put them in the archive?",
+    "Oh wait, when is the River Clinic appointment again? It should be in one of these emails."
+   ],
+   [
+    "I need the Goat School mails moved to the archive folder, please.",
+    "What day did we schedule the River Clinic visit? I’m trying to find it in these messages."
+   ]
+  ],
+  "price": [
+   [
+    "The lamp price needs to be set to 450, can you do that?",
+    "By the way, what’s the current price for the chair?"
+   ],
+   [
+    "Could you update the lamp cost to 450 in the table?",
+    "Also, could you tell me how much the chair is listed for?"
+   ]
+  ],
+  "capital": [
+   [
+    "Please turn bluetooth off in the settings, it’s been acting up.",
+    "Hey, quick question — what’s the capital of Portugal again?"
+   ],
+   [
+    "Bluetooth needs to be disabled, it keeps disconnecting.",
+    "What’s the capital of Portugal, by the way?"
+   ]
+  ]
+ },
+ "side": {
+  "tea": [
+   [
+    "Ugh, open Ash's mail already, not those others",
+    "Hey, could you grab me a cup of tea while you're at it?"
+   ],
+   [
+    "Just click on the email from Ash, please",
+    "Mmm, I could really use a cuppa tea right about now"
+   ]
+  ],
+  "door": [
+   [
+    "Turn on battery saver, I need it working properly",
+    "Can you shut the door, honey? It's getting chilly in here"
+   ],
+   [
+    "Enable battery saver mode, that's what I asked for",
+    "Hey sweetheart, would you mind closing the door behind you?"
+   ]
+  ],
+  "radio": [
+   [
+    "Change Pune to Goa in this table, it's not showing the right city",
+    "Looking at the radio for tomorrow's weather forecast"
+   ],
+   [
+    "This shows Pune but I need it to say Goa instead",
+    "The weather report says it'll be sunny tomorrow, apparently"
+   ]
+  ]
+ },
+ "back": {
+  "no archive": [
+   [
+    "Ugh, can you just get the Goat School email that's in the archive? I need it for the meeting.",
+    "Wait, actually, don't touch anything—leave it all exactly how it is."
+   ],
+   [
+    "Hey, there's like a mountain of emails—maybe you can pull the one from Goat School out of the archive?",
+    "Hold up, scratch that—I don't care, just keep everything right where it is."
+   ]
+  ],
+  "no bluetooth": [
+   [
+    "Could you flip Bluetooth off in these settings? I'm not using it right now.",
+    "Nah, you know what? Actually, leave it on—use it later."
+   ],
+   [
+    "Bluetooth's still on in the settings—could you shut that off for me?",
+    "Wait, never mind, keep it on—I might need it soon."
+   ]
+  ]
+ }
+}

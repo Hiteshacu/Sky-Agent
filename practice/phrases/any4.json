@@ -1,0 +1,266 @@
+{
+ "mail": {
+  "read": [
+   "Open the one from Cedar Bank for me, I want to read what they wrote.",
+   "There's a message from Cedar Bank in here, somewhere near the top, I think — pull it up, I need to see it."
+  ],
+  "flag": [
+   "Somebody wrote offering to patch up the roof, I think it was Tuesday — put a flag on that one, I don't want it slipping away.",
+   "Find the mail about the roof job and mark it with a flag, that one actually matters."
+  ],
+  "archive": [
+   "The Goat School newsletter — shove it in the archive, but please don't delete it, I still want to keep it.",
+   "Archive the Goat School thing, keep it though, just get it out of here."
+  ],
+  "drafts": [
+   "Show me the stuff I typed up and never actually sent, you know, the drafts.",
+   "Hmm, I started writing something and left it halfway, never hit send... can you open that folder with the unfinished messages?"
+  ],
+  "answer": [
+   "Ash asked about Saturday, write back that I'll come and that seven o'clock is fine — but hold on, don't send it, let me read it first.",
+   "Draft a reply to Ash saying I'll be there at seven on Saturday, then stop right there, I want to look it over before anything goes out."
+  ],
+  "unread": [
+   "Oops, I clicked that River Clinic one without meaning to — set it back to unread so it looks like I never saw it.",
+   "Make the River Clinic message unread again, it opened by accident."
+  ],
+  "search": [
+   "Search all of this for the word invoice, there's definitely one in here.",
+   "I need that message with invoice in it — use the search thing, I can't scroll through all of this myself."
+  ]
+ },
+ "settings": {
+  "night": [
+   "My eyes are killing me in all this white — turn on the night light, would you?",
+   "Somewhere in here there's a warmer colour setting for the evenings, find it and switch it on for me, please."
+  ],
+  "scale": [
+   "Everything's way too small, make it 150 percent.",
+   "I honestly can't read these letters any more, so scale the whole thing up to one fifty, the bigger option, yeah that one."
+  ],
+  "dark": [
+   "Dark windows please, this white is blinding.",
+   "Change the colour mode over to dark for me, I don't want all that bright white staring back at me any more."
+  ],
+  "sleep": [
+   "Set it to never sleep.",
+   "It keeps nodding off on me after five minutes and it's a nuisance — I want it to stay awake, no timer, nothing shutting itself down."
+  ],
+  "sound": [
+   "Put the sound on my headphones.",
+   "Right now it's all coming out of those speakers built into the monitor — I've got a headset plugged in, so switch the output over to that."
+  ],
+  "blue": [
+   "Bluetooth off, thanks.",
+   "I've never connected a single thing to that Bluetooth, so just kill it and be done with it."
+  ],
+  "saver": [
+   "Battery saver on, we've got ages left on this train.",
+   "I'm nowhere near a plug for the next two hours, so make the battery last as long as it can — power saving mode or whatever they're calling it these days."
+  ]
+ },
+ "sheets": {
+  "cell": [
+   "That lamp's got the wrong figure on it — put four fifty in there for me.",
+   "Hey, check the lamp row, the amount is off, it has to read 450."
+  ],
+  "sort": [
+   "Can you shuffle the list so the thing with the lowest price sits in the first row?",
+   "Put whatever costs least up at the top of the table please."
+  ],
+  "bold": [
+   "Make the word Item, the one sitting in the very first cell, bold.",
+   "Cell A1 says Item — I want that heading in bold letters."
+  ],
+  "tab": [
+   "There's another tab in this file with the cost figures, take me over to it.",
+   "Open sheet two, the costs one, I need to look at that."
+  ],
+  "city": [
+   "Oops, that shelf isn't going to Pune any more, it's Goa now — swap it.",
+   "In the town column, change Pune to Goa for the shelf."
+  ],
+  "save": [
+   "Did that edit I just made actually stick? Better save it.",
+   "I typed some stuff in a moment ago — can you make sure it's all stored before I shut this thing?"
+  ]
+ },
+ "photos": {
+  "turn": [
+   "That photo of the bridge over the water is lying on its side, you know? Give it a quarter turn so it stands up straight.",
+   "The one I saved as Bridge-1908 is tipped sideways — straighten it out for me, upright please."
+  ],
+  "love": [
+   "Oh, I love that one, the goat standing up there on the shingles — can you stick it in my favourites?",
+   "Mark the photo called Goat-On-Roof as a favourite, I want it in that little list of ones I like."
+  ],
+  "next": [
+   "Right, that lake one's enough, now show me the picture that comes right after it.",
+   "Go on then, next — the lake's done, take me to whatever follows it in the folder, number 12 or whatever it is."
+  ],
+  "grey": [
+   "Take all the colour out of that picture of my nan — the one I named Grandma-1954 — I want it grey like a proper old print.",
+   "Can it be black and white? That photo of my grandmother, make it look like an old photograph from way back."
+  ],
+  "cake": [
+   "In that list of names, find the one called Birthday-Cake and blow it up — I want it big, filling the whole screen.",
+   "Cake-Stand, that's the one — open it and zoom right in as far as it goes, I want to see it large."
+  ],
+  "show": [
+   "Just put the whole lot into a slideshow and let it run itself, one photo after another, don't stop it.",
+   "Start the slideshow from photo number one and leave it playing by itself, I'll sit and watch them go."
+  ]
+ },
+ "music": {
+  "goat": [
+   "Put on Goat Song, this thing isn't doing it for me.",
+   "Can you find the track called Goat Song and let that one play? I've been wanting to hear it."
+  ],
+  "again": [
+   "This is my favorite, so set it to repeat, like, endlessly.",
+   "Don't let it stop after one run through, I want this song looping all day."
+  ],
+  "mix": [
+   "Same order every single time, ugh, just shuffle the whole list for me.",
+   "Can you mix things up? I'm tired of hearing them come in that same boring sequence."
+  ],
+  "like": [
+   "Mark Rain on Tin as a favorite, but don't actually start playing it.",
+   "I really like Rain on Tin, so give it a heart or thumbs up or whatever — just don't queue it up, okay?"
+  ],
+  "list": [
+   "Make me a brand new playlist and name it Monsoon.",
+   "Start a fresh list of songs for me, I wanna call it Monsoon, and I'll pick what goes inside after."
+  ],
+  "then": [
+   "Stick Slow Boat right behind whatever's playing now.",
+   "Once this current one ends, I want Slow Boat immediately after it, so put it next in line."
+  ]
+ },
+ "files": {
+  "size": [
+   "This drive's completely full, so sort everything in here by size, biggest ones up top.",
+   "Can you arrange it largest first? Size, descending, whatever you call it."
+  ],
+  "name": [
+   "Rename notes.txt for me, it needs to be ideas.txt now.",
+   "That file called notes.txt, I want a different name for it, make it ideas.txt, please."
+  ],
+  "make": [
+   "Make a new folder right here, name it Travel.",
+   "I need somewhere to dump all my holiday stuff, so create a folder in this window and call it Travel."
+  ],
+  "place": [
+   "Show me what's on my USB stick.",
+   "This window's got my documents in it, but I want to look at the stick first, open the USB drive for me."
+  ],
+  "icons": [
+   "I can't read these tiny names, give me big icons instead.",
+   "Switch the view to large icons, this list with the little letters is useless to me."
+  ],
+  "about": [
+   "Open the properties of that taxes file.",
+   "What does the properties window say for the taxes document? I'd like to know how big it is and when I last touched it."
+  ]
+ },
+ "calendar": {
+  "new": [
+   "Put a dentist appointment in there, Friday afternoon, three o'clock.",
+   "Um, so Friday, right, I have to go to the dentist — three in the afternoon, can you write that into the calendar for me?"
+  ],
+  "week": [
+   "Skip ahead a week, would you?",
+   "That's not the week I need — can you scroll forward to the one after this one?"
+  ],
+  "move": [
+   "It's not ten o'clock, it's four in the afternoon, Monday, same day — can you change the team call?",
+   "The team call thing, right there on Monday, make it four p.m. instead of ten, thanks."
+  ],
+  "month": [
+   "Zoom out, I want to see the whole month, not just one week.",
+   "Can you switch it over to the month view? Looking at a single week isn't much help, I need to see all of it at once."
+  ],
+  "look": [
+   "Open the one about lunch with Ash.",
+   "There's something in there about having lunch with Ash — can you click that open so I can see the details?"
+  ]
+ },
+ "meeting": {
+  "quiet": [
+   "Mute me, quick — the dog's losing it.",
+   "Ana hasn't clicked in yet so you've got a second — can you hit the little microphone with the line through it before he starts up, I don't want the whole room hearing him."
+  ],
+  "unseen": [
+   "Camera off, please.",
+   "I'm about to tuck into a plate of pasta and I'd quite like them not to watch that happen, so could you switch my video off for maybe ten minutes while I eat?"
+  ],
+  "hand": [
+   "Put my hand up, I've got a question.",
+   "Rather than just shouting over Tom — is there a raise-hand thing? Press it for me, I want to ask about the figures on slide twelve."
+  ],
+  "blur": [
+   "Blur the background, my room's a tip.",
+   "Could you do that background thing, the blurry one — because behind me there's a week's washing on the chair and I'm not explaining that to Dad today."
+  ],
+  "read": [
+   "Captions on, it's loud here.",
+   "I can't hear a word over this builder outside — can you turn the subtitles on, or the live transcript whatever they call it, so I can at least read along."
+  ],
+  "write": [
+   "Chat it for me: back in five minutes.",
+   "Type something like 'brb, five minutes' and send it — I've got to run out and I'd rather not say it out loud over everyone."
+  ],
+  "who": [
+   "Who's in this call? Open the list.",
+   "Can you pull up the participants panel, there's loads and I've forgotten half of them — just read me the names, is Ravi in there or did he drop out?"
+  ]
+ },
+ "stock": {
+  "order": [
+   "New order, please — twelve chairs, Birch Wood, and it's urgent, they're waiting. Then save it, don't just leave it sitting there.",
+   "Uh, can you put an order in for me? Twelve chairs from Birch Wood, tick the rush thing somewhere, and yeah, save it when it's done."
+  ],
+  "print": [
+   "Print order one-oh-four-two for me, I need it on paper.",
+   "There's order 1042 somewhere in this program, right? Get that one out on paper, I'm taking it down to the workshop."
+  ],
+  "year": [
+   "What have we actually sold this year? Give me the total for two thousand and twenty-four, everything added up.",
+   "Hmm, I need this year's figures — like all the months since January put together. Can you find that report and read me the number?"
+  ],
+  "people": [
+   "Open the supplier list for me, I've got to ring Birch Wood and I can't remember their number.",
+   "Where do we keep the list of suppliers? Get in there and find Nordahl Møbler's phone, they're late with the delivery and I want to ask why."
+  ]
+ },
+ "paint": {
+  "red": [
+   "Switch me to the red one, I'm not finished with this bit yet.",
+   "Can you get the red selected for my brush? Still got more to put down."
+  ],
+  "thick": [
+   "This is way too scrawny, bump the brush up to fifteen pixels or so.",
+   "I can barely see what I'm putting down — make it thicker, like twice as fat."
+  ],
+  "back": [
+   "Whoops, that one's a mess, take it back for me.",
+   "Back out the last stroke, please, it came out all lumpy."
+  ],
+  "layer": [
+   "Sketch is still sitting there but I don't need to look at it right now — tuck it away for a minute.",
+   "Hide that layer called Sketch, it's getting in the way while I work."
+  ],
+  "lines": [
+   "Could you turn the grid back on? Maybe eight squares across, that'd keep my lines even.",
+   "I need those little guide squares showing over the whole thing, one every fifty pixels, so nothing slopes off."
+  ],
+  "rub": [
+   "Grab the eraser for me, there's a blob in the corner I don't want.",
+   "Which one takes the paint off? I need it, I've got a mark to get rid of."
+  ],
+  "near": [
+   "Zoom in a bit more, like two hundred percent, I'm missing the small stuff.",
+   "Can you get closer? Forty percent bigger maybe, I'm squinting at this thing."
+  ]
+ }
+}

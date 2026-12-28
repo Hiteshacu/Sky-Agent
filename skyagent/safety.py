@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from enum import IntEnum
 
-from .screen import Element, Observation
+from .screen import BROWSER_PROCESSES, Element, Observation
 
 
 class Level(IntEnum):
@@ -137,8 +137,14 @@ def for_click(element: Element | None) -> Risk:
 _SORT_OF_POST = re.compile(r"\W*(?:(?:new|create|add|make|a|upload) )*(?:(?:photo|video|text|image) )?(?:post|tweet|upload)(?: (?:an? )?(?:photos?|videos?|files?|images?|pictures?|media)(?:/videos?)?)?\W*", re.IGNORECASE)
 
 
+_BEGINS_A_TEXT = re.compile(r"\W*(?:reply(?: to)?(?: all| everyone)?|answer|respond|forward|write (?:a )?(?:reply|comment|review)|(?:add|leave) a (?:comment|review)|comment)\W*", re.IGNORECASE)
+
+
 def only_opens(element: Element, observation: Observation) -> bool:
-    """"Post" in the menu "Create", beside "Story": nothing is written on this screen, so there is nothing that it could send."""
+    """"Post" in the menu "Create", beside "Story": nothing is written on this screen, so there is nothing that it could send.
+    "Reply" above a mail that is only shown opens an empty answer."""
+    if _BEGINS_A_TEXT.fullmatch(element.name.strip()):
+        return not any((e.editable or e.kind == "edit") and not is_search_field(e) and (e.value or "").strip() and not re.match(r"https?:|www\.", e.value or "") for e in observation.elements)
     if not _SORT_OF_POST.fullmatch(element.name.strip()):
         return False
     return not any((e.editable or e.kind == "edit") and not is_search_field(e) for e in observation.elements)
@@ -147,6 +153,8 @@ def only_opens(element: Element, observation: Observation) -> bool:
 def for_enter(field: Element | None, observation: Observation) -> Risk:
     """Pressing Enter: harmless in search boxes and documents, a send in chats and forms."""
     process = observation.window.process
+    if a_table(observation):
+        return SAFE  # it only goes to the next cell
     if runs_commands(observation):
         return Risk(Level.ALLOW, "presses Enter, which runs the command")
     if field is not None:
@@ -157,6 +165,8 @@ def for_enter(field: Element | None, observation: Observation) -> Risk:
             return SAFE
         if _COMPOSER.search(label) or process in _MESSAGING_APPS:
             return Risk(Level.COUNTDOWN, "presses Enter, which sends the message")
+        if field.kind == "edit" and process not in BROWSER_PROCESSES and not any(e.kind in ("button", "splitbutton") and _SEND.search(_label(e)) for e in observation.elements):
+            return SAFE  # a name, a title, a number in a program that has nothing to send
         if field.kind == "edit":
             return Risk(Level.COUNTDOWN, "presses Enter, which may submit the form")
         return SAFE
@@ -172,6 +182,14 @@ def terminal_input(field: Element | None) -> bool:
     return bool(re.search(r"\bxterm(?:-helper-textarea)?\b", field.class_name, re.IGNORECASE)
                 or re.match(r"^(?:integrated )?terminal(?: input| buffer| text area| prompt)?(?:$|[,:\s]+(?:press|use|accessibility|powershell|cmd|bash|zsh|pwsh)\b)",
                             field.name.strip(), re.IGNORECASE))
+
+
+_CELL = re.compile(r"\W*[A-Z]{1,2}[1-9]\d{0,4}\b")
+
+
+def a_table(observation: Observation) -> bool:
+    """A spreadsheet: cells called A1, B1, A2 and so on."""
+    return sum(e.kind in ("dataitem", "cell") and bool(_CELL.match(e.name)) for e in observation.elements) >= 6
 
 
 def runs_commands(observation: Observation) -> bool:

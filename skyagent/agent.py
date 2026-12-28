@@ -95,6 +95,7 @@ from .inside import Inside
 from .teacher import Teacher
 from .media import Media
 from .meant import NEVER_A_PAGE, Meant, meant_well
+from .live import Live
 from .travel import Travel
 from .store import Notes, Routines
 
@@ -255,7 +256,7 @@ def _begins(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:80]}… (all {len(text)} letters)"
 
 
-class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
+class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media, Travel, Tasker, Coding, Errors, Knowing, Designing, Sketching, Workshop, Desk, FilePick, Teacher, Editing, Inside, Daily, later.Reminds):
     def __init__(self, settings: Settings, host: Host) -> None:
         self.settings = settings
         self.host = host
@@ -405,6 +406,9 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
             if not product.ONLINE_AI and (reply := offline.direct_reply(task)):
                 return RunResult(reply, True, steps)
             explicit = instant.directed(task)
+            quick = plan is None and self.mode == modes.DRIVE and self.routines.find(task) is None and not self._in_a_browser() and self.live_wish(task)
+            if quick:
+                explicit = None
             if explicit and explicit.action == "play" and self.mode == modes.DRIVE and (self.is_for_page(task) or meant_well(task) and self._said_in_passing(task)):
                 explicit = None  # "play the video called ...", and it is on the page: no new search for it
             # Handle these before looking up a window called "browser question".
@@ -412,6 +416,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
             if managed is not None:
                 return RunResult(managed, True, steps)
             own = self.own_way(task) if plan is None and not explicit and self.mode == modes.DRIVE and not product.ONLINE_AI and self.routines.find(task) is None else None
+            if quick and (own is None or own[0] not in self.BY_ITSELF):
+                own = "live", task
             if plan is None and explicit is None and (own is None or own[0] not in ("page", *NEVER_A_PAGE)) and self.routines.find(task) is None and self._said_in_passing(task):
                 if self.meaning_here(task, control):
                     own = "page", task
@@ -554,6 +560,8 @@ class Agent(Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events, Media
     def _go_own_way(self, own: tuple[str, Any], control: Control, steps: list[str]) -> RunResult | None:
         """None: a closer look showed that it is something else."""
         kind, wish = own
+        if kind == "live":
+            return self._live(wish, control, steps)
         if kind == "page":  # before anything is forgotten: "stop recording" and the like do not belong to it
             return self._on_page(wish, control, steps)
         self._not_a_routine()

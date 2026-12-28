@@ -127,6 +127,7 @@ class TaskBrain:
     """One AI for tasks. ``title`` is what the user reads, ``online`` whether the screen's text leaves this PC."""
 
     hedge: float | None = None  # for a question whose answer somebody waits for, a second model is asked sooner
+    only: tuple[str, ...] = ()  # on "Automatic" nobody else is asked, for a kind of question that the small models answer wrongly
     prefers: tuple[str, ...] = ()  # on "Automatic" this model of the key is asked first, for a kind of question that it answers best
 
     def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
@@ -180,6 +181,12 @@ class TaskBrain:
             said = [{"role": "assistant", "content": text.strip()[:1500]}] if text.strip() and not self._cut else []
             told = [*asked, *said, {"role": "user", "content": again}]
         raise GroqError(f"The task AI gave no usable answer: {fault}." if fault else "The task AI gave no usable answer.")
+
+    def answer(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int = 400) -> str:
+        """Plain words instead of a form: the quick look (live.py) reads them line by line."""
+        self._cut = False
+        text = self._online(messages, stop, most, False) if self.online else self._laptop(messages, None, stop, most)
+        return text.rsplit("</think>", 1)[-1].strip()
 
     _cut = False  # was the last answer cut off, because it was too long?
 
@@ -264,6 +271,8 @@ class TaskBrain:
         wished = self.prefers or (provider.solves if deep and provider else ())  # the ones that think best are also the quickest at it
         first = tuple(m for m in wished if m in (provider.seeing if shows else others)) if provider and not self.exact else ()
         models = list(dict.fromkeys((*first, *(() if blind else (self.model,)), *((provider.seeing if shows else others) if provider and not self.exact else ())))) or [self.model]
+        if self.only and provider and not self.exact:
+            models = [m for m in models if m in self.only] or models
         most_a_minute = provider.a_minute if provider else 0
         free = bool(most_a_minute)  # a free key: another model costs nothing, so it is asked sooner
         depth = " deep" if deep else ""  # what a model does not take when it shall think says nothing about its quick answers

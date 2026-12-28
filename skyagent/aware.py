@@ -365,6 +365,8 @@ class Aware(Writing, _Base):
         """What was meant by what the recognisers wrote, or by what was typed."""
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
+        if self.for_the_quick_look(texts):
+            return Reading(texts[0], 0.95)
         if there := self._stands_there(texts):
             return there
         if of_a_quiz := next((meant for t in texts if (meant := self.about_a_quiz(t))), ""):

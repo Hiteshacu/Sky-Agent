@@ -1,0 +1,278 @@
+"""One quick look for every program: what the AI writes is read line by line, done at once, and checked on the next screen.
+The answers of the AI are written down here: no AI is asked."""
+
+from __future__ import annotations
+
+import time
+import unittest
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any
+from unittest import mock
+
+import tests  # noqa: F401
+from skyagent import agent as am
+from skyagent import live, modes, safety, screen, taskbrain, tasker
+from skyagent.config import Settings
+from skyagent.groq import GroqError
+from skyagent.inputs import Control
+from skyagent.winapi import Rect, WindowInfo
+from tests.test_offline import FakeHost
+
+
+def thing(i: int, kind: str, name: str, value: str | None = None, selected: bool | None = None, at: tuple[int, int] | None = None) -> screen.Element:
+    x, y = at or (100, 100 + 40 * i)
+    return screen.Element(i, kind, name, Rect(x, y, x + 90, y + 30), value=value, selected=selected, editable=kind == "edit")
+
+
+def window(*things: screen.Element, title: str = "Inbox - Maple Mail", process: str = "maplemail.exe") -> screen.Observation:
+    return screen.Observation(WindowInfo(5, title, "Maple", process, 1), Rect(0, 0, 900, 900), Rect(0, 0, 900, 900), list(things), "", None, [])
+
+
+MAIL = window(thing(1, "button", "Archive"), thing(2, "listitem", "Birch Roofing, offer"), thing(3, "listitem", "Goat School, news"), thing(4, "edit", "Search mail"))
+
+
+class Mind:
+    """Answers what is written down, one after the other."""
+
+    service, prefers, only, hedge = "nvidia", (), (), 0.0
+
+    def __init__(self, *answers: str | Callable[[], str]) -> None:
+        self.answers, self.asked = list(answers), list[str]()
+
+    def answer(self, messages: Any, stop: Any, most: int = 400) -> str:
+        self.asked.append(messages[-1]["content"])
+        if not self.answers:
+            raise GroqError("no answer")
+        a = self.answers.pop(0)
+        return a if isinstance(a, str) else a()
+
+
+class Before:
+    def begin_ahead(self, text: str) -> None: ...
+
+
+class Work(live.Live, Before):
+    """The hands and the eyes: every action changes the screen a little, and is written down."""
+
+    def __init__(self, mind: Mind, now: screen.Observation = MAIL) -> None:
+        self.mind_, self.now, self.did, self.jobs = mind, now, list[str](), list[str]()
+        self.host, self.settings, self.also_heard, self._request = FakeHost(True), Settings(), (), ""
+        self.mode, self._beside, self.unmoved = modes.DRIVE, False, False
+        self.app_index = SimpleNamespace(find=lambda name: name if name == "Notepad" else None)
+
+    def _live_mind(self) -> Any:
+        return self.mind_
+
+    def _settled_screen(self, control: Any, before: Any) -> screen.Observation:
+        return self.now
+
+    def _observe(self) -> screen.Observation:
+        return self.now
+
+    def _words(self, now: Any) -> list[Any]:
+        return []
+
+    def _focus_expected(self) -> None: ...
+
+    def _still_there(self, element: screen.Element, now: screen.Observation) -> screen.Element:
+        return next((e for e in now.elements if e is element or (e.kind, e.name, e.rect) == (element.kind, element.name, element.rect)), None) or self._gone()
+
+    def _gone(self) -> Any:
+        raise LookupError("the screen has changed")
+
+    def _did(self, what: str) -> str:
+        self.did.append(what)
+        if not self.unmoved:
+            self.now = screen.Observation(WindowInfo(5, f"{self.now.window.title}.", "Maple", self.now.window.process, 1), Rect(0, 0, 900, 900), Rect(0, 0, 900, 900), self.now.elements, "", None, [])
+        return what
+
+    def _one_step(self, action: str, text: str, enter: bool, element: Any, said: str, context: Any, control: Any, goal: str = "") -> str:
+        self.said = said
+        return self._did(f"{action} {element.name}" + (f": {text}" if text else ""))
+
+    def _execute(self, name: str, args: dict[str, Any], context: Any, control: Any) -> str:
+        return self._did(f"{name} {' '.join(str(v) for v in args.values())}")
+
+    def _open_named(self, name: str, said: str, control: Any) -> str:
+        return self._did(f"open {name}")
+
+    def _run_job(self, task: str, control: Any, steps: list[str]) -> Any:
+        self.jobs.append(task)
+        return am.RunResult("a long task", True, steps)
+
+    def own_way(self, task: str) -> None: ...
+
+
+class Lines(unittest.TestCase):
+    def test_what_the_ai_writes(self) -> None:
+        self.assertEqual([(d.kind, d.number, d.name, d.text) for d in live.read('click Rent, 3 May [4]\ndouble [7]\ntype Find [11]: garden\nadd [2]: more\nkey ctrl + s\nscroll down\nopen Notepad\nlook')],
+                         [("click", 4, "Rent, 3 May", ""), ("double", 7, "", ""), ("type", 11, "Find", "garden"), ("add", 2, "", "more"), ("key", 0, "", "ctrl+s"), ("scroll", 0, "", "down"), ("open", 0, "", "Notepad"), ("look", 0, "", "")])
+
+    def test_with_its_kind_or_without_a_number(self) -> None:
+        self.assertEqual([(d.name, d.number) for d in live.read('click button "Star" [9]\nclick OK')], [("Star", 9), ("OK", 0)])
+
+    def test_a_text_of_several_lines_ends_where_the_next_action_begins(self) -> None:
+        deeds = live.read('type Message [3]: Dear Maple,\nsee you soon.\nclick "OK"')
+        self.assertEqual([(d.kind, d.text, d.name) for d in deeds], [("type", "Dear Maple,\nsee you soon.", "Message"), ("click", "", "OK")])
+
+    def test_talk_is_no_action(self) -> None:
+        self.assertEqual(live.read("I think the user wants the archive."), [])
+        self.assertEqual([d.kind for d in live.read("click Star [1]\nThis is because of the star\nclick Bin [2]")], ["click"])
+
+
+class Shown(unittest.TestCase):
+    def test_the_name_counts_more_than_the_number(self) -> None:
+        seen = tasker.view(window(thing(1, "button", "Play"), thing(2, "button", "Play next"), thing(3, "button", "Stop")), [], roomy=True)
+        named = lambda text: live._meant(live.read(text)[0], seen).name  # type: ignore[union-attr]  # noqa: E731
+        self.assertEqual([named(t) for t in ("click Play next [1]", "click Play [1]", "click [3]", "click Stop")], ["Play next", "Play", "Stop", "Stop"])
+
+    def test_a_cell_is_told_with_its_column_and_row(self) -> None:
+        cells = [thing(10 * r + c, "dataitem", f"{'ABC'[c]}{r + 1} {words[c]}", at=(100 * c, 100 + 30 * r)) for r, words in enumerate((("Item", "Price", "Amount"), ("Lamp", "380", "12"), ("Chair", "900", "8"))) for c in range(3)]
+        now = window(*cells)
+        told = live.shown(now, tasker.view(now, [], roomy=True))
+        self.assertIn('cell "B2 380" (Price of Lamp)', told)
+        self.assertIn('cell "C3 8" (Amount of Chair)', told)
+
+
+class Doing(unittest.TestCase):
+    def run_it(self, said: str, *answers: str | Callable[[], str], now: screen.Observation = MAIL, control: Control | None = None, unmoved: bool = False) -> tuple[Work, Any]:
+        work = Work(Mind(*answers), now)
+        work.unmoved = unmoved
+        with mock.patch("time.sleep"):
+            return work, work._live(said, control or Control(), [])
+
+    def test_done_at_once_and_looked_at_afterwards(self) -> None:
+        work, result = self.run_it("put a flag on the roof thing", "click Birch Roofing, offer [2]\nclick Archive [1]", "done it is gone from the list")
+        self.assertEqual(work.did, ["click Birch Roofing, offer", "click Archive"])
+        self.assertTrue(result.success)
+        self.assertEqual(len(work.mind_.asked), 2)
+        self.assertIn("1. click Birch Roofing, offer", work.mind_.asked[1])
+
+    def test_the_same_is_not_done_twice(self) -> None:
+        work, result = self.run_it("archive the news", "click Goat School, news [3]\nclick Archive [1]", "click Goat School, news [3]\nclick Archive [1]")
+        self.assertEqual((work.did, result.success), (["click Goat School, news", "click Archive"], True))
+
+    def test_nothing_changed_is_said(self) -> None:
+        work, result = self.run_it("archive it", "click Archive [1]", "click Archive [1]", "click Archive [1]", unmoved=True)
+        self.assertFalse(result.success)
+        self.assertIn("no change", result.summary)
+        self.assertIn("nothing on the screen changed", work.mind_.asked[1])
+
+    def test_an_answer_and_talk_with_others(self) -> None:
+        self.assertEqual(self.run_it("what is in the news", "say Ten knots for beginners.")[1].summary, "Ten knots for beginners.")
+        work, result = self.run_it("Ben, your shoes are wet", "nothing")
+        self.assertEqual((work.did, result.summary, result.success), ([], "", True))
+
+    def test_long_work_goes_to_the_task_loop(self) -> None:
+        self.assertEqual(self.run_it("compare all of them and write a list", "task")[0].jobs, ["compare all of them and write a list"])
+
+    def test_no_answer_means_the_rest_of_the_program_does_it(self) -> None:
+        work, result = self.run_it("put a flag on it")
+        self.assertIsNone(result)
+        self.assertEqual(work._not_live, "put a flag on it")  # and it is not asked here again, without end
+
+    def test_a_name_that_is_no_program_is_not_searched_on_the_web(self) -> None:
+        work, _ = self.run_it("go to the costs", "open Costs", "done")
+        self.assertEqual(work.did, [])
+        self.assertIn("no program or website is called “Costs”", work.mind_.asked[1])
+
+    def test_it_never_writes_into_what_is_no_box(self) -> None:
+        work, _ = self.run_it("write hello there", "type Archive [1]: hello", "done")
+        self.assertEqual(work.did, [])
+
+    def test_words_about_the_person_are_only_theirs(self) -> None:
+        form = window(thing(1, "edit", "Phone number"), thing(2, "edit", "Remark"))
+        work, _ = self.run_it("fill in the form", "type Phone number [1]: 555 0100", "done", now=form)
+        self.assertNotIn("555 0100", work.said)  # tasker._one_step asks before it writes what the user did not say
+        work, _ = self.run_it("write something nice in there", "type Remark [2]: Thank you!", "done", now=form)
+        self.assertIn("Thank you!", work.said)
+
+
+class Meanwhile(unittest.TestCase):
+    """What is said while it works."""
+
+    def talk(self, first: str, then: str, *answers: str) -> tuple[Work, Any]:
+        control = Control()
+
+        def speaks() -> str:
+            control.tell(then)
+            return "click Goat School, news [3]\nclick Archive [1]"
+
+        work = Work(Mind(speaks, *answers))
+        with mock.patch("time.sleep"):
+            return work, work._live(first, control, [])
+
+    def test_a_change_of_mind(self) -> None:
+        work, result = self.talk("archive the news", "no, the roof one", "wish archive the mail of Birch Roofing", "click Birch Roofing, offer [2]\nclick Archive [1]", "done")
+        self.assertEqual(work.did, ["click Birch Roofing, offer", "click Archive"])  # nothing of the first thought
+        self.assertIn("SAID: archive the mail of Birch Roofing", work.mind_.asked[2])
+        self.assertTrue(result.success)
+
+    def test_a_question_is_answered_and_the_work_goes_on(self) -> None:
+        work, _ = self.talk("archive the news", "how much is the roof", "answer 900", "click Goat School, news [3]\nclick Archive [1]", "done")
+        self.assertEqual((work.host.messages, work.did), (["900"], ["click Goat School, news", "click Archive"]))
+        self.assertIn("SAID: archive the news", work.mind_.asked[2])
+        self.assertNotIn("how much", work.mind_.asked[2])
+
+    def test_words_to_somebody_else(self) -> None:
+        work, _ = self.talk("archive the news", "Ben, close the door", "other", "click Goat School, news [3]\nclick Archive [1]", "done")
+        self.assertEqual((work.host.messages, work.did), ([], ["click Goat School, news", "click Archive"]))
+
+    def test_taken_back(self) -> None:
+        work, result = self.talk("archive the news", "oh leave it as it is", "stop")
+        self.assertEqual((work.did, result.success), ([], True))
+
+    def test_the_ai_is_asked_while_the_user_still_speaks(self) -> None:
+        work = Work(Mind("click Archive [1]", "done"))
+        with mock.patch.object(live.Live, "for_the_quick_look", return_value=True):
+            work._look_once = lambda: work.now
+            work.begin_ahead("put it in the archive")
+            ends = time.monotonic() + 3
+            while not work._live_ahead.answer.done() and time.monotonic() < ends:
+                time.sleep(0.01)
+        self.assertEqual((work.did, len(work.mind_.asked)), ([], 1))  # thought, but nothing done
+        work._live("Put it in the archive.", Control(), [])
+        self.assertEqual((work.did, len(work.mind_.asked)), (["click Archive"], 2))
+
+
+class Who(unittest.TestCase):
+    """Which sentences go this way."""
+
+    def agent(self, now: screen.Observation) -> Any:
+        a: Any = am.Agent(Settings(), FakeHost(True))
+        a._look_once = lambda: now
+        a._windows = lambda: []
+        a.app_index = SimpleNamespace(find=lambda name: name if name.lower() == "notepad" else None)
+        a.mode = modes.DRIVE
+        return a
+
+    def test_clear_orders_need_no_ai(self) -> None:
+        a = self.agent(MAIL)
+        with mock.patch.object(taskbrain, "talker", return_value=object()):
+            for text in ("scroll down", "open Notepad", "click Archive", "volume up", "type hello there", "search the web for lamps"):
+                self.assertFalse(a.live_wish(text), text)
+            for text in ("open the mail from Birch", "search for lamps", "click the roof thing", "it is too dark for me", "play the next one after this"):
+                self.assertTrue(a.live_wish(text), text)
+
+    def test_without_an_ai_everything_is_as_before(self) -> None:
+        with mock.patch.object(taskbrain, "talker", return_value=None):
+            self.assertFalse(self.agent(MAIL).live_wish("open the mail from Birch"))
+
+
+class Safe(unittest.TestCase):
+    def test_reply_only_opens_an_answer(self) -> None:
+        reply = thing(9, "button", "Reply")
+        self.assertTrue(safety.only_opens(reply, window(reply, thing(4, "edit", "Search mail"))))
+        self.assertFalse(safety.only_opens(reply, window(reply, thing(5, "edit", "Message", value="I come at seven"))))
+
+    def test_enter_in_a_table_and_in_a_name_is_harmless_but_not_in_a_chat(self) -> None:
+        name, send = thing(1, "edit", "New name"), thing(2, "button", "Send")
+        self.assertEqual(safety.for_enter(name, window(name)).level, safety.Level.NONE)
+        self.assertNotEqual(safety.for_enter(name, window(name, send)).level, safety.Level.NONE)
+        self.assertNotEqual(safety.for_enter(name, window(name, process="chrome.exe")).level, safety.Level.NONE)
+        self.assertNotEqual(safety.for_enter(thing(3, "edit", "Type a message"), window(name)).level, safety.Level.NONE)
+
+
+if __name__ == "__main__":
+    unittest.main()

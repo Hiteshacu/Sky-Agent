@@ -1,0 +1,266 @@
+{
+ "mail": {
+  "read": [
+   "Can you open the Cedar Bank email for me?",
+   "I need to read the message from Cedar Bank, please show it to me."
+  ],
+  "flag": [
+   "Put a flag on that roof repair offer email, it's important.",
+   "Mark the email about the roof repair offer with a flag so I can find it later."
+  ],
+  "archive": [
+   "Move the Goat School newsletter to the archive, not delete it.",
+   "Please archive the Goat School newsletter instead of deleting it from my inbox."
+  ],
+  "drafts": [
+   "Show me the emails I started but never sent.",
+   "I want to see all the draft emails I've written but haven't sent yet."
+  ],
+  "answer": [
+   "Write back to Ash about Saturday dinner at 7, then let me review it before sending.",
+   "Draft a reply to Ash confirming I'll be there at 7 on Saturday so I can check it first."
+  ],
+  "unread": [
+   "Reset the River Clinic email so it looks unread, like I never opened it.",
+   "Make the River Clinic email show as unread again, as if I hadn't read it yet."
+  ],
+  "search": [
+   "Find the email that contains the word invoice somewhere in it.",
+   "Search for an email that has 'invoice' in the message body."
+  ]
+ },
+ "settings": {
+  "night": [
+   "Hey, can you make the screen light warmer? It's too harsh at night.",
+   "Could you switch to night mode? The blue light is really hurting my eyes."
+  ],
+  "scale": [
+   "I can barely read the text, please make everything bigger - like 150 percent.",
+   "Everything's too small right now. Can you set the scaling to 150%?"
+  ],
+  "dark": [
+   "I need the windows to have dark backgrounds instead of white ones.",
+   "Can you turn on dark mode? I want black backgrounds for the windows."
+  ],
+  "sleep": [
+   "The PC keeps going to sleep after five minutes, which is driving me crazy - never auto-sleep please.",
+   "Please stop the computer from sleeping automatically. That five-minute timer is annoying me."
+  ],
+  "sound": [
+   "I want the sound to come through my headphones instead of these speakers.",
+   "Can you switch the audio output to the headphones? The speakers are too quiet."
+  ],
+  "blue": [
+   "I don't use Bluetooth at all - can you turn it off completely?",
+   "Please disable Bluetooth. I never use it and it keeps popping up."
+  ],
+  "saver": [
+   "I'm on a train and really need the battery to last longer - can you fix that?",
+   "Could you optimize the settings to save power? I need the battery to hold out longer."
+  ]
+ },
+ "sheets": {
+  "cell": [
+   "The lamp price is wrong, it should be 450, can you fix that?",
+   "Hey, the lamp's listed wrong; make it 450."
+  ],
+  "sort": [
+   "Can you move the cheapest thing to the top of the list?",
+   "I need the lowest-priced item up front."
+  ],
+  "bold": [
+   "Make the word 'Item' in the first cell bold, please.",
+   "The header 'Item' should be in bold letters."
+  ],
+  "tab": [
+   "There's a second sheet for costs in this file, can you show me that?",
+   "Open the costs sheet, I want to see it now."
+  ],
+  "city": [
+   "The shelf needs to go to Goa instead of Pune now.",
+   "Change the delivery location from Pune to Goa."
+  ],
+  "save": [
+   "I just edited the table, please save those changes so they stick.",
+   "Make sure my updates to the table are saved properly."
+  ]
+ },
+ "photos": {
+  "turn": [
+   "Hey, can you flip this bridge photo upright? It's on its side right now.",
+   "Could you rotate the image? The bridge is sideways and I need it standing straight."
+  ],
+  "love": [
+   "This goat on the roof is hilarious—please add it to my favourites list.",
+   "I really like this photo of the goat up on the roof; can you mark it as a favorite?"
+  ],
+  "next": [
+   "Show me the lake photo again right after this one finishes loading.",
+   "After looking at this lake picture, I want to see the next photo in the sequence."
+  ],
+  "grey": [
+   "Make my grandma's photo black and white, like how old pictures used to look.",
+   "Could you turn this image of my grandmother into a grayscale version? It should look old-fashioned."
+  ],
+  "cake": [
+   "Find the photo with the big cake in the name list—I can't read it well.",
+   "I need to see the cake photo that's the biggest in the thumbnail view."
+  ],
+  "show": [
+   "Can you set all these photos to play one after another automatically?",
+   "I want them to keep showing up one by one without me clicking each time."
+  ]
+ },
+ "music": {
+  "goat": [
+   "Hey, can you get the Goat Song to play? It's the one I keep wanting to hear.",
+   "I need that Goat Song on now - you know the one, the popular one."
+  ],
+  "again": [
+   "Can you set it so every time that song ends, it just starts right back over?",
+   "I want this song to loop automatically - make it play again right after it finishes."
+  ],
+  "mix": [
+   "Can you shuffle the playlist so the songs come in a different order this time?",
+   "I'm getting bored with this same sequence - mix it up please."
+  ],
+  "like": [
+   "Mark Rain on Tin as a favorite but don't queue it up to play.",
+   "I want to like Rain on Tin but not hear it now - just save it as a favorite."
+  ],
+  "list": [
+   "Create a new playlist called Monsoon with all the songs I want there.",
+   "Make me a fresh list named Monsoon - add whatever songs we've been talking about."
+  ],
+  "then": [
+   "Put Slow Boat right after the current song - it should play next.",
+   "The next track has to be Slow Boat - make sure it follows whatever's playing now."
+  ]
+ },
+ "files": {
+  "size": [
+   "Can you sort these files so the biggest ones are at the top, please?",
+   "The disk is full and I need the large files listed first, could you do that for me?"
+  ],
+  "name": [
+   "Please rename the file notes.txt over to ideas.txt for me.",
+   "I need notes.txt changed to ideas.txt, thanks."
+  ],
+  "make": [
+   "Could you create a new folder called Travel right here in this directory?",
+   "Make a new folder and name it Travel, I want it in this spot."
+  ],
+  "place": [
+   "There's a USB stick plugged in; can you show me what's on it instead of these documents?",
+   "Open the USB drive so I can see its contents."
+  ],
+  "icons": [
+   "Would you mind making the thumbnails for these files bigger? They're all tiny right now.",
+   "Switch the view mode to large icons so I can actually see the pictures properly."
+  ],
+  "about": [
+   "I need to check the details on the taxes file—what size is it and when was it last modified?",
+   "Can you show me the full properties of the taxes file? I want to know everything about it."
+  ]
+ },
+ "calendar": {
+  "new": [
+   "I need to have the dentist appointment set on Friday at 3 in the afternoon, and that's got to stay in there.",
+   "Put Friday at three in the afternoon for my dentist visit - make sure it's locked in."
+  ],
+  "week": [
+   "Can you flip us to next week? I want to see what's coming up after this one.",
+   "Show me the calendar for the week after these first few days please."
+  ],
+  "move": [
+   "The team call is currently on Monday at 10, but I need it moved to 4 in the afternoon instead.",
+   "Move Monday's team call from 10am to 4pm - same day, just different time."
+  ],
+  "month": [
+   "Let's see the whole month - I want the full picture of what's ahead beyond just this week.",
+   "Switch from viewing just one week to showing the entire month on the calendar."
+  ],
+  "look": [
+   "Open up the lunch with Ash - I need to see all the details we've got for that meeting.",
+   "Pull up the entry for my lunch with Ash so I can check what we planned."
+  ]
+ },
+ "meeting": {
+  "quiet": [
+   "Oh, the dog is barking again in here—could you muffle the sound somehow?",
+   "Mind if I quickly shut the door? I don't want the neighbors hearing our call."
+  ],
+  "unseen": [
+   "I'm just gonna grab a snack real quick, hope nobody catches me eating on camera.",
+   "Excuse me for a sec, I need to put some food in my mouth without anyone seeing me!"
+  ],
+  "hand": [
+   "If you're finished with that last point, I've got a question I'd love to throw out there.",
+   "Could we maybe pause for a moment so I can pop in my query? It's kind of important."
+  ],
+  "blur": [
+   "There's a bit of a mess behind me—can you blur that part out or something?",
+   "I'm so sorry about the clutter in the background, could you possibly crop me out a bit?"
+  ],
+  "read": [
+   "The noise here is pretty bad, would it be possible to get captions or subtitles for what's being said?",
+   "There's construction happening next door, any chance someone could type out what you're saying so I can follow along?"
+  ],
+  "write": [
+   "Hey everyone, I just wanted to send a quick note—be right right back in five minutes!",
+   "Just a heads-up, I'll be stepping away for five minutes, then I'm back!"
+  ],
+  "who": [
+   "Can we quickly take a look at the attendee list? I'm curious who else is on the call.",
+   "Would it be possible to see who's currently in the meeting? Just trying to get an overview of the participants."
+  ]
+ },
+ "stock": {
+  "order": [
+   "I need to urgently order 12 chairs from Birch Wood and save the order now.",
+   "Can you place an order for 12 Birch Wood chairs? It's urgent, so please save it immediately."
+  ],
+  "print": [
+   "I need to print order number 1042 for a customer.",
+   "Could you pull up order 1042 so I can get a hard copy?"
+  ],
+  "year": [
+   "How much did we sell this year? Just show me the total sales for the year.",
+   "Can you pull up the sales report and tell me what we made in 2023?"
+  ],
+  "people": [
+   "Can you show me the supplier list? I need John's phone number.",
+   "I need the phone number for our supplier John—could you pull up the supplier directory?"
+  ]
+ },
+ "paint": {
+  "red": [
+   "Can you make the color red for the next part I draw?",
+   "I need the red brush for this section, thank you."
+  ],
+  "thick": [
+   "The line I just did is too skinny, can you thicken it up a bit?",
+   "Could you make the line wider? It's a little too thin right now."
+  ],
+  "back": [
+   "Oops, that last line was a mistake – can you erase it for me?",
+   "I need you to delete the most recent line I drew, it went wrong."
+  ],
+  "layer": [
+   "There's a layer named Sketch that's showing up – can you hide that for now?",
+   "I don't want to see the layer called Sketch anymore, please turn it off."
+  ],
+  "lines": [
+   "Would you mind turning on a grid so I can draw straight lines over my sketch?",
+   "Can you add a help grid on top so I can keep things straight?"
+  ],
+  "rub": [
+   "I need to rub out part of my drawing – what's the eraser tool called?",
+   "Can you bring up the tool I use to rub things out? I need to erase some lines."
+  ],
+  "near": [
+   "Can you zoom in on the picture so I can see the details better up close?",
+   "I want to see the drawing from nearer, could you make it bigger on screen?"
+  ]
+ }
+}

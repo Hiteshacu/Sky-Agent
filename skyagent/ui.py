@@ -725,6 +725,9 @@ class App:
             if agent.teaching and running:  # "next", or a question about the step
                 running.tell(words)
                 continue
+            if running and not running.stopped and agent.live_now and not agent._sure_order(words):  # "no, the other one", "and then save it", "what is that?"
+                running.tell(words)
+                continue
             if spoken and running and not running.stopped and not followups.looks_like_one(words) and not _ADDS.match(words) and not agent._changes and running.replace():  # it was still thinking about the last words
                 self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
                 continue

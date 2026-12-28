@@ -1,0 +1,162 @@
+{
+ "change": {
+  "other mail": [
+   [
+    "Okay um, open that email from Cedar Bank for me would you, the one near the top.",
+    "No, sorry — wrong one. It's the Elm Travel mail, not the bank."
+   ],
+   [
+    "Yeah can you click the Cedar Bank one, like third down the list.",
+    "No no, not that — Elm Travel. That's the one I wanted."
+   ]
+  ],
+  "other song": [
+   [
+    "Play Slow Boat, I wanna hear that song.",
+    "Eh, actually make it Goat Song instead."
+   ],
+   [
+    "Uh, put on Slow Boat please.",
+    "Oh scrap that, Goat Song. Yeah that one."
+   ]
+  ],
+  "other cell": [
+   [
+    "Can you change the price there, it says three eighty, make it four fifty.",
+    "No, four eighty. Four eighty, not fifty."
+   ],
+   [
+    "Fix that lamp price for me, four fifty instead of three eighty.",
+    "Sorry, make it four eighty — I said that wrong."
+   ]
+  ],
+  "other size": [
+   [
+    "Make all the letters bigger, like a hundred and fifty percent.",
+    "Hmm, actually just a hundred twenty-five, that's plenty."
+   ],
+   [
+    "Everything's too tiny — bump the text up to a hundred and fifty.",
+    "No, a hundred twenty-five's better. Do that one instead."
+   ]
+  ]
+ },
+ "add": {
+  "flag too": [
+   [
+    "There's a mail from Birch Roofing in this list somewhere, can you find it and open it for me?",
+    "And put a flag on that one while you're there, I keep losing it."
+   ],
+   [
+    "Okay scroll down... the one from Birch Roofing, that's the one, open it.",
+    "Flag it, yeah, the little flag thing, so I can come back to it."
+   ]
+  ],
+  "dark too": [
+   [
+    "I think it's under here somewhere, that night light thing — turn it on for me?",
+    "And make the whole thing dark colours, my eyes are killing me with all this white."
+   ],
+   [
+    "Can you switch the night light on? It's in these settings I'm sure of it.",
+    "Also, dark colours everywhere, not just the little light, I mean the whole screen."
+   ]
+  ],
+  "bold too": [
+   [
+    "There's a table open and one of the cells says Table, I think it's A2 — can you pick that one?",
+    "Now make it bold, it's hard to read next to the others."
+   ],
+   [
+    "Select cell A2 for me, the one with Table written in it.",
+    "Bold that, yeah, just that cell."
+   ]
+  ]
+ },
+ "ask": {
+  "when": [
+   [
+    "I'm looking for that email from Goat School, I'm pretty sure it's in the archive somewhere, can you dig it out for me?",
+    "And okay, what day was the River Clinic appointment on? It's in this mail list somewhere, I just can't find it."
+   ],
+   [
+    "There's a mail from Goat School I need, it must have gotten archived automatically, you think you can pull it up?",
+    "Yeah and while you're at it, tell me which day the River Clinic appointment is, it's one of these mails here."
+   ]
+  ],
+  "price": [
+   [
+    "Can you fix the price for the lamp in here, I want it to be 450.",
+    "And what does the chair cost, right now?"
+   ],
+   [
+    "This lamp price is wrong, make it 450 for me please.",
+    "Hmm, and how much is the chair listed at then?"
+   ]
+  ],
+  "capital": [
+   [
+    "I think bluetooth is still on, can you switch it off? I'm in the settings but I don't see anything.",
+    "Oh, quick, what's the capital of Portugal again?"
+   ],
+   [
+    "Would you turn bluetooth off for me, I keep ending up in the wrong menu.",
+    "And by the way, what's the capital of Portugal, I have to write it down."
+   ]
+  ]
+ },
+ "side": {
+  "tea": [
+   [
+    "Can you open the one from Ash? It's in there somewhere, near the top I think.",
+    "Oi, would you put the kettle on? I'd really love a cup of tea."
+   ],
+   [
+    "There's a mail from Ash in this list, uh, could you find it and open it up for me?",
+    "Somebody better make a cup of tea before this thing finishes, I'll help myself if nobody moves."
+   ]
+  ],
+  "door": [
+   [
+    "I'm in the settings here but I can't see it, can you switch the battery saver on?",
+    "Ravi, the door please, close it, all the cold's coming in."
+   ],
+   [
+    "That battery saver thing, turn it on, wherever it's hiding, I can't find it.",
+    "Betu! Would you shut the door, I've told you three times, it's freezing in here."
+   ]
+  ],
+  "radio": [
+   [
+    "See that line, it says Pune, I need Goa there instead, can you change it?",
+    "Oh, it's switched on now... did he say thirty-six degrees tomorrow? That can't be right."
+   ],
+   [
+    "The city in that table is wrong, it's Pune, put Goa in it please.",
+    "Did he just say rain for tomorrow? Then I'll take the car after all."
+   ]
+  ]
+ },
+ "back": {
+  "no archive": [
+   [
+    "Okay so there's loads of mails here, um, that one from Goat School — can you put it in the archive or whatever it's called?",
+    "Ah scrap that, leave it all as it is, don't move anything then."
+   ],
+   [
+    "Scroll down a bit... yeah right there, the one from Goat School, I want that in the archive please.",
+    "No no, forget I said that, everything stays exactly where it is."
+   ]
+  ],
+  "no bluetooth": [
+   [
+    "That's the one, Bluetooth — switch it off for me please.",
+    "Oh, leave it on actually, I still need my earbuds."
+   ],
+   [
+    "Um, settings, yeah, can you turn the Bluetooth off?",
+    "Wait, don't, it should stay on, I need it for the car."
+   ]
+  ]
+ }
+}
