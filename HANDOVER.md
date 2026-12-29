@@ -892,9 +892,9 @@ The owner said: "It need to be interactive, like as soon as we say it need to un
 
 **Now (`skyagent/live.py`, only with an online AI):** the words and the window go to the AI together. It writes short lines (`click … [3]`, `type … [4]: …`, `key …`), each is done at once, then one more look tells whether that was all. Clear orders ("scroll down", "open Notepad") still need no AI. The AI is asked while the user still speaks, and nothing is done before the end of the sentence.
 
-- **While it works** anything can be said. One short question sorts it (`MEANWHILE`): a new wish, a question, stop, or not for Sky.
+- **While it works** anything can be said. One short question sorts it (`MEANWHILE`): a new wish, a question, stop, or not for Sky. The small Lightning model sorts badly and is asked only if the others are full.
 - **In a browser** the everyday orders for pages (`meant.py`: videos, shops, news, posts) stay first. The new look takes over where they would only guess at one button ("press Flag": which mail?), or find nothing on the page (`_page_or_look`). Tried the other way round, everyday sentences got worse: 18 of 29 right on the shop and the feed, against 29 of 29 with the orders first (sentences used before).
-- **What the AI cannot do by itself:** press what sends, pays, deletes, saves or leaves a call, if the user's words do not ask for it (`_not_theirs`); press such a button twice without new text or a new choice (`_live_once`; in a test a chat message went out twice before that); undo what it did just now (`opposite`); say "done" when the switch says otherwise (`not_so`); go on after "More" without looking (`_OPENS_MORE`).
+- **What the AI cannot do by itself:** press what sends, pays, deletes, saves or leaves a call, if the user's words do not ask for it (`_not_theirs`); press such a button twice without new text or a new choice (`_live_once`; in a test a chat message went out twice before that); press what has the number of a thing that is gone (`_meant`; a wrong mail was archived before that); undo what it did just now (`opposite`); say "done" when the switch says otherwise (`not_so`); go on after "More" without looking (`_OPENS_MORE`).
 - **A full key:** Sky says so in plain words, does nothing by half a guess, and asks less for a minute (`relay.tight`: nothing ahead, nobody twice).
 - Settings, the first window and README say now that the text of the window goes to the AI also at free sentences, and while the user is still speaking.
 
@@ -906,10 +906,14 @@ The owner said: "It need to be interactive, like as soon as we say it need to un
 | new version, the same 41, first try | 29 of 41 | 0.7 s |
 | newest version, 28 others nobody had read | 19 of 28 (4 of the 9 misses: the key was full, no answer) | 1.1 and 0.9 s |
 | the same programs as web pages, 13 others nobody had read | 8 of 13 | 3.6 s |
+| after more mending, 13 others nobody had read | 11 of 13 | 0.7 s |
 | something said in the middle, 30 pairs nobody had read | 17 of 30 (9 of the 13 misses: the key was full, no answer) | |
+| the same 30 again, with long pauses for the key | 22 of 30; after mending also 22 (3 of the 8 misses: the key was full) | |
 | everyday sentences on a shop and a video page, used before | 19 of 19 and 24 of 26 | |
 
-The old and the new version ran on the first 41 under the same conditions, three at a time on one free key. What still goes wrong, apart from the full key: the wrong tool for a loose word ("erase that last line" took the eraser instead of Undo), a form saved with one choice left open, words to somebody else taken as a wish ("could you grab me a cup of tea"), and "Done." said although nothing was pressed. The last one is mended.
+The old and the new version ran on the first 41 under the same conditions, three at a time on one free key. What still goes wrong, apart from the full key: the wrong tool for a loose word ("erase that last line" took the eraser instead of Undo), a form saved with one choice left open, words to somebody else taken as a wish ("could you grab me a cup of tea"), and "Done." said although nothing was pressed. The last one is mended, and so is this: a value typed into the line above a table was lost without Enter (`_for_a_cell`).
+
+**In the middle, by kind (last whole run):** adding something 6 of 6, words to somebody else 6 of 6, taking it back 4 of 4, a change of mind 4 of 8, a question 2 of 6. The last two are not good yet, also when the key is not full.
 
 **An update could leave Sky closed.** The Windows check that failed once before and that nobody understood failed again, and this time the files told why: the installer started Sky while its own mark "I am installing" still existed; Sky saw the mark and left, and nobody started it again. The installer takes the mark away first now (`build_tools/prepare.py`, `Ready`). It is part of the installer, so it helps from the next version on.
 
@@ -1156,6 +1160,8 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 ## Next steps
 
 **Free words in real programs, on the laptop, first of all:** update, choose the online AI, and say what you want in your own words in three programs that Sky was never made for (Settings of Windows, a mail program, Excel or Google Sheets). In the middle of it say "no, the other one". Write down: the sentence, what it did, the seconds until the first click. Nothing of this was tried on a real program yet. If "takes no more questions this minute" comes often, the free key is the reason: another service or a paid key.
+
+**In the middle of the work, open:** a change of mind ("Nah, Goat Song's better" became both songs) and questions (it answers, but then does the work twice or not to the end). Test: `practice/interrupted.py talk2 change ask`. Ask for one thing at a time with a free key: `SKY_PAUSE=20`.
 
 **Free words, open:** "bump it up to fifteen" needs the same button many times, and Sky presses it once; sorting a table by a column needs the column chosen first; words like "order" in a web page still take the slow long way (`jobs.is_job`).
 

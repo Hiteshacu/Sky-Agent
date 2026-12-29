@@ -233,6 +233,15 @@ class NameAndNumber(unittest.TestCase):
         self.assertIn("there is no “Goat School, news” in the WINDOW now", work.mind_.asked[1])
 
 
+class LineAboveATable(unittest.TestCase):
+    def test_it_is_known_by_its_name_or_by_what_it_shows(self) -> None:
+        cell, search = thing(1, "dataitem", "B3 380", selected=True), thing(4, "edit", "Search", value="380")
+        by_name, by_value, other = thing(2, "edit", "Formula bar"), thing(3, "edit", "", value="380"), thing(5, "edit", "Name of the file", value="Shop")
+        for box, yes in ((by_name, True), (by_value, True), (search, False), (other, False)):
+            self.assertEqual(live._for_a_cell(box, window(cell, box)), yes, box.name)
+        self.assertFalse(live._for_a_cell(by_name, window(by_name)))
+
+
 class NeverTwice(unittest.TestCase):
     """A weak model thinks that nothing came of it and wants to send once more."""
 

@@ -524,7 +524,11 @@ class Live(_Base):
             # What the user wanted to be written is written by the AI. It only stands there, and the user sees it; about a person nothing is made up.
             own = "" if tasker._PERSONAL.search(f"{element.name} {element.near}") else f"\n{deed.text}"
             text = f"{element.value} {deed.text}" if deed.kind == "add" and element.value else deed.text
-            return str(self._one_step("type", text, False, element, said + own, context, control, task))
+            typed = str(self._one_step("type", text, False, element, said + own, context, control, task))
+            if _for_a_cell(element, now):  # what stands in the line above a table goes into the cell with Enter, else it is lost
+                self._execute("press_keys", {"keys": "enter"}, TurnContext(self._observe()), control)
+                typed += ", then pressed enter"
+            return typed
         if deed.kind == "key" and "enter" in deed.text.lower() and self._live_new and self._live_once is not None and self._live_once >= self._live_new:
             raise LookupError("this was sent already. It is never sent twice: done, unless something else is wished")
         if deed.kind == "key":
@@ -632,6 +636,12 @@ def _meant(deed: Deed, seen: tasker.View) -> screen.Element | None:
     if there is not None and (_alike(wanted, names.plain(there.name or there.near)) or deed.kind in ("type", "add") and there.editable):
         return there
     return called[0] if called else None  # it named something that is not there any more: never the one that has its number now
+
+
+def _for_a_cell(box: screen.Element, now: screen.Observation) -> bool:
+    """Is this the line above a table, which shows what is in the chosen cell?"""
+    cells = [e for e in now.elements if e.kind in _CELLS]
+    return bool(cells) and not safety.is_search_field(box) and (bool(re.search(r"\bformula\b", box.name, re.IGNORECASE)) or bool(box.value) and any(e.selected and box.value in (e.value, _CELL_NAME.sub("", e.name).strip()) for e in cells))
 
 
 def _made_up(text: str, known: str) -> bool:
