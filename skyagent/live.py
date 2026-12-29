@@ -200,7 +200,7 @@ class Live(_Base):
     BY_ITSELF = ("start",)  # work of its own, whatever window is in front
 
     # In a browser: "first" for every free sentence, or "after" the everyday orders for pages (meant.py: videos, shops, news, posts), if it is none of them
-    # or only a guess at one button. With everyday sentences "first" did 24 of 35 where "after" does about 9 of 10; in web programs it is the other way round.
+    # or only a guess at one button. With everyday sentences (shop, feed) "first" did 18 of 29 and "after" 29 of 29; in web programs it is the other way round.
     PAGES = "after"
 
     def for_a_page(self, task: str) -> bool:
