@@ -79,8 +79,6 @@ other                                not for the helper: they speak to somebody 
 
 EXAMPLE. The wish: turn the lamp in the kitchen on. Heard: oh and the one in the hall as well
 wish turn on the lamp in the kitchen and the lamp in the hall
-EXAMPLE. The wish: write "back at six" on the board. Heard: no, seven, not six
-wish write "back at seven" on the board
 EXAMPLE. The wish: open the letter from the bank. Heard: Ben, your shoes are still wet
 other
 
@@ -348,17 +346,27 @@ class Live(_Base):
         """Something was said in the middle of the work. What it is, is asked by itself: so a question or a word to somebody else does not disturb the work."""
         began = time.monotonic()
         asked = [{"role": "system", "content": MEANWHILE}, {"role": "user", "content": f"WINDOW\n{window}\n\nThe wish: {wish.task}\n" + "".join(f"Done: {d}\n" for d in wish.done) + f"Heard: {words}"}]
-        try:
-            told = [(m["what"].lower(), m["rest"].strip()) for line in str(mind.answer(asked, lambda: control.stopped or time.monotonic() - began > LONGEST, 200)).splitlines() if (m := _NEWS.match(line))]
-        except GroqError:
-            if control.stopped:
-                raise
-            told = [("wish", "")]
+        told: list[tuple[str, str]] = []
+        everybody = mind.only
+        # The small quick model sorts half of such sentences wrongly (a question, a word to the family). It is asked only if the good ones are full.
+        for some, until in ((everybody[:-1] if len(everybody) > 1 else everybody, 0.6 * LONGEST), (everybody, LONGEST)):
+            mind.only = some
+            try:
+                told = [(m["what"].lower(), m["rest"].strip()) for line in str(mind.answer(asked, lambda until=until: control.stopped or time.monotonic() - began > until, 200)).splitlines() if (m := _NEWS.match(line))]
+            except GroqError:
+                if control.stopped:
+                    raise
+            if told:
+                break
+        mind.only = everybody
+        told = told or [("wish", "")]
         for reply in [rest for what, rest in told if what == "answer" and rest]:
             self.host.say(reply)
             wish.answered.append(reply)
         what, rest = told[0] if told else ("other", "")
         if what == "wish":
+            if rest and _made_up(rest, f"{wish.task} {words} {window}"):
+                rest = ""  # both sentences as they were said are better than words that nobody said
             wish.said.append(words)
             wish.task = rest or f"{wish.task}. {words}"
             self._live_pressed, self._live_once = [], None
@@ -488,7 +496,7 @@ class Live(_Base):
                     return str(self._execute("type_text", {"id": empty[0].id, "text": deed.text}, context, control))
                 return str(self._execute("type_text", {"text": deed.text}, context, control))
             if element is None:
-                raise LookupError(f"there is no [{deed.number}]")
+                raise LookupError(f"there is no “{deed.name[:60]}” in the WINDOW now" if deed.name else f"there is no [{deed.number}]")
             element = self._there_now(element, now)
             if deed.kind in ("double", "right"):
                 return str(self._execute("click", {"id": element.id, "double": deed.kind == "double", "button": "right" if deed.kind == "right" else "left"}, context, control))
@@ -621,7 +629,16 @@ def _meant(deed: Deed, seen: tasker.View) -> screen.Element | None:
     called = [e for e in seen.numbered.values() if names.plain(e.name or e.near) == wanted and e.kind not in tasker._PLAIN]
     if len(called) == 1:
         return called[0]
-    return there if deed.number and there is not None and _alike(wanted, names.plain(there.name or there.near)) else called[0] if called else there
+    if there is not None and (_alike(wanted, names.plain(there.name or there.near)) or deed.kind in ("type", "add") and there.editable):
+        return there
+    return called[0] if called else None  # it named something that is not there any more: never the one that has its number now
+
+
+def _made_up(text: str, known: str) -> bool:
+    """Are there several words in it that neither they nor the window said? Small models write down the example of the question."""
+    there = {w[:4] for w in names.plain(known).split()}
+    new = [w for w in names.plain(text).split() if len(w) > 3 and w[:4] not in there]
+    return len(new) > 1
 
 
 def _no_answer(mind: Any) -> str:

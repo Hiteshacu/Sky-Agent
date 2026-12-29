@@ -223,6 +223,16 @@ class OnlyWhatTheyAsked(unittest.TestCase):
         self.assertTrue(self.pressed("put a lunch with Birch on Friday", "Save", "type Message [2]: Lunch with Birch"))  # it belongs to what was written
 
 
+class NameAndNumber(unittest.TestCase):
+    def test_what_is_gone_is_not_replaced_by_what_has_its_number_now(self) -> None:
+        now = window(thing(1, "button", "Archive"), thing(2, "listitem", "Cedar Bank, statement"))
+        work = Work(Mind("click Goat School, news [2]\nclick Archive [1]", "done"), now)
+        with mock.patch("time.sleep"):
+            work._live("put the news of Goat School in the archive", Control(), [])
+        self.assertEqual(work.did, [])
+        self.assertIn("there is no “Goat School, news” in the WINDOW now", work.mind_.asked[1])
+
+
 class NeverTwice(unittest.TestCase):
     """A weak model thinks that nothing came of it and wants to send once more."""
 
@@ -347,6 +357,28 @@ class Meanwhile(unittest.TestCase):
     def test_words_to_somebody_else(self) -> None:
         work, _ = self.talk("archive the news", "Ben, close the door", "other", "click Goat School, news [3]\nclick Archive [1]", "done")
         self.assertEqual((work.host.messages, work.did), ([], ["click Goat School, news", "click Archive"]))
+
+    def test_words_that_nobody_said_are_no_wish(self) -> None:
+        self.talk("archive the news", "no, the roof one", 'wish write "back at seven" on the board', "click Archive [1]", "done")
+        self.assertTrue(live._made_up('write "back at seven" on the board', "archive the news no, the roof one"))
+        self.assertFalse(live._made_up("put the roof one in the archive", "archive the news no, the roof one"))
+
+    def test_the_small_model_sorts_only_if_the_good_ones_are_full(self) -> None:
+        asked: list[tuple[str, ...]] = []
+
+        class Full(Mind):
+            only = ("good", "also good", "small")
+
+            def answer(self, messages: Any, stop: Any, most: int = 400) -> str:
+                asked.append(self.only)
+                if len(self.only) == 2:
+                    raise GroqError("full")
+                return "stop"
+
+        mind, work = Full(), Work(Mind())
+        self.assertEqual(work._meanwhile(mind, live.Wish("archive the news"), "leave it", "", Control()), "stop")
+        self.assertEqual(asked, [("good", "also good"), ("good", "also good", "small")])
+        self.assertEqual(mind.only, ("good", "also good", "small"))
 
     def test_taken_back(self) -> None:
         work, result = self.talk("archive the news", "oh leave it as it is", "stop")
