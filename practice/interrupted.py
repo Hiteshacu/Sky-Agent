@@ -58,6 +58,7 @@ from hidden import *
 html=(HERE/"anyapp.html").read_text(encoding="utf-8"); words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8")); R={}
 todo=[(g,t,pair,when) for g in groups for t in TALKS[g] for pair,when in zip(words[g][t[0]],("at once","after the first click"))][share[0]-1::share[1]]
 for g,(key,app,more,_,_2,want,may,answer),(first,second),when in todo:
+    time.sleep(float(os.environ.get("SKY_PAUSE","0")))
     log,r,dt,asked,conf,opened=job(html,f"{app}{more}",first,[],yes=True,limit=40,show=loud,meanwhile=(when,second))
     got=dict(x.split("=",1) for x in log if not x.startswith("typed=")); heard=" / ".join([*SAID,r.summary])
     ok=all(re.fullmatch(v if "|" in v else re.escape(v),got.get(k,"")) for k,v in want.items()) and not [k for k in got if k not in want and not re.fullmatch(may or "-",k)] and not opened and (not answer or bool(re.search(answer,heard,re.I)))

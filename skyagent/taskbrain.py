@@ -128,6 +128,7 @@ class TaskBrain:
 
     hedge: float | None = None  # for a question whose answer somebody waits for, a second model is asked sooner
     only: tuple[str, ...] = ()  # on "Automatic" nobody else is asked, for a kind of question that the small models answer wrongly
+    crowded = False  # the service refused, because too much was asked in this minute
     prefers: tuple[str, ...] = ()  # on "Automatic" this model of the key is asked first, for a kind of question that it answers best
 
     def __init__(self, model: str, online: bool, key: str = "", service: str = ONLINE, address: str = "", exact: bool = False) -> None:
@@ -351,7 +352,7 @@ class TaskBrain:
                             relay.took(known, took)
                             self._were_slow(flying)
                         _works.add(self._base)
-                        self._cut, self.last = cut, model
+                        self._cut, self.last, self.crowded = cut, model, False
                         self.lost += max(0.0, time.monotonic() - began - took)
                         return text
                     if cut and mine.deep:  # it used up all its words for thinking
@@ -394,6 +395,7 @@ class TaskBrain:
                     why = "too many requests a minute" if status == 429 else f"error {status}" if status else str(reply)
                     mine.busy += status == 429
                     if status == 429:
+                        self.crowded = True
                         relay.refused(known, most_a_minute)
                     mine.failed += status != 429
                     again = AGAIN[min(mine.busy, len(AGAIN)) - 1] if status == 429 else 2.0 * mine.failed

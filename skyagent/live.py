@@ -8,6 +8,7 @@ Everything is carried out by the same functions as the user's own commands, so w
 
 from __future__ import annotations
 
+import itertools
 import re
 import threading
 import time
@@ -15,7 +16,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from . import apps, instant, modes, names, product, providers, safety, screen, taskbrain, tasker
+from . import apps, instant, jobs, modes, names, product, providers, safety, screen, taskbrain, tasker
 from .groq import GroqError
 from .inputs import Control
 
@@ -90,11 +91,21 @@ _LINE = re.compile(r"""\W*(?:
   | key\s+(?P<key>[\w+ ]{1,30})
   | scroll\s+(?P<way>up|down)
   | (?P<with>open|web|sky|say|ask)\b\s*:?\s*(?P<rest>\S.*)
-  | (?P<alone>done)\b.*
+  | (?P<alone>done)\b(?P<proof>.*)
   | (?P<single>look|task|nothing)\W*
 )""", re.IGNORECASE | re.VERBOSE)
 _CELLS = ("dataitem", "cell")
 _CELL_NAME = re.compile(r"^[A-Z]{1,3}[1-9]\d{0,5}\b")
+# What cannot be taken back, or is seen by others, is only pressed if their own words ask for it; the AI's good intentions do not count.
+_LEAVES = re.compile(r"\W*(?:leave|hang up|quit|exit|end|disconnect|sign off)(?: (?:the |this )?(?:call|meeting|chat|room|group|session|program|app))?\W*", re.IGNORECASE)
+_TO_LEAVE = re.compile(r"\b(?:leav\w+|left|hang(?:ing)? up|quit\w*|exit\w*|end\w*|disconnect\w*|drop(?:ping)? (?:off|out)|get(?:ting)? out|go(?:ing)? now|got? to (?:go|run)|bye|log off|sign off|close|out of here|done (?:here|with))\b", re.IGNORECASE)
+_SAVES = re.compile(r"\W*(?:save|apply|update)(?: (?:changes|all|it|event|entry|settings))?\W*", re.IGNORECASE)
+_TO_SAVE = re.compile(r"\b(?:sav\w+|keep|store|appl\w+|update)\b", re.IGNORECASE)
+_SENDS = re.compile(r"\b(?:send|post|publish|submit|share|reply)\b", re.IGNORECASE)
+_ONLY_WRITTEN = re.compile(r"\bdraft\w*\b|\b(?:so|and|then|until|till|before|let|because) (?:that )?(?:i|me|we)\b[^.;!?]{0,30}\b(?:check|look|read|see|review|go over|approve|send)\b", re.IGNORECASE)
+_TELLS = re.compile(r"\b(?:tell|let \w+(?: \w+)? know|text|chat|message|ping|email|mail|whatsapp|drop \w+ (?:a )?(?:line|note|message))\b", re.IGNORECASE)
+_PAIRS = (("on", "off"), ("show", "hide"), ("raise", "lower"), ("start", "stop"), ("play", "pause"), ("mute", "unmute"), ("read", "unread"), ("open", "close"), ("expand", "collapse"), ("enable", "disable"),
+          ("connect", "disconnect"), ("lock", "unlock"), ("pin", "unpin"), ("follow", "unfollow"), ("like", "unlike"), ("flag", "unflag"), ("star", "unstar"), ("add", "remove"), ("follow", "following"))  # fmt: skip
 _CALM = frozenset("press scroll tab window volume mute click_here click_number numbers take_back again side_by_side restore_browser do_shown clear_draft delete_what cancel_draft draft_second choose_profile which_browser retype go_back open_tab open_profile look_at research tell".split())  # orders that are what they say, whatever is on the screen
 _THE_WEB = re.compile(r"\b(?:google|bing|the web|(?:the )?internet|online|youtube|wikipedia|amazon|website|search engine)\b", re.IGNORECASE)
 
@@ -132,7 +143,7 @@ def read(answer: str) -> list[Deed]:
         elif m["with"]:
             deeds.append(Deed(m["with"].lower(), 0, _bare(m["rest"])))
         else:
-            deeds.append(Deed((m["alone"] or m["single"]).lower()))
+            deeds.append(Deed((m["alone"] or m["single"]).lower(), text=(m["proof"] or "").strip()))
     return deeds
 
 
@@ -155,6 +166,7 @@ class Wish:
     said: list[str] = field(default_factory=list)  # in their own words, all of it
     answered: list[str] = field(default_factory=list)
     told: str = ""
+    checking = False  # all that the AI wrote was done; the next look only tells whether that was enough
     without: Deed | None = None  # the last action, if nothing came of it
 
     def words(self, agent: Any) -> str:
@@ -175,10 +187,17 @@ class Live(_Base):
 
     _not_live = ""  # a sentence that was handed on: the rest of the program does it
     live_now = False  # a sentence is being carried out here: what is said meanwhile goes to the same AI
+    _live_pressed: list[str] = []
+    _live_wrote = False  # something was written or chosen for this wish: then there is something to save
     _live_ahead: Ahead | None = None
     _live_talk: list[tuple[float, str, str]] = []  # when, what was said, what came of it
 
     BY_ITSELF = ("start",)  # work of its own, whatever window is in front
+
+    PAGES = "after"  # in a browser: "first" for every free sentence, "after" for what is none of the everyday orders for pages (meant.py)
+
+    def for_a_page(self, task: str) -> bool:
+        return self.PAGES == "first" and task != self._not_live and not (jobs.is_job(task) or self.about_a_quiz(task) or self._is_coding(task) or self._is_making(task))
 
     def live_wish(self, task: str) -> bool:
         """Is this for the quick look? Not what is clear without it: that is done in no time, and offline."""
@@ -229,7 +248,7 @@ class Live(_Base):
         mind = self._live_mind()
         if mind is None:
             return None
-        self.live_now = True
+        self.live_now, self._live_wrote, self._live_pressed = True, False, []
         try:
             return self._live_work(mind, Wish(task, said=[task]), control, steps)
         finally:
@@ -254,6 +273,8 @@ class Live(_Base):
             left -= 1
             control.checkpoint()
             now = self._settled_screen(control, before)
+            if tasker.real_exam(now):
+                return None  # the rest of the program knows what to say to that
             seen = tasker.view(now, self._words(now), roomy=True)
             if news := control.take_messages():  # said while this was being done
                 self.host.status(f"“{news[-1][:90]}”…")
@@ -265,10 +286,16 @@ class Live(_Base):
                 continue  # what they say now counts, and not what was thought before it
             deeds = read(answer or "")
             if not deeds:
+                if wish.done and answer is None and wish.checking:
+                    return self._live_end(wish, steps)  # what they said was done; only the second look is missing
                 if wish.done and answer is None:
-                    return RunResult(f"{_sentence(steps)} Then the AI did not answer in time. Please say what is still missing.", False, steps)
+                    return RunResult(f"{_sentence(steps)} Then {_no_answer(mind)}. Please say what is still missing.", False, steps)
+                if answer is None:  # half a guess by rules is worse than nothing
+                    why = _no_answer(mind)
+                    return RunResult(f"{why[0].upper()}{why[1:]}, so I did nothing. Please say it once more{' in half a minute' if 'minute' in why else ''}.", False, steps)
                 return self._live_end(wish, steps) if wish.done else None
             before = now
+            wish.checking = False
             what_now = self._live_burst(deeds, wish, now, seen, control, steps)
             if control.has_messages:
                 continue
@@ -301,6 +328,7 @@ class Live(_Base):
         if what == "wish":
             wish.said.append(words)
             wish.task = rest or f"{wish.task}. {words}"
+            self._live_pressed = []
             wish.finished.clear()
         return what
 
@@ -316,6 +344,7 @@ class Live(_Base):
             if ahead.answer.exception() is None:
                 return ahead.answer.result()
         began = time.monotonic()
+        mind.hedge = 2 * SOONER if wish.checking else SOONER  # the work is done already: rather the better model than the quicker one
         try:
             return str(mind.answer(self._live_question(wish, shown(now, seen)), lambda: control.stopped or control.has_messages or time.monotonic() - began > LONGEST, 400))
         except GroqError:
@@ -347,6 +376,8 @@ class Live(_Base):
     def _live_burst(self, deeds: list[Deed], wish: Wish, now: screen.Observation, seen: tasker.View, control: Control, steps: list[str]) -> str:
         """Do what the AI wrote, one after the other, as long as the screen is the one it was written for. Then: "look", "end", or what else is to be done."""
         first, acted, fresh = not wish.done, False, False
+        if not first and _only_lists(deeds):
+            return "end"
         for deed in deeds:
             if control.has_messages:
                 return "look"
@@ -356,6 +387,9 @@ class Live(_Base):
                 return deed.kind
             if deed.kind == "done":
                 if not first and (deed is deeds[0] or wish.told):
+                    if (wrong := not_so(deed.text, now)) and wrong not in wish.done:
+                        wish.done.append(wrong)
+                        return "look"
                     return "end"
                 continue  # said before it was seen
             if deed.kind == "nothing":
@@ -376,7 +410,12 @@ class Live(_Base):
             except (LookupError, ValueError, OSError, RuntimeError, safety.Unverified) as error:
                 wish.done.append(f"NOT done: {_named(deed, seen)}. Reason: {error}"[:300])
                 return "look"
+            if deed.kind == "click" and thing is not None:
+                self._live_pressed.append(thing.name)
+            self._live_wrote = self._live_wrote or deed.kind in ("type", "add")
             wish.done.append(did[:300])
+            if "no option is called" in did:
+                wish.done[-1] += f". Write: type {thing.name if thing else ''} [{deed.number}]: <one of these entries>"
             if "no option is called" in did:  # the list is open now, and its entries are known
                 return "look"
             steps.append(did)
@@ -388,12 +427,12 @@ class Live(_Base):
         if wish.told or not acted or all(d.kind in ("scroll", "web", "sky", "ask") for d in deeds):
             return "end"
         if not self._nothing_came(now, deeds, control):
-            wish.without = None
+            wish.without, wish.checking = None, True
             return "look"  # it is done; one more look tells whether that was all of it
         if wish.without == deeds[-1] and not fresh:
             return "without"
         wish.without = deeds[-1]
-        wish.done[-1] += " -> nothing on the screen changed. A button acts on what is (selected): is the right thing chosen? Or was it like that already, or is another control the right one?"
+        wish.done[-1] += " -> nothing on the screen changed. If the right thing was chosen (selected) for it, it is done and only not shown: then done. Else choose the right thing first, or use the right control."
         return "look"
 
     def _live_deed(self, deed: Deed, seen: tasker.View, said: str, now: screen.Observation, control: Control, task: str) -> str:
@@ -417,6 +456,8 @@ class Live(_Base):
             element = self._there_now(element, now)
             if deed.kind in ("double", "right"):
                 return str(self._execute("click", {"id": element.id, "double": deed.kind == "double", "button": "right" if deed.kind == "right" else "left"}, context, control))
+            if deed.kind != "add" and deed.kind != "type" and (why := self._not_theirs(element, said, now)):
+                raise LookupError(why)
             if deed.kind == "click":
                 self._just_opens = element if safety.only_opens(element, now) else None
                 return str(self._one_step("click", "", False, element, said, context, control, task))
@@ -449,6 +490,19 @@ class Live(_Base):
         if deed.kind == "ask":
             return f"asked “{deed.text[:120]}”, the user answered: {self._question(deed.text)}"
         raise ValueError(f"unknown action {deed.kind}")
+
+    def _not_theirs(self, element: screen.Element, said: str, now: screen.Observation) -> str:
+        """Would this send, pay, delete, leave or save something, and they said nothing of the kind? Then it is not pressed, and nobody is asked."""
+        label = (element.name or element.near).strip()
+        if element.kind in ("listitem", "dataitem", "tab", "text", "ocr", "edit", "combobox") or safety.only_opens(element, now):
+            return ""
+        if any(opposite(label, was) for was in self._live_pressed):
+            return f"“{label[:40]}” would undo what was done a moment ago: it is done already"
+        sends = bool(_SENDS.search(label)) and safety.for_click(element).level != safety.Level.NONE
+        unasked = (tasker._commits(element) and tasker.not_asked_for(label, said) and not (sends and _TELLS.search(said)) or sends and bool(_ONLY_WRITTEN.search(said)) and not re.search(r"\b(?:and|then|please) (?:send|post)\b", said, re.IGNORECASE)
+                   or bool(_LEAVES.fullmatch(label)) and not _TO_LEAVE.search(said)
+                   or bool(_SAVES.fullmatch(label)) and not _TO_SAVE.search(said) and not self._live_wrote)
+        return f"they did not ask for “{label[:40]}”. It is left to them, and the rest is done" if unasked else ""
 
     def _there_now(self, element: screen.Element, now: screen.Observation) -> screen.Element:
         """Where it is by now: the click before may have moved it. Only if there is no doubt which one it is."""
@@ -518,6 +572,38 @@ def _meant(deed: Deed, seen: tasker.View) -> screen.Element | None:
     if len(called) == 1:
         return called[0]
     return there if deed.number and there is not None and _alike(wanted, names.plain(there.name or there.near)) else called[0] if called else there
+
+
+def _no_answer(mind: Any) -> str:
+    return f"{taskbrain.place(mind.service)} takes no more questions this minute (the limit of your key)" if getattr(mind, "crowded", False) else "the AI did not answer in time"
+
+
+def _only_lists(deeds: list[Deed]) -> bool:
+    """A weak model that has nothing left to do sometimes reads the window out: click [4], click [5], click [6], click [7]. That is no plan."""
+    clicks = [d.number for d in deeds if d.kind == "click" and d.number]
+    return len(clicks) > 3 and all(b - a == 1 for a, b in itertools.pairwise(clicks))
+
+
+def opposite(a: str, b: str) -> bool:
+    """"Show Sketch" after "Hide Sketch", "Lower hand" after "Raise hand": the button has changed its name, because it was pressed."""
+    one, two = names.plain(a).split(), names.plain(b).split()
+    if len(one) != len(two):
+        return False
+    differ = [(x, y) for x, y in zip(one, two, strict=True) if x != y]
+    return len(differ) == 1 and (differ[0] in _PAIRS or differ[0][::-1] in _PAIRS)
+
+
+def not_so(proof: str, now: screen.Observation) -> str:
+    """The AI says that a switch is off now. Is it?"""
+    told = f" {names.plain(proof)} "
+    for e in now.elements:
+        name = names.plain(e.name)
+        if e.selected is None or not name or e.kind not in ("button", "checkbox", "switch") or f" {name} " not in told:
+            continue
+        says = re.findall(r" (on|off|enabled|disabled)\b", told.split(f" {name} ", 1)[1])
+        if says and (says[0] in ("on", "enabled")) != e.selected:
+            return f"You said it is done, but “{e.name}” is ({'on' if e.selected else 'off'}) in the WINDOW now"
+    return ""
 
 
 def _alike(a: str, b: str) -> bool:

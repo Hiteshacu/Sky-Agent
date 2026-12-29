@@ -126,7 +126,7 @@ class SettingsDialog:
             note(f"Found: {', '.join(here)}. Empty: I use {here[0]}.")
         else:
             note("No fitting AI was found on this laptop. After installing Ollama, type in a terminal: ollama pull qwen3.5:9b (6.6 GB).")
-        note("online: works on every laptop and needs an API key, but the text on your screen is sent to the service you choose while a task runs.")
+        note("online: works on every laptop and needs an API key, but the text of the window in front is sent to the service you choose while a task runs and when you say something in your own words (also while you are still speaking).")
         add("Service for online", "task_service", "choice", values=list(taskbrain.SERVICES))
         note("own: any other service that works like OpenAI's, with an address like https://api.example.com/v1. Model: choose one, or type the name of any other. Empty: automatic.")
         add("Model", "task_model", "models")

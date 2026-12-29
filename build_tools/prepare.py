@@ -66,6 +66,20 @@ Filename: "{{app}}\\{exe}.exe"; Description: "Start {product.NAME}"; Flags: nowa
 // An update that the program started itself (skyagent/updates.py): /UPDATE=1, and /AGAIN=<its path> if it shall be started again.
 var
   Done: Boolean;
+  Mark: LongWord;
+
+function MakeMark(Security: LongWord; Owned: LongWord; Name: String): LongWord;
+external 'CreateMutexW@kernel32.dll stdcall';
+function CloseMark(Handle: LongWord): LongWord;
+external 'CloseHandle@kernel32.dll stdcall';
+
+// The program leaves at once if it sees this mark. So it has to be gone before the program is started, not only when the installer ends.
+procedure Ready;
+begin
+  if Mark <> 0 then
+    CloseMark(Mark);
+  Mark := 0;
+end;
 
 function StartsAgain: Boolean;
 begin
@@ -82,6 +96,7 @@ function StartsNow: Boolean;
 begin
   Result := StartsAgain or FileExists(Wanted);
   DeleteFile(Wanted);
+  Ready;
 end;
 
 function InitializeSetup: Boolean;
@@ -98,7 +113,7 @@ begin
       Result := False;
       exit;
     end;
-    CreateMutex('Local\\{exe}-setup');
+    Mark := MakeMark(0, 0, 'Local\\{exe}-setup');
     DeleteFile(Wanted);
     for I := 1 to 300 do  // the program is just ending: up to a minute
     begin
@@ -121,6 +136,7 @@ procedure DeinitializeSetup;
 var
   Code: Integer;
 begin
+  Ready;
   if StartsAgain and not Done then  // it did not work: go on with the old one
     Exec(ExpandConstant('{{param:AGAIN|}}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;

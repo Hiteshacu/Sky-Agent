@@ -75,7 +75,7 @@ class StartDialog:
         self._clear("Which AI shall think for me?")
         self._words("Simple commands such as “open Chrome” work at once with either. For longer tasks, such as finding a bus, I need one of these:")
         self.key_button = self._button("Add API key (recommended)", self.key)
-        self._words("A big model, best NVIDIA’s Nemotron; or Claude, ChatGPT or Grok. Faster and better at longer tasks. While such a task runs, the text on your screen "
+        self._words("A big model, best NVIDIA’s Nemotron; or Claude, ChatGPT or Grok. Faster and better at longer tasks. When you say something in your own words, and while a task runs, the text on your screen "
                     "goes to the company you choose, and most of them charge you for it.")
         self.open_button = self._button("Run on open source model", self.laptop)
         self._words("The backup, free and private: Qwen runs on this laptop, and what is on your screen stays here. It needs a large download once. "
@@ -154,7 +154,7 @@ class StartDialog:
         self.where.bind("<Button-1>", lambda _: webbrowser.open(service.key_page))
         self.entry.delete(0, "end")
         self.entry.insert(0, self.typed.get(name) or getattr(self.app.settings, f"{name}_api_key"))
-        self.sent.configure(text=f"{service.terms}\nDuring longer tasks and when you talk with me, your words, the text on your screen and what I remember about you go to {taskbrain.place(name)}. "
+        self.sent.configure(text=f"{service.terms}\nDuring longer tasks and when you talk with me (also while you are still speaking), your words, the text on your screen and what I remember about you go to {taskbrain.place(name)}. "
                                  "Your voice does not. The key is locked to your Windows account and goes only there.")
         self.result.configure(text="")
         self.anyway.pack_forget()

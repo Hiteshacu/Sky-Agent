@@ -88,7 +88,7 @@ class Page:
         self.p.terminate()
         if os.name=="nt": subprocess.run(["taskkill","/PID",str(self.p.pid),"/T","/F"],capture_output=True)
         self.srv.shutdown()
-TOP=90; PROGRAM=re.compile(r" - Maple (Studio|Mail|Settings|Sheets|Photos|Calendar|Tunes|Meet|Files|Stock|Paint)$")
+TOP=90; PROGRAM=re.compile(r" - Maple (Studio|Mail|Settings|Sheets|Photos|Calendar|Tunes|Meet|Files|Stock|Paint)$" if not os.environ.get("SKY_AS_PAGE") else r"(?!)")
 # The window "Open" of Windows, which a page brings up for an upload. The real one is tested by real_upload.py.
 PICK={"name":"","folder":"","all":False}
 def dialog():

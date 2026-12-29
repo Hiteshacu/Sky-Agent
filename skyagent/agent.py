@@ -419,8 +419,12 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
             if quick and (own is None or own[0] not in self.BY_ITSELF):
                 own = "live", task
             if plan is None and explicit is None and (own is None or own[0] not in ("page", *NEVER_A_PAGE)) and self.routines.find(task) is None and self._said_in_passing(task):
-                if self.meaning_here(task, control):
+                if self.for_a_page(task):
+                    own = "live", task
+                elif self.meaning_here(task, control):
                     own = "page", task
+                elif self._here_but_how == task and self.PAGES and not jobs.is_job(task) and task != self._not_live:
+                    own = "live", task  # none of the everyday orders for pages: the window is looked at as in any other program
                 elif self._here_but_how == task and self._simple_wish and meant_well(task):
                     return RunResult(f"That is about this page, but I do not see how to do it here: “{task[:80]}”. Please say it in other words, or name the button.", False, steps)
                 elif self._no_answer == task and not jobs.is_job(task) and meant_well(task):  # half of such a sentence done by the rules is worse than nothing

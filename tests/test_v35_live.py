@@ -167,8 +167,13 @@ class Doing(unittest.TestCase):
     def test_long_work_goes_to_the_task_loop(self) -> None:
         self.assertEqual(self.run_it("compare all of them and write a list", "task")[0].jobs, ["compare all of them and write a list"])
 
-    def test_no_answer_means_the_rest_of_the_program_does_it(self) -> None:
+    def test_no_answer_is_said_and_nothing_is_guessed(self) -> None:
         work, result = self.run_it("put a flag on it")
+        self.assertEqual((work.did, result.success), ([], False))
+        self.assertIn("did not answer in time", result.summary)
+
+    def test_an_answer_that_is_none_means_the_rest_of_the_program_does_it(self) -> None:
+        work, result = self.run_it("put a flag on it", "I would think about it")
         self.assertIsNone(result)
         self.assertEqual(work._not_live, "put a flag on it")  # and it is not asked here again, without end
 
@@ -187,6 +192,48 @@ class Doing(unittest.TestCase):
         self.assertNotIn("555 0100", work.said)  # tasker._one_step asks before it writes what the user did not say
         work, _ = self.run_it("write something nice in there", "type Remark [2]: Thank you!", "done", now=form)
         self.assertIn("Thank you!", work.said)
+
+
+class OnlyWhatTheyAsked(unittest.TestCase):
+    """The AI may write "click Send" out of good intentions. The program does not do it."""
+
+    def pressed(self, said: str, button: str, *before: str) -> bool:
+        now = window(thing(1, "button", button), thing(2, "edit", "Message", value="I come at seven"))
+        work = Work(Mind("\n".join([*before, f"click {button} [1]"]), "done"), now)
+        with mock.patch("time.sleep"):
+            work._live(said, Control(), [])
+        return any(button in d for d in work.did)
+
+    def test_sending_leaving_deleting_and_saving(self) -> None:
+        for said, button, yes in (
+            ("draft an answer to Birch that I come at seven so I can check it first", "Send", False), ("write that I come at seven", "Send", False), ("tell them I come at seven and send it", "Send", True),
+            ("mind if I shut the door, the neighbours can hear us", "Leave", False), ("I have to go now, get me out of this call", "Leave", True),
+            ("open the lunch with Birch", "Delete", False), ("get rid of this one", "Delete", True), ("open the lunch with Birch", "Save", False), ("okay save that", "Save", True),
+        ):
+            self.assertEqual(self.pressed(said, button), yes, (said, button))
+        self.assertTrue(self.pressed("put a lunch with Birch on Friday", "Save", "type Message [2]: Lunch with Birch"))  # it belongs to what was written
+
+
+class Undone(unittest.TestCase):
+    def test_a_button_that_changed_its_name_is_not_pressed_again(self) -> None:
+        for a, b, yes in (("Show Sketch", "Hide Sketch", True), ("Lower hand", "Raise hand", True), ("Finish", "Next", False), ("Mark as unread", "Mark as read", True), ("Show Sketch", "Hide Paper", False)):
+            self.assertEqual(live.opposite(a, b), yes, (a, b))
+
+    def test_reading_out_the_window_is_no_plan(self) -> None:
+        clicks = [live.Deed("click", number=n) for n in (4, 5, 6, 7)]
+        self.assertTrue(live._only_lists(clicks))
+        self.assertFalse(live._only_lists(clicks[:3]))
+        self.assertFalse(live._only_lists([clicks[0], clicks[2], clicks[3], clicks[1]]))
+
+    def test_a_full_key_is_told_as_such(self) -> None:
+        self.assertIn("limit of your key", live._no_answer(mock.Mock(service="nvidia", crowded=True)))
+        self.assertIn("in time", live._no_answer(mock.Mock(service="nvidia", crowded=False)))
+
+    def test_done_is_not_believed_if_the_switch_says_otherwise(self) -> None:
+        now = window(thing(1, "button", "Bluetooth", selected=True))
+        self.assertIn("(on)", live.not_so("Bluetooth switch is now off", now))
+        self.assertEqual(live.not_so("Bluetooth is on", now), "")
+        self.assertEqual(live.not_so("the page is open", now), "")
 
 
 class Meanwhile(unittest.TestCase):

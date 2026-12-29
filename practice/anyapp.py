@@ -117,9 +117,11 @@ if sys.argv[1:2]==["write"]:
     (HERE/"phrases"/f"{name}.json").write_text(json.dumps(out,ensure_ascii=False,indent=1)+"\n",encoding="utf-8"); print(sum(len(v)*2 for v in out.values()),"sentences"); sys.exit()
 name,*rest=[a for a in sys.argv[1:] if a!="-v"]; share=next(([int(x) for x in a.split("/")] for a in rest if "/" in a),[1,1]); apps_=[a for a in rest if a in WISHES] or list(WISHES); keys=[a for a in rest if "/" not in a and a not in WISHES]; loud="-v" in sys.argv; sys.argv=sys.argv[:1]
 from hidden import *
+if os.environ.get("SKY_PAGES"): A.PAGES=os.environ["SKY_PAGES"]
 html=(HERE/"anyapp.html").read_text(encoding="utf-8"); words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8")); R={}; T=[]
 todo=[(app,w,s) for app in apps_ for w in WISHES[app] if not keys or w[0] in keys for s in words[app][w[0]]][share[0]-1::share[1]]
 for app,(key,more,_,want,may),said in todo:
+    time.sleep(float(os.environ.get("SKY_PAUSE","0")))  # people do not speak without a break, and a free key has its limit a minute
     log,r,dt,asked,conf,opened=job(html,f"{app}{more}",said,[],yes=True,limit=40,show=loud); ok=right(log,want,may) and not opened; R.setdefault(app,[]).append(ok); T.append(dt)
     print("OK  " if ok else "FAIL",f"{app:8} {said} | {log} | {r.summary[:140]!r} | {dt:.1f}s"+(f" | first {FIRST[0]:.1f}" if FIRST else "")+(f" | asked {asked}" if asked else "")+(f" | confirm {conf}" if conf else "")+(f" | opened {opened}" if opened else ""),flush=True)
 print("SUM",json.dumps({a:[sum(x),len(x)] for a,x in R.items()}),f"{sum(map(sum,R.values()))}/{len(T)}",f"middle {sorted(T)[len(T)//2]:.1f}s, 9 of 10 under {sorted(T)[int(len(T)*.9)]:.1f}s",flush=True); os._exit(0)
