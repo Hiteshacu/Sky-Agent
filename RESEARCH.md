@@ -275,6 +275,19 @@ Read on 28 December, after a film in which plain sentences took up to 34 seconds
 
 **In Sky:** `ears.judge`, `aware.agreed`, `meant._plainly_said`, `instant.instead`; numbers in HANDOVER.md, "New on 28 December".
 
+## Any program, at once, and changed in the middle
+
+Read on 28 December, after the owner said: it must be interactive, not trained for some tasks only.
+
+- [MiniSkydive](https://arxiv.org/pdf/2612.35593): act first, check after. One model with the words and the screen, short command lines that are done at once; new speech drops what is still waiting and is looked at with the new screen.
+- [DuplexCUA-Bench](https://arxiv.org/pdf/2612.32416): how to test it. Sentences with false starts, a change of the wish, a question in the middle, talk to somebody else, stop. The best system reaches 78.4 %, an ordinary voice model with tools 45.6 %.
+- [SayWhen](https://arxiv.org/pdf/2611.31101): before the sentence is over, only what does no harm.
+- [Speculative actions](https://arxiv.org/pdf/2510.04371) and [Correct but late](https://arxiv.org/pdf/2607.28399): ask ahead, throw away what does not fit; a right answer that comes late is a wrong one.
+- [A quick front and a slow back](https://arxiv.org/pdf/2609.19334): the quick part acts, the slow one takes over long work.
+- [ElderBench](https://arxiv.org/pdf/2609.04850): people say what they want to have, not which button.
+
+**In Sky:** `live.py`. What it reaches, and with which test: HANDOVER.md, "New on 29 December".
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

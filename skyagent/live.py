@@ -16,7 +16,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from . import apps, instant, jobs, modes, names, product, providers, safety, screen, taskbrain, tasker
+from . import apps, instant, jobs, modes, names, product, providers, relay, safety, screen, taskbrain, tasker
 from .groq import GroqError
 from .inputs import Control
 
@@ -79,6 +79,8 @@ other                                not for the helper: they speak to somebody 
 
 EXAMPLE. The wish: turn the lamp in the kitchen on. Heard: oh and the one in the hall as well
 wish turn on the lamp in the kitchen and the lamp in the hall
+EXAMPLE. The wish: write "back at six" on the board. Heard: no, seven, not six
+wish write "back at seven" on the board
 EXAMPLE. The wish: open the letter from the bank. Heard: Ben, your shoes are still wet
 other
 
@@ -104,6 +106,7 @@ _TO_SAVE = re.compile(r"\b(?:sav\w+|keep|store|appl\w+|update)\b", re.IGNORECASE
 _SENDS = re.compile(r"\b(?:send|post|publish|submit|share|reply)\b", re.IGNORECASE)
 _ONLY_WRITTEN = re.compile(r"\bdraft\w*\b|\b(?:so|and|then|until|till|before|let|because) (?:that )?(?:i|me|we)\b[^.;!?]{0,30}\b(?:check|look|read|see|review|go over|approve|send)\b", re.IGNORECASE)
 _TELLS = re.compile(r"\b(?:tell|let \w+(?: \w+)? know|text|chat|message|ping|email|mail|whatsapp|drop \w+ (?:a )?(?:line|note|message))\b", re.IGNORECASE)
+_OPENS_MORE = re.compile(r"\W*(?:(?:show |see )?more(?: (?:options|actions|tools|settings|commands))?|options|menu|tools|overflow(?: menu)?|other(?: options)?)\W*", re.IGNORECASE)  # what comes then is not known before
 _PAIRS = (("on", "off"), ("show", "hide"), ("raise", "lower"), ("start", "stop"), ("play", "pause"), ("mute", "unmute"), ("read", "unread"), ("open", "close"), ("expand", "collapse"), ("enable", "disable"),
           ("connect", "disconnect"), ("lock", "unlock"), ("pin", "unpin"), ("follow", "unfollow"), ("like", "unlike"), ("flag", "unflag"), ("star", "unstar"), ("add", "remove"), ("follow", "following"))  # fmt: skip
 _CALM = frozenset("press scroll tab window volume mute click_here click_number numbers take_back again side_by_side restore_browser do_shown clear_draft delete_what cancel_draft draft_second choose_profile which_browser retype go_back open_tab open_profile look_at research tell".split())  # orders that are what they say, whatever is on the screen
@@ -188,13 +191,15 @@ class Live(_Base):
     _not_live = ""  # a sentence that was handed on: the rest of the program does it
     live_now = False  # a sentence is being carried out here: what is said meanwhile goes to the same AI
     _live_pressed: list[str] = []
+    _live_once: frozenset[str] | None = None  # what was written and chosen when something was sent, paid or deleted; None: nothing was
+    _live_new: frozenset[str] = frozenset()  # what was written and chosen since then
     _live_wrote = False  # something was written or chosen for this wish: then there is something to save
     _live_ahead: Ahead | None = None
     _live_talk: list[tuple[float, str, str]] = []  # when, what was said, what came of it
 
     BY_ITSELF = ("start",)  # work of its own, whatever window is in front
 
-    PAGES = "after"  # in a browser: "first" for every free sentence, "after" for what is none of the everyday orders for pages (meant.py)
+    PAGES = "first"  # in a browser: "first" for every free sentence; "after" only for what is none of the everyday orders for pages (meant.py).
 
     def for_a_page(self, task: str) -> bool:
         return self.PAGES == "first" and task != self._not_live and not (jobs.is_job(task) or self.about_a_quiz(task) or self._is_coding(task) or self._is_making(task))
@@ -249,6 +254,7 @@ class Live(_Base):
         if mind is None:
             return None
         self.live_now, self._live_wrote, self._live_pressed = True, False, []
+        self._live_once, self._live_new = None, frozenset()
         try:
             return self._live_work(mind, Wish(task, said=[task]), control, steps)
         finally:
@@ -260,7 +266,7 @@ class Live(_Base):
             if service := providers.PROVIDERS.get(mind.service):
                 mind.prefers = service.listens
                 mind.only = (*service.listens, service.models[0]) if service.listens else ()
-            mind.hedge = SOONER
+            mind.hedge = 0.0 if relay.tight() else SOONER
         return mind
 
     def _live_work(self, mind: Any, wish: Wish, control: Control, steps: list[str]) -> RunResult | None:
@@ -328,7 +334,8 @@ class Live(_Base):
         if what == "wish":
             wish.said.append(words)
             wish.task = rest or f"{wish.task}. {words}"
-            self._live_pressed = []
+            self._live_pressed, self._live_once = [], None
+            wish.checking, wish.without = False, None  # what was done until now is not what they want now
             wish.finished.clear()
         return what
 
@@ -344,7 +351,7 @@ class Live(_Base):
             if ahead.answer.exception() is None:
                 return ahead.answer.result()
         began = time.monotonic()
-        mind.hedge = 2 * SOONER if wish.checking else SOONER  # the work is done already: rather the better model than the quicker one
+        mind.hedge = 0.0 if relay.tight() else 2 * SOONER if wish.checking else SOONER  # the work is done already: rather the better model than the quicker one
         try:
             return str(mind.answer(self._live_question(wish, shown(now, seen)), lambda: control.stopped or control.has_messages or time.monotonic() - began > LONGEST, 400))
         except GroqError:
@@ -357,7 +364,7 @@ class Live(_Base):
         super().begin_ahead(text)
         words = names.plain(text)
         last = self._live_ahead
-        if len(words.split()) < 3 or last and (last.words == words or time.monotonic() - last.at < 0.7) or not self.for_the_quick_look([text]):
+        if relay.tight() or len(words.split()) < 3 or last and (last.words == words or time.monotonic() - last.at < 0.7) or not self.for_the_quick_look([text]):
             return
         ahead = self._live_ahead = Ahead(words)
 
@@ -420,7 +427,7 @@ class Live(_Base):
                 return "look"
             steps.append(did)
             wish.finished.add(same)
-            if deed.kind in ("click", "double", "right") and deed is not deeds[-1] and self._new_boxes(now):
+            if deed.kind in ("click", "double", "right") and deed is not deeds[-1] and (thing is not None and _OPENS_MORE.fullmatch(thing.name) or self._new_boxes(now)):
                 return "look"  # a form or a window opened: what the AI wrote for it was written before it was seen
         if not acted and wish.without and not wish.told:
             return "without"
@@ -439,6 +446,8 @@ class Live(_Base):
         from .agent import TurnContext
 
         context: Any = TurnContext(now)
+        if deed.kind in ("type", "add"):
+            self._live_new |= {names.plain(deed.text)}
         if deed.kind in ("click", "double", "right", "type", "add"):
             element = _meant(deed, seen)
             if deed.kind in ("type", "add") and not deed.text:
@@ -458,8 +467,15 @@ class Live(_Base):
                 return str(self._execute("click", {"id": element.id, "double": deed.kind == "double", "button": "right" if deed.kind == "right" else "left"}, context, control))
             if deed.kind != "add" and deed.kind != "type" and (why := self._not_theirs(element, said, now)):
                 raise LookupError(why)
+            commits = deed.kind == "click" and tasker._commits(element) and not safety.only_opens(element, now)
+            if commits and self._live_once is not None and self._live_once >= self._live_new:
+                raise LookupError(f"“{element.name[:40]}” was pressed for this already. It is never pressed twice: done, unless something else is wished")
+            if deed.kind == "click" and element.kind in ("listitem", "dataitem", "treeitem", "link", "checkbox", "radio", "tab"):
+                self._live_new |= {f"chosen {element.name or element.id}"}
             if deed.kind == "click":
                 self._just_opens = element if safety.only_opens(element, now) else None
+                if commits:  # before it is pressed: if nobody knows how it ended, it is not done twice either
+                    self._live_once, self._live_new = (self._live_once or frozenset()) | self._live_new, frozenset()
                 return str(self._one_step("click", "", False, element, said, context, control, task))
             if element.kind in _CELLS and not element.editable:  # a table: the cell is chosen, and what is typed goes into it
                 self._execute("click", {"id": element.id}, context, control)
@@ -474,6 +490,8 @@ class Live(_Base):
             own = "" if tasker._PERSONAL.search(f"{element.name} {element.near}") else f"\n{deed.text}"
             text = f"{element.value} {deed.text}" if deed.kind == "add" and element.value else deed.text
             return str(self._one_step("type", text, False, element, said + own, context, control, task))
+        if deed.kind == "key" and "enter" in deed.text.lower() and self._live_new and self._live_once is not None and self._live_once >= self._live_new:
+            raise LookupError("this was sent already. It is never sent twice: done, unless something else is wished")
         if deed.kind == "key":
             return str(self._execute("press_keys", {"keys": deed.text}, context, control))
         if deed.kind == "scroll":
@@ -557,7 +575,8 @@ class Live(_Base):
         parts = [f"WINDOW\n{window}"]
         if earlier:
             parts.append("BEFORE\n" + "\n".join(earlier))
-        parts.append(f"SAID: {task}" + (f"\n(Other recognisers heard: {' / '.join(others)[:300]})" if others else ""))
+        parts.append(f"SAID: {task}" + (f"\n(Other recognisers heard: {' / '.join(others)[:300]})" if others else "")
+                     + (f"\nTheir last words, which count if SAID does not fit them: “{wish.said[-1][:300]}”" if wish.said else ""))
         if done:
             parts.append("DONE for it so far, and the WINDOW is how it looks now:\n" + "\n".join(f"{i}. {d}" for i, d in enumerate(done, 1)) + "\nLook at how it is NOW. Is all of what they asked for done? Then answer only: done <what shows it>. If a part is missing (the switch on the page that opened, the button for the thing that is chosen now), answer with the actions for that part, and nothing they did not ask for.")
         return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n\n".join(parts)}]

@@ -4,10 +4,11 @@
    SKY_ONLINE=nvidia python practice/other_words.py <name> player 0 --ai    the sentences are said (0 or 1: the first or the second way of each)
 
 A sentence that went wrong is counted, and then the plain order is given, not counted: so the next one begins where it should."""
-import faulthandler, json, pathlib, sys
+import faulthandler, json, os, pathlib, sys
+other_pause=float(os.environ.get("SKY_PAUSE","0"))  # a free key has its limit a minute
 HERE=pathlib.Path(__file__).parent; sys.path.insert(0,str(HERE))
 if sys.argv[1]=="write":
-    import os, urllib.request
+    import urllib.request
     from wishes import WISHES
     import concurrent.futures as cf
     model,name=sys.argv[2:4]
@@ -44,6 +45,7 @@ def fair(said,check):  # the author made up a title that is nowhere on the page:
     return (lambda l,r: check(l,r) or not l and re.search(r"does(?: not|n.t)|not (?:say|about|on)",r.summary)) if made else check
 def again(self,said,*a,**k):  # one line of the talk: in the other words, and if that went wrong, plainly
     if running or not PLAN: return ran(self,said,*a,**k)
+    if other_pause: time.sleep(other_pause)
     plain,other,check=PLAN.pop(0); strict=check; STRICT[:]=[True]; check=fair(other,check) if other else check
     if other and plain in ("read the comments","read the reviews") and SHOWS.search(other): check=(lambda c: lambda l,r: c(l,r) or "here are the" in r.summary.lower())(check)
     HEARD.clear()

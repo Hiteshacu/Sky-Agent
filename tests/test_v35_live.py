@@ -12,7 +12,7 @@ from unittest import mock
 
 import tests  # noqa: F401
 from skyagent import agent as am
-from skyagent import live, modes, safety, screen, taskbrain, tasker
+from skyagent import live, modes, relay, safety, screen, taskbrain, tasker
 from skyagent.config import Settings
 from skyagent.groq import GroqError
 from skyagent.inputs import Control
@@ -214,6 +214,31 @@ class OnlyWhatTheyAsked(unittest.TestCase):
         self.assertTrue(self.pressed("put a lunch with Birch on Friday", "Save", "type Message [2]: Lunch with Birch"))  # it belongs to what was written
 
 
+class NeverTwice(unittest.TestCase):
+    """A weak model thinks that nothing came of it and wants to send once more."""
+
+    def sent(self, *answers: str) -> int:
+        now = window(thing(1, "button", "Send"), thing(2, "edit", "Message"), thing(3, "listitem", "Birch"), thing(4, "listitem", "Ash"))
+        work = Work(Mind(*answers, "done"), now)
+        with mock.patch("time.sleep"):
+            work._live("send that I come at seven to Birch and to Ash", Control(), [])
+        return sum("Send" in d for d in work.did)
+
+    def test_the_same_message_goes_out_once(self) -> None:
+        once = "type Message [2]: I come at seven\nclick Send [1]"
+        self.assertEqual(self.sent(once, once), 1)
+        self.assertEqual(self.sent(once, f"click Message [2]\nkey ctrl+a\n{once}"), 1)
+        self.assertEqual(self.sent(f"click Birch [3]\n{once}", f"click Ash [4]\n{once}"), 2)  # to somebody else
+
+
+class BehindMore(unittest.TestCase):
+    def test_nothing_is_guessed_before_it_was_seen_what_more_opens(self) -> None:
+        work = Work(Mind("click More [1]\nclick Turn camera off [2]", "click More [1]\ndone"), window(thing(1, "button", "More"), thing(2, "button", "Turn camera off")))
+        with mock.patch("time.sleep"):
+            work._live("blur what is behind me", Control(), [])
+        self.assertFalse([d for d in work.did if "camera" in d])
+
+
 class Undone(unittest.TestCase):
     def test_a_button_that_changed_its_name_is_not_pressed_again(self) -> None:
         for a, b, yes in (("Show Sketch", "Hide Sketch", True), ("Lower hand", "Raise hand", True), ("Finish", "Next", False), ("Mark as unread", "Mark as read", True), ("Show Sketch", "Hide Paper", False)):
@@ -224,6 +249,17 @@ class Undone(unittest.TestCase):
         self.assertTrue(live._only_lists(clicks))
         self.assertFalse(live._only_lists(clicks[:3]))
         self.assertFalse(live._only_lists([clicks[0], clicks[2], clicks[3], clicks[1]]))
+
+    def test_a_key_with_few_questions_is_not_asked_ahead(self) -> None:
+        relay.clear()
+        self.addCleanup(relay.clear)
+        self.assertFalse(relay.tight())
+        relay.refused("somewhere model")
+        self.assertTrue(relay.tight())
+        work = Work(Mind("click Archive [1]"))
+        with mock.patch.object(live.Live, "for_the_quick_look", return_value=True):
+            work.begin_ahead("put it in the archive")
+        self.assertIsNone(work._live_ahead)
 
     def test_a_full_key_is_told_as_such(self) -> None:
         self.assertIn("limit of your key", live._no_answer(mock.Mock(service="nvidia", crowded=True)))
@@ -254,7 +290,20 @@ class Meanwhile(unittest.TestCase):
         work, result = self.talk("archive the news", "no, the roof one", "wish archive the mail of Birch Roofing", "click Birch Roofing, offer [2]\nclick Archive [1]", "done")
         self.assertEqual(work.did, ["click Birch Roofing, offer", "click Archive"])  # nothing of the first thought
         self.assertIn("SAID: archive the mail of Birch Roofing", work.mind_.asked[2])
+        self.assertIn("“no, the roof one”", work.mind_.asked[2])  # their own words too: the summing up may be wrong
         self.assertTrue(result.success)
+
+    def test_a_change_of_mind_after_the_work_and_then_no_answer_is_no_success(self) -> None:
+        control = Control()
+
+        def checks() -> str:
+            control.tell("no, the roof one")
+            return "done"
+
+        work = Work(Mind("click Goat School, news [3]\nclick Archive [1]", checks, "wish archive the mail of Birch Roofing"))
+        with mock.patch("time.sleep"):
+            result = work._live("archive the news", control, [])
+        self.assertFalse(result.success)
 
     def test_a_question_is_answered_and_the_work_goes_on(self) -> None:
         work, _ = self.talk("archive the news", "how much is the roof", "answer 900", "click Goat School, news [3]\nclick Archive [1]", "done")

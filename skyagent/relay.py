@@ -36,6 +36,7 @@ _takes: dict[str, float] = {}  # how many a minute it takes, as far as known
 _until: dict[str, float] = {}  # "address model": when it may be asked again
 _slow: dict[str, float] = {}  # until when it counts as slow; after that it gets another chance
 _row: dict[str, int] = {}  # troubles in a row
+_refused = -1e9  # when a service said last that it was asked too much
 _lock = threading.Lock()
 
 
@@ -72,8 +73,15 @@ def asks(known: str) -> None:
         _lately(known).append(time.monotonic())
 
 
+def tight() -> bool:
+    """Did a service refuse within the last minute, because it was asked too much? Then nothing is asked ahead and nobody twice: a free key has few questions a minute."""
+    return time.monotonic() - _refused < MINUTE
+
+
 def refused(known: str, most: int = 0) -> None:
     """Too many. If we asked a lot, that was us, and it gets fewer; else the model is full of other people's questions and only rests."""
+    global _refused
+    _refused = time.monotonic()
     with _lock:
         asked = _lately(known)
         if asked:
@@ -116,6 +124,8 @@ def trouble(known: str, seconds: float) -> float:
 
 
 def clear() -> None:
+    global _refused
+    _refused = -1e9
     with _lock:
         _asked.clear()
         _takes.clear()
