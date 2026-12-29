@@ -900,7 +900,16 @@ The owner said: "It need to be interactive, like as soon as we say it need to un
 
 **Measured (Linux, `practice/anyapp.py`: ten made-up programs that Sky did not know, typed sentences, NVIDIA's free key; no real programs, no voice):**
 
-The numbers follow with the next change.
+| Sentences written by another AI | Right | First action, middle |
+|---|---|---|
+| old version, 41 sentences nobody had read | 10 of 41 | 12.0 s |
+| new version, the same 41, first try | 29 of 41 | 0.7 s |
+| newest version, 28 others nobody had read | 19 of 28 (4 of the 9 misses: the key was full, no answer) | 1.1 and 0.9 s |
+| the same programs as web pages, 13 others nobody had read | 8 of 13 | 3.6 s |
+| something said in the middle, 30 pairs nobody had read | 17 of 30 (9 of the 13 misses: the key was full, no answer) | |
+| everyday sentences on a shop and a video page, used before | 19 of 19 and 24 of 26 | |
+
+The old and the new version ran on the first 41 under the same conditions, three at a time on one free key. What still goes wrong, apart from the full key: the wrong tool for a loose word ("erase that last line" took the eraser instead of Undo), a form saved with one choice left open, words to somebody else taken as a wish ("could you grab me a cup of tea"), and "Done." said although nothing was pressed. The last one is mended.
 
 **An update could leave Sky closed.** The Windows check that failed once before and that nobody understood failed again, and this time the files told why: the installer started Sky while its own mark "I am installing" still existed; Sky saw the mark and left, and nobody started it again. The installer takes the mark away first now (`build_tools/prepare.py`, `Ready`). It is part of the installer, so it helps from the next version on.
 

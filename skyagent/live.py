@@ -321,7 +321,7 @@ class Live(_Base):
             if not deeds:
                 if wish.done and answer is None and wish.checking:
                     return self._live_end(wish, steps)  # what they said was done; only the second look is missing
-                if wish.done and answer is None:
+                if steps and answer is None:
                     return RunResult(f"{_sentence(steps)} Then {_no_answer(mind)}. Please say what is still missing.", False, steps)
                 if answer is None:  # half a guess by rules is worse than nothing
                     why = _no_answer(mind)
@@ -591,7 +591,11 @@ class Live(_Base):
     def _live_end(self, wish: Wish, steps: list[str]) -> RunResult:
         from .agent import RunResult
 
-        task, summary = wish.task, wish.told or _sentence(steps)
+        task = wish.task
+        if not steps and not wish.told and not wish.answered:  # nothing was pressed: "Done" would be a lie
+            why = next((d.split("Reason: ", 1)[1] for d in reversed(wish.done) if "Reason: " in d), "")
+            return RunResult(f"I did nothing: {why.rstrip('.')}." if why else "I did nothing. It looks as if it is like that already.", not why, steps)
+        summary = wish.told or (_sentence(steps) if steps else "All right.")
         self._live_talk = [*self._live_talk[-REMEMBERED + 1 :], (time.monotonic(), task, summary)]
         return RunResult(summary, True, steps)
 
@@ -603,7 +607,7 @@ class Live(_Base):
         if earlier:
             parts.append("BEFORE\n" + "\n".join(earlier))
         parts.append(f"SAID: {task}" + (f"\n(Other recognisers heard: {' / '.join(others)[:300]})" if others else "")
-                     + (f"\nTheir last words, which count if SAID does not fit them: “{wish.said[-1][:300]}”" if wish.said else ""))
+                     + (f"\nTheir last words, which count if SAID does not fit them: “{wish.said[-1][:300]}”" if len(wish.said) > 1 else ""))
         if done:
             parts.append("DONE for it so far, and the WINDOW is how it looks now:\n" + "\n".join(f"{i}. {d}" for i, d in enumerate(done, 1)) + "\nLook at how it is NOW. Is all of what they asked for done? Then answer only: done <what shows it>. If a part is missing (the switch on the page that opened, the button for the thing that is chosen now), answer with the actions for that part, and nothing they did not ask for.")
         return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n\n".join(parts)}]

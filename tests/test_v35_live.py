@@ -204,6 +204,15 @@ class OnlyWhatTheyAsked(unittest.TestCase):
             work._live(said, Control(), [])
         return any(button in d for d in work.did)
 
+    def test_nothing_was_pressed_and_so_it_is_not_called_done(self) -> None:
+        for answers, words in ((("click Leave [1]", "done"), "did not ask for “Leave”"), (("look", "done"), "like that already")):
+            work = Work(Mind(*answers), window(thing(1, "button", "Leave")))
+            with mock.patch("time.sleep"):
+                result = work._live("I am away for five minutes", Control(), [])
+            self.assertIn("I did nothing", result.summary)
+            self.assertIn(words, result.summary)
+            self.assertEqual(work.did, [])
+
     def test_sending_leaving_deleting_and_saving(self) -> None:
         for said, button, yes in (
             ("draft an answer to Birch that I come at seven so I can check it first", "Send", False), ("write that I come at seven", "Send", False), ("tell them I come at seven and send it", "Send", True),
