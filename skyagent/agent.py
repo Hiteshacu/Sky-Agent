@@ -567,7 +567,7 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
         if kind == "live":
             return self._live(wish, control, steps)
         if kind == "page":  # before anything is forgotten: "stop recording" and the like do not belong to it
-            return self._on_page(wish, control, steps)
+            return self._page_or_look(wish, control, steps)
         self._not_a_routine()
         if kind == "unclear":
             return RunResult(wish, False, steps)

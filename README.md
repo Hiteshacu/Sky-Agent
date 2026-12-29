@@ -234,6 +234,7 @@ Local contact suggestions come from `data\contacts.json` when running the projec
 | "Click a bit lower", "a little to the right" | Beside its last click |
 | "Make it bold", "make it a heading", "double line spacing", "make it a bullet list" | Formats the selected text or the line with the cursor, in Word and Google Docs |
 | "Click on file", then "open recent" | While a menu is open, its entries are meant. No program is opened for them |
+| "Mark that mail from the clinic as unread", "make the text bigger, like 150 percent", and in the middle: "no, 125 is enough" | In every program and web page, with an online AI: say what you want in your own words, no button names needed. Sky begins at once. While it works you can correct it, add something, ask a question or say stop. What sends, pays, deletes, saves or leaves a call is only pressed if you asked for it, and never twice |
 | "Click Save", "open the File menu", "go to the Inbox tab" | Works in every program and page, also further down the page. A misheard name is matched by its sound with what is on the screen. If two things fit, both get a number and it asks which one |
 | "Type Mysore in the city field", "enter 45 in quantity" | Fills the field you name, in any form |
 | "Turn on dark mode", "uncheck send receipt" | Flips a switch on the screen, or opens the Windows settings page for it |
@@ -357,6 +358,7 @@ skyagent/
   taskbrain.py the AI that chooses the steps (Ollama, or online if switched on)
   onpage.py    short orders for the open page: video player, search here, open by name
   onsite.py    the same for shops, lists and feeds; compares prices, views, stars; questions about the page
+  live.py      any program: the words and the window go to the AI together, what it writes is done at once, new words change it in the middle
   meant.py     what a sentence said in passing means on this page
   relay.py     which model of the key answers now, and which one has to rest
   unfinished.py every step of the task that is being done, for the next model and after a crash

@@ -239,6 +239,30 @@ class BehindMore(unittest.TestCase):
         self.assertFalse([d for d in work.did if "camera" in d])
 
 
+class InTheBrowser(unittest.TestCase):
+    """The everyday orders for pages come first; the look at the window helps where they only guess or find nothing."""
+
+    def order(self, *orders: str, result: Any = None, wrong: bool = False) -> tuple[list[str], Any]:
+        work = Work(Mind("click Archive [1]", "done"))
+        said = "put this one in the archive"
+        work._means = (said, orders)
+        work._on_page = mock.Mock(return_value=result, side_effect=LookupError("nothing") if wrong else None)
+        with mock.patch("time.sleep"):
+            return work.did, work._page_or_look(said, Control(), [])
+
+    def test_a_guess_at_one_button_is_looked_at_anew(self) -> None:
+        self.assertEqual(self.order("press Flag")[0], ["click Archive"])
+        self.assertEqual(self.order("Archive")[0], ["click Archive"])  # the AI wrote only the name of a button
+
+    def test_nothing_of_the_kind_on_the_page(self) -> None:
+        self.assertEqual(self.order("sort by size", result=am.RunResult("I do not see one", False))[0], ["click Archive"])
+        self.assertEqual(self.order("sort by size", wrong=True)[0], ["click Archive"])
+
+    def test_an_order_that_worked_stays(self) -> None:
+        good = am.RunResult("Paused.", True)
+        self.assertEqual(self.order("pause", result=good), ([], good))
+
+
 class Undone(unittest.TestCase):
     def test_a_button_that_changed_its_name_is_not_pressed_again(self) -> None:
         for a, b, yes in (("Show Sketch", "Hide Sketch", True), ("Lower hand", "Raise hand", True), ("Finish", "Next", False), ("Mark as unread", "Mark as read", True), ("Show Sketch", "Hide Paper", False)):

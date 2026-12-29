@@ -16,7 +16,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from . import apps, instant, jobs, modes, names, product, providers, relay, safety, screen, taskbrain, tasker
+from . import apps, instant, jobs, modes, names, onpage, onsite, product, providers, relay, safety, screen, taskbrain, tasker
 from .groq import GroqError
 from .inputs import Control
 
@@ -199,10 +199,37 @@ class Live(_Base):
 
     BY_ITSELF = ("start",)  # work of its own, whatever window is in front
 
-    PAGES = "first"  # in a browser: "first" for every free sentence; "after" only for what is none of the everyday orders for pages (meant.py).
+    # In a browser: "first" for every free sentence, or "after" the everyday orders for pages (meant.py: videos, shops, news, posts), if it is none of them
+    # or only a guess at one button. With everyday sentences "first" did 24 of 35 where "after" does about 9 of 10; in web programs it is the other way round.
+    PAGES = "after"
 
     def for_a_page(self, task: str) -> bool:
         return self.PAGES == "first" and task != self._not_live and not (jobs.is_job(task) or self.about_a_quiz(task) or self._is_coding(task) or self._is_making(task))
+
+    def _a_guess(self, orders: tuple[str, ...]) -> bool:
+        """"press Flag", or only "Flag": no order for pages, but a button by its name."""
+        unknown = [o for o in orders if onpage.read(o) is None and onsite.read(o) is None]
+        if not unknown or any(o.lower().startswith("press ") for o in unknown):
+            return bool(unknown)
+        there = {names.plain(e.name) for e in self._observe().elements if e.name}
+        return any(names.plain(o) in there for o in unknown)
+
+    def _page_or_look(self, wish: str, control: Control, steps: list[str]) -> RunResult | None:
+        """An order for the page. If it was only a guess at one button ("press Flag": which mail was meant is lost in it), or if the page has nothing of the
+        kind, the window is looked at with their own words."""
+        free = bool(self.PAGES) and len(wish.split()) > 2 and wish != self._not_live and not jobs.is_job(wish)
+        if free and wish == self._means[0] and self._a_guess(self._means[1]) and (done := self._live(wish, control, steps)) is not None:
+            return done
+        free = free and wish != self._not_live
+        try:
+            result: RunResult = self._on_page(wish, control, steps)
+        except LookupError:
+            if free and not steps and (done := self._live(wish, control, steps)) is not None:
+                return done
+            raise
+        if free and not result.success and not steps and (done := self._live(wish, control, steps)) is not None:
+            return done
+        return result
 
     def live_wish(self, task: str) -> bool:
         """Is this for the quick look? Not what is clear without it: that is done in no time, and offline."""

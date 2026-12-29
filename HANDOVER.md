@@ -1,6 +1,6 @@
 # Hand-over note
 
-Written on 23 December 2026 and brought up to date on 27 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 29 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
@@ -886,6 +886,24 @@ The owner sent a film of Sky with an online AI: "slow speed", "understanding the
 
 **On GitHub's Windows:** the last run of this change (`b419b28`) passed all 19 jobs. Before it: (1) the text recognition of Windows gave nothing within 6 s in 3 of 6 runs of `practice/read_pictures.py`, at its first use. Sky gets it ready at the start now (`ocr.warm_up`). In the last run it was ready after 0.5 to 1.3 s in all three, so the slow case did not come again and the cure is not proven. (2) "An installed copy updates itself" failed once in six runs ("the next start installs it"), and nobody saw why. The check runs twice now and writes down what it saw. If it fails again, read that first. (3) Opening a website took 26.6 s once; Chrome needs 5 to 19 s there in other runs.
 
+### New on 29 December: any program, any words, and changed in the middle
+
+The owner said: "It need to be interactive, like as soon as we say it need to understand instructions and screen and do actions", and otherwise it is "training for specific tasks only". That was right: before, the AI understood free sentences only on web pages, and only by picking from about 60 fixed orders. In every other program an unusual sentence ended in a question, a web search or the slow long way.
+
+**Now (`skyagent/live.py`, only with an online AI):** the words and the window go to the AI together. It writes short lines (`click … [3]`, `type … [4]: …`, `key …`), each is done at once, then one more look tells whether that was all. Clear orders ("scroll down", "open Notepad") still need no AI. The AI is asked while the user still speaks, and nothing is done before the end of the sentence.
+
+- **While it works** anything can be said. One short question sorts it (`MEANWHILE`): a new wish, a question, stop, or not for Sky.
+- **In a browser** the everyday orders for pages (`meant.py`: videos, shops, news, posts) stay first. The new look takes over where they would only guess at one button ("press Flag": which mail?), or find nothing on the page (`_page_or_look`). Tried the other way round, everyday sentences got worse: 24 of 35 right, against 35 of 35 with the orders first (sentences used before).
+- **What the AI cannot do by itself:** press what sends, pays, deletes, saves or leaves a call, if the user's words do not ask for it (`_not_theirs`); press such a button twice without new text or a new choice (`_live_once`; in a test a chat message went out twice before that); undo what it did just now (`opposite`); say "done" when the switch says otherwise (`not_so`); go on after "More" without looking (`_OPENS_MORE`).
+- **A full key:** Sky says so in plain words, does nothing by half a guess, and asks less for a minute (`relay.tight`: nothing ahead, nobody twice).
+- Settings, the first window and README say now that the text of the window goes to the AI also at free sentences, and while the user is still speaking.
+
+**Measured (Linux, `practice/anyapp.py`: ten made-up programs that Sky did not know, typed sentences, NVIDIA's free key; no real programs, no voice):**
+
+The numbers follow with the next change.
+
+**An update could leave Sky closed.** The Windows check that failed once before and that nobody understood failed again, and this time the files told why: the installer started Sky while its own mark "I am installing" still existed; Sky saw the mark and left, and nobody started it again. The installer takes the mark away first now (`build_tools/prepare.py`, `Ready`). It is part of the installer, so it helps from the next version on.
+
 ### Right answers with the NVIDIA key
 
 27 December, latest. The owner sent one more film (176 s): the practice quiz with the NVIDIA key, slow and with a wrong answer. **The laptop still ran the old copy.** What it showed, and what is there now:
@@ -1127,6 +1145,10 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**Free words in real programs, on the laptop, first of all:** update, choose the online AI, and say what you want in your own words in three programs that Sky was never made for (Settings of Windows, a mail program, Excel or Google Sheets). In the middle of it say "no, the other one". Write down: the sentence, what it did, the seconds until the first click. Nothing of this was tried on a real program yet. If "takes no more questions this minute" comes often, the free key is the reason: another service or a paid key.
+
+**Free words, open:** "bump it up to fifteen" needs the same button many times, and Sky presses it once; sorting a table by a column needs the column chosen first; words like "order" in a web page still take the slow long way (`jobs.is_job`).
 
 **The film of 28 December, on the same laptop, first of all:** update (`Update Sky Agent.bat`), start once with internet and wait for "Better hearing is ready", then say the same sentences. Write down the seconds from the end of each sentence. If "Working out what you mean here…" still comes at a plain sentence, add it to `tests/test_v34_like_a_person.py` with made-up names. If the laptop has less than 12 GB, the judge is not there: then "type" and names are misheard more often.
 
