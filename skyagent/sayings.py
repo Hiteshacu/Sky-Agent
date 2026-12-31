@@ -249,6 +249,7 @@ _THINGS = r"(?:tabs?|windows?|pages?|pop-?ups?|dialogs?|menus?|files?|videos?|e-
 _SPEAKS_OF = re.compile(rf"(?!{_DOES}\b|(?:go|type|write|say|send|search|find|make|put|show|scroll)\b)[^,.;]{{0,60}}\b(?P<thing>(?:this|that|the|my) (?:[a-z]+ )?{_THINGS})(?=[,.;]| (?:is|was|are|isn't|has|looks|seems|keeps|takes|anymore|any ?more|any longer|now|here|too|at all|right now)\b)[^,.;]{{0,40}}[,.;] (?:so |then |please |just |now |you can |can you |could you )*(?P<does>{_DOES}) (?:it|that|this|them)\b(?P<rest> (?:and|then) .+)?(?: (?:please|now|for me))*", re.IGNORECASE)
 _ONE_OF_THOSE = re.compile(rf"\b(?P<kind>{_THINGS})\b(?P<between>.{{0,40}}?\b(?:the|and) (?:next|other|previous|last|first|second|third|fourth|fifth)) one\b", re.IGNORECASE)
 _SHORTER = (
+    (re.compile(r"\bclose (?:in|aid|at|eat|id)$", re.IGNORECASE), "close it"),  # how "close it" is often heard
     (re.compile(r"\bopen (?:a|an|one)(?: new)? (excel|word|powerpoint|notepad) (?:sheet|file|document|workbook|presentation|page|window)(?: for me)?\b", re.IGNORECASE), r"open \1"),
     (re.compile(r"^(?:i need|i want|i'd like|give me|show me) (?:to see )?(?=(?:the |my )?[a-z]+ settings$)", re.IGNORECASE), "open "),
     (re.compile(r"\bbring (?:back )?(?:that|the|my|this) window(?: back)?(?: again)?\b", re.IGNORECASE), "restore the window"),
@@ -262,12 +263,24 @@ _SHORTER = (
     (re.compile(r"^(?:please )?(?:just )?a (?:little )?(?:bit|little|tad|touch) (louder|quieter|softer|lower|bigger|smaller)\b", re.IGNORECASE), r"make it \1"),
 )
 _TWO_STARTS = re.compile(r"^((?:please |now )?(?:go to|go back|open|close|click on|click|press|start|show me|switch to|search for|play))(?:,? \1)+(?= \w)", re.IGNORECASE)
-_NAME_FIRST = re.compile(r"(?P<what>\w[\w ]{1,28}), (?:please |now |just |can you |could you )*(?P<does>open|close|minimi[sz]e|maximi[sz]e|start|launch|quit) (?:it|that|this)(?: (?:please|now|up|for me))*", re.IGNORECASE)
+_NAME_FIRST = re.compile(r"(?P<what>\w[\w ]{1,28}?),? (?:please |now |just |can you |could you )*(?P<does>open|close|minimi[sz]e|maximi[sz]e|start|launch|quit) (?:it|that|this)(?: (?:please|now|up|for me))*", re.IGNORECASE)
+
+
+_STARTS = r"(?:open|close|go (?:to|back)|press|scroll|search for|copy|paste|cut|type|switch|minimi[sz]e|maximi[sz]e|undo|play|click(?: on)?|save|delete|select|turn|make (?:it|this))"
+_NEXT_ORDER = re.compile(rf"\b((?:copy|cut|save|paste|undo|close|minimi[sz]e) (?:it|this|that)|select (?:all|everything)) (?={_STARTS}\b)", re.IGNORECASE)
+
+
+def with_commas(text: str) -> str:
+    """What is spoken has no commas, and the recognisers often write none: "Copy this Open Notepad and paste it", "select all copy it". A capital letter in the
+    middle, or an order that is whole already, shows where the next one begins."""
+    head, tail = (text[: m.start()], text[m.start() :]) if (m := _FOR_OTHERS.search(text)) else (text, "")
+    head = re.sub(rf"\b(this|that|it|all|everything|tab|window|page|now|there|here|done) (?=(?-i:[A-Z])[a-z]+)(?={_STARTS} \w)", r"\1, ", head, flags=re.IGNORECASE)
+    return _NEXT_ORDER.sub(r"\1, ", head) + tail
 
 
 def plainer(text: str) -> str:
     """What can be said shorter without losing anything: "close one of the compose windows" (whichever), "open Chrome again", "go to the Gmail icon, just click that"."""
-    t = SELECTED.sub("the selected text", " ".join(text.split()).rstrip(" .!?"))
+    t = SELECTED.sub("the selected text", with_commas(" ".join(text.split()).rstrip(" .!?")))
     t = _TWO_STARTS.sub(r"\1", re.sub(r" again (?=(?:that|which) (?:i|you|we)\b)", " ", t, flags=re.IGNORECASE))
     if m := _SPEAKS_OF.fullmatch(t):  # "I don't need this tab anymore, close it": the tab, and not the whole window
         t = f"{m['does']} {re.sub(r'^my ', 'this ', m['thing'], flags=re.IGNORECASE)}{m['rest'] or ''}"
@@ -291,12 +304,12 @@ def without_praise(text: str) -> str:
     """"Good job, now open the calculator", "okay good, scroll down a bit": what is wanted stands behind the praise."""
     t = " ".join(text.split())
     m = _WELL.match(t)
-    if m is None or not (rest := t[m.end() :]) or not m["now"] and not (re.search(r"[,.!]\s*$", m[0]) and re.search(r"[a-z]{4}", m[0].lower().replace("okay", ""))):
+    if m is None or not (rest := t[m.end() :]) or not m["now"] and not ((re.search(r"[,.!]\s*$", m[0]) or re.match(rf"(?!type){_STARTS}\b", rest, re.IGNORECASE) and not re.fullmatch(r"\W*right\W*", m[0], re.IGNORECASE)) and re.search(r"[a-z]{4}", m[0].lower().replace("okay", ""))):
         return text
     return rest
 
 
-_NO_WAIT = re.compile(r"(?:[\s,.;]+(?:(?:oh |uh |um )?(?:no,? wait|wait,? no|no,? no|no,? sorry|oh no|sorry|i mean|i meant|wait|scratch that|not that)\b[\s,.]*)+|[,.;] (?:uh |um )?(?:no|actually|rather)\b[\s,.]*)+(?:(?:the|a) (?=\w+$))?", re.IGNORECASE)
+_NO_WAIT = re.compile(r"(?: no (?=(?:up|down|left|right)$)|, (?:know|now) (?=the \w+ (?:one|tab|video|link|window)$)|[\s,.;]+(?:(?:oh |uh |um )?(?:no,? wait|wait,? no|no,? no|no,? sorry|oh no|sorry|i mean|i meant|wait|scratch that|not that)\b[\s,.]*)+|[,.;] (?:uh |um )?(?:no|actually|rather)\b[\s,.]*)+(?:(?:the|a) (?=\w+$))?", re.IGNORECASE)
 
 
 def corrected(text: str) -> tuple[str, str] | None:
@@ -308,16 +321,22 @@ def corrected(text: str) -> tuple[str, str] | None:
         found = t[: cuts[0].start()], t[cuts[-1].end() :]
     else:
         return None
-    return None if _FOR_OTHERS.search(found[0].replace("search", "")) else found
+    return None if _FOR_OTHERS.search(re.sub("search", "", found[0], flags=re.IGNORECASE)) else found
 
 
 _REMARK = re.compile(r"(?!(?:if|when|while|until|once|as soon as|whenever)\b)(?:(?:oh|oops|ouch|hey|hmm|no|yes|well|ah|but|sorry|because)[, ]+)*(?:(?:i|i'm|i've|i'll|we|we're|it|it's|that|that's|this|there|there's|he|she|they|you|too|not|enough|wrong|what a)\b(?! (?:(?:really )?(?:want|need|would like|'d like|wish) (?:you )?to|can|could|should|must|will|would|have to)\b)|(?:the|my|your|these|those) [\w ]{1,40}\b(?:is|are|was|were|has|does|looks|seems|keeps|won't|can't|isn't|doesn't)\b)[^,.;!?]{0,80}", re.IGNORECASE)
+
+
+_SURELY_A_REMARK = re.compile(r"(?:(?:oh|oops|no|well|sorry|ah)[, ]+)*(?:(?:that's|that is|that was|this is|it's|it is|it was)(?: \w+){0,3} (?:wrong|bad|enough|fine|good|great|perfect|page|tab|window|one|loud|quiet|dark|bright|big|small|far|much|slow|fast|boring|right|nice)|too (?:far|much|loud|quiet|fast|slow|big|small|high|low|long|short|dark|bright)|(?:i|we) (?:didn't|did not|don't|do not) (?:want|need|like|mean) (?:that|this|it|these|those)(?: \w+)?(?: anymore| any more)?|(?:not|wrong) (?:this|that|the)? ?\w+|enough|oops|oh no)", re.IGNORECASE)
 
 
 def without_remark(text: str) -> str:
     """"That's the wrong page, go back", "too far, scroll up a little", "close Notepad, I am done with it": people say why. "" if there is no such remark."""
     t = " ".join(text.split()).strip(" .!?,")
     parts = re.split(r"\s*[,.;!]\s+", t)
+    if len(parts) == 1:  # spoken without a pause: "that's the wrong page go back"
+        parts = next(([t[: m.start()], t[m.end() :]] for m in re.finditer(rf" (?={_STARTS}\b)", t, re.IGNORECASE) if _SURELY_A_REMARK.fullmatch(t[: m.start()])), parts)
+    parts[0] = _WELL.sub("", parts[0], count=1) or parts[0]  # "okay fine that's all for now, just minimize this window"
     if not 2 <= len(parts) <= 6 or _FOR_OTHERS.search(parts[0]) and not _REMARK.fullmatch(parts[0]):
         return ""
     small = re.compile(r"(?:(?:oh|oops|ouch|hey|hmm|no|yes|well|ah|sorry|okay|ok|so|please)[, ]*)+", re.IGNORECASE)
@@ -326,6 +345,8 @@ def without_remark(text: str) -> str:
         order = ", ".join(parts[first:])
         if re.match(r"(?:please |just |can you |could you )*(?:bring|get|open) (?:it|that) (?:back|again)", order, re.IGNORECASE) and re.search(r"\bclosed\b.*\btab\b", " ".join(parts[:first]), re.IGNORECASE):
             return "reopen closed tab"
+        if re.search(r"\btab\b", " ".join(parts[:first]), re.IGNORECASE) and (m := re.fullmatch(r"((?:please |just |so )*close) (?:it|this|that|in|aid|at)", order, re.IGNORECASE)):
+            return f"{m[1]} this tab"  # not the whole window
         return re.sub(r"^(?:(?:can|could|would|will) you (?:please |just )?|so |then )", "", order, flags=re.IGNORECASE)
     last = next((i for i in range(len(parts) - 1, -1, -1) if not _REMARK.fullmatch(parts[i])), -1)
     if 0 <= last < len(parts) - 1 and not _FOR_OTHERS.search(" ".join(parts[: last + 1])):

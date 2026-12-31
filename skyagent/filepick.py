@@ -232,6 +232,13 @@ class FilePick(_Base):
         hwnd = self.host.target_window() if self.host.own_window(front) else front
         return bool(hwnd) and winapi.class_name(hwnd) == DIALOG
 
+    def _back_in_front(self, control: Control) -> bool:
+        """The window "Open" is still wanted, but for a moment something else is in front, as when it has just changed its folder."""
+        ends = time.monotonic() + 3
+        while not (there := self._dialog_in_front()) and self._expected and self._window_there(self._expected) and time.monotonic() < ends:
+            control.sleep(0.1)
+        return there
+
     def _recent_files(self) -> list[Path]:
         at, paths, _ = self._files_kept
         return [p for p in paths if p.is_file()] if time.monotonic() - at < REMEMBERED else []
@@ -457,7 +464,7 @@ class FilePick(_Base):
                 continue
             if result is None:
                 question = f"I did not understand “{answer[:60]}”. Say for example “the latest screenshot”, or the name of the file."
-            elif not self._dialog_in_front():
+            elif not self._dialog_in_front() and (found[-1].do not in ("go", "mark") or not self._back_in_front(control)):
                 return str(result.summary).rstrip(".")
             else:
                 question = f"{result.summary} Shall I take it?" if self._recent_files() and found[-1].do == "mark" else f"{result.summary} Which file?"

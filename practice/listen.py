@@ -10,6 +10,7 @@ comparing two versions, and no promise for a real room. Recordings are kept in S
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
@@ -54,7 +55,10 @@ def speaker():
 
     k = ROOT
     words = k / "words.txt"
-    words.write_text("".join(f"{w} {s}\n" for w, s in _ADDED.items()) + (k / "lexicon-us-en.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    listed = "".join(f"{w} {s}\n" for w, s in _ADDED.items()) + (k / "lexicon-us-en.txt").read_text(encoding="utf-8")
+    if not words.exists() or words.read_text(encoding="utf-8") != listed:  # a second process may be reading it
+        (new := k / f"words{os.getpid()}.txt").write_text(listed, encoding="utf-8")
+        new.replace(words)
     model = sherpa_onnx.OfflineTtsKokoroModelConfig(model=str(k / "model.onnx"), voices=str(k / "voices.bin"), tokens=str(k / "tokens.txt"), data_dir=str(k / "espeak-ng-data"), dict_dir=str(k / "dict"), lexicon=str(words), lang="en-us")
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=model, num_threads=2)))
 
@@ -115,6 +119,12 @@ def whole(name: str) -> str:
 _NUMBERS = {"twenty eighth": "28", "twenty eight": "28", "28th": "28"}
 
 
+def does(text: str) -> str:
+    """The actions with their names and words, written plainly."""
+    commands = instant.parse(text)
+    return repr([("go" if c.action in ("open_app", "switch_window", "open_url", "open_tab") else c.action, sorted((k, whole(str(v))) for k, v in c.args.items() if k not in ("named", "kind", "site", "browser"))) for c in commands]).replace("'title'", "'name'") if commands else ""
+
+
 def judge(want: str, text: str, doubt: tuple[str, ...]) -> str:
     """right, asked (the right thing is what is asked), lost (nothing is done), WRONG (something else is done)"""
     def fits(t: str) -> bool:
@@ -123,6 +133,8 @@ def judge(want: str, text: str, doubt: tuple[str, ...]) -> str:
             for a, b in _NUMBERS.items():
                 low = low.replace(a, b)
             return jobs.is_job(t) and all(w in low for w in want[4:].split())
+        if want[0] == "=":
+            return does(t) == want[1:]
         if want == "TALK":
             return instant.parse(t) is None and not jobs.is_job(t)
         return instant.parse(t) is not None and bool(re.match(want, t.replace("“", '"').lower()))
@@ -139,6 +151,7 @@ def main() -> None:
     ask.add_argument("-v", action="store_true")
     ask.add_argument("--memory", type=float, default=16.0, help="GB the laptop has: under 6 the small first recogniser is used, under 7 the second one is not")
     ask.add_argument("--typed", action="store_true", help="the sentences themselves instead of what was heard: are the patterns right?")
+    ask.add_argument("--same", default="", help="for the lists of everyday.py: heard is right if Sky does the same as with the typed sentence. The name of a file that keeps what that is, to compare versions")
     ask.add_argument("--better", action="store_true", help="with the larger recogniser for doubtful sentences, the setting Better hearing")
     options = ask.parse_args()
     part, parts = map(int, options.part.split("/"))
@@ -151,12 +164,18 @@ def main() -> None:
     _all_words("ok")
     spelling.available, spelling.known = lambda: True, lambda word: word.lower() in _KNOWN  # type: ignore[assignment]  # for the spelling checker of Windows
     lines = [line.rstrip("\n").rpartition("|") for line in (Path(__file__).parent / "phrases" / options.set).read_text(encoding="utf-8").splitlines() if line and line[0] != "#"]
+    if options.same:
+        kept = Path(options.same)
+        if not kept.exists():
+            kept.write_text(json.dumps({t: does(t) for _, _, t in lines if does(t) and "@" not in t and all(w in _KNOWN or w in _ADDED for w in re.findall(r"\w+(?:'\w+)?", t.lower()))}), encoding="utf-8")
+        wanted = json.loads(kept.read_text(encoding="utf-8"))
+        lines = [("desk|=" + wanted[t], "|", t) for _, _, t in lines if t in wanted]
     _all_words(" ".join(text for _, _, text in lines))
     from tests.test_offline import FakeHost  # type: ignore[attr-defined]
 
     agent = agent_module.Agent(Settings(), FakeHost(True))
     agent._seen = None
-    judged = SimpleNamespace(ears=hearing, settings=Settings())
+    judged = SimpleNamespace(ears=hearing, settings=Settings(), behind=False)
     result: dict[str, dict[str, int]] = {}
     voices = list(VOICES.items())
     with mock.patch.object(taskbrain, "choose", return_value=object()):

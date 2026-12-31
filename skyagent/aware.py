@@ -365,6 +365,7 @@ class Aware(Writing, _Base):
 
     def heard(self, texts: list[str]) -> Reading:
         """What was meant by what the recognisers wrote, or by what was typed."""
+        texts = list(dict.fromkeys(instant.in_order(t) for t in texts))
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
         if self.for_the_quick_look(texts):

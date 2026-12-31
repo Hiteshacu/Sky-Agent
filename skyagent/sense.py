@@ -780,7 +780,8 @@ def _clauses(text: str) -> list[str]:
         return [text.strip()]  # first the words, then "please write it there"
     parts, last = [], 0
     marks = list(_JOINT.finditer(text))
-    if re.match(r"\W*(?:\w+\W+){0,3}?(?:type|write|message|tell(?! (?:me|us)\b)|send|mail|email|e-mail|text|say)\b", text, re.IGNORECASE):
+    dictated = bool(re.match(r"\W*(?:\w+\W+){0,3}?(?:type|write|message|tell(?! (?:me|us)\b)|send|mail|email|e-mail|text|say)\b", text, re.IGNORECASE))
+    if dictated:
         # Its own words may contain anything; only a clear command ends them.
         ends = r"(?:press|hit|click|send it|open|close|search|scroll|go)\b"
     else:
@@ -791,7 +792,7 @@ def _clauses(text: str) -> list[str]:
             continue  # "in the subject, please write ...": one thing
         while (shorter := instant._POLITE.sub("", rest)) != rest:
             rest = shorter
-        if talk.clearly(rest) and instant.parse(text[last : mark.start()]) is not None:  # "open the calculator, what is my name?"
+        if not dictated and talk.clearly(rest) and instant.parse(text[last : mark.start()]) is not None:  # "open the calculator, what is my name?"
             parts.append(text[last : mark.start()])
             last = mark.end()
             continue
@@ -991,7 +992,10 @@ def _sentence(text: str, world: World) -> Reading:
     if len(parts) > 1 and offline.only_talk(text):
         return Reading(text, 0.9 - _unknown(text, world))
     # One part that makes no sense spoils the whole; a part more or less must not.
-    return Reading(" then ".join(said), 0.7 * min(scores) + 0.3 * sum(scores) / len(scores), choices if len(parts) == 1 else ())
+    sure = 0.7 * min(scores) + 0.3 * sum(scores) / len(scores)
+    if len(parts) > 1 and sure >= SURE and len(whole := instant.parse(text) or []) == 1 and whole[0].action in ("open_url", "web_search"):
+        return Reading(text, sure)  # "go to YouTube and search for piano music" is one wish: cut in two, the search would leave the site
+    return Reading(" then ".join(said), sure, choices if len(parts) == 1 else ())
 
 
 _NO = re.compile(r"(?:(?:no|nope|not that|wrong|i said|i mean|i meant|actually|sorry|it is|it's|the word is)\b[\s,.:]*)+", re.IGNORECASE)
@@ -1170,6 +1174,8 @@ def _by_all(heard: Sequence[str], best: Reading, world: World, apart: bool) -> R
     chat = [h for h in heard if talk.clearly(h) or offline.only_talk(h) and not _like_a_command(h)]
     if not said or len(chat) == len(heard) or best.choices and best.score >= SURE:
         return None
+    if len(heard) > 1 and best.score < SURE and len({names.plain(h) for h in heard}) == 1 and len(heard[0].split()) > 2 and [c.action for c in instant.parse(heard[0]) or ()] == ["click_name"]:
+        return Reading(heard[0], SURE)  # all heard the same words: then these were said, also if nothing with this name was found yet. "Click okay" for "click on compose" helps nobody
     needed = 0.8 if len(heard) == 1 else 0.72 if chat else 0.64  # typed, or heard by one alone: then it is probably right as it is
     if best.score >= SURE and apart and len(_orders_in(heard)) == 1 and any(c.action == "type" for c in instant.parse(best.text) or ()):
         return None  # one of them heard a whole order, the other one only noise: that order is asked about

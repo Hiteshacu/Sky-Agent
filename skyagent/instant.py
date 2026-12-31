@@ -112,10 +112,29 @@ def key_wish(text: str) -> Command | None:
     return Command("press", {"keys": _KEY_SAID[key], **({"named": key} if named else {})})  # ``named``: a button with that name comes first
 
 
+_HOW_OFTEN = {"twice": 2, "two times": 2, "thrice": 3, **{f"{w} times": n for n, w in enumerate("three four five six seven eight nine ten".split(), 3)}}
+_KEY_OFTEN = re.compile(rf"(?P<key>.+?),? (?P<n>{'|'.join(_HOW_OFTEN)}|(?P<digits>[1-9]\d?) times)", re.IGNORECASE)
+
+
+def keys_wish(text: str) -> list[Command] | None:
+    """"Press tab three times", "press down, press enter", "hit up twice and then press enter": several keys, or one several times."""
+    parts = re.split(r"(?:,| and| then)+ (?=(?:press|hit|tap)\b)", re.sub(r"\b(press|hit|tap) (up|down)(?: key)?(?=$|,| \w+ times\b| twice\b| and (?:then )?(?:press|hit|tap)\b| then\b)", r"\1 \2 arrow", text, flags=re.IGNORECASE))
+    found: list[Command] = []
+    for part in parts:
+        m = _KEY_OFTEN.fullmatch(part.strip())
+        said = m["key"] if m else part.strip()
+        combined = re.fullmatch(r"(?:press|hit) ((?:(?:control|ctrl|shift|alt|windows)[ +])+(?:[a-z0-9]|f\d\d?|tab|enter|escape|delete))", said, re.IGNORECASE)
+        key = key_wish(said) or (Command("press", {"keys": re.sub(r"[ +]+", "+", combined[1].lower().replace("control", "ctrl").replace("windows", "win"))}) if combined else None)
+        if key is None:
+            return None
+        found.append(Command(key.action, {**key.args, "times": int(m["digits"]) if m["digits"] else _HOW_OFTEN[m["n"].lower()]}) if m else key)
+    return found if len(found) > 1 or found[0].args.get("times") else None
+
+
 def whole_order(text: str) -> bool:
     """"Click okay", "next", "press the enter button": nothing in it is left to guess."""
     t = _clean(text)
-    return bool(_OKAY.fullmatch(text) or key_wish(t) or (m := _NEXT_BUTTON.fullmatch(t)) and m["alone"])
+    return bool(_OKAY.fullmatch(text) or key_wish(t) or keys_wish(t) or (m := _NEXT_BUTTON.fullmatch(t)) and m["alone"])
 
 
 _AGAIN = {
@@ -864,9 +883,13 @@ def parse(text: str) -> list[Command] | None:
         return found
     if (found := _parse(text)) is None and names.plain(ordered := sayings.straight(text)) != names.plain(text):
         found = _parse(ordered)
-    if found is None or len(found) == 1:
+    elif found and len(found) == 2 and (ordered := sayings.straight(text)) != text and len(once := _parse(ordered) or []) == 1:  # "the third video, play that one" is not two videos
+        found = once
+    if found is None or len(found) == 1 or len(found) == 2 and found[0].action == found[1].action:
         if said := _corrected(text):
             return _parse(said)
+    if _new_tab_once(text):
+        found = found[:1] if found else found
     return (_parse(behind) if (behind := _without_remark(text)) else None) or found
 
 
@@ -905,16 +928,23 @@ def _corrected(text: str) -> str:
 _VERBS_THAT_BEGIN = ("open", "close", "go", "click", "scroll", "search", "play", "press", "minimi[sz]e", "maximi[sz]e", "switch", "start", "show", "copy", "paste", "undo", "select", "type", "make", "set", "turn", "mute", "stop", "pause")
 
 
+def _new_tab_once(text: str) -> str:
+    """"New tab, open a new tab": the same wish, said twice."""
+    return m[1] if (m := re.fullmatch(r"\W*(?:a )?new tab[\s,.]+((?:please |just )*(?:open|give me|make) (?:a|one) new tab)\W*", text, re.IGNORECASE)) else ""
+
+
 def in_order(text: str) -> str:
     """The order in the words Sky uses itself, if people said it in another way: without praise before it, a word said twice or "again" behind it."""
     if not re.search(r"[\"“”]", text):
-        for said in (_corrected(text), sayings.without_praise(text), sayings.straight(sayings.plainer(text)), _without_remark(text)):
+        for said in (_new_tab_once(text), _corrected(text), sayings.without_praise(text), sayings.straight(sayings.plainer(text)), _without_remark(text)):
             if said and names.plain(said) != names.plain(text) and _parse(said):
                 return said
     return text
 
 
 def _parse(text: str) -> list[Command] | None:
+    if several := keys_wish(_clean(text)):
+        return several
     # Split an explicit hand-off before a destination field can swallow the next instruction.
     if not re.match(r"(?:type|dictate|message|email)\b", _clean(text), re.I):
         pair = re.split(r"[, ]+(?:and then|then|and) (?=(?:go to|focus|move to) (?:the )?subject\b)", text, maxsplit=1, flags=re.I)

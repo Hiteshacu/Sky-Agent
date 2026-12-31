@@ -194,6 +194,45 @@ class AsPeopleSayIt(unittest.TestCase):
             self.assertEqual(instant.instead(answer, lambda _: False), "", answer)
 
 
+class Spoken(unittest.TestCase):
+    """What the recognisers write has no commas where people make no pause, and small words are often misheard."""
+
+    def test_without_commas(self) -> None:
+        for words, order in (("Too far scroll up a little.", "scroll up a little"), ("That's the wrong page go back.", "go back"), ("Notepad close it.", "close Notepad"), ("Okay good scroll down a bit.", "scroll down a bit."),
+                             ("Scroll down no up.", "Scroll up"), ("Click the second one, know the third one.", "Click the third one"), ("New tab Open a new tab.", "Open a new tab"),
+                             ("I don't need this tab anymore. Close in.", "Close this tab"), ("Okay fine that's all for now, just minimize this window.", "just minimize this window"), ("Search for black tea. I mean green tea.", "Search for green tea")):
+            self.assertEqual(instant.in_order(words), order, words)
+        for words in ("this is how you open a file", "type Close The Door Open It", "right click on the picture", "open Notepad and Paint", "open a new tab and another tab", "I want to go back"):
+            self.assertEqual(instant.in_order(words), words)
+
+    def test_several_orders_in_one_breath(self) -> None:
+        for words, keys in (("Copy this Open Notepad and paste it there.", ["ctrl+c", None, "ctrl+v"]), ("Select all copy it, open a new tab and paste it.", ["ctrl+a", "ctrl+c", "ctrl+t", "ctrl+v"]), ("Copy it switch window and paste it.", ["ctrl+c", "alt+tab", "ctrl+v"])):
+            self.assertEqual([c.args.get("keys") for c in instant.parse(instant.in_order(words)) or ()], keys, words)
+
+    def test_what_is_dictated_stays_whole(self) -> None:
+        here = before.world(focus="address")
+        self.assertEqual(sense.read(["type hello, how are you"], here).text, "type hello, how are you")
+        self.assertEqual(sense.read(["type hello, then press enter"], here).text, "type hello then press enter")
+
+    def test_a_search_on_a_site_stays_on_the_site(self) -> None:
+        commands = instant.parse(sense.read(["Go to YouTube and search for piano music."], before.world()).text) or []
+        self.assertEqual([c.action for c in commands], ["open_url"])
+        self.assertIn("piano", commands[0].args["url"])
+
+    def test_what_all_heard_alike_was_said(self) -> None:
+        self.assertEqual(sense.read(["Just click on Compose.", "just click on compose"], sense.World()).text, "Just click on Compose.")
+
+    def test_two_videos_are_not_clicked_for_one(self) -> None:
+        for words in ("the third video, play that one", "click the second one, no the third one"):
+            self.assertEqual([c.args["n"] for c in instant.parse(words) or ()], [3], words)
+
+    def test_keys(self) -> None:
+        for words, wanted in (("press tab three times", [("tab", 3)]), ("press enter twice", [("enter", 2)]), ("press down, press enter", [("down", 1), ("enter", 1)]), ("press control c, press escape", [("ctrl+c", 1), ("escape", 1)]),
+                              ("hit backspace 5 times", [("backspace", 5)]), ("press up and then hit enter", [("up", 1), ("enter", 1)])):
+            self.assertEqual([(c.args["keys"], c.args.get("times", 1)) for c in instant.parse(words) or ()], wanted, words)
+        self.assertEqual([c.action for c in instant.parse("click save twice") or ()], ["click_name"])
+
+
 class EnterIsExpected(unittest.TestCase):
     def test_after_typing_an_address(self) -> None:
         here = replace(before.world(focus="address"), typed="Birch")
