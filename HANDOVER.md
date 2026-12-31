@@ -988,9 +988,9 @@ The owner said: Chrome asks for a profile again and again; "go click over Compos
 |---|---|---|
 | `letters` (email, 18) | 5 | 18 |
 | `letters2` (email, 21) | 8 | 21 |
-| `form` (21) | 9 | 20 |
+| `form` (21) | 9 | 21 |
 
-In `form` one check was changed after the first run: "agree to the terms" asks first, and that is right. Open: "my email is …" when the box is full already is remembered, not typed.
+In `form` one check was changed after the first run: "agree to the terms" asks first, and that is right. "My email is …" above a box with another address writes over it; without such a box it is remembered, as before.
 
 | Spoken, 8 made-up voices | Before: near, noisy room | Now: near, noisy room |
 |---|---|---|

@@ -9,7 +9,7 @@ import re
 from collections.abc import Sequence
 
 from . import instant, names
-from .sense import Reading, Thing, World, best_words, rank
+from .sense import Reading, Thing, World, _for_field, best_words, rank
 
 _START = r"(?:(?:and|now|then|okay|ok|so|no|please|just|also)[, ]+)*"
 _THE = r"(?:the |my |a |an |your )?"
@@ -87,8 +87,12 @@ def _read(heard: str, world: World, last: tuple[str, str]) -> Reading | None:
         return Reading(f'write "{m["text"].strip()}" over the "{box.name}" field', 0.97)
     if (m := _CLEAR.fullmatch(t)) and (box := _named(m["field"], boxes)) and box.name not in world.empty and not re.search(r"\b(?:to|cc|bcc|recipients?|message|search|address and)\b", box.name, re.IGNORECASE):
         return Reading(f'clear the "{box.name}" field', 0.97)
-    if (m := _IS.fullmatch(t)) and not _NO_VALUE.match(m["text"]) and len(m["text"].split()) <= 9 and (box := _named(m["field"], boxes)) and box.name in world.empty:
-        return Reading(f'type "{m["text"].strip()}" in the "{box.name}" field', 0.95)
+    if (m := _IS.fullmatch(t)) and not _NO_VALUE.match(m["text"]) and len(m["text"].split()) <= 9 and (box := _named(m["field"], boxes)):
+        words = _for_field(m["text"].strip(), box.name, world)
+        if box.name in world.empty:
+            return Reading(f'type "{words}" in the "{box.name}" field', 0.95)
+        if re.search(r"\bmy " + re.escape(m["field"]), t, re.IGNORECASE) and not re.search(r"\b(?:to|cc|bcc|recipients?|message|body|subject|search|find)\b", box.name, re.IGNORECASE):
+            return Reading(f'write "{words}" over the "{box.name}" field', 0.95)  # "my email is …" above a box with another one: a correction
     return None
 
 

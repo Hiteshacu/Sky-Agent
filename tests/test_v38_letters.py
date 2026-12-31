@@ -107,6 +107,8 @@ class Forms(unittest.TestCase):
         self.assertEqual(self.said("phone number is 555 0100"), 'type "555 0100" in the "Phone number" field')
         for text in ("the phone number is wrong", "the city is Riverside", "phone number is missing"):  # no value, or the box is full
             self.assertEqual(self.said(text), "", text)
+        self.assertEqual(self.said("my city is Riverside"), 'write "Riverside" over the "City" field')
+        self.assertEqual(self.said("my dog is Riverside"), "")
         self.assertEqual(self.said("write Oak Tree in the name instead"), 'write "Oak Tree" over the "Full name" field')
         self.assertEqual(self.said("clear the city"), 'clear the "City" field')
 
