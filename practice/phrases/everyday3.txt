@@ -1,0 +1,80 @@
+# A third list, as people talk to a voice agent: praise first, "um", a slip mended in the same breath, the thing before what to do with it, the same thing twice. Written before it was run for the first time; see HANDOVER.md for that result.
+praise|open_app.*notepad|okay great now open notepad
+praise|.*open_(url|app).*youtube|perfect, thank you, now open YouTube
+praise|press ctrl\+t|nice, now open a new tab
+praise|scroll 2 down$|okay good, scroll down a bit
+praise|.*(open_app|switch_window).*calculator|good job, now please open the calculator
+praise|press alt\+left|alright that's fine, now go back
+praise|.*web_search.*maple syrup|awesome, now search for maple syrup
+praise|press ctrl\+w|yes that's right, now close this tab
+praise|.*type.*thank you for the help|cool, now type thank you for the help
+praise|.*window.*maximize.*|super, now maximize this window
+um|.*open_app.*chrome|um can you open uh Chrome
+um|.*type.*good morning|type uh good morning
+um|.*web_search.*weather in Oslo|uh search for um weather in Oslo
+um|.*volume.*|um turn the uh volume down
+um|scroll down.*|so uh yeah scroll down please
+um|.*web_search.*tea|open a new tab and um search for tea
+um|.*open_folder.*downloads|uh open my um downloads folder
+um|click_name.*sign in.*|click on the uh sign in button
+um|.*click_nth 2.*|open uh the second one
+um|press enter.*|okay um press enter
+slip|.*open_app.*excel$|open Word, no wait, open Excel
+slip|.*open_(url|app).*gmail$|open YouTube, sorry, I mean Gmail
+slip|scroll up.*|scroll down, no, up
+slip|.*web_search.*green tea|search for black tea, I mean green tea
+slip|.*click_nth 3.*|click the second one, no the third one
+slip|.*volume.*30.*|set the volume to 50, actually make it 30
+slip|.*type.*Tuesday|type Monday, no sorry, Tuesday
+slip|.*open_app.*calculator$|open the calendar, uh, calculator I mean
+first|.*click_name.*(blue|save).*|the save button, click it
+first|press ctrl\+w|this tab, close it
+first|.*window.*minimize.*|this window, minimize it please
+first|.*(close_app|window).*notepad.*|Notepad, close it
+first|.*open_app.*spotify.*|Spotify, can you open that
+first|.*click_nth 3.*|the third video, play that one
+first|.*(click_name|open_result).*settings.*|the settings icon at the top, press that
+first|.*what='that'.*|this text here that I selected, copy it
+first|.*open_folder.*pictures|my pictures folder, open it
+twice|.*open_app.*notepad|open open Notepad
+twice|scroll down.*|scroll down scroll down
+twice|press ctrl\+tab|go to go to the next tab
+twice|press ctrl\+t|new tab, open a new tab
+twice|.*click_name.*next.*|click click on next
+twice|press ctrl\+w|close close this tab
+again|.*open_(url|app).*youtube$|open YouTube again
+again|press alt\+left|go back again
+again|.*open_app.*calculator|start the calculator once more
+again|scroll down.*|scroll down again
+again|press enter.*|press enter again
+again|.*open_app.*chrome|can you open Chrome one more time
+chain|open_app.*notepad.*type.*hello maple|open Notepad and just type hello maple
+chain|.*web_search.*lemon rice.*(click_nth|open_result) 1.*|search for lemon rice and then open the first link
+chain|.*select everything.*do='copy'.*what='that'.*|select everything and copy it
+chain|.*select all.*do='copy'.*open a new tab.*do='paste'.*|select all, copy it, open a new tab and paste it
+chain|.*(open_url|open_tab).*wikipedia.*|open a new tab and go to Wikipedia
+chain|.*(switch_window|open_app).*chrome.*scroll down.*|go to Chrome and scroll down
+chain|.*type.*maple.*press enter.*|type maple and hit enter
+chain|.*do='copy'.*notepad.*do='paste'.*|copy this, open Notepad and paste it there
+chain|.*message Maple Leaf whatsapp.*|open WhatsApp and go to Maple Leaf
+chain|.*window.*minimize.*open_app.*excel|minimize this and open Excel
+chain|press ctrl\+s.*press ctrl\+w|save it and then close the tab
+chain|.*open_url.*youtube.*(search|type|play).*piano.*|go to YouTube and search for piano music
+window|.*window.*minimize.*|can you minimize this for me
+window|.*(close_app|window|press alt\+f4).*|get rid of this window
+window|go_back window|go back to the window I had before
+window|.*(win\+d|minimize).*|show me the desktop
+window|press ctrl\+shift\+t|open the tab again that I just closed
+window|press ctrl\+tab|go to the next tab
+window|.*(tab.*1|ctrl\+1)|go to the first tab
+window|press f5|refresh this page
+window|press ctrl\+plus|make the text on this page bigger
+edit|.*(clear|take_back|ctrl\+z).*|no no remove what you just typed
+edit|press ctrl\+z|undo that
+edit|(clear_field|press ctrl\+a.*|.*clear.*)|clear the search box
+edit|.*(format.*bold|ctrl\+b).*|make this bold
+edit|find_on_page maple|find the word maple on this page
+edit|scroll up True|go to the top of the page
+edit|press backspace|press backspace
+edit|.*format.*|make it a bullet list
+edit|.*do='newline'.*|go to a new line

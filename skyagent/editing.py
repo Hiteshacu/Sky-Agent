@@ -97,11 +97,18 @@ class Now:
     just: bool = False
     taken: bool = False
     copied: bool = False
+    changed: bool = False  # something was taken out of the text: what is written then goes there
 
 
 def understood(task: str, now: Now) -> list[Edit] | None:
     """The steps that a sentence about text asks for; None if it is about something else."""
+    task = sayings.SELECTED.sub("the selected text", task)
+    if (m := _NOT_THIS.fullmatch(task.strip(" .!?"))) and f" {names.plain(m['a'])} " in f" {names.plain(now.words)} ":  # "no, I said seven, not eleven"
+        return [Edit("replace", Part("words", words=m["a"].strip()), text=m["b"].strip())]
     return _understood(task, now) or (_understood(plainer, now) if names.plain(plainer := sayings.straight(task)) != names.plain(task) else None)
+
+
+_NOT_THIS = re.compile(r"(?:(?:no|sorry|oh|wait)[, ]+)*(?:i (?:said|meant|mean)|it(?:'s| is| was| should be| has to be| must be)|that(?:'s| is| should be)) (?P<b>[\w' -]{1,40}?),? (?:and )?not (?P<a>[\w' -]{1,40})", re.IGNORECASE)
 
 
 def _understood(task: str, now: Now) -> list[Edit] | None:
@@ -122,14 +129,19 @@ def _steps(said: str, now: Now, depth: int) -> list[Edit] | None:
             left = _one(said[: m.start()], now) or _another(said[: m.start()])
             if left is None:
                 continue
-            then = replace(now, copied=now.copied or any(s.do in ("copy", "cut") for s in left), just=now.just or left[-1].do in ("write", "add", "paste"))
+            then = replace(now, copied=now.copied or any(s.do in ("copy", "cut") for s in left), just=now.just or left[-1].do in ("write", "add", "paste"), changed=now.changed or left[-1].do in ("remove", "cut"))
             right = _steps(said[m.end() :], then, depth + 1)
             if right is not None and any(s.do != "do" for s in (*left, *right)):
                 return [*left, *right]
-    return _one(said, now) or (_another(said) if depth else None)
+    return _one(said, now) or (_another(said, now.just or now.changed) if depth else None)
 
 
-def _another(said: str) -> list[Edit] | None:
+_WRITES = re.compile(r"(?:please )?(?:write|type|put)(?: down)?(?: just)? (?P<t>(?!(?:a|an|the|me|it|that|this|about|down|in|to)\b).{1,200}?)(?P<instead> instead)?", re.IGNORECASE)
+
+
+def _another(said: str, after: bool = False) -> list[Edit] | None:
+    if (after or " instead" in said) and (m := _WRITES.fullmatch(said)):  # "delete the last line and write thank you instead"
+        return [Edit("do", text=f"type {m['t']}")]
     return [Edit("do", text=said)] if instant.parse(said) is not None else None
 
 

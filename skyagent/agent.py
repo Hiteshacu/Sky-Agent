@@ -384,7 +384,7 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
 
     def run(self, task: str, control: Control, plan: Plan | None = None, spoken: bool = False,
             mode: str | None = None) -> RunResult:
-        task = task.strip()
+        task = instant.in_order(task.strip()) if plan is None else task.strip()
         started = time.monotonic()
         if not self._in_run:
             self._run_before, self._run_began, self._in_run = self._run_began, started, True

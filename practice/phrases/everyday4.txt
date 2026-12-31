@@ -1,0 +1,61 @@
+# A fourth list, in the same style, written after everything of everyday3.txt was mended and before it was run for the first time; see HANDOVER.md for that result.
+talk|.*open_(url|app).*gmail.*|yeah so could you maybe open Gmail for me
+talk|.*open_app.*paint.*|now I want you to open Paint
+talk|.*(open_app|switch_window).*word.*|let's go to Word
+talk|scroll (True )?down.*|keep going down
+talk|scroll 2 up|go up a little
+talk|press ctrl\+t|give me a new tab
+talk|.*open_app.*notepad.*|I would like to write something, open Notepad
+talk|.*web_search.*(restaurants).*|look up restaurants near me
+talk|.*web_search.*(train|trains).*|hey can you google trains to Oslo
+talk|press alt\+left|take me back to the page before
+talk|.*window.*minimize.*|just minimize it
+talk|.*window.*(maximize|full).*|make this window big
+talk|.*window.*restore.*|make this window small again
+talk|.*(window|close_app|alt\+f4).*|we are done here, close this window
+talk|press ctrl\+w|I don't need this tab anymore, close it
+write|.*type.*dear maple.*|please type dear Maple comma how are you
+write|.*(compose|email).*|I need to write a new email
+write|.*(compose|email).*maple@example.com.*|write a mail to maple@example.com
+write|.*(email|compose).*maple@example.com.*late.*|send an email to maple@example.com saying I will be late
+write|.*message.*maple leaf.*hello.*|send Maple Leaf a message saying hello
+write|.*message.*maple leaf.*running late.*|tell Maple Leaf on WhatsApp that I am running late
+write|.*type_in meeting tomorrow Subject|put meeting tomorrow in the subject
+write|.*(delete|clear|take_back|ctrl\+z|remove).*|no that is wrong, delete it
+write|.*(replace|do='change'|do='replace').*|change Monday to Tuesday
+write|.*do='(delete|remove)'.*|remove the last sentence
+write|press enter.*|now hit enter
+write|press enter.*|okay click enter
+write|.*type.*Birch.*press enter.*|type Birch and then just press enter
+write|press ctrl\+s|save this file
+write|.*(send).*|okay now send it
+page|.*click_name.*add to cart.*|click on add to cart
+page|.*click_name.*compose.*|just click on compose
+page|.*(click_nth|open_result) 1.*|click on the very first result
+page|.*(click_nth|open_result) -?1?.*(last|-1).*|open the last link
+page|.*((focus_field|click_name).*search|ctrl\+l).*|click on the search bar
+page|.*(focus_field|click_name).*email.*|click in the email field
+page|.*scroll.*(bottom|True|down).*|go all the way down
+page|.*scroll.*comments.*|scroll down to the comments
+page|.*(click_name).*accept.*|accept the cookies
+page|.*(click_name).*(log in|login|sign in).*|press the login button
+page|.*(find_on_page).*price.*|search for price on this page
+page|press f5|reload
+page|press ctrl\+(plus|minus).*|zoom out a little
+page|press f11.*|go full screen
+sound|.*volume.*|a bit louder please
+sound|.*(media pause|playpause).*|pause the music
+sound|.*mute.*|mute it
+sound|.*play.*(jazz).*|play some jazz
+time|.*(timer|remind|later|watch).*|set a timer for 5 minutes
+time|.*(timer|remind|later|watch).*|remind me in ten minutes to drink water
+time|(said|talk|do: tell).*|what time is it
+files|.*open_folder.*documents.*|show me my documents
+files|.*(take|latest|file|screenshot).*|open my latest screenshot
+files|.*screenshot.*|take a screenshot
+files|.*open_(app|folder).*recycle bin.*|open the recycle bin
+multi|.*open_app.*notepad.*window.*maximize.*|open Notepad and make it full size
+multi|.*web_search.*birch trees chrome.*|open Chrome and search for birch trees
+multi|.*do='copy'.*what='that'.*do='paste'.*|copy it, switch window and paste it
+multi|.*volume.*50.*play.*piano.*|set the volume to 50 and play piano music
+multi|.*press ctrl\+w.*press ctrl\+w.*|close this tab and also close the next one

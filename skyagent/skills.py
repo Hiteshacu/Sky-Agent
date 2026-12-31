@@ -242,12 +242,12 @@ def _waited(control: Control) -> float:
 class Skills(_Base):
     """Mixed into the agent."""
 
-    def _question(self, question: str, words: bool = False) -> str:
-        """``words``: the answer is a text to be written, and may be anything. Else a new instruction takes the place of the old one."""
+    def _question(self, question: str, words: bool = False, of_these: bool = False) -> str:
+        """``words``: the answer is a text to be written, and may be anything. Else a new instruction takes the place of the old one. ``of_these``: "open the second one" is about what was listed."""
         answer = self.host.ask(question)
         if not answer:
             raise Declined("You did not answer, so I stopped.", final=True)
-        if not words and (other := instant.instead(answer, self._is_work)):
+        if not words and (other := instant.instead(answer, self._is_work, of_these)):
             raise Instead(other)
         if _NOTHING.fullmatch(answer):
             raise Declined("All right, I left it.", final=True)
@@ -498,7 +498,7 @@ class Skills(_Base):
                 break
             if choice:
                 titles = list(dict.fromkeys(" ".join(t.split())[:40] for _, t in choice))[:4]
-                answer = self._question(f"Which one: {', '.join(titles[:-1])} or {titles[-1]}?")
+                answer = self._question(f"Which one: {', '.join(titles[:-1])} or {titles[-1]}?", of_these=True)
                 person = titles[n - 1] if (n := chosen(answer, len(titles))) else answer
             else:
                 person = self._question(f"I cannot find “{person}” on {place}. What is the chat called exactly?")

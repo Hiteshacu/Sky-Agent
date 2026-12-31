@@ -72,7 +72,7 @@ _BROWSER_KEYS = {
     "go back": "alt+left", "back": "alt+left", "go forward": "alt+right", "forward": "alt+right",
     "refresh": "f5", "reload": "f5", "refresh page": "f5", "reload page": "f5",
     "refresh the page": "f5", "reload the page": "f5", "open the new tab": "ctrl+t", "go to a new tab": "ctrl+t", "go to new tab": "ctrl+t", "switch to a new tab": "ctrl+t", "open a tab": "ctrl+t", "open tab": "ctrl+t", "open one more tab": "ctrl+t", "open another tab": "ctrl+t",
-    "one more tab": "ctrl+t", "add a new tab": "ctrl+t", "create a new tab": "ctrl+t", "close the current tab": "ctrl+w", "go to next tab": "ctrl+tab",
+    "one more tab": "ctrl+t", "another tab": "ctrl+t", "another new tab": "ctrl+t", "one more new tab": "ctrl+t", "add a new tab": "ctrl+t", "create a new tab": "ctrl+t", "close the current tab": "ctrl+w", "go to next tab": "ctrl+tab",
     "go to the next tab": "ctrl+tab", "go to previous tab": "ctrl+shift+tab", "go to the previous tab": "ctrl+shift+tab", "switch tab": "ctrl+tab",
     "open a new window": "ctrl+n", "new window": "ctrl+n", "open a private window": "ctrl+shift+n", "open private window": "ctrl+shift+n", "open an incognito window": "ctrl+shift+n", "open incognito": "ctrl+shift+n", "incognito window": "ctrl+shift+n",
     "go to the address bar": "ctrl+l", "click on the address bar": "ctrl+l", "open the history": "ctrl+h", "open history": "ctrl+h", "bookmark this page": "ctrl+d", "find on this page": "ctrl+f",
@@ -93,7 +93,7 @@ _KEY_WISH = re.compile(rf"(?:(?P<verb>press|hit|click|tap|push|use|give|do|strik
 _OKAY = re.compile(r"\W*(?:(?:please|now|and|then|so|just)\W+)*(?:click|press|tap|hit|choose|select)(?: on)?(?: the)? (?:ok|okay|o k)(?: button)?\W*", re.IGNORECASE)
 _NEXT_BUTTON = re.compile(r"(?:click|press|tap|hit)(?: on)?(?: the)? (?P<name>next|previous|back|continue|submit)(?P<kind> button| option)?|(?P<alone>next|previous|submit)(?: (?:it|this|that|the form))?", re.IGNORECASE)
 _COMBINATION = re.compile(r"(?:control|ctrl) (?:shift )?[a-z]", re.IGNORECASE)
-_THEN_ENTER = re.compile(r"(?P<what>(?:please )?type\b.*?\S),? (?:and|then|and then) (?:enter|hit it|press it)[.!]*", re.IGNORECASE | re.DOTALL)
+_THEN_ENTER = re.compile(r"(?P<what>(?:please )?type\b.*?\S),? (?:(?:and|then|and then) (?:just |please )?(?:enter|hit it|press it|(?:hit|tap|push|click|click on|press) (?:the )?(?:enter|return)(?: key| button)?)|(?<=,) (?:hit|press|click|tap) enter)[.!]*", re.IGNORECASE | re.DOTALL)
 _AT_THE_POINTER = re.compile(r"(?P<how>double |right |left |single )?click(?: (?:on|at))?(?: (?:it|this|that|here|there|the (?:link|button|picture|image|photo|box|icon|page|screen)|this (?:one|link|button|picture|image|photo|box|icon|thing|place)|where (?:the|my) (?:mouse|pointer|cursor|arrow) is|with the mouse|the mouse))?(?: (?P<n>once|once more|again|twice|one time|two times))?", re.IGNORECASE)
 
 
@@ -860,9 +860,58 @@ _TYPES_UH = re.compile(r"^(\W*(?:(?:please|now|okay|ok|just|so|and|then|yeah)\b[
 def parse(text: str) -> list[Command] | None:
     """Return the commands if every part of the request is an instant command."""
     text = sayings.plainer(_TYPES_UH.sub(r"\1 ", text))
+    if (praised := sayings.without_praise(text)) != text and (found := _parse(praised)):  # "okay good, scroll down a bit"
+        return found
     if (found := _parse(text)) is None and names.plain(ordered := sayings.straight(text)) != names.plain(text):
         found = _parse(ordered)
-    return found
+    if found is None or len(found) == 1:
+        if said := _corrected(text):
+            return _parse(said)
+    return (_parse(behind) if (behind := _without_remark(text)) else None) or found
+
+
+def _without_remark(text: str) -> str:
+    """The order in "that's the wrong page, go back". Only what is the same everywhere: with a thing of a page in it ("hide them", "the red
+    layer") the remark says what is meant, and is needed."""
+    said = sayings.plainer(behind) if (behind := sayings.without_remark(text)) else ""
+    if not said or re.search(r"\b(?:it|them|that|those|these|this|there|he|she)\b", re.sub(r"^(?:please |just )*(?:undo|close) (?:it|that|this)$|\bthis (?:tab|window|page)\b|(?<=make )it(?= (?:loud|quiet|soft|big|small))", "", said, flags=re.IGNORECASE), re.IGNORECASE):
+        return ""
+    commands = _parse(said) or []
+    if any(c.action in ("play", "web_search") for c in commands) and names.plain(text).startswith(names.plain(said)):
+        return ""  # "play Rain, it is falling": the rest may belong to the title
+    return said if commands and all(_everywhere(c) for c in commands) else ""
+
+
+def _everywhere(command: Command) -> bool:
+    name = str(command.args.get("name") or "")
+    if command.action in ("open_app", "close_app", "window"):
+        return not name and command.action != "open_app" or sayings.known(name)
+    return command.action in ("press", "scroll", "volume", "mute", "brightness", "media", "play", "web_search", "open_url", "open_folder", "open_tab", "click_nth", "tab")
+
+
+def _corrected(text: str) -> str:
+    """"Open Word, no wait, open Excel", "scroll down, no, up", "open YouTube, sorry, I mean Gmail": what was said last counts. "" if nothing was taken back."""
+    if not (said := sayings.corrected(text)):
+        return ""
+    before, after = said
+    first = _parse(before)
+    if (not first and len(before.split()) < 6 or first and len(first) == 1) and (verb := re.match(r"(?:(?:please|can you|could you) )*(?:go to|switch to|search for|look for|click on|[a-z]+)(?: the| my| a)? (?=\w)", before.strip(), re.IGNORECASE)):
+        meant = _parse(short := verb[0] + re.sub(r"^(?:the|my|a) ", "", after, flags=re.IGNORECASE))
+        if meant and len(meant) == 1 and (not first or first[0].action in ("click_nth", "switch_window", meant[0].action)) and not re.match(rf"(?:{'|'.join(_VERBS_THAT_BEGIN)})\b", after, re.IGNORECASE):
+            return short
+    return after if _parse(after) and re.match(rf"(?:please )?(?:{'|'.join(_VERBS_THAT_BEGIN)})\b", after, re.IGNORECASE) else ""
+
+
+_VERBS_THAT_BEGIN = ("open", "close", "go", "click", "scroll", "search", "play", "press", "minimi[sz]e", "maximi[sz]e", "switch", "start", "show", "copy", "paste", "undo", "select", "type", "make", "set", "turn", "mute", "stop", "pause")
+
+
+def in_order(text: str) -> str:
+    """The order in the words Sky uses itself, if people said it in another way: without praise before it, a word said twice or "again" behind it."""
+    if not re.search(r"[\"“”]", text):
+        for said in (_corrected(text), sayings.without_praise(text), sayings.straight(sayings.plainer(text)), _without_remark(text)):
+            if said and names.plain(said) != names.plain(text) and _parse(said):
+                return said
+    return text
 
 
 def _parse(text: str) -> list[Command] | None:

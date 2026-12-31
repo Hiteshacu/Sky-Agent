@@ -437,7 +437,7 @@ class Choices(_Base):
             self.host.status(f"Reading question {position}…")
             choice = ask_model(self._task_brain() or self.brain, q, control, self._around(self._observe()))
             if choice is None:
-                answer = self._question("I’m unsure. Say an option letter or stop.\n" + "\n".join(f"{chr(i+65)}. {e.name}" for i, e in enumerate(q.options)))
+                answer = self._question("I’m unsure. Say an option letter or stop.\n" + "\n".join(f"{chr(i+65)}. {e.name}" for i, e in enumerate(q.options)), of_these=True)
                 if not re.fullmatch("[A-Ha-h]", answer) or ord(answer.upper()) - 65 >= len(q.options):
                     raise safety.Unverified("I did not select an answer.")
                 choice = ord(answer.upper()) - 65

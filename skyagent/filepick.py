@@ -443,7 +443,7 @@ class FilePick(_Base):
         elif (kept := self._recent_files()) and _THAT_FILE.search(said):  # only if they speak of it: another file must never go out by mistake
             return self._give(kept, None, control, True)
         for _ in range(6):
-            answer = self._question(question).strip()
+            answer = self._question(question, words=True).strip()
             if re.fullmatch(r"\W*(?:cancel|stop|no|none|nothing|never ?mind|leave it)\W*", answer, re.IGNORECASE):
                 break
             found = acts(answer) or ([Act("take", w)] if (w := which(answer)) else [])
@@ -461,6 +461,6 @@ class FilePick(_Base):
                 return str(result.summary).rstrip(".")
             else:
                 question = f"{result.summary} Shall I take it?" if self._recent_files() and found[-1].do == "mark" else f"{result.summary} Which file?"
-                if found[-1].do == "mark" and re.match(r"\W*(?:yes|yeah|ok(?:ay)?|sure|upload|open|take|do)\b", self._question(question), re.IGNORECASE):
+                if found[-1].do == "mark" and re.match(r"\W*(?:yes|yeah|ok(?:ay)?|sure|upload|open|take|do)\b", self._question(question, words=True), re.IGNORECASE):
                     return self._dialog_press(control)
         raise Declined("No file was chosen", final=True)

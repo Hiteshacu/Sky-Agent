@@ -149,10 +149,38 @@ class AsPeopleSayIt(unittest.TestCase):
             self.assertEqual(self.does(f"type {text}"), [("type", {"text": text})], text)
         self.assertEqual(self.does("type um Birch"), [("type", {"text": "Birch"})])
         self.assertEqual(sayings.straight("what is a tree"), "what is a tree")
+        self.assertEqual(self.does("the answer is maple, click it"), [])  # no name of a thing
 
     def test_copy_what_was_written_and_paste_it_elsewhere(self) -> None:
         for words in ("All the text that you have written, copy that, open a new tab and paste the same text", "copy what you wrote, open a new tab and paste it"):
             self.assertEqual([e.do for e in editing.understood(words, editing.Now()) or []], ["copy", "do", "paste"], words)
+
+    def test_a_slip_is_taken_back(self) -> None:
+        for words, plain in (("open Word, no wait, open Excel", "open Excel"), ("open YouTube, sorry, I mean Gmail", "open Gmail"), ("scroll down, no, up", "scroll up"), ("open the calendar, uh, calculator I mean", "open the calculator"),
+                             ("go to the second no wait the third tab", "go to the third tab")):
+            self.assertEqual((self.does(words), instant.in_order(words)), (self.does(plain), plain), words)
+        self.assertEqual(instant.in_order("type Monday, no wait, open"), "type Monday, no wait, open")
+
+    def test_a_remark_is_no_order(self) -> None:
+        for words, plain in (("That's the wrong page, go back", "go back"), ("too far, scroll up a little", "scroll up a little"), ("please close Notepad, I am done with it", "close Notepad"), ("oops, I closed the wrong tab, bring it back", "reopen closed tab"),
+                             ("I don't need this tab anymore, close it", "close this tab"), ("it's too quiet, can you make it louder", "make it louder"), ("Okay good, scroll down a bit", "scroll down a bit")):
+            self.assertEqual(self.does(words), self.does(plain), words)
+        for words in ("Hide that layer called Birch, it's in the way", "I don't want the captions, can you hide them?", "the answer is maple, click it"):
+            self.assertEqual(self.does(words), [], words)  # what is meant stands in the remark, or is a thing of this page
+        self.assertEqual(self.does("play Rain, it is falling")[0][1]["what"], "Rain, it is falling")
+
+    def test_asked_politely(self) -> None:
+        for words, plain in (("would you mind opening Notepad", "open Notepad"), ("give me a new tab", "open a new tab"), ("a bit louder please", "make it louder"), ("I need the Bluetooth settings", "open Bluetooth settings"), ("make it full size", "maximize the window"),
+                             ("take me back to the page before", "go back"), ("type maple and hit enter", "type maple and press enter")):
+            self.assertEqual([(a, {k: v for k, v in g.items() if k != "named"}) for a, g in self.does(words)], [(a, {k: v for k, v in g.items() if k != "named"}) for a, g in self.does(plain)], words)
+
+    def test_a_word_is_put_right(self) -> None:
+        for words in ("no I said seven, not eleven", "No, it's seven not eleven."):
+            (edit,) = editing.understood(words, editing.Now("see you at eleven", True)) or [None]
+            assert edit and edit.part
+            self.assertEqual((edit.do, edit.part.words, edit.text), ("replace", "eleven", "seven"), words)
+        self.assertIsNone(editing.understood("no I said seven, not eleven", editing.Now("something else", True)))
+        self.assertEqual([e.text for e in editing.understood("delete the last line and write thank you instead", editing.Now()) or []], ["", "type thank you"])
 
     def test_a_name_that_is_spelled(self) -> None:
         for said, address in (("Maple leave m a p l e l e a f at gmail.com", "mapleleaf@gmail.com"), ("m for mango a for apple p l e at gmail.com", "maple@gmail.com"), ("double a b c at example.com", "aabc@example.com"),

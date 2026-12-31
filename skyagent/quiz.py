@@ -703,7 +703,7 @@ class _Run:
         q = f.question
         if vote.letter is None:
             why = "I cannot see the picture of this question: the AI takes no pictures now" if f.picture is not None and choices.no_pictures_now() else "I’m unsure"
-            answer = self.agent._question(f"{why}. Say an option letter or stop.\n" + "\n".join(f"{chr(i + 65)}. {e.name}" for i, e in enumerate(q.options)))
+            answer = self.agent._question(f"{why}. Say an option letter or stop.\n" + "\n".join(f"{chr(i + 65)}. {e.name}" for i, e in enumerate(q.options)), of_these=True)
             if not re.fullmatch("[A-Ha-h]", answer) or ord(answer.upper()) - 65 >= len(q.options):
                 raise safety.Unverified("I did not select an answer." + self.so_far())
             return ord(answer.upper()) - 65

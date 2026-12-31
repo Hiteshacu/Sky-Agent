@@ -1,0 +1,41 @@
+# A fifth list: longer wishes in one breath, as in a film of real use. Written after everyday4.txt was mended and before it was run for the first time; see HANDOVER.md for that result.
+long|.*open_url https://mail.google.com/ chrome|okay so first open Chrome and then go to Gmail
+long|.*message Maple Leaf whatsapp.*|now go to WhatsApp and open the chat of Maple Leaf
+long|.*type.*see you at five.*press enter.*|just type see you at five and then click on enter
+long|.*open_app.*notepad.*type.*shopping list.*|open the Notepad app and then you can type shopping list in it
+long|.*what='mine'.*do='paste'.*notepad.*|copy everything you wrote and paste it in a new Notepad
+long|.*web_search.*(best cameras).*|open a new tab and search for the best cameras on Google
+long|.*play relaxing piano.* youtube|open YouTube and play some relaxing piano music
+long|.*window.*minimize.*|okay fine, that's all for now, just minimize this window
+long|.*minimize.*chrome.*open_app.*word.*|minimize Chrome and then open Microsoft Word
+long|.*close_app Notepad$|please close Notepad, I am done with it
+long|.*do='remove'.*type thank you'.*|delete the last line and write thank you instead
+long|.*scroll.*click_name.*read more.*|scroll down a little and click on read more
+long|.*click_name.*reply.*type.*sounds good.*|click on reply and type sounds good
+long|.*press alt\+left.*(open_result|click_nth) 2.*|go back and open the second result
+long|.*press ctrl\+a.*(delete|backspace).*|select everything and delete it
+long|.*volume.*(open_url|open_app).*youtube.*|turn the volume up and open YouTube
+long|.*downloads.*do='take'.*|open the downloads folder and open the latest file
+long|.*(compose|email).*maple@example.com.*(lunch).*|write an email to maple@example.com with the subject lunch
+long|.*open_app.*calculator.*type.*|open the calculator and type 25 plus 17
+long|.*press ctrl\+t.*press ctrl\+t.*|open a new tab and then another new tab
+long|.*press ctrl\+s.*(close_app|alt\+f4|window).*|save this and close the window
+polite|.*open_app.*spotify.*|would you mind opening Spotify
+polite|.*open_app.*excel.*|could you please open an Excel sheet for me
+polite|.*close.*(tab|ctrl\+w).*|if you could close this tab that would be great
+polite|scroll 2 down$|can you scroll a bit further down please
+polite|.*open_(url|app).*amazon.*|I'd like to go to Amazon
+polite|.*web_search.*(cheap flights).*|please help me search cheap flights to Rome
+polite|.*click_name.*submit.*|you can go ahead and click on submit
+polite|.*(open_app|setting|open_folder).*bluetooth.*|I need the Bluetooth settings
+polite|.*volume.*|it's too quiet, can you make it louder
+fix|.*(take_back|clear|ctrl\+z|delete|undo).*|oh no that was wrong, undo it
+fix|.*(open_app).*powerpoint.*|not Word, open PowerPoint
+fix|press ctrl\+shift\+t|oops, I closed the wrong tab, bring it back
+fix|press alt\+left|that's the wrong page, go back
+fix|scroll 2 up$|too far, scroll up a little
+fix|.*(window restore|restore|switch_window).*|bring that window back
+fix|.*(type_in|do='|type).*seven.*|no I said seven not eleven
+fix|.*(close_app|window|alt\+f4|ctrl\+w).*|I didn't want that, close it
+fix|.*click_nth 2.*|not this one, the second one
+fix|.*web_search.*birch.*|no, I meant search for birch

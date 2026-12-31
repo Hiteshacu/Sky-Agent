@@ -274,7 +274,7 @@ class Drafts(_Base):
                 continue
             if isinstance(row, list) and row:
                 listed = [" ".join(e.name.split())[:70] for e in row]
-                answer = self._question("Which one?\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(listed, 1)) + "\nSay the number.")
+                answer = self._question("Which one?\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(listed, 1)) + "\nSay the number.", of_these=True)
                 n = chosen(answer, len(listed)) or _choice(answer, len(listed), listed)
                 to = m[0] if n and (m := skills._ADDRESS.search(listed[n - 1])) else answer
             else:
