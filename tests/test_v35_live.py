@@ -128,6 +128,11 @@ class Lines(unittest.TestCase):
         ):
             self.assertEqual([(d.kind, d.number, d.name, d.text) for d in live.read(written)], [meant])
 
+    def test_words_in_the_place_of_the_label(self) -> None:
+        work = Work(Mind("type Travel [4]", "done"))
+        work._live("Look for travel.", Control(), [])
+        self.assertEqual(work.did, ["type Search mail: Travel"])
+
     def test_a_button_that_changed_its_name_is_no_work_left(self) -> None:
         off, on = (window(thing(1, "button", f"Turn camera {way}"), thing(2, "button", "Chat"), title=f"Meet {way}") for way in ("off", "on"))
         work = Work(Mind("click Turn camera off [1]", "click Turn camera on [1]"), off)

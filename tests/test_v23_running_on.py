@@ -98,6 +98,41 @@ class TakingTurns(unittest.TestCase):
                 relay.took(f"{mind._base} {NVIDIA[0]}", 9.0)
             self.assertFalse(relay.slow(f"{mind._base} {NVIDIA[0]}"))
 
+    def test_who_is_slow_all_day_is_asked_less_and_less(self) -> None:
+        relay.clear()
+        self.addCleanup(relay.clear)
+        clock = [1000.0]
+        with mock.patch.object(relay, "time", mock.Mock(monotonic=lambda: clock[0])):
+            for lasts in (60, 120, 240, 480, 900, 900):
+                relay.took("a", 30.0)
+                clock[0] += lasts - 1
+                self.assertTrue(relay.slow("a"))
+                clock[0] += 2
+                self.assertFalse(relay.slow("a"))
+            relay.took("a", 0.5)  # and one good answer makes it good again
+            relay.outrun("a")
+            self.assertFalse(relay.slow("a"))  # once can be chance
+            relay.outrun("a")
+            self.assertTrue(relay.slow("a"))
+
+    def test_a_full_key_does_not_hide_who_is_slow(self) -> None:
+        """No hurry is asked for. The first model hangs: that costs time twice, and not at every question."""
+        asked: list[str] = []
+
+        def post(_: Any, body: Any, stop: Any, *__: Any) -> tuple[int, Any, float]:
+            asked.append(body["model"])
+            ends = time.monotonic() + (5.0 if body["model"] == NVIDIA[0] else 0.02)
+            while time.monotonic() < ends and not stop():
+                time.sleep(0.01)
+            return good()
+
+        mind = taskbrain.TaskBrain(NVIDIA[0], True, "test-key", "nvidia")
+        few = mock.Mock(wraps=providers.PROVIDERS["nvidia"], a_minute=30, models=NVIDIA, seeing=())
+        with mock.patch.object(taskbrain, "HEDGE", 0.1), mock.patch.dict(providers.PROVIDERS, {"nvidia": few}), mock.patch.object(taskbrain.TaskBrain, "_post", post):
+            for _ in range(4):
+                mind.decide(ASKED, FORM, lambda: False)
+        self.assertEqual([*NVIDIA[:2], *NVIDIA[:2], NVIDIA[1], NVIDIA[1]], asked)
+
     def test_the_pace_of_one_model(self) -> None:
         clock = [1000.0]
         with mock.patch.object(relay, "time", mock.Mock(monotonic=lambda: clock[0])):

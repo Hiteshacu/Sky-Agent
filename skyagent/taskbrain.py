@@ -312,7 +312,7 @@ class TaskBrain:
                 patient = time.monotonic() - began < self.patience
                 left = [m for m in models if m not in gone and m not in flying and (patient or not asks[m].spent(len(models) > 1))]
                 ready = [m for m in left if relay.ready(f"{self._base} {m}", most_a_minute)]
-                if self.hedge:  # somebody waits: one that was slow a moment ago is not asked first
+                if not deep:  # one that was slow a moment ago is not asked first
                     ready.sort(key=lambda m: relay.slow(f"{self._base} {m}"))
                 if not flying:
                     if not left:
@@ -348,9 +348,14 @@ class TaskBrain:
                         if mine.formless:  # only now is it sure that the form was what it did not take
                             _no_form.add(known)
                         relay.good(known, most_a_minute)
-                        if self.hedge and not deep:  # thinking may take its time
-                            relay.took(known, took)
+                        if not deep:  # thinking may take its time
+                            if self.hedge or took <= relay.TARDY:
+                                relay.took(known, took)
                             self._were_slow(flying)
+                            now = time.monotonic()
+                            for other, since in flying.items():
+                                if since < now - took and (now - since <= relay.TARDY or not self.hedge):  # the others are counted as slow already
+                                    relay.outrun(f"{self._base} {other}")
                         _works.add(self._base)
                         self._cut, self.last, self.crowded = cut, model, False
                         self.lost += max(0.0, time.monotonic() - began - took)

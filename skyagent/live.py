@@ -8,6 +8,7 @@ Everything is carried out by the same functions as the user's own commands, so w
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import itertools
 import re
@@ -30,6 +31,7 @@ else:
 
 LOOKS = 7  # so often the AI may look anew for one sentence; what needs more is a task
 SOONER = 1.2  # seconds, after which a second model is asked as well
+LATER = 2.5  # the same, if the key was full a moment ago. Each model has its own limit, so a second one does not make the first one fuller
 LONGEST = 9.0  # seconds for one answer
 REMEMBERED, FOR = 5, 600.0  # sentences of the talk that are told, and for how many seconds
 BREATH = 4.0  # seconds after which more words may still belong to the last sentence: people stop to think, and what was clear is done by then
@@ -349,7 +351,7 @@ class Live(_Base):
             if service := providers.PROVIDERS.get(mind.service):
                 mind.prefers = service.listens
                 mind.only = (*service.listens, service.models[0]) if service.listens else ()
-            mind.hedge = 0.0 if relay.tight() else SOONER
+            mind.hedge = LATER if relay.tight() else SOONER
         return mind
 
     def _live_work(self, mind: Any, wish: Wish, control: Control, steps: list[str]) -> RunResult | None:
@@ -449,7 +451,7 @@ class Live(_Base):
             if ahead.answer.exception() is None:
                 return ahead.answer.result()
         began = time.monotonic()
-        mind.hedge = 0.0 if relay.tight() else 2 * SOONER if wish.checking else SOONER  # the work is done already: rather the better model than the quicker one
+        mind.hedge = LATER if relay.tight() else 2 * SOONER if wish.checking else SOONER  # the work is done already: rather the better model than the quicker one
         try:
             return str(mind.answer(self._live_question(wish, shown(now, seen)), lambda: control.stopped or control.has_messages or time.monotonic() - began > LONGEST, 400))
         except GroqError:
@@ -556,6 +558,9 @@ class Live(_Base):
             self._live_new |= {names.plain(deed.text)}
         if deed.kind in ("click", "double", "right", "type", "add"):
             element = _meant(deed, seen)
+            if deed.kind in ("type", "add") and not deed.text and element is not None and deed.name and not _alike(names.plain(deed.name), names.plain(element.name or element.near)):
+                deed = dataclasses.replace(deed, text=deed.name, name=element.name)  # type Travel [9]: the words, and not what the box is called
+                self._live_new |= {names.plain(deed.text)}
             if deed.kind in ("type", "add") and not deed.text:
                 raise ValueError("nothing was given to write. To empty a box: click it, key ctrl+a, key delete")
             if element is None and deed.kind in ("type", "add") and not deed.number:

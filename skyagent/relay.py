@@ -4,7 +4,7 @@
     ready(), rest()      may this model be asked now, and if not, in how many seconds
     asks()               it is asked now: this counts, whatever comes of it
     good(), trouble()    what came of the last question
-    took(), slow()       how long did its last answer take, and is it slow just now? Then somebody who waits gets another one first
+    took(), outrun(), slow()   how long did its last answer take, and is it slow just now? Then somebody who waits gets another one first
     refused()            it said "too many": from now on it gets fewer a minute
 
 Measured on 26 December 2026 with a free key: the service counts for each model on its own. One model alone took 30 to 40 questions a
@@ -28,6 +28,7 @@ POOR = 20.0  # after answers that could not be used
 
 TARDY = 4.0  # seconds: most short answers take one
 MINUTE = 60.0
+LONG_SLOW = 900.0  # seconds at most that a slow model is asked last
 FEWEST = 6  # a minute: so many are always tried
 GROWS = 0.5  # with every answer that came
 
@@ -35,6 +36,8 @@ _asked: dict[str, collections.deque[float]] = {}  # when each model was asked in
 _takes: dict[str, float] = {}  # how many a minute it takes, as far as known
 _until: dict[str, float] = {}  # "address model": when it may be asked again
 _slow: dict[str, float] = {}  # until when it counts as slow; after that it gets another chance
+_tardy: dict[str, int] = {}  # how often in a row it was too slow
+_outrun: dict[str, int] = {}  # how often in a row one that was asked later was quicker
 _row: dict[str, int] = {}  # troubles in a row
 _refused = -1e9  # when a service said last that it was asked too much
 _lock = threading.Lock()
@@ -95,9 +98,26 @@ def took(known: str, seconds: float) -> None:
     """An answer came after so long, or nobody waited for it any longer."""
     with _lock:
         if seconds > TARDY:
-            _slow[known] = time.monotonic() + MINUTE
+            _is_slow(known)
         else:
             _slow.pop(known, None)
+            _tardy.pop(known, None)
+            _outrun.pop(known, None)
+
+
+def outrun(known: str) -> None:
+    """One that was asked later has answered already. Once can be chance."""
+    with _lock:
+        _outrun[known] = _outrun.get(known, 0) + 1
+        if _outrun[known] > 1:
+            _is_slow(known)
+
+
+def _is_slow(known: str) -> None:
+    """For a minute it is asked last, and longer each time it is slow again: on 31 December 2026 one model needed 30 seconds for every
+    answer, the whole day, and each new chance for it cost somebody 6 seconds."""
+    _tardy[known] = times = _tardy.get(known, 0) + 1
+    _slow[known] = time.monotonic() + min(MINUTE * 2 ** min(times - 1, 6), LONG_SLOW)
 
 
 def slow(known: str) -> bool:
@@ -131,4 +151,6 @@ def clear() -> None:
         _takes.clear()
         _until.clear()
         _slow.clear()
+        _tardy.clear()
+        _outrun.clear()
         _row.clear()
