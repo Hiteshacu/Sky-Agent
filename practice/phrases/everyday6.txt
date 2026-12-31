@@ -1,0 +1,61 @@
+# A sixth list: spoken orders without any comma, as a recogniser writes them, and wishes not used before. Written on 31 December before it was run for the first time; see HANDOVER.md for that result.
+plain|.*open_(app|url).*(calendar).*|hey can you pull up my calendar
+plain|.*open_app.*settings.*|I need to change some settings open the settings
+plain|.*open_folder.*documents.*|show me what is in my documents
+plain|.*win\+shift\+s.*|I want to use the snipping tool
+plain|.*win\+shift\+s.*|let me grab a part of the screen
+plain|press ctrl\+shift\+esc.*|the computer is slow open the task manager
+nocomma|.*open_app.*word.*type.*meeting notes.*|open Word and type meeting notes
+nocomma|.*(ctrl\+a|select everything).*(ctrl\+c|do='copy').*[Nn]otepad.*(ctrl\+v|do='paste').*|select everything copy it open Notepad paste it
+nocomma|.*ctrl\+t.*(open_url|switch_window).*(wikipedia).*|open a new tab go to Wikipedia
+nocomma|press ctrl\+w.*|okay I am done here close this tab
+nocomma|scroll down.*|no no scroll down
+nocomma|press alt\+left.*|wrong one go back please
+nocomma|.*(open_url|open_app).*(github).*|okay cool go to GitHub
+nocomma|.*window.*maximize.*|it's too small make the window bigger
+nocomma|(volume|press volume).*down.*|that is way too loud turn it down
+nocomma|.*click_nth 2.*|not the first one click the second one
+nocomma|.*open_app.*excel.*|sorry I meant open Excel
+dictate|.*type.*Hi Maple, are you free tomorrow\?.*|type Hi Maple, are you free tomorrow?
+dictate|.*type.*hello how are you doing today|write hello how are you doing today
+dictate|.*type.*open the window please.*|type the words open the window please
+dictate|.*type.*yes, that works for me, thank you.*|just write yes, that works for me, thank you
+dictate|.*type.*one, two, three.*|type one, two, three
+dictate|.*type.*let me know.*press enter.*|type let me know when you are there and press enter
+keys|press tab 3|press tab three times
+keys|press backspace 5|hit backspace five times
+keys|press down 2.*press enter.*|press down twice and then press enter
+keys|press ctrl\+shift\+t.*|bring back the tab I just closed
+keys|(press f11|window maximize the browser).*|make the browser full screen
+keys|press ctrl\+p.*|print this
+keys|press ctrl\+s.*|save this file
+keys|press (ctrl|control)\+f.*|I want to find something on this page
+keys|press esc.*|close that pop up
+site|.*open_url.*youtube.*search_query=.*birds.*|go to YouTube and look for birds singing
+site|.*open_url.*amazon.*(kettle).*|search Amazon for a kettle
+site|.*open_url.*wikipedia.*(bridge).*|look up bridges on Wikipedia
+site|.*open_url.*(maps).*(station).*|show me the way to the station on Google Maps
+site|.*web_search.*(tie a tie).*|google how to tie a tie
+site|(.*web_search|lookup).*(weather).*|what is the weather like tomorrow in Oslo
+site|.*play .*rain sounds.*|play some rain sounds
+move|scroll down True|go all the way down
+move|scroll up True|take me back to the top of the page
+move|scroll True down|keep going down
+move|(press ctrl\+tab|go_back tab).*|switch to the other tab
+move|press ctrl\+shift\+tab.*|go one tab back
+move|(press alt\+tab|go_back window).*|switch to the other program
+move|.*(show_desktop|win\+d).*|hide everything and show me the desktop
+move|.*(side_by_side).*|put these two windows next to each other
+edit|(press ctrl\+b|.*format.*ctrl\+b).*|make the selected text bold
+edit|(clear_field|clear_draft|.*ctrl\+a.*(delete|backspace)).*|delete everything I typed
+edit|.*do='remove'.*|remove the last word
+edit|(press ctrl\+z|take_back|.*do='remove'|.*do='back').*|that was a mistake take it back
+edit|press ctrl\+y.*|redo that
+edit|.*(case).*upper.*|make that all capital letters
+sound|.*mute.*|turn off the sound
+sound|.*(media|playpause).*|pause the music for a second
+sound|.*(media|nexttrack).*next.*|skip this song
+sound|volume.*50.*|set the volume to half
+system|brightness 25.*|the screen is too dark make it brighter
+system|.*(lock|win\+l).*|lock my computer
+system|.*time.*|what time is it

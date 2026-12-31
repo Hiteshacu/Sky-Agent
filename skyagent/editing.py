@@ -68,6 +68,7 @@ _REWORD = re.compile(
     rf"(?P<verb>rewrite|rephrase|reword|paraphrase|polish|improve|shorten|simplify|expand|lengthen|make|write|say) (?P<p>.+?)(?:,? (?:again |once more )?(?P<how>(?:in |so that it is |to be |to sound |and make it )?{_BETTER}))?"
     r"|(?:fix|correct|check)(?: (?:the|all|any))?(?: (?:spelling|grammar|grammatical|typing|typos?|mistakes?|errors?|punctuation)){1,2}(?: (?:and|&) (?:the )?(?:spelling|grammar|typos?|mistakes?|errors?|punctuation)(?: (?:mistakes?|errors?))?)?(?: (?:in|of|from) (?P<p2>.+))?"
     r"|(?:fix|correct|proofread) (?P<p3>.+)|translate (?P<p4>.+?) (?:in)?to (?P<lang>[a-z]{4,20})", re.IGNORECASE)  # fmt: skip
+_CASE = re.compile(r"(?:make|put|turn|set|change|write) (?P<p>.+?) (?:in |to |into |with )?(?:all )?(?:caps|(?:upper|lower)[ -]?case|(?:capital|small|big)(?: letters?)?|capitals)(?: letters)?|capitali[sz]e (?:each|every) word (?:of|in) (?P<p2>.+)", re.IGNORECASE)
 _OF_TEXT = re.compile(r"short|long|brief|polite|formal|friendl|casual|professional|simple|simpler|simply|english|bullet|other words|sentence", re.IGNORECASE)
 _OPEN_WRITE = re.compile(rf"(?:open|start|launch)(?: up)? {_PLACE}(?:,? (?:and|then|and then|after that)|,),? (?:please |just )*(?:write|put|note|jot)(?: down)?:? (?P<t>.+)$", re.IGNORECASE | re.DOTALL)
 _THANKS = re.compile(r"\b(?<=write |.type |..say |..add |..put |.with )(?:many )?(?:thanks|thank you)(?: so much| very much)?", re.IGNORECASE)
@@ -77,7 +78,7 @@ _NO_TEXT = re.compile(r"\b(?:files?|folders?|tabs?|windows?|apps?|pictures?|phot
 
 @dataclass(frozen=True)
 class Edit:
-    """What: remove, copy, cut, select, move, replace, format, reword, add, newline, write, paste, back, clip, or do (another command)."""
+    """What: remove, copy, cut, select, move, replace, format, case, reword, add, newline, write, paste, back, clip, or do (another command)."""
 
     do: str
     part: Part | None = None
@@ -219,6 +220,9 @@ def _one(said: str, now: Now) -> list[Edit] | None:
     if (m := _FORMAT.fullmatch(said)) and (p := _named(m["p"] or m["p2"], now)) and p.what in ("unit", "says", "words", "from", "this", "mine"):
         how = (m["how"] or m["verb"]).lower()
         return [Edit("format", p, text="ctrl+b" if "bold" in how else "ctrl+i" if how.startswith("ital") else "ctrl+u")]
+    if (m := _CASE.fullmatch(said)) and (p := _named(m["p"] or m["p2"] or "it", now)) and p.what not in ("answer", "code"):
+        low = said.lower()
+        return [Edit("case", Part("all", how="here") if p.what in ("that", "mine") and not now.just else Part("mine") if p.what == "that" else p, text="lower" if re.search("lower|small|no cap", low) else "title" if "each" in low or "every" in low else "upper")]
     if better := _rewording(said, now):
         return better
     if (m := _CHANGE.fullmatch(said)) and not _THAT.match(m["a"]) and (p := _named(m["a"], now)) and p.what not in ("that", "all", "answer", "code", "mine"):
@@ -796,6 +800,21 @@ class Editing(_Base):
         self._changed(there, after, control, "change it")
         self._mine = [replace(t, text=t.text.replace(old, new)) if old in t.text else t for t in self._mine]
         return f"it says now: “{spans.shown(new, 90)}”. Say “put it back” for the old words"
+
+    def _text_case(self, edit: Edit, control: Control) -> str:
+        """Capital or small letters: nothing to think about, so no AI is asked."""
+        assert edit.part is not None
+        there = self._own_box(control)
+        chosen = there.passage.selection() if edit.part == Part("all", how="here") and there.passage is not None else None
+        span = (int(chosen[0]), int(chosen[1])) if chosen and chosen[0] != chosen[1] else self._find_part(edit.part, there)
+        old = there.text[slice(*span)]
+        new = old.lower() if edit.text == "lower" else re.sub(r"\b[a-z]", lambda m: m[0].upper(), old) if edit.text == "title" else old.upper()
+        if new == old:
+            return f"“{spans.shown(old)}” is written like that already"
+        self._put_in_place(there, span, new, control)
+        self._changed(there, there.text[: span[0]] + new + there.text[span[1] :], control, "change it")
+        self._mine = [replace(t, text=t.text.replace(old, new)) if old in t.text else t for t in self._mine]
+        return f"it says now: “{spans.shown(new, 90)}”"
 
     def _writes(self, control: Control) -> Callable[[str, str, int], str]:
         """Who finds new words: the task AI, which writes better, else the small one."""

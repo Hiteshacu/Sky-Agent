@@ -190,12 +190,15 @@ _SITES = "|".join(sorted(_SITE_SEARCH, key=len, reverse=True))
 _AND_ALL = re.compile(r"^(remove|delete|clear|erase) and (?=(?:everything|all|it|that|this)\b)", re.IGNORECASE)  # "remove, uh, everything"
 
 
+_MORE_WORDS = re.compile(r"(?:type|write)\b.*,.*,\s*(?:thank you|thanks)$", re.IGNORECASE | re.DOTALL)  # "write yes, that works for me, thank you": the thanks are for the one who reads it
+
+
 def _clean(text: str) -> str:
     text = re.sub(r"^type(?:,| what,?)\s+(?=(?:i want you to|please|open|close|go to|click|search|scroll|minimi[sz]e|maximi[sz]e|find|send)\b)", "", text.strip().rstrip(".!?"), flags=re.IGNORECASE)
     while True:
         stripped = _ABLE.sub("", _POLITE.sub("", text))  # "can delete the message" is no question
         stripped = talk.lead(stripped)  # "would you mind opening ..."
-        if not re.match(r"type\b", stripped, re.IGNORECASE):  # typed words are kept exactly
+        if not re.match(r"type\b", stripped, re.IGNORECASE) and not _MORE_WORDS.fullmatch(stripped):  # typed words are kept exactly
             kept = _DELETES.match(stripped) and re.search(r"for me[.!?]*$", stripped, re.IGNORECASE)  # "delete it for me": not politeness, but for whom
             stripped = (stripped if kept else _HURRY.sub(r"\1", _TRAILING.sub("", stripped))).rstrip(".!?")
         stripped = _AND_ALL.sub(r"\1 ", stripped)
@@ -878,6 +881,13 @@ _TYPES_UH = re.compile(r"^(\W*(?:(?:please|now|okay|ok|just|so|and|then|yeah)\b[
 
 def parse(text: str) -> list[Command] | None:
     """Return the commands if every part of the request is an instant command."""
+    found = _parsed(text)
+    if found and found[-1].action == "type" and re.search(r"\?[\s\"”]*$", text) and len(words := str(found[-1].args.get("text") or "").split()) > 2 and names.plain(text).endswith(names.plain(" ".join(words))):
+        found[-1] = Command("type", {**found[-1].args, "text": f"{found[-1].args['text']}?"}, found[-1].only_in)  # who dictates a question wants its mark too
+    return found
+
+
+def _parsed(text: str) -> list[Command] | None:
     text = sayings.plainer(_TYPES_UH.sub(r"\1 ", text))
     if (praised := sayings.without_praise(text)) != text and (found := _parse(praised)):  # "okay good, scroll down a bit"
         return found
@@ -888,6 +898,10 @@ def parse(text: str) -> list[Command] | None:
     if found is None or len(found) == 1 or len(found) == 2 and found[0].action == found[1].action:
         if said := _corrected(text):
             return _parse(said)
+    if found is None:
+        for before, after in sayings.halves(text):  # two orders without a pause between them
+            if (first := _parse(before)) and all(_everywhere(c) for c in first) and (second := parse(after)):
+                return first + second
     if _new_tab_once(text):
         found = found[:1] if found else found
     return (_parse(behind) if (behind := _without_remark(text)) else None) or found
@@ -897,9 +911,9 @@ def _without_remark(text: str) -> str:
     """The order in "that's the wrong page, go back". Only what is the same everywhere: with a thing of a page in it ("hide them", "the red
     layer") the remark says what is meant, and is needed."""
     said = sayings.plainer(behind) if (behind := sayings.without_remark(text)) else ""
-    if not said or re.search(r"\b(?:it|them|that|those|these|this|there|he|she)\b", re.sub(r"^(?:please |just )*(?:undo|close) (?:it|that|this)$|\bthis (?:tab|window|page)\b|(?<=make )it(?= (?:loud|quiet|soft|big|small))", "", said, flags=re.IGNORECASE), re.IGNORECASE):
+    if not said or re.search(r"\b(?:it|them|that|those|these|this|there|he|she)\b", re.sub(r"^(?:please |just )*(?:undo|close) (?:it|that|this)$|\bthis (?:tab|window|page)\b|(?<=make )it(?= (?:loud|quiet|soft|big|small|bright|dark))|^(?:turn it (?:up|down)|(?:refresh|reload|mute|unmute|pause|skip|save|print|lock) it)\b|^take (?:it|that) back$", "", said, flags=re.IGNORECASE), re.IGNORECASE):
         return ""
-    commands = _parse(said) or []
+    commands = _parse(sayings.plainer(said)) or []
     if any(c.action in ("play", "web_search") for c in commands) and names.plain(text).startswith(names.plain(said)):
         return ""  # "play Rain, it is falling": the rest may belong to the title
     return said if commands and all(_everywhere(c) for c in commands) else ""
@@ -909,7 +923,7 @@ def _everywhere(command: Command) -> bool:
     name = str(command.args.get("name") or "")
     if command.action in ("open_app", "close_app", "window"):
         return not name and command.action != "open_app" or sayings.known(name)
-    return command.action in ("press", "scroll", "volume", "mute", "brightness", "media", "play", "web_search", "open_url", "open_folder", "open_tab", "click_nth", "tab")
+    return command.action in ("take_back", "press", "scroll", "volume", "mute", "brightness", "media", "play", "web_search", "open_url", "open_folder", "open_tab", "click_nth", "tab")
 
 
 def _corrected(text: str) -> str:
@@ -942,6 +956,9 @@ def in_order(text: str) -> str:
     return text
 
 
+_THESE_TWO = re.compile(r"(?:put|show|arrange|place|set) (?:these|the|both|my)(?: last)?(?: two| 2)? (?:windows|programs|apps) (?:side by side|next to each other|beside each other)|split(?: the)? screen", re.IGNORECASE)
+
+
 def _parse(text: str) -> list[Command] | None:
     if several := keys_wish(_clean(text)):
         return several
@@ -964,6 +981,8 @@ def _parse(text: str) -> list[Command] | None:
         return [Command("open_app", {"name": m["browser"]}), *inside]
     if (short := said_once(text)) != text and (inside := parse(short)):
         return inside
+    if _THESE_TWO.fullmatch(_clean(text)):
+        return [Command("side_by_side", {"left": "", "right": ""})]
     if two := sayings.beside(_clean(text)):
         return [Command("side_by_side", {"left": two[0], "right": two[1]})]
     text = sayings.spread(_clean(text)) or text
@@ -977,6 +996,8 @@ def _parse(text: str) -> list[Command] | None:
         if not parts or len(parts) > 5:
             continue
         commands = [_one(part) for part in parts]
+        if any(c and sayings.runs_on(str(c.args.get("name") or c.args.get("title") or "")) for c in commands):
+            continue  # no program is called "Notepad, close this tab"
         if all(c is not None for c in commands):
             return _fresh_window_for_typing(_one_opening(media.on_its_site([c for c in commands if c is not None])))
     if wish := sayings.wish_behind(text):

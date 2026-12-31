@@ -226,6 +226,37 @@ class Spoken(unittest.TestCase):
         for words in ("the third video, play that one", "click the second one, no the third one"):
             self.assertEqual([c.args["n"] for c in instant.parse(words) or ()], [3], words)
 
+    def test_a_reason_before_the_order(self) -> None:
+        for words, order in (("the computer is slow open the task manager", "open the task manager"), ("it's too small make the window bigger", "make the window bigger"), ("okay I am done here close this tab", "close this tab"),
+                             ("that is way too loud turn it down", "turn it down"), ("that was a mistake take it back", "take it back"), ("I feel like drawing open Paint", "open Paint"),
+                             ("this page is stuck refresh it", "refresh this page"), ("I can't read this make the text bigger", "make the text bigger"), ("oops undo", "undo")):
+            self.assertEqual(instant.parse(words), instant.parse(order), words)
+        for words in ("there is one copy", "I told you to open the window", "the button is called open file", "I think we should open Notepad"):
+            self.assertIsNone(instant.parse(words), words)
+
+    def test_two_orders_without_a_pause(self) -> None:
+        for words, actions in (("open Notepad, close this tab", ["open_app", "press"]), ("open the calculator close this tab", ["open_app", "press"]), ("open Word type meeting notes", ["open_app", "type"]), ("open a new tab go to Wikipedia", ["press", "switch_window"]),
+                               ("open Google Play", ["open_app"]), ("type open Word close it", ["type"])):
+            self.assertEqual([c.action for c in instant.parse(words) or ()], actions, words)
+
+    def test_dictated_words_are_kept(self) -> None:
+        for words, text in (("type Hi Maple, are you free tomorrow?", "Hi Maple, are you free tomorrow?"), ("just type yes, that works for me, thank you", "yes, that works for me, thank you"), ("type hello?", "hello"), ("type hello, how are you", "hello, how are you")):
+            self.assertEqual([c.args["text"] for c in instant.parse(words) or ()], [text], words)
+        reading = sense.read(["Type hi Maple, are you free tomorrow?"], sense.World())
+        self.assertEqual(sense.with_its_mark(reading, ["Type hi Maple, are you free tomorrow?"]).text, "type hi Maple, are you free tomorrow?")
+        reading = sense.read(["Type see you at five?"], sense.World())
+        self.assertEqual(sense.with_its_mark(reading, ["Type see you at five?"]).text, "type see you at five")
+
+    def test_a_button_is_no_folder(self) -> None:
+        for words in ("press the download button", "click the documents link"):
+            self.assertNotIn("folder", sense.read([words], sense.World(things=(sense.Thing("Downloads", "folder"), sense.Thing("Documents", "folder")))).text, words)
+
+    def test_a_search_in_a_named_site(self) -> None:
+        for words in ("search Amazon for a kettle", "go to Amazon and look for a kettle"):
+            commands = instant.parse(words) or []
+            self.assertEqual([c.action for c in commands], ["open_url"], words)
+            self.assertIn("amazon", commands[0].args["url"])
+
     def test_keys(self) -> None:
         for words, wanted in (("press tab three times", [("tab", 3)]), ("press enter twice", [("enter", 2)]), ("press down, press enter", [("down", 1), ("enter", 1)]), ("press control c, press escape", [("ctrl+c", 1), ("escape", 1)]),
                               ("hit backspace 5 times", [("backspace", 5)]), ("press up and then hit enter", [("up", 1), ("enter", 1)])):

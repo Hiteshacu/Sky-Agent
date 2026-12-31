@@ -158,6 +158,12 @@ class EditingTests(unittest.TestCase):
         a.mind.save = lambda: None  # type: ignore[method-assign]
         return d
 
+    def test_capital_letters_need_no_ai(self) -> None:
+        d = self.desk()
+        first = TEXT.split()[0]
+        self.assertTrue(self.a.run("make the first word uppercase", Control()).success)
+        self.assertEqual(d.front.text, TEXT.replace(first, first.upper(), 1))
+
     def go(self, hwnd: int, *_: Any, **__: Any) -> bool:
         self.d.front = next(x for x in self.d.documents if x.window.hwnd == hwnd)
         return True

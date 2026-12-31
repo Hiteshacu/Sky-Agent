@@ -1,0 +1,43 @@
+# A seventh list, to measure once more without having seen it: written on 31 December after everyday6.txt was mended and before it was run for the first time; see HANDOVER.md for that result.
+plain|.*open_app.*paint.*|I feel like drawing open Paint
+plain|.*open_(app|url).*(spotify).*|can you start Spotify for me
+plain|.*open_(url|app).*([Mm]aps).*|bring up Google Maps
+plain|.*close_app.*word.*|get rid of Word
+plain|.*(close_all|win\+d|window.*minimize.*).*|minimize all the windows
+reason|press ctrl\+r.*\|press f5.*|this page is stuck refresh it
+reason|press f5.*|the page did not load reload the page
+reason|press ctrl\+plus.*|I can't read this make the text bigger
+reason|.*mute.*|somebody is calling me mute the sound
+reason|press ctrl\+w.*|I have read enough close this tab
+two|.*open_app.*excel.*open_app.*word.*|open Excel and Word
+two|.*(ctrl\+c|do='copy').*(alt\+tab|switch to the other window).*(ctrl\+v|do='paste').*|copy this switch to the other window and paste it
+two|.*web_search.*(train times).*|new tab and search for train times
+two|.*window.*(minimize).*open_app.*spotify.*|minimize this window and start Spotify
+two|scroll down.*(click_nth|open_result) 1.*|scroll down and click on the first link
+two|.*(switch_window|open_app).*chrome.*ctrl\+t.*|go to Chrome open a new tab
+two|.*type.*hello maple.*press enter.*|type hello maple press enter
+dictate|.*type.*can we meet at six\?.*|type can we meet at six?
+dictate|.*type.*Dear Maple, thank you for the book.*|type Dear Maple, thank you for the book
+dictate|.*type.*please open the door.*|type please open the door
+dictate|.*type.*I will be there at 5:30 pm.*|type I will be there at 5:30 pm
+fix|press ctrl\+z.*|oops undo
+fix|.*(remove|clear|delete|take_back|back).*|delete what you just typed
+fix|.*(replace).*|replace Monday with Friday
+fix|.*do='remove'.*|delete the last two words
+fix|.*(select).*line.*|select the first line
+sound|volume 30.*|volume thirty percent
+sound|press volumeup.*|louder please
+sound|.*media.*(play|resume|pause).*|play the music again
+site|.*open_url.*(github).*|open github dot com
+site|.*open_url.*search_query=.*(sourdough).*|find sourdough videos on YouTube
+site|.*web_search.*(cheap hotels).*|look for cheap hotels in Rome
+site|.*web_search.*(python lists).*|search the web for python lists
+move|scroll.* up.*|scroll back up a little
+move|(tab|press).*3.*|go to the third tab
+move|press alt\+right.*|go forward
+move|press pagedown.*\|scroll down.*|next page down
+click|.*click_name.*(sign in).*|click the sign in button
+click|.*(click_nth|open_result) 2.*|open the second result
+click|.*click_name.*(download).*|press the download button
+click|press enter.*|now hit enter please
+click|.*click_name.*(cart).*|put it in the cart click add to cart

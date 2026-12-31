@@ -13,7 +13,7 @@ from __future__ import annotations
 import difflib
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from . import apps, instant, names, offline, sayings, sight, spelling, talk
@@ -619,7 +619,7 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
             found = [(max(points, found[0][0]) if points >= SURE else points, front), *(f for f in found if f[0] > points + 0.08)]
     if command.action == "click_name":  # what is clicked is on the screen; anything else only if it was said clearly
         seen = [f for f in found if f[1].kind in ("control", "field", "tab")]
-        found = seen if seen and seen[0][0] >= max(MAYBE, found[0][0] - 0.2) else [f for f in found if f[0] >= SURE + 0.06 or f in seen]
+        found = seen if seen and seen[0][0] >= max(MAYBE, found[0][0] - 0.2) else [f for f in found if f in seen or f[0] >= SURE + 0.06 and not args.get("kind")]  # "the download button" is not the folder Downloads
         if world.loading and found and found[0][1].kind not in ("control", "field", "tab") and found[0][0] < 1.0:
             found = [(min(p, SURE - 0.01), t) for p, t in found]  # it may be on the page that is still coming: ask
     if command.action == "type_in" and len(found) > 1 and not re.search(r"address|url", said, re.IGNORECASE):
@@ -1054,6 +1054,18 @@ _TAKEN = re.compile(r"^\W*(?:(?:just|please|okay|now|so)\W+)*(?:take|tight|tie) 
 
 def _orders_in(heard: Sequence[str]) -> set[str]:
     return {names.plain(instant._clean(h)) for h in heard if instant.parse(h) is not None}
+
+
+_ASKS = re.compile(r"(?:^|[,.!;]? )(?:are|is|was|were|do|does|did|can|could|will|would|shall|should|have|has|what|when|where|why|who|which|how) \w[^.!?]*\?\W*$", re.IGNORECASE)
+
+
+def with_its_mark(reading: Reading, heard: Sequence[str]) -> Reading:
+    """"Type hi Maple, are you free tomorrow?": a question that is dictated keeps its mark."""
+    if reading.score < SURE or reading.text[-1:] in "?\"" or not re.match(r"\W*(?:just |please )*(?:type|write)\b", reading.text, re.IGNORECASE) or not any(_ASKS.search(h) and names.plain(h).endswith(" ".join(names.plain(reading.text).split()[-2:])) for h in heard):
+        return reading
+    marked = reading.text.rstrip(" .") + "?"
+    commands = instant.parse(marked)
+    return replace(reading, text=marked) if commands and commands[-1].action == "type" else reading
 
 
 def bare_order(text: str) -> str:

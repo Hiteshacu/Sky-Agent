@@ -163,7 +163,11 @@ class Daily(_Base):
     def _do_side_by_side(self, args: dict[str, Any], _: Any, control: Control) -> str:
         """Two programs or sites, each in its own window, one on each half of the screen."""
         opened: list[tuple[int, str]] = []
-        for side in ("left", "right"):
+        if not args.get("left") and not args.get("right"):  # "these two windows": the two in front
+            opened = [(w.hwnd, w.title.rsplit(" - ", 1)[-1][:40]) for w in self._windows()[:2]]
+            if len(opened) < 2:
+                raise LookupError("I see only one window. Name the two: “put Word and Excel side by side”")
+        for side in ("left", "right") if not opened else ():
             name = str(args.get(side) or "").strip()
             control.checkpoint()
             hwnd = self._window_for(name, {h for h, _ in opened}, control)
