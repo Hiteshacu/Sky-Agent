@@ -11,7 +11,7 @@ from typing import Any
 from unittest import mock
 
 import tests  # noqa: F401
-from skyagent import editing, instant, letters, sayings, sense, taskbrain, ui, voice
+from skyagent import editing, instant, letters, onsite, sayings, sense, taskbrain, ui, voice
 from skyagent.config import Settings
 from skyagent.inputs import Control
 from skyagent.voice import BLOCK
@@ -223,6 +223,13 @@ class Spoken(unittest.TestCase):
         }.items():  # fmt: skip
             self.assertEqual(sayings.plainer(said), plain)
         self.assertEqual((editing.understood("open Notepad and put in buy milk", editing.Now()) or [])[0].text, "buy milk")
+
+    def test_a_pop_up_has_a_button_of_its_own(self) -> None:
+        for said in ("close this pop up", "get rid of that popup", "close the dialog"):
+            plain = sayings.plainer(said)
+            order = onsite.read(plain)
+            self.assertEqual(order and order.do, "popup", said)  # on a page
+            self.assertEqual([(c.action, c.args) for c in instant.parse(plain) or []], [("press", {"keys": "escape"})], said)  # elsewhere
 
     def test_a_program_and_a_text_for_it(self) -> None:
         here = sense.World(things=[sense.Thing("Word", "app")])

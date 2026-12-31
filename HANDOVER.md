@@ -960,6 +960,8 @@ Read the column "First": for sentences nobody prepared the gain is small. These 
 
 "Right" here: the same thing would be done as for the typed sentence (`practice/listen.py --same`). The sentences were used for mending. They showed faults that typed ones had hidden: "type hello, how are you" was cut at the comma, "go to YouTube and search for …" searched outside YouTube, "press the download button" opened the folder Downloads.
 
+**A shorter way of saying something must not hide a better way of doing it:** "close this pop up" became the Escape key and no longer found the button of the page; only `practice/converse.py` on Windows showed it. After a change in `sayings.py` run `practice/converse.py video player shop feed` and `practice/check_pages.py` as well, not only the tests.
+
 **Tried and left out:** a recogniser that writes while one speaks (Nemotron speech streaming 0.6b, 560 ms). 41 sentences each, right near / in the room: 14 / 7, the present ones 23 / 5, 19 / 5 and 21 / 5 (judge). It needs 0.42 s of work for each second of sound. Not better, and too heavy beside the others.
 
 **Online ears** (31 December, before that, with a key that still worked): 46 sentences in a noisy room, hearing alone: 19 whole right, the best one on the PC 9. 40 unread sentences from voice to action: 25 before, 29 with it. The difference is small enough to be chance.

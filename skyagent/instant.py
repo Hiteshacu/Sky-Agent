@@ -294,6 +294,8 @@ def _browser(t: str) -> Command | None:
     m = re.fullmatch(rf"(?:{_GO})\s+(?:the |my |an? |that )?(?:(?:same|existing|old|already open(?:ed)?|opened|previous|earlier)(?: browser| chrome)? )?(?P<name>[\w.'() -]{{2,40}}?) tab(?: (?:(?:which|that) (?:is|was) (?:already )?(?:open|opened|there)|again))?(?: (?:in|on) (?:the |my )?(?:{_BROWSER_WORDS}|browser))?", low)
     if m and " and " not in m["name"] and not re.fullmatch(rf"(?:{_NTH}|next|previous|new|other|another|one more|last|same|current|this|that|browser|chrome|\d+|(?:a |the )?new|right|left|closed|empty|incognito|private)(?: .*)?", m["name"]):
         return Command("tab", {"name": t[m.start("name") : m.end("name")]})
+    if re.fullmatch(rf"{_CLOSE}\s+(?:the |my |this |that )?(?:pop[ -]?up|dialog)", low):  # a page has a button for it (onsite.py), and that is asked first
+        return Command("press", {"keys": "escape"})
     m = re.fullmatch(rf"{_CLOSE}\s+(?:the |my )?(?:window|app|screen|page) (?:of |called |named )?(?P<name>[\w.+ -]{{2,30}})", low)
     if m and not re.search(r"\b(?:and|then|tab|this|that)\b", m["name"]):
         return Command("close_app", {"name": m["name"]})

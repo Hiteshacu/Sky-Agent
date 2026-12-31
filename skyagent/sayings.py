@@ -279,7 +279,7 @@ _SHORTER = (
     (re.compile(r"^(?:go |switch |take me |bring me )?back to the (?:window|program|app) (?:i (?:had|was in|used|was using)|from)(?: just)?(?: before)?$", re.IGNORECASE), "switch to the previous window"),
     (re.compile(r"^(?:i want to see|let me see|show me) (?:the rest|more|what comes next)(?: (?:of|on) (?:the|this) (?:page|site|document|list|article))$", re.IGNORECASE), "scroll down"),
     (re.compile(r"^go on (?=(?:youtube|google|amazon|flipkart|wikipedia|spotify)\b)", re.IGNORECASE), "go to "),
-    (re.compile(r"^(?:close|get rid of|dismiss) (?:the|this|that) (?:pop ?-?up|dialog(?: box)?|message box)$", re.IGNORECASE), "press escape"),
+    (re.compile(r"^(?:close|get rid of|dismiss) (?:the|this|that) (?:pop ?-?up|dialog(?: box)?|message box)$", re.IGNORECASE), "close the pop-up"),  # its own button on a page (onsite.py), else Escape (instant.py)
     (re.compile(r"^(?:i want to |let me |can you |help me )?(?:find|search(?: for)?|look for) (?:something|a word|some words) (?:on|in) (?:this|the) (?:page|document|site|file)$", re.IGNORECASE), "press control f"),
     (re.compile(r"^(?:please )?(?:just )?a (?:little )?(?:bit|little|tad|touch) (louder|quieter|softer|lower|bigger|smaller)\b", re.IGNORECASE), r"make it \1"),
 )
