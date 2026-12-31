@@ -36,9 +36,10 @@ MODELS = {
 SECOND = "second"
 MODELS[SECOND] = ("sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8", 108_035_095, "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b", 7)
 BETTER = "better"  # the judge for doubtful sentences: three times the memory of the 110M
-MODELS[BETTER] = ("sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", 487_134_290, "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09", 11)
+MODELS[BETTER] = ("sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", 487_805_035, "daf0c8a415d98707b4d0815387d9fce02449725710f7447062578a5dd823d50b", 11)  # as rebuilt on 25 December 2026
 _FILES = ("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 _SECOND_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+_WEIGHTS = "encoder.int8.weights"  # the large one keeps the numbers of its encoder beside it; the encoder finds the file by itself
 EXPECTED = 2.0  # how much the names on the screen count: more of it, and they are heard where nobody said them
 MOST_NAMES = 150
 SHORT = 24_000  # samples: one or two words
@@ -82,7 +83,7 @@ def remove(model: str) -> None:
 
 
 def _files(model: str) -> tuple[str, ...]:
-    return _SECOND_FILES if model in (SECOND, BETTER) else _FILES
+    return (*_SECOND_FILES, _WEIGHTS) if model == BETTER else _SECOND_FILES if model == SECOND else _FILES
 
 
 def folder(model: str) -> Path:

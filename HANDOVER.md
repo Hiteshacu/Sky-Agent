@@ -917,6 +917,20 @@ The old and the new version ran on the first 41 under the same conditions, three
 
 **An update could leave Sky closed.** The Windows check that failed once before and that nobody understood failed again, and this time the files told why: the installer started Sky while its own mark "I am installing" still existed; Sky saw the mark and left, and nobody started it again. The installer takes the mark away first now (`build_tools/prepare.py`, `Ready`). It is part of the installer, so it helps from the next version on.
 
+### New on 1 January: "Better hearing" can be downloaded again
+
+On the laptop "Better hearing" never became ready: Sky got the 487 MB, refused them and threw them away, and would have done so at every start, on every PC with 12 GB or more. The sherpa-onnx project had replaced the archive on 25 December ([issue 4595](https://github.com/k2-fsa/sherpa-onnx/issues/4595): its encoder is more exact now), so size and SHA-256 in `ears.MODELS` were those of the old one. The check did what it is for.
+
+- Size and SHA-256 are those of the new archive. They are the same as what GitHub's own list of the release says.
+- The new archive keeps the numbers of its encoder in a file of its own, `encoder.int8.weights`. Without it the encoder does not load. `ears._files` asks for it, for the large model only.
+- Who has the old model gets the new one once: without that file it counts as not there.
+
+**Measured on the owner's laptop, on battery:** checked and unpacked in 35 s; both quick recognisers and the judge loaded in 4.5 s; one English sentence of 3.8 s judged in 0.39 s, all words right. The judge adds about 0.8 GB of memory, so "0.9 GB" stays. All 1329 tests pass there.
+
+**Not measured:** whether the new one hears the sentences of `practice/listen.py` better than the old one, and Sky with it and a real voice.
+
+**It can happen again** when the project replaces an archive: then "the file is damaged or was changed" comes after the whole download, at every start. A look at the size before the download would save that; not done yet.
+
 ### Right answers with the NVIDIA key
 
 27 December, latest. The owner sent one more film (176 s): the practice quiz with the NVIDIA key, slow and with a wrong answer. **The laptop still ran the old copy.** What it showed, and what is there now:
@@ -1158,6 +1172,8 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**Better hearing with a real voice, on the laptop:** update, start once with internet, wait for "Better hearing is ready", then say the sentences that were misheard before. With the made-up voices: `practice/listen.py --better`.
 
 **Free words in real programs, on the laptop, first of all:** update, choose the online AI, and say what you want in your own words in three programs that Sky was never made for (Settings of Windows, a mail program, Excel or Google Sheets). In the middle of it say "no, the other one". Write down: the sentence, what it did, the seconds until the first click. Nothing of this was tried on a real program yet. If "takes no more questions this minute" comes often, the free key is the reason: another service or a paid key.
 

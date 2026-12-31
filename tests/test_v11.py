@@ -333,6 +333,9 @@ class Hearing(unittest.TestCase):
         self.assertEqual(said, [1])
 
 
+_really_installed = ears.installed  # the tests below put their own in its place
+
+
 class BetterHearing(unittest.TestCase):
     """The larger recognition for doubtful sentences: beside the two quick ones, and never at the cost of hearing nothing."""
 
@@ -382,7 +385,7 @@ class BetterHearing(unittest.TestCase):
             name = ears.MODELS[ears.BETTER][0]
             packed = Path(folder) / "made.tar.bz2"
             with tarfile.open(packed, "w:bz2") as tar:
-                for file in (*ears._SECOND_FILES, "README.md"):
+                for file in (*ears._SECOND_FILES, "README.md", "encoder.int8.weights"):
                     member = tarfile.TarInfo(f"{name}/{file}")
                     member.size = 3
                     tar.addfile(member, io.BytesIO(b"abc"))
@@ -393,9 +396,20 @@ class BetterHearing(unittest.TestCase):
                 self.assertEqual([p.name for p in (Path(folder) / "speech").iterdir()], [f"{name}.tar.bz2.part"])
                 stop[0] = False
                 ears.download(ears.BETTER, stopped=lambda: stop[0])
-            self.assertEqual(len(list(ears.folder(ears.BETTER).iterdir())), 5)
+            self.assertEqual(len(list(ears.folder(ears.BETTER).iterdir())), 6)
             ears.remove(ears.BETTER)
             self.assertEqual(list((Path(folder) / "speech").iterdir()), [])
+
+    def test_without_the_numbers_of_its_encoder_it_is_not_there(self) -> None:
+        """An archive from before 25 December 2026 has no such file, and the recogniser of today's archive does not load without it."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(ears, "folder", lambda model: Path(folder) / model):
+            for model in (ears.SECOND, ears.BETTER):
+                (Path(folder) / model).mkdir()
+                for file in ears._SECOND_FILES:
+                    (Path(folder) / model / file).write_bytes(b"abc")
+            self.assertEqual([_really_installed(m) for m in (ears.SECOND, ears.BETTER)], [True, False])
+            (Path(folder) / ears.BETTER / "encoder.int8.weights").write_bytes(b"abc")
+            self.assertTrue(_really_installed(ears.BETTER))
 
     def test_the_usual_one_stays_if_it_is_missing_broken_or_the_pc_is_small(self) -> None:
         self.broken = "ultra"
