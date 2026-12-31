@@ -50,6 +50,7 @@ def main() -> None:
         if not line or line[0] == "#":
             continue
         area, want, sentence = line.replace("\\|", "\0").split("|", 1)[0], *line.split("|", 1)[1].rsplit("|", 1)
+        want = want.replace("\0", "|")
         got = " ".join(steps(sentence).split())
         good = bool(re.match(want, got.removeprefix("do: "), re.IGNORECASE) or re.match(want, got, re.IGNORECASE))
         count.setdefault(area, [0, 0])[0] += good

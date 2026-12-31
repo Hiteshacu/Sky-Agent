@@ -214,6 +214,16 @@ class Spoken(unittest.TestCase):
         self.assertEqual(sense.read(["type hello, how are you"], here).text, "type hello, how are you")
         self.assertEqual(sense.read(["type hello, then press enter"], here).text, "type hello then press enter")
 
+    def test_other_words_for_the_same_order(self) -> None:
+        for said, plain in {
+            "take me to YouTube please": "open YouTube", "get me into the Windows settings": "open settings", "shut Excel down": "close Excel",
+            "shut the PC down": "shut the PC down", "shut down windows": "shut down windows", "take me to the airport": "take me to the airport",
+            "mark everything and copy it": "select everything and copy it", "mark everything as read": "mark everything as read", "no sound please": "mute the sound",
+            "change blue to green in this text": "replace blue with green", "change the language to Hindi": "change the language to Hindi",
+        }.items():  # fmt: skip
+            self.assertEqual(sayings.plainer(said), plain)
+        self.assertEqual((editing.understood("open Notepad and put in buy milk", editing.Now()) or [])[0].text, "buy milk")
+
     def test_a_program_and_a_text_for_it(self) -> None:
         here = sense.World(things=[sense.Thing("Word", "app")])
         self.assertEqual(sense.read(["Open Word and type Meeting Notes."], here).text, "open Word then type Meeting Notes")

@@ -254,7 +254,7 @@ _SHORTER = (
     (re.compile(r"^(?:i need|i want|i'd like|give me|show me) (?:to see )?(?=(?:the |my )?[a-z]+ settings$)", re.IGNORECASE), "open "),
     (re.compile(r"\bbring (?:back )?(?:that|the|my|this) window(?: back)?(?: again)?\b", re.IGNORECASE), "restore the window"),
     (re.compile(r"\b(scroll (?:a (?:little |bit )?(?:bit )?|a little )?)(?:further|farther|more) (up|down)\b", re.IGNORECASE), r"\1\2"),
-    (re.compile(r"\bclose (?:this|the) tab,? (?:and|then|and then) (?:also )?(?:close )?the next tab\b", re.IGNORECASE), "close this tab and close this tab"),  # the next one stands there then
+    (re.compile(r"\bclose (?:this|the) tab,? (?:and|then|and then) (?:also )?(?:close )?the next (?:tab|one)(?: too| as well| also)?\b", re.IGNORECASE), "close this tab and close this tab"),  # the next one stands there then
     (re.compile(r"\b(?:give|get|bring|show) me (?=(?:a|another|one more) (?:new )?(?:tab|window)\b)", re.IGNORECASE), "open "),
     (re.compile(r"\bi (?:want|need|would like|'d like) (?=(?:a new|another|one more) (?:tab|window)\b)", re.IGNORECASE), "open "),
     (re.compile(r"\b(?:take me back|bring me back|go back|open|go|take me) (?:to )?(?:the |that )?(?:page|site|screen) (?:before(?: this(?: one)?)?|from before|i was on(?: before| just now)?|we were on(?: before)?|i had before)", re.IGNORECASE), "go to the previous page"),
@@ -264,7 +264,7 @@ _SHORTER = (
     (re.compile(r"^(?:let me|i want to|can i) (?:grab|snip|cut out|capture) (?:a |some )?part of (?:the|my) screen$", re.IGNORECASE), "open the snipping tool"),
     (re.compile(r"^(?:show me|let me see|open) what(?:'s| is| do i have| i have) in (?:my |the )?(documents|downloads|pictures|music|videos)(?: folder)?$", re.IGNORECASE), r"open my \1 folder"),
     (re.compile(r"^search (?:on )?(youtube|amazon|flipkart|wikipedia|github|google maps|reddit) for (.+)$", re.IGNORECASE), r"search for \2 on \1"),
-    (re.compile(r"^((?:go to|open) [\w ]{3,14}),? and look for (?=\w)", re.IGNORECASE), r"\1 and search for "),
+    (re.compile(r"^((?:go to|open) [\w ]{3,14}),? and (?:look for|(?:find|get) me) (?=\w)", re.IGNORECASE), r"\1 and search for "),
     (re.compile(r"^go (?:one|a) tab back$", re.IGNORECASE), "previous tab"),
     (re.compile(r"^go (?:one|a) tab (?:forward|further)$", re.IGNORECASE), "next tab"),
     (re.compile(r"^(make|set|put) (?:the selected|the marked) text (?=(?:in )?(?:bold|italics?|underlined?)$)", re.IGNORECASE), r"\1 this "),
@@ -272,6 +272,13 @@ _SHORTER = (
     (re.compile(r"^((?:please )?(?:open|go to|visit) (?:the )?[\w-]+) dot (com|org|net|in|io|edu|gov|co)$", re.IGNORECASE), r"\1.\2"),
     (re.compile(r"^(refresh|reload) (?:it|this|that)(?: again)?$", re.IGNORECASE), r"\1 the page"),
     (re.compile(r"^redo (?:it|that|this)$", re.IGNORECASE), "redo"),
+    (re.compile(r"\b(?:mark|highlight) (everything|all of it|the whole (?:text|page|document))(?=$|,| and | then )", re.IGNORECASE), "select everything"),
+    (re.compile(r"\b(?:put|make|set) (?:this|it|that) (?:in |into )?italics\b", re.IGNORECASE), "make this italic"),
+    (re.compile(r"^change (.+?) (?:in)?to (.+?) in (?:this|the|my) (?:text|document|note|letter|mail)$", re.IGNORECASE), r"replace \1 with \2"),
+    (re.compile(r"^no (?:more )?(?:sound|noise|audio)(?: please)?$", re.IGNORECASE), "mute the sound"),
+    (re.compile(r"^(?:go |switch |take me |bring me )?back to the (?:window|program|app) (?:i (?:had|was in|used|was using)|from)(?: just)?(?: before)?$", re.IGNORECASE), "switch to the previous window"),
+    (re.compile(r"^(?:i want to see|let me see|show me) (?:the rest|more|what comes next)(?: (?:of|on) (?:the|this) (?:page|site|document|list|article))$", re.IGNORECASE), "scroll down"),
+    (re.compile(r"^go on (?=(?:youtube|google|amazon|flipkart|wikipedia|spotify)\b)", re.IGNORECASE), "go to "),
     (re.compile(r"^(?:close|get rid of|dismiss) (?:the|this|that) (?:pop ?-?up|dialog(?: box)?|message box)$", re.IGNORECASE), "press escape"),
     (re.compile(r"^(?:i want to |let me |can you |help me )?(?:find|search(?: for)?|look for) (?:something|a word|some words) (?:on|in) (?:this|the) (?:page|document|site|file)$", re.IGNORECASE), "press control f"),
     (re.compile(r"^(?:please )?(?:just )?a (?:little )?(?:bit|little|tad|touch) (louder|quieter|softer|lower|bigger|smaller)\b", re.IGNORECASE), r"make it \1"),
@@ -280,6 +287,8 @@ _TENS = {w: n for n, w in zip(range(10, 101, 10), "ten twenty thirty forty fifty
 _ONES = {w: n for n, w in enumerate("one two three four five six seven eight nine".split(), 1)}
 _PERCENT = re.compile(rf"(?P<before>\b(?:volume|sound|brightness)(?: (?:to|at|on))? )(?:a |one )?(?P<ten>{'|'.join(_TENS)})(?:[ -](?P<one>{'|'.join(_ONES)}))?(?P<after> percent|$)", re.IGNORECASE)  # "volume thirty percent"
 _PULL_UP = re.compile(r"(?:(?:hey|can you|could you|please|just)[ ,]+)*(?:pull|bring|fire|boot) up (.+?)(?: for me)?", re.IGNORECASE)
+_TAKE_ME = re.compile(r"(?:(?:hey|can you|could you|please|just)[ ,]+)*(?:take me (?:over )?(?:to|into)|get me (?:in)?to|let me into) (.+?)(?: please)?", re.IGNORECASE)
+_SHUT = re.compile(r"(?:(?:hey|can you|could you|please|just)[ ,]+)*shut (?:(?P<a>.+?) down|down (?P<b>.+?))(?: please| for me)?", re.IGNORECASE)
 _TWO_STARTS = re.compile(r"^((?:please |now )?(?:go to|go back|open|close|click on|click|press|start|show me|switch to|search for|play))(?:,? \1)+(?= \w)", re.IGNORECASE)
 _NAME_FIRST = re.compile(r"(?P<what>\w[\w ]{1,28}?),? (?:please |now |just |can you |could you )*(?P<does>open|close|minimi[sz]e|maximi[sz]e|start|launch|quit) (?:it|that|this)(?: (?:please|now|up|for me))*", re.IGNORECASE)
 
@@ -288,7 +297,7 @@ _STARTS = r"(?:open|close|go (?:to|back)|press|scroll|search for|copy|paste|cut|
 _NEXT_ORDER = re.compile(rf"\b((?:copy|cut|save|paste|undo|close|minimi[sz]e) (?:it|this|that)|select (?:all|everything)) (?={_STARTS}\b)", re.IGNORECASE)
 
 
-_CLEAR_START = re.compile(r" (?=(?:open|close (?:it|this|that|the)|go (?:to|back)|press|scroll|switch to|minimi[sz]e|maximi[sz]e|search for|(?:copy|paste|cut) (?:it|that|this)|type|click on)\b)", re.IGNORECASE)
+_CLEAR_START = re.compile(r" (?=(?:open|close (?:it|this|that|the)|go (?:to|back)|press|scroll|switch to|minimi[sz]e|maximi[sz]e|search for|(?:copy|paste|cut) (?:it|that|this)|type|click on|take me back$)\b)", re.IGNORECASE)
 
 
 def runs_on(name: str) -> bool:
@@ -328,6 +337,10 @@ def plainer(text: str) -> str:
     t = _PERCENT.sub(lambda m: f"{m['before'] or ''}{_TENS[m['ten'].lower()] + (_ONES.get((m['one'] or '').lower()) or 0)}{m['after'] or ''}", t)
     if (m := _PULL_UP.fullmatch(t)) and known(m[1]):
         t = f"open {m[1]}"
+    if (m := _TAKE_ME.fullmatch(t)) and known(re.sub(r"^(?:the )?windows (?=settings$)", "", m[1], flags=re.IGNORECASE)):
+        t = f"open {'settings' if 'settings' in m[1].lower() else m[1]}"
+    if (m := _SHUT.fullmatch(t)) and known(m["a"] or m["b"]):  # "shut Excel down", and never the PC
+        t = f"close {m['a'] or m['b']}"
     if (m := _NAME_FIRST.fullmatch(t)) and known(m["what"]):  # "Notepad, close it"
         t = f"{m['does']} {m['what']}"
     if (m := _ANY_ONE.search(t)) and not _FOR_OTHERS.search(t[: m.start()]):

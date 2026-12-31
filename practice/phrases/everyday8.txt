@@ -1,0 +1,42 @@
+# An eighth list, written on 31 December after everyday7.txt was mended and before it was run for the first time; see HANDOVER.md for that result.
+plain|.*open_app.*calc.*|I need the calculator
+plain|.*open_(app|url).*(excel).*|give me Excel
+plain|.*open_(url|app).*youtube.*|take me to YouTube please
+plain|.*open_folder.*pictures.*|show me my pictures folder
+plain|.*open_app.*(settings|ms-settings).*|get me into the Windows settings
+plain|(lookup|.*web_search).*news.*|show me today's news
+plain|.*(close_app|window).*(excel).*|shut Excel down
+plain|.*(win\+shift\+s|screenshot).*|grab a picture of my screen
+reason|scroll down.*|I want to see the rest of the page
+reason|.*(volume|volumeup).*|I can hardly hear it turn it up
+reason|press ctrl\+minus.*|the letters are too big zoom out
+reason|.*(pause|playpause|media).*|my mother is talking pause the video
+reason|press alt\+left.*|this is the wrong page take me back
+reason|press esc.*|this window is in my way cancel it
+two|.*open_app.*chrome.*(open_url|open_app).*gmail.*|start Chrome and get Gmail up
+two|.*(open_app.*notepad.*type.*buy milk|text='buy milk'.*notepad).*|open Notepad and put in buy milk
+two|.*(ctrl\+a|select everything).*(ctrl\+c|copy).*|mark everything and copy it
+two|.*(ctrl\+w).*(ctrl\+w).*|close this tab and the next one too
+two|.*(click_nth|open_result).*2.*(scroll).*|open the second link then scroll down a little
+two|.*(open_url|open_app).*youtube.*(cooking|pasta).*|go on YouTube and find me a pasta video
+two|.*open_app.*word.*window.*max.*|open Word and make it full size
+dictate|.*type.*see you on Friday at noon.*|write down see you on Friday at noon
+dictate|.*type.*thanks, that helps a lot.*|please type thanks, that helps a lot
+dictate|.*type.*where is the station\?.*press enter.*|type where is the station? and hit enter
+fix|press ctrl\+z.*|that was wrong go back one step
+fix|.*(replace).*blue.*green.*|change blue to green in this text
+fix|.*(remove|delete|take_back|clear).*|remove the last sentence
+fix|press ctrl\+i.*|put this in italics
+sound|volume.*20.*|put the volume at twenty
+sound|.*mute.*|no sound please
+sound|.*(nexttrack|next).*|I don't like this song next one
+move|press ctrl\+tab.*|go to the next tab
+move|scroll down True.*|take me to the bottom of the page
+move|scroll up True.*|all the way up please
+move|.*(alt\+tab|switch|go_back window).*|back to the window I had before
+move|.*(window.*left|win\+left).*|move this window to the left half
+find|.*find.*price.*|look for the word price on this page
+find|.*weather.*|how is the weather in London
+time|.*timer of ten minutes.*|wake me in ten minutes
+files|.*(ctrl\+s).*|save what I have done
+files|.*(ctrl\+p).*|I want this on paper

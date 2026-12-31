@@ -949,6 +949,7 @@ The owner sent a film of the program on a laptop and said: "there is a lot of ga
 | `everyday5.txt`, 40 | 22 | 19, when the film's version had 17 (nine expectations were still wrong) | 39 |
 | `everyday6.txt`, 60 | 29 | 35 | 60 |
 | `everyday7.txt`, 42 | 26 | 28 | 38 |
+| `everyday8.txt`, 41 (eight expectations were wrong and were corrected before counting) | 19 | 24 | 35 |
 
 Read the column "First": for sentences nobody prepared the gain is small. These rules cannot know everything; the rest is for the online AI (`live.py`), and it could not be tried, because the key was refused.
 
@@ -1221,7 +1222,7 @@ How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = f
 
 **The film of 31 December again, on the same laptop, first of all:** make a new key at build.nvidia.com (both keys that were tried were refused: error 403, the same as for a made-up key), double-click `Update Sky Agent.bat`, and look whether the start says that the key works. Then say the same sentences. Write down the seconds, and each sentence that did something else.
 
-**With a key that works, from here:** `practice/anyapp.py`, `practice/interrupted.py`, and the lists `everyday6.txt` and `everyday7.txt` for the sentences that go to the AI ("job", "unknown"). Then write an eighth list and run it once, unread: that is the number that counts.
+**With a key that works, from here:** `practice/anyapp.py`, `practice/interrupted.py`, and the lists `everyday6.txt` to `everyday8.txt` for the sentences that go to the AI ("job", "unknown"). Then write a ninth list and run it once, unread: that is the number that counts.
 
 **Better hearing with a real voice, on the laptop:** update, start once with internet, wait for "Better hearing is ready", then say the sentences that were misheard before. With the made-up voices: `practice/listen.py --better`.
 

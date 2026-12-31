@@ -70,7 +70,7 @@ _REWORD = re.compile(
     r"|(?:fix|correct|proofread) (?P<p3>.+)|translate (?P<p4>.+?) (?:in)?to (?P<lang>[a-z]{4,20})", re.IGNORECASE)  # fmt: skip
 _CASE = re.compile(r"(?:make|put|turn|set|change|write) (?P<p>.+?) (?:in |to |into |with )?(?:all )?(?:caps|(?:upper|lower)[ -]?case|(?:capital|small|big)(?: letters?)?|capitals)(?: letters)?|capitali[sz]e (?:each|every) word (?:of|in) (?P<p2>.+)", re.IGNORECASE)
 _OF_TEXT = re.compile(r"short|long|brief|polite|formal|friendl|casual|professional|simple|simpler|simply|english|bullet|other words|sentence", re.IGNORECASE)
-_OPEN_WRITE = re.compile(rf"(?:open|start|launch)(?: up)? {_PLACE}(?:,? (?:and|then|and then|after that)|,),? (?:please |just )*(?:write|put|note|jot)(?: down)?:? (?P<t>.+)$", re.IGNORECASE | re.DOTALL)
+_OPEN_WRITE = re.compile(rf"(?:open|start|launch)(?: up)? {_PLACE}(?:,? (?:and|then|and then|after that)|,),? (?:please |just )*(?:write|put(?: in(?= \w))?|note|jot)(?: down)?:? (?P<t>.+)$", re.IGNORECASE | re.DOTALL)
 _THANKS = re.compile(r"\b(?<=write |.type |..say |..add |..put |.with )(?:many )?(?:thanks|thank you)(?: so much| very much)?", re.IGNORECASE)
 _JOIN = re.compile(r"[.;,]\s+(?:and\s+)?(?:then\s+|after that\s+)?|\s+and\s+(?:then\s+|after that\s+)?|\s+then\s+", re.IGNORECASE)
 _NO_TEXT = re.compile(r"\b(?:files?|folders?|tabs?|windows?|apps?|pictures?|photos?|images?|rows?|columns?|slides?|cells?|messages?|chats?|accounts?|e-?mails?|mails?|links?|reminders?|alarms?|timers?|events?|history|cookies)\b", re.IGNORECASE)
