@@ -11,11 +11,11 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
-from . import inputs, letters, modes, names, product, research, safety, screen
+from . import inputs, instant, letters, modes, names, product, research, safety, screen
 from .fields import Typed, chosen, same_words, words_in
 from .groq import GroqError
 from .inputs import Control
-from .safety import Declined, Level, Risk, Unverified
+from .safety import Declined, Instead, Level, Risk, Unverified
 from .winapi import Rect
 
 _LOG_IN = re.compile(
@@ -242,10 +242,13 @@ def _waited(control: Control) -> float:
 class Skills(_Base):
     """Mixed into the agent."""
 
-    def _question(self, question: str) -> str:
+    def _question(self, question: str, words: bool = False) -> str:
+        """``words``: the answer is a text to be written, and may be anything. Else a new instruction takes the place of the old one."""
         answer = self.host.ask(question)
         if not answer:
             raise Declined("You did not answer, so I stopped.", final=True)
+        if not words and (other := instant.instead(answer, self._is_work)):
+            raise Instead(other)
         if _NOTHING.fullmatch(answer):
             raise Declined("All right, I left it.", final=True)
         self._focus_expected()
@@ -314,7 +317,7 @@ class Skills(_Base):
         self._chat_list(place, control)
         person, title = self._to_chat(person, place, control)
         if not text and args.get("ask_text"):
-            text = self._question(f"What should I write to {title}?")
+            text = self._question(f"What should I write to {title}?", words=True)
         if not text:
             return f"opened the chat with {title}"
         now, box = self._until(composer, control, 6)
@@ -544,7 +547,7 @@ class Skills(_Base):
         if not to:
             to = letters.address(self._question("Who is the email for? Say the name or the address."))
         if not body:
-            body = self._question(f"What should the email to {to} say?")
+            body = self._question(f"What should the email to {to} say?", words=True)
         written: list[tuple[str, str]] = []
         writer = None
         if args.get("exact") and not (self._task_brain() is not None and (args.get("told") and len(body.split()) >= 4 or not subject)):

@@ -313,7 +313,7 @@ class Workshop(_Base):
                     return RunResult(f"{text or str(choice.get('why') or 'I could not do this.')} The files so far are in {bench.folder}.", False, steps)
                 if action == "ask_user":
                     if text.strip():
-                        answers.append(f"You asked: {text.strip()[:200]} The user said: {self._question(text.strip()[:300])}")
+                        answers.append(f"You asked: {text.strip()[:200]} The user said: {self._question(text.strip()[:300], words=True)}")
                     continue
                 if action == "write_file":
                     bench.write(name, text)

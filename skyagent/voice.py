@@ -25,6 +25,8 @@ PRE_ROLL, MORE = 9, 18  # blocks kept from before speech started, so first sound
 START_BLOCKS = 3  # this many loud blocks in a row start an utterance
 END_SILENCE = 0.8  # seconds of quiet that end it, unless the words so far say otherwise
 CHECK_AT = (6, 9, 12)  # after this many quiet blocks (0.3 s, 0.45 s, 0.6 s) the words so far are looked at
+AT_MOST = 3.0  # seconds of quiet a sentence may last while its words are still being looked at: on a slow PC that takes a second or two
+SOON = 0.03  # seconds in which a quick look is done: that long the microphone waits for it
 MIN_SPEECH = 0.2  # shorter sounds (clicks, coughs) are dropped; a quick "stop" is about 0.25 s
 MAX_UTTERANCE = 45.0
 MIN_LEVEL = 220.0
@@ -64,6 +66,10 @@ class Segmenter:
         self._top = 0.0  # how loud this speaker is: much quieter sounds are not theirs
         self.end_silence = END_SILENCE
         self.level = 0.0  # of the last block
+        self.sentence = 0  # which one this is
+        self.ended = -1, 0  # the last one that ended, and how many blocks of voice were in it
+        self.unanswered = False  # its words are still being looked at
+        self.anew = 0  # how often the newest blocks were decided once more
 
     @property
     def check_now(self) -> bool:
@@ -103,6 +109,7 @@ class Segmenter:
             return
         blocks, past = blocks[-count:], list(self._past)[-count:]
         keep, low = self._keep, self.wants_quiet
+        self.anew += 1
         self.reset()
         self.noise = min(self.noise, 90.0)
         self.echo.anew([_loudness(block) for block, _ in blocks], [_taken(block, played) for block, played in blocks], [out for out, _ in past])
@@ -191,6 +198,9 @@ class Segmenter:
                     return None
         # A lower bar while speaking keeps soft word endings.
         if (level > self.threshold * 0.6 and (not echo.playing or echo.still(level))) if talks is None else loud:
+            if self.unanswered and self._quiet * BLOCK_SECONDS >= END_SILENCE:  # nobody could say yet whether it was over: then the silence tells it
+                self._quiet = 0
+                return self.dealt_with(len(self._blocks) - START_BLOCKS)
             self._voiced += 1
             self._quiet = 0
             self.end_silence = END_SILENCE
@@ -212,6 +222,9 @@ class Segmenter:
 
     def finish(self) -> array[int] | None:
         self.better()
+        return self._finished()
+
+    def _finished(self) -> array[int] | None:
         whole = self.so_far() if self._voiced * BLOCK_SECONDS >= MIN_SPEECH else None
         self._keep = KEEP_LOW if self.wants_quiet and self._blocks else 0
         self.reset()
@@ -219,12 +232,26 @@ class Segmenter:
             self._given = 0
         return whole or None
 
+    def dealt_with(self, blocks: int) -> array[int] | None:
+        """The first ``blocks`` are a sentence that is over; returns it. What was said since then is the beginning of the next."""
+        self.better()
+        rest, played, voices = self._blocks[blocks:], self._played[blocks:], self._voices[blocks:]
+        self._blocks, self._played, self._voices = self._blocks[:blocks], self._played[:blocks], self._voices[:blocks]
+        quiet, top = self._quiet, self._top
+        whole = self._finished()
+        if any(voices):
+            self.active, self._blocks, self._played, self._voices, self._voiced, self._quiet, self._top = True, rest, played, voices, sum(voices), quiet, top
+        return whole
+
     def forget(self) -> None:
         self._keep = 0
         self.reset()
 
     def reset(self) -> None:
         self.active = False
+        self.ended = self.sentence, self._voiced
+        self.sentence += 1
+        self.unanswered = False
         self.end_silence = END_SILENCE
         self._blocks, self._played, self._voices = [], [], []
         self._recent.clear()
@@ -282,6 +309,115 @@ def to_wav(samples: array[int]) -> bytes:
     return buffer.getvalue()
 
 
+class _Look:
+    def __init__(self, segmenter: Segmenter, samples: array[int]) -> None:
+        self.samples, self.quiet = samples, segmenter.quiet_seconds
+        self.sentence, self.anew, self.voiced, self.blocks = segmenter.sentence, segmenter.anew, segmenter._voiced, len(segmenter._blocks)
+        self.answer, self.done, self.taken, self.late = END_SILENCE, threading.Event(), False, False
+
+
+class Looks:
+    """Looks at the words so far at each pause, beside the microphone. Understanding a sentence takes a slow PC a second or more; if the
+    microphone waited for it, everything that is said meanwhile would be heard later and later."""
+
+    def __init__(self, segmenter: Segmenter, early: Callable[[array[int], float], float]) -> None:
+        self._segmenter, self._early = segmenter, early
+        self._lock = threading.Lock()
+        self._running: _Look | None = None
+        self._next: _Look | None = None
+        self._seen: _Look | None = None  # the newest
+        self._done: list[_Look] = []
+        self._work = threading.Event()
+        self._over = False
+        threading.Thread(target=self._run, name="sky-early", daemon=True).start()
+
+    def close(self) -> None:
+        self._over = True
+        self._work.set()
+
+    def _run(self) -> None:
+        while not self._over:
+            self._work.wait()
+            self._work.clear()
+            with self._lock:
+                look, self._next = self._next, None
+                self._running = look
+            if look is None or self._over:
+                continue
+            answer = _safely(self._early, END_SILENCE, look.samples, look.quiet)
+            with self._lock:
+                look.answer, self._running = answer, None
+                self._done.append(look)
+                if self._next:
+                    self._work.set()
+            look.done.set()
+
+    def look(self) -> None:
+        """The speaker has just paused. The sentence does not end before its words were looked at."""
+        self._segmenter.better()
+        samples = self._segmenter.so_far()
+        if not samples:
+            self._segmenter.end_silence = END_SILENCE
+            return
+        look = _Look(self._segmenter, samples)
+        with self._lock:
+            self._seen = look
+            self._next = look  # an older one that has not begun is not needed any more
+        self._work.set()
+        self._segmenter.end_silence, self._segmenter.unanswered = AT_MOST, True
+        look.done.wait(SOON)
+
+    def _still_quiet(self, look: _Look) -> bool:
+        return look.sentence == self._segmenter.sentence and look.voiced == self._segmenter._voiced
+
+    def claim(self) -> bool:
+        """Asked by the look itself: may it carry out these words now? Not if the user speaks on, and not if the sentence was given away meanwhile."""
+        with self._lock:
+            look = self._running
+            if look is None:
+                return True
+            look.taken = not look.late and self._still_quiet(look)
+            return look.taken
+
+    def quiet(self) -> bool:
+        """Asked by the look itself: is it still worth listening closely? Not if the user speaks on: then the words are looked at once more."""
+        look = self._running
+        return look is None or not look.late and self._still_quiet(look)
+
+    def ended(self, utterance: array[int]) -> array[int] | None:
+        """A sentence ended by itself: what is to be given away. Nothing if a look has taken it. If only quiet came after the last look,
+        exactly what was looked at then: its words are known already."""
+        with self._lock:
+            seen, self._seen = self._seen, None
+            if seen and (seen.sentence, seen.voiced) == self._segmenter.ended:
+                utterance = seen.samples
+            looks = [look for look in (self._running, *self._done) if look]
+            taken = any(look.taken for look in looks)
+            for look in (*looks, self._next):
+                if look:
+                    look.late = True
+            self._next = None
+            return None if taken else utterance
+
+    def answered(self) -> bool:
+        """Use what the looks found out. True if the words are being carried out already."""
+        with self._lock:
+            done, self._done = self._done, []
+            waits = bool(self._next or self._running)
+        taken = False
+        for look in done:
+            if look.answer <= 0 and not look.late:
+                if look.sentence == self._segmenter.sentence:
+                    self._segmenter.dealt_with(look.blocks)
+                    taken = True
+                elif look.anew != self._segmenter.anew:
+                    self._segmenter.forget()
+                    taken = True
+            elif look.answer > 0 and not waits and self._still_quiet(look):
+                self._segmenter.end_silence, self._segmenter.unanswered = look.answer, False
+        return taken
+
+
 class Listener:
     """Listens on a background thread and reports each utterance as WAV bytes.
 
@@ -328,10 +464,19 @@ class Listener:
         self.level = 0.0  # how loud it is now, 0 to 1
         self._stop = threading.Event()
         self._forget = threading.Event()
+        self._looks: Looks | None = None
 
     def forget(self) -> None:
         """Drop what is being said right now: it began before the user stopped everything."""
         self._forget.set()
+
+    def claim(self) -> bool:
+        """See Looks.claim."""
+        return self._looks is None or self._looks.claim()
+
+    def quiet_now(self) -> bool:
+        """See Looks.quiet."""
+        return self._looks is None or self._looks.quiet()
 
     def start(self) -> None:
         threading.Thread(target=self._run, name="sky-listener", daemon=True).start()
@@ -370,6 +515,15 @@ class Listener:
 
         segmenter = Segmenter(self.speech, self.echo)
         clean = self._cleaned(segmenter)
+        looks = self._looks = Looks(segmenter, self.early) if self.early else None
+        try:
+            return self._sentences(segmenter, clean, blocks, callback, looks, sd)
+        finally:
+            self._looks = None
+            if looks:
+                looks.close()
+
+    def _sentences(self, segmenter: Segmenter, clean: Any, blocks: queue.Queue[tuple[array[int], float]], callback: Any, looks: Looks | None, sd: Any) -> str:
         low = False
         dead = 0  # blocks without any sound; a working microphone always has a little
         last_speech = last_block = time.monotonic()
@@ -407,18 +561,21 @@ class Listener:
                 if dead * BLOCK_SECONDS >= DEAD_AFTER:
                     dead = -1
                     self.on_dead()
-                if utterance is None and self.early and segmenter.check_now:
-                    segmenter.better()
-                    so_far = segmenter.so_far()
-                    quiet = _safely(self.early, END_SILENCE, so_far, segmenter.quiet_seconds) if so_far else END_SILENCE
-                    if quiet <= 0:
-                        segmenter.finish()
-                        self.on_speaking(False)
+                if looks:
+                    ends = utterance is not None
+                    if utterance is not None and (utterance := looks.ended(utterance)) is None:
                         last_speech = time.monotonic()
                         if not self.hands_free:
                             return ""
+                    elif not ends and segmenter.check_now:
+                        looks.look()
+                    if looks.answered():
+                        last_speech = time.monotonic()
+                        if not segmenter.heard:
+                            self.on_speaking(False)
+                        if not self.hands_free:
+                            return ""
                         continue
-                    segmenter.end_silence = quiet
                 if self.partly and segmenter.heard and len(segmenter._blocks) % PARTLY_EVERY == 0 and not segmenter._quiet and (so_far := segmenter.so_far()):
                     _safely(self.partly, None, so_far)
                 if segmenter.heard != was_active:

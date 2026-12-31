@@ -35,6 +35,7 @@ class Online(unittest.TestCase):
     def setUp(self) -> None:
         taskbrain._says_no.clear()
         taskbrain._no_form.clear()
+        taskbrain._refused.clear()
         relay.clear()
 
     def ask(self, *answers: Any, deep: bool = False, model: str = SUPER) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -97,7 +98,7 @@ class Online(unittest.TestCase):
             self.assertEqual([second], [s["model"] for s in sent])
 
     def test_a_wrong_key_is_said_at_once(self) -> None:
-        with self.assertRaisesRegex(GroqError, "did not accept the key"):
+        with self.assertRaisesRegex(GroqError, "does not accept your API key"):
             self.ask(busy(401))
 
     def test_esc_does_not_wait_for_the_answer(self) -> None:

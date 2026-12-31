@@ -103,7 +103,7 @@ def editor(o: Observation, title: str) -> Element | None:
 class Events(_Base):
     def _do_calendar_event(self, args: dict[str, Any], context: Any, control: Control) -> str:
         def ask(prompt: str) -> str:
-            answer = self._question(prompt)
+            answer = self._question(prompt, words=True)
             if instant.directed(answer):
                 raise safety.Instead(answer)
             return answer

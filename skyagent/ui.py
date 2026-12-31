@@ -125,6 +125,27 @@ class Job:
     era: int | None = None  # how often "stop" had been said when it was given; see App.stop
 
 
+_ONCE = frozenset(("open_app", "open_url", "open_folder", "open_tab", "open_profile", "switch_window", "compose", "email", "message", "web_search", "close_app", "research", "cancel_draft"))
+
+
+def _done_by(words: str) -> list[tuple[str, dict[str, object]]]:
+    return [(c.action, c.args) for c in instant.parse(words) or ()]
+
+
+def once_is_enough(before: str, now: str) -> bool:
+    """"Open Maple", and "open Maple" once more while it is still being opened: people say it again when nothing is to be seen yet. What is
+    really wanted twice, such as scrolling, typing, clicking or "one more tab", is done twice."""
+    if re.search(r"\b(?:again|another|more|second|two|both|new)\b", now, re.IGNORECASE):
+        return False
+    wanted = _done_by(now)
+    return bool(wanted) and all(action in _ONCE or args.get("keys") == "ctrl+w" for action, args in wanted) and wanted == _done_by(before)
+
+
+def _on_the_window(words: str) -> bool:
+    """"Minimize" is about the window that is there when all that was said before is done."""
+    return any(c.action == "window" for c in instant.parse(words) or ())
+
+
 def _only_a_sound(readings: list[str]) -> bool:
     """A cough or "uh": every recogniser makes another single word of it."""
     return len({_plain(r) for r in readings}) > 1 and all(len(r.split()) == 1 for r in readings)
@@ -155,6 +176,7 @@ class App:
         self.era = 0
         self.incoming: queue.Queue[tuple[str, bool, str | None, int]] = queue.Queue()
         self.utterances: queue.Queue[tuple[bytes | str, int]] = queue.Queue()
+        self.behind = False  # more was said already while the last words are being understood
         self.doubtful = False  # the recognisers did not agree on the last words
         self.heard_at: tuple[str, float] = ("", 0.0)  # the last spoken words that were taken
         self.ears = ears.Ears()
@@ -167,6 +189,7 @@ class App:
         self.plan_ended = ""  # why a customer cannot go on, e.g. the trial is over
         self.open_jobs = 0  # queued or running
         self.jobs_lock = threading.Lock()
+        self.newest = ""  # the last words that were taken as a task
         self.running = ""  # what is being done now, for understanding corrections
         self.research: dict[int, threading.Event] = {}  # background jobs and their cancel flags
         self.together = Together(lambda: self.agent, lambda: self.control, lambda side: _SideHost(self, side), lambda side, result: self.ui_queue.put(functools.partial(self._side_finished, side, result)), lambda words, spoken: self.add_job(Job(words, spoken=spoken)),
@@ -347,6 +370,16 @@ class App:
                 threading.Thread(target=localai.wake, name="sky-ollama", daemon=True).start()
             if not self.settings.chosen:
                 self.root.after(600, self.choose_ai)
+            taskbrain.on_refused[:] = [lambda line: self.ui_queue.put(functools.partial(self._key_refused, line))]
+            if self.settings.task_ai == "online":
+                threading.Thread(target=taskbrain.check, args=(self.settings,), name="sky-key", daemon=True).start()
+
+    def _key_refused(self, line: str) -> None:
+        """Said at once, and not only when a task needs it: without the key most of what is said in free words cannot work."""
+        more = f"{line} Until then I do what is clear without it, such as opening, clicking, typing and scrolling."
+        self.write(more, "bad")
+        if not self.pending:
+            self.panel.say(more, said="", bad=True, seconds=0, buttons=[("Enter a new key", self.choose_ai, True), ("Later", self.panel.hide_bubble, False)])
 
     def _take_up(self) -> None:
         """The program ended in the middle of a task. After a crash it goes on by itself, unless the last step may have sent or booked
@@ -707,6 +740,7 @@ class App:
         with self.jobs_lock:
             self.open_jobs += 1
         job.era = self.era if job.era is None else job.era
+        self.newest = job.text
         self.tasks.put(job)
 
     def _router(self) -> None:
@@ -739,7 +773,10 @@ class App:
             if spoken and running and not running.stopped and not followups.looks_like_one(words) and not _ADDS.match(words) and not agent._changes and running.replace():  # it was still thinking about the last words
                 self.add_job(Job(words, spoken=spoken, mode=mode, era=era))
                 continue
-            done = agent.aside(words, mode)  # "minimize Claude" does not have to wait for a long task
+            if once_is_enough(self.newest, words):  # said again because nothing was to be seen yet
+                self.ui_queue.put(functools.partial(self.write, "I am at it: " + words, "muted"))
+                continue
+            done = None if self.open_jobs > 1 and _on_the_window(words) else agent.aside(words, mode)  # "minimize Claude" does not have to wait for a long task
             if done is not None:
                 self.ui_queue.put(functools.partial(self.write, done[:1].upper() + done[1:] + ".", "muted"))
                 continue
@@ -1117,7 +1154,7 @@ class App:
 
     def _early(self, samples: array[int], quiet: float) -> float:
         """The speaker paused. Take the words at once if they are a complete command (returns 0),
-        otherwise say how long a silence ends the sentence. Runs on the listening thread."""
+        otherwise say how long a silence ends the sentence. Runs beside the microphone, see voice.Looks."""
         agent = self.agent
         if agent is None or not self._local_speech() or not self.ears.ready:
             return voice.END_SILENCE
@@ -1133,13 +1170,15 @@ class App:
             self.hearsound.begin(self.settings, samples, quiet, agent.names_here())
         readings = self.ears.readings(samples, agent.names_here()) if offline else [self.ears.hear(samples)]
         text = readings[0] if readings else ""
+        if text and not self.busy:
+            self.ui_queue.put(functools.partial(self._new_words, text))  # show what was heard so far
         if offline and text and not self.pending and not self._special(readings):
-            if self.ears.judges and len(samples) <= JUDGED_EARLY:
+            if self.ears.judges and len(samples) <= JUDGED_EARLY and self._still_quiet(only_ask=True):
                 readings = App._weighed(self, samples, readings, agent)
             text = agent.heard(readings).text if len(readings) and not self.settings.wake_word else text
         words = text
-        if text and not self.busy:
-            self.ui_queue.put(functools.partial(self._new_words, text))  # show what was heard so far
+        if text and not self.busy and text != readings[0]:
+            self.ui_queue.put(functools.partial(self._new_words, text))
         if self.settings.wake_word and not self.pending:
             woken = _WAKE.match(text)
             words = text[woken.end() :] if woken else ""
@@ -1166,6 +1205,8 @@ class App:
             return 1.5  # "click the first ...": the thing itself is still to come
         # "click Home": a whole name that is on the screen, and none there that goes on after it ("Next", "Next question").
         if sure == "now" or sure and (quiet >= 0.55 or agent.whole_name(words)):  # "open Spotify" may go on: "and play jazz"
+            if not self._still_quiet():
+                return voice.END_SILENCE  # the user speaks on: this was only the beginning
             self._take_in(text)
             return 0.0
         if plain.rsplit(" ", 1)[-1] in _UNFINISHED:
@@ -1176,9 +1217,14 @@ class App:
         # minutes may wait half a second longer; to begin with half of it costs more.
         return 1.4 if jobs.is_job(words) or _LONG.match(plain) or workshop.makes(words) else 1.1 if _FREE_WORDS.match(plain) else voice.END_SILENCE
 
+    def _still_quiet(self, only_ask: bool = False) -> bool:
+        """Has the user said nothing more since the words that are being looked at? Without ``only_ask`` they are then carried out from here."""
+        listening = self.listening
+        return listening is None or (listening.quiet_now() if only_ask else listening.claim())
+
     def _weighed(self, samples: array[int], readings: list[str], agent: Agent) -> list[str]:
         """The readings, after the larger recogniser listened too if the quick ones do not agree on something clear."""
-        if not readings:
+        if not readings or self.behind is True:  # more was said already: that must not wait
             return readings
         said = [_WAKE.sub("", r, count=1) for r in readings] if self.settings.wake_word else readings
         if agent.agreed(said, self.ears.alike) or not (judged := self.ears.judge(samples, agent.names_here())):
@@ -1331,6 +1377,7 @@ class App:
             agent = self.agent
             if agent is None or era != self.era:
                 continue
+            self.behind = not self.utterances.empty()
             try:
                 text = self._understood(wav, agent)
             except Exception as error:  # noqa: BLE001 - network, quota, ...

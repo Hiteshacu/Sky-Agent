@@ -66,8 +66,8 @@ def main() -> None:
 
     agent = agent_module.Agent(Settings(), FakeHost(True))
     taken: list[object] = []
-    app = SimpleNamespace(agent=agent, ears=hearing, settings=Settings(), pending=None, busy=False, open_jobs=[], ui_queue=queue.Queue(), doubtful=False, _local_speech=lambda: True, _take_in=taken.append, era=0)
-    for name in ("_special", "_understood", "_early", "_take_early", "_stop_said", "_new_words"):
+    app = SimpleNamespace(listening=None, agent=agent, ears=hearing, settings=Settings(), pending=None, busy=False, open_jobs=[], ui_queue=queue.Queue(), doubtful=False, _local_speech=lambda: True, _take_in=taken.append, era=0)
+    for name in ("_still_quiet", "_special", "_understood", "_early", "_take_early", "_stop_said", "_new_words"):
         setattr(app, name, functools.partial(getattr(ui.App, name), app))
     chance = np.random.default_rng(1)
     voices = list(listen.VOICES.items())

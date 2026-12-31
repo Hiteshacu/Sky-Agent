@@ -52,8 +52,8 @@ def talk(wave):
     def go(agent,first):
         agent.settings.online_ears="on" if online else "off"
         jobs,results=queue.Queue(),[]; state=SimpleNamespace(control=None,task="",over=False)
-        app=SimpleNamespace(agent=agent,ears=hearing,settings=agent.settings,hearsound=hearsound.Sound(),unclear=0,pending=None,busy=False,open_jobs=[],ui_queue=queue.Queue(),doubtful=False,_local_speech=lambda: True,era=0,heard_at=("",0.0),utterances=queue.Queue(),ready=lambda: None)
-        for n in ("_special","_understood","_early","_take_early","_stop_said","_new_words","_take_in","_heard","_with_the_sound","_weighed"):
+        app=SimpleNamespace(listening=None,agent=agent,ears=hearing,settings=agent.settings,hearsound=hearsound.Sound(),unclear=0,behind=False,pending=None,busy=False,open_jobs=[],ui_queue=queue.Queue(),doubtful=False,_local_speech=lambda: True,era=0,heard_at=("",0.0),utterances=queue.Queue(),ready=lambda: None)
+        for n in ("_still_quiet","_special","_understood","_early","_take_early","_stop_said","_new_words","_take_in","_heard","_with_the_sound","_weighed"):
             if hasattr(ui.App,n): setattr(app,n,functools.partial(getattr(ui.App,n),app))
         def submit(said,spoken=True):
             HEARD.append(f"{said} [{time.time()-SPOKE[0]:+.1f}]"); running=state.control

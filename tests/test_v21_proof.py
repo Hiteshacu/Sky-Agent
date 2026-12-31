@@ -176,7 +176,7 @@ class LastOne(unittest.TestCase):
 class Slow(unittest.TestCase):
     def ask(self, *answers: tuple[int, object, float]) -> tuple[str, list[bool]]:
         ai = taskbrain.TaskBrain.__new__(taskbrain.TaskBrain)
-        ai.__dict__.update(model="maple-1", exact=True, _service="own", _base="https://ai.example.com/v1", _key="", _at="maple", _nearby=False, _cut=False)
+        ai.__dict__.update(model="maple-1", exact=True, _service="own", _base="https://ai.example.com/v1", _key="", online=True, _at="maple", _nearby=False, _cut=False)
         left, deep = list(answers), []
         with mock.patch.object(taskbrain.TaskBrain, "_body", lambda *a: deep.append(a[4]) or {}), mock.patch.object(taskbrain.TaskBrain, "_post", lambda *_: left.pop(0)):
             return REAL_ONLINE(ai, [{"role": "user", "content": "x"}], lambda: False, 100, True), deep

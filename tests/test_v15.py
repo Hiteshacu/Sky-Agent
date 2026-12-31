@@ -350,7 +350,7 @@ class LongerTasks(unittest.TestCase):
         for answer, more, clicked in (("Yes, please", [step("finished", text="Sent."), WHOLE], ["Submit"]), ("No", [WHOLE], [])):
             with self.subTest(answer):
                 self.clicked.clear()
-                with mock.patch.object(agent_module.Agent, "_question", lambda *_, a=answer: a):
+                with mock.patch.object(agent_module.Agent, "_question", lambda *_, a=answer, **__: a):
                     self.run_task(task, step("ask_user", text="Shall I submit the form?"), step("click", 5), *more, approve=True)
                 self.assertEqual((self.clicked, len(self.host.confirms)), (clicked, len(clicked)))
 

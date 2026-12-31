@@ -91,7 +91,7 @@ class InTheAgent(unittest.TestCase):
 
     def weigh(self, quick: list[str], judged: str) -> list[str]:
         ears = SimpleNamespace(alike=False, judge=mock.Mock(return_value=judged))
-        app = SimpleNamespace(ears=ears, settings=Settings())
+        app = SimpleNamespace(ears=ears, settings=Settings(), behind=False)
         return ui.App._weighed(app, array("h", [1] * 10), quick, self.agent)  # type: ignore[arg-type]
 
     def test_the_large_one_decides(self) -> None:

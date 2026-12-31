@@ -56,6 +56,7 @@ class WithService(unittest.TestCase):
     def setUp(self) -> None:
         taskbrain._says_no.clear()
         taskbrain._no_form.clear()
+        taskbrain._refused.clear()
         relay.clear()
         Service.plan, Service.got, Service.models = [], [], []
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
@@ -106,11 +107,12 @@ class Services(WithService):
 
     def test_reasons_in_plain_words(self) -> None:
         for service, status, body, words in (
-            ("claude", 401, {}, "Claude did not accept the key"), ("openai", 429, {"error": {"code": "insufficient_quota"}}, "no credit left at ChatGPT"),
-            ("claude", 400, {"error": {"message": "Your credit balance is too low"}}, "no credit left at Claude"), ("grok", 403, {}, "Grok did not accept the key"),
+            ("claude", 401, {}, "Claude does not accept your API key"), ("openai", 429, {"error": {"code": "insufficient_quota"}}, "no credit left at ChatGPT"),
+            ("claude", 400, {"error": {"message": "Your credit balance is too low"}}, "no credit left at Claude"), ("grok", 403, {}, "Grok does not accept your API key"),
         ):  # fmt: skip
             with self.subTest(service=service, status=status):
                 Service.plan, Service.got = [(status, body)], []
+                taskbrain._refused.clear()
                 with self.assertRaisesRegex(GroqError, words):
                     self.ask(service)
                 self.assertEqual(len(Service.got), 1)
@@ -143,7 +145,7 @@ class Services(WithService):
         small.online = lambda: self.mind("claude")
         self.assertIn("I take this one", small.chat((), ASKED).content)
         Service.plan = [(401, {})]
-        with mock.patch.object(brain, "installed", return_value=False), self.assertRaisesRegex(GroqError, "did not accept"):
+        with mock.patch.object(brain, "installed", return_value=False), self.assertRaisesRegex(GroqError, "does not accept"):
             small.chat((), ASKED)
 
 

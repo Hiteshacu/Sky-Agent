@@ -33,7 +33,7 @@ class TakingTurns(unittest.TestCase):
     """``plan``: what each model answers, one after the other; the last one stays."""
 
     def setUp(self) -> None:
-        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works):
+        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works, taskbrain._refused):
             known.clear()  # type: ignore[attr-defined]
         relay.clear()
         self.asked: list[str] = []
@@ -243,8 +243,10 @@ class TakingTurns(unittest.TestCase):
 
     def test_a_key_that_is_wrong_is_no_reason_to_wait(self) -> None:
         for status in (401, 403):
-            with self.assertRaisesRegex(GroqError, "did not accept the key"):
+            taskbrain._refused.clear()
+            with self.assertRaisesRegex(GroqError, "does not accept your API key"):
                 self.ask(self.mind({m: [(status, "", 0.0)] for m in NVIDIA}, patience=600))
+        taskbrain._refused.clear()
         taskbrain._works.add(providers.PROVIDERS["nvidia"].base)  # the key works, but not for this one model
         self.assertEqual("L5", self.ask(self.mind({m: [(403, "", 0.0)] if m == NVIDIA[0] else [good()] for m in NVIDIA})))
 

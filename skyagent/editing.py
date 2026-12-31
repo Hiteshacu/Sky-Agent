@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from . import apps, browse, inputs, instant, modes, names, offline, product, safety, screen, skills, spans, winapi
+from . import apps, browse, inputs, instant, modes, names, offline, product, safety, sayings, screen, skills, spans, winapi
 from .fields import Typed, boxes, in_browser, is_address, same_box, same_words, words_in
 from .safety import Declined, Level, Risk, Unverified
 from .spans import HOLDER, Part, Several, Span, part
@@ -101,6 +101,10 @@ class Now:
 
 def understood(task: str, now: Now) -> list[Edit] | None:
     """The steps that a sentence about text asks for; None if it is about something else."""
+    return _understood(task, now) or (_understood(plainer, now) if names.plain(plainer := sayings.straight(task)) != names.plain(task) else None)
+
+
+def _understood(task: str, now: Now) -> list[Edit] | None:
     said = " ".join(task.replace("’", "'").split())
     said = instant._clean(_THANKS.sub(lambda m: m[0].replace(" ", "\xa0"), said))  # "write thank you": here it is no politeness
     said = re.sub(r"^(?:no|oops|sorry|wait|actually|hmm|and|then|also|now)[,.]? (?=\w)", "", said, flags=re.IGNORECASE)

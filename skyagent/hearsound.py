@@ -36,6 +36,8 @@ def possible(settings: Settings) -> str:
     """The model of the chosen online AI that hears; "" if there is none."""
     if settings.task_ai != "online" or not settings.other_keys().get(settings.task_service):
         return ""
+    if taskbrain.refused(settings):
+        return ""
     service = providers.PROVIDERS.get(settings.task_service)
     return service.hears[0] if service and service.hears else ""
 

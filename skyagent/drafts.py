@@ -110,7 +110,7 @@ class Drafts(_Base):
         for key in wanted:
             control.checkpoint()
             old = fields[key]
-            value = supplied.get(key) or self._question(f"What should I put in “{old.name[:70]}”? Say skip to leave it empty.")
+            value = supplied.get(key) or self._question(f"What should I put in “{old.name[:70]}”? Say skip to leave it empty.", words=True)
             if not supplied:
                 if value.casefold() == "skip":
                     continue

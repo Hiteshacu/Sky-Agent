@@ -2117,6 +2117,8 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
         assert context is not None
         shown, self._shown = self._shown, None
         if shown is None and _HERE.fullmatch(self._request.strip(" .!")):
+            if self._clicked and time.monotonic() - self._clicked[2] < ONE_BREATH and self._clicked[0].contains(*winapi.cursor_pos()):
+                return "clicked it already"  # "go to the Inbox icon" … "just click that": one wish in two breaths
             return self._do_click_here({"button": "left"}, context, control)  # nothing was pointed at by me, so the user does it with the mouse
         if shown is None or time.monotonic() - shown[2] > 120 or shown[1] != context.observation.window.hwnd:
             raise LookupError("I am not sure what you mean by “it”. Please say its name")
@@ -2762,6 +2764,7 @@ def _reason(error: Exception) -> str:
 _RUN = re.compile(r"(?:please )?run (?:the |my )?", re.IGNORECASE)
 
 
+ONE_BREATH = 6.0  # seconds after a click in which "click that" still means the same thing
 _HERE = re.compile(r"\W*(?:(?:please|now|okay|ok|and|just|so|then)\W+)*(?:click|tap|press)(?: on)? (?:it|that|that one|that thing)(?: please| now)?\W*", re.IGNORECASE)
 _NO_LOOK = frozenset(["alt+left", "alt+right", "f5", "ctrl+tab", "ctrl+shift+tab", "pageup", "pagedown", "ctrl+plus", "ctrl+minus", "ctrl+0"])  # nothing on the page matters for these
 _FREE_KEYS = frozenset(["volumeup", "volumedown", "pageup", "pagedown", "ctrl+plus", "ctrl+minus", "ctrl+0"])

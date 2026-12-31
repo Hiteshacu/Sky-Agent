@@ -310,6 +310,8 @@ class Aware(Writing, _Base):
         except (OSError, RuntimeError):
             return []
         own = [w.strip() for w in self.settings.vocabulary.split(",") if w.strip()]
+        if self._seen and self._with_typed(self._seen[3], self._typed.window).waits_for_enter:
+            own += ["press Enter", "click Enter"]
         kinds = ("control", "field", "tab", "window", "profile", "place", "browser", "site", "app")
         # Programs with an everyday name are heard anyway; told as names they are heard where nobody said them ("Google" for "choose").
         things = [t for t in things if t.kind not in ("window", "browser", "site", "app") or any(w not in self._common for w in names.plain(t.name).split())]

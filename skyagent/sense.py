@@ -56,6 +56,11 @@ class World:
     def of(self, *kinds: str) -> list[Thing]:
         return [t for t in self.things if t.kind in kinds]
 
+    @property
+    def waits_for_enter(self) -> bool:
+        """Something was typed into the address bar or a search box a moment ago: the next thing people say is mostly "press Enter"."""
+        return bool(self.typed) and self.focus in ("address", "search")
+
 
 @dataclass(slots=True)
 class Reading:
@@ -1129,9 +1134,14 @@ def _an_order(text: str, world: World) -> bool:
     return any(alike(str(commands[0].args["name"]), _short(t.name)) >= SURE for t in world.of("control", "field", "tab"))
 
 
+AWAITED = 0.54  # so much must words sound like the order that is expected now
+
+
 def _lone(heard: Sequence[str], world: World) -> Reading | None:
     """"Click and go", "press and die", "grass escape": no command as it stands, and one very short order sounds just like it."""
     said = [re.sub(r"[^\w' ]", "", h.lower()).strip() for h in heard]
+    if world.waits_for_enter and said and all(1 < len(s.split()) <= 4 and not instant.parse(h) and "?" not in h and max(alike(s, "click enter"), alike(s, "press enter")) >= AWAITED for s, h in zip(said, heard, strict=True)):
+        return Reading("press enter", 0.95)
     if not said or any(not s or len(s.split()) > 4 or _an_order(h, world) or talk.clearly(h) or offline.only_talk(h) for s, h in zip(said, heard, strict=True)):
         return None
 

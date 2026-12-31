@@ -854,8 +854,18 @@ def said_once(text: str) -> str:
     return m["what"] if m and set(names.plain(m["where"]).split()) <= set(names.plain(m["what"]).split()) else text
 
 
+_TYPES_UH = re.compile(r"^(\W*(?:(?:please|now|okay|ok|just|so|and|then|yeah)\b[\s,]*)*(?:type|write)(?: in| down)?),? (?!uh,? (?:oh|huh)\b)(?:(?:u+h+m*|u+m+|erm+|hmm+)\b[\s,.]*)+(?=\w)", re.IGNORECASE)
+
+
 def parse(text: str) -> list[Command] | None:
     """Return the commands if every part of the request is an instant command."""
+    text = sayings.plainer(_TYPES_UH.sub(r"\1 ", text))
+    if (found := _parse(text)) is None and names.plain(ordered := sayings.straight(text)) != names.plain(text):
+        found = _parse(ordered)
+    return found
+
+
+def _parse(text: str) -> list[Command] | None:
     # Split an explicit hand-off before a destination field can swallow the next instruction.
     if not re.match(r"(?:type|dictate|message|email)\b", _clean(text), re.I):
         pair = re.split(r"[, ]+(?:and then|then|and) (?=(?:go to|focus|move to) (?:the )?subject\b)", text, maxsplit=1, flags=re.I)
@@ -977,7 +987,12 @@ def instead(answer: str, work: Callable[[str], bool] = lambda _: False, of_these
         return rest
     if not of_these and commands and commands[0].action in ("switch_window", "tab", "click_nth", "open_result") and re.match(rf"(?:{_GO}|click|tap)\b", _clean(rest), re.IGNORECASE):
         return rest  # "go to WhatsApp" is no yes and no no
+    if not of_these and _AN_ORDER.match(plain := _clean(_UH.sub(" ", rest))) and (len(plain.split()) > 3 or commands):
+        return rest  # "close this tab", also if the rest of it was not heard well
     return rest if len(rest.split()) > 3 and work(rest) else ""
+
+
+_AN_ORDER = re.compile(r"(?:close|minimi[sz]e|maximi[sz]e|scroll|go (?:back )?to|go back|switch to|open|click on|copy|paste|undo|delete|remove|search (?:for|google)|show me) (?=\w)", re.IGNORECASE)
 
 
 # ---------------------------------------------------- commands understood before the sentence is over

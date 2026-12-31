@@ -20,6 +20,7 @@ import tarfile
 import threading
 import time
 from array import array
+from collections import deque
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,8 @@ EXPECTED = 2.0  # how much the names on the screen count: more of it, and they a
 MOST_NAMES = 150
 SHORT = 24_000  # samples: one or two words
 _HUSH = [(i * i * 7919 % 10_007) / 5003.5 - 1 for i in range(4800)]  # 0.3 s of even noise, from -1 to 1
+KEPT = 4  # recordings whose words are remembered for a moment
+QUICK_ONES = 1  # threads of each of the two quick recognisers. They run beside each other: with two each they waited for one another, and on a busy PC took half as long again
 MAX_SECONDS = 20  # longer speech is dictation: for the better recognition only
 
 
@@ -233,10 +236,11 @@ class Ears:
         self._judge: Any = None  # the large one, for what the two quick ones do not agree on
         self._judge_names = False
         self._judge_lock = threading.Lock()
-        self._judged: tuple[array[int] | None, str] = (None, "")
+        self._judged: deque[tuple[array[int], str]] = deque(maxlen=KEPT)
         self._lock = threading.Lock()
         self._other_lock = threading.Lock()
-        self._last: tuple[array[int] | None, list[str]] = (None, [])  # the last recording, and what was understood
+        self._last: deque[tuple[array[int], list[str], bool]] = deque(maxlen=KEPT)  # the last recordings, and what was understood: the end of one and the beginning of the next are looked at in turns
+        self._reading = threading.Lock()  # who asks about the same words a moment later gets the same answer, and does not have it worked out twice
         self._loading = threading.Lock()
         self.better = False  # the setting "Better hearing"
         self.model = self.second = ""
@@ -262,7 +266,7 @@ class Ears:
 
                     where = folder(model)
                     self._recogniser = sherpa_onnx.OfflineRecognizer.from_moonshine_v2(
-                        encoder=str(where / _FILES[0]), decoder=str(where / _FILES[1]), tokens=str(where / _FILES[2]), num_threads=2)
+                        encoder=str(where / _FILES[0]), decoder=str(where / _FILES[1]), tokens=str(where / _FILES[2]), num_threads=QUICK_ONES)
                     self.model = model
                     self._hear(array("h", bytes(16_000)))  # the first run is slow: have it behind us
                 except Exception as error:  # noqa: BLE001 - too old a processor, damaged file: go on without it
@@ -277,13 +281,14 @@ class Ears:
         elif self.second != SECOND and new is not None:
             with self._other_lock:
                 (self._other, self._takes_names), self.second = new, SECOND
-                self._last = (None, [])
+                self._last.clear()
 
     def _load_judge(self) -> None:
         """The large one, if it is switched on, here and works."""
         if not (self.better and better_possible() and installed(BETTER)):
             with self._judge_lock:
-                self._judge, self._judged = None, (None, "")
+                self._judge = None
+                self._judged.clear()
         elif self._judge is None and (new := self._transducer(BETTER)) is not None:
             with self._judge_lock:
                 self._judge, self._judge_names = new
@@ -298,7 +303,7 @@ class Ears:
             import sherpa_onnx
 
             encoder, decoder, joiner, tokens = (str(folder(model) / f) for f in _SECOND_FILES)
-            threads = 4 if model == BETTER and (os.cpu_count() or 2) >= 8 else 2
+            threads = QUICK_ONES if model != BETTER else 4 if (os.cpu_count() or 2) >= 8 else 2
             parts = {"encoder": encoder, "decoder": decoder, "joiner": joiner, "tokens": tokens, "num_threads": threads, "model_type": "nemo_transducer"}
             try:
                 new = sherpa_onnx.OfflineRecognizer.from_transducer(**parts, decoding_method="modified_beam_search", modeling_unit="bpe", bpe_vocab=_pieces(model), hotwords_score=EXPECTED)
@@ -316,13 +321,13 @@ class Ears:
         if self._judge is None or not samples or len(samples) > MAX_SECONDS * 16_000:
             return ""
         with self._judge_lock:
-            before, known = self._judged
-            if before and _only_quiet_since(before, samples):
-                return known
+            for before, known in self._judged:
+                if _only_quiet_since(before, samples):
+                    return known
             if self._judge is None:  # it was just switched off
                 return ""
             text = _unquoted(self._read(self._judge, samples, expected(names)) if self._judge_names else self._read(self._judge, samples))
-            self._judged = samples, text
+            self._judged.append((samples, text))
             return text
 
     def readings(self, samples: array[int], names: Iterable[str] = ()) -> list[str]:
@@ -330,9 +335,13 @@ class Ears:
         if not samples or len(samples) > MAX_SECONDS * 16_000 or self._other is None:
             self.alike = False
             return [t for t in (_unquoted(self.hear_all(samples)),) if t]
-        before, known = self._last
-        if before and _only_quiet_since(before, samples):
-            return list(known)  # the same sentence, looked at once more a moment later
+        with self._reading:
+            for before, known, self.alike in reversed(self._last):
+                if _only_quiet_since(before, samples):
+                    return list(known)  # the same sentence, looked at once more a moment later
+            return self._read_both(samples, names)
+
+    def _read_both(self, samples: array[int], names: Iterable[str]) -> list[str]:
         started, second = time.monotonic(), [""]
 
         def also() -> None:
@@ -347,7 +356,8 @@ class Ears:
         helper.join(3)
         found = list(dict.fromkeys(_unquoted(t) for t in (first, second[0]) if t))
         self.alike = bool(first and second[0]) and len(found) == 1
-        self._last = (samples, found) if found and not helper.is_alive() else (None, [])
+        if found and not helper.is_alive():
+            self._last.append((samples, found, self.alike))
         return found
 
     def hear(self, samples: array[int]) -> str:

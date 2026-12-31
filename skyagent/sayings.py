@@ -225,3 +225,50 @@ def free_space(where: str = "C:\\") -> str:
     full = 100 * disk.used / max(disk.total, 1)
     return f"{disk.free / 1e9:.0f} GB of {disk.total / 1e9:.0f} GB are free ({full:.0f}% full)"
 
+
+_DOES = r"(?:copy|cut|open|close|click(?: on)?|press|tap(?: on)?|select|choose|delete|remove|play|read|send|save|share|download|minimi[sz]e|maximi[sz]e|bookmark|pin|like)"
+_WELL = re.compile(r"\W*(?:(?:okay|ok|good|great|nice|perfect|cool|fine|super|right|alright|all right|very good|well done|thanks|thank you|yes|yeah|so)\b[\s,.!]*)+(?=(?:now|and now|then|please|just)\b)", re.IGNORECASE)
+_TWICE = re.compile(r"\b(?P<w>[a-z']+(?: [a-z']+)?)(?:,? (?P=w)\b)+", re.IGNORECASE)
+_FIRST_THE_THING = re.compile(rf"(?P<what>(?!{_DOES}\b)(?:go to )?(?:the|a|an|my|this|that|these|those|all|both|everything|every|whatever|what|your|first|second|third|last)\b.{{2,90}}?)(?:[,.]|,? and)? (?:please |now |just |then )*(?P<does>{_DOES}) (?:that|it|this|them|those|these)(?: (?:one|ones|text|part|thing))?(?P<rest>(?:[\s,.].*)?)", re.IGNORECASE | re.DOTALL)
+_ANEW = re.compile(r"(?P<it>(?:please |now |just |okay,? )*(?:open|go(?: back)? to|start|launch|show(?: me)?|switch to|bring up) (?!(?:it|that|this|them)\b).+?),? (?:again|once again|once more|one more time)", re.IGNORECASE)
+_ANY_ONE = re.compile(r"\b(?P<does>close|minimi[sz]e|maximi[sz]e) (?:any |just |only )?one of (?:the|these|those|my|your) (?:two |three |both )?(?P<n>[\w ]{2,30}?)(?P<end>(?:,? (?:and|then)\b|[,.]).*|)$", re.IGNORECASE)
+_AND_CLICK_IT = re.compile(r"(?P<go>(?:please |now |just |okay,? )*)go to (?P<it>(?:the |my )?[^,.]{2,60}?)[,.]? (?:and |then )?(?:please |just )*(?:click|press|tap)(?: on)? (?:that|it|this|there)(?: one)?", re.IGNORECASE)
+_SAME = re.compile(r"\bpaste (?:(?:the|that|this) (?:same |copied )?(?:text|thing|words?|one|part|message|stuff)|(?:the |that )?same(?: thing)?|what (?:you|i|we)(?:'ve| have)? (?:just )?copied|it)\b(?: (?:there|here|in there|in here|in it|again))?", re.IGNORECASE)
+
+
+_FOR_OTHERS = re.compile(r"\b(?:type|write|dictate|say|message|send|reply|search)\b", re.IGNORECASE)
+
+
+def _one_thing(m: re.Match[str]) -> str:
+    name = m["n"].strip()
+    return f"{m['does']} this {name[:-1] if name.endswith('s') and not name.endswith('ss') else name}{m['end']}"
+
+
+def plainer(text: str) -> str:
+    """What can be said shorter without losing anything: "close one of the compose windows" (whichever), "open Chrome again", "go to the Gmail icon, just click that"."""
+    t = " ".join(text.split()).rstrip(" .!?")
+    if (m := _ANY_ONE.search(t)) and not _FOR_OTHERS.search(t[: m.start()]):
+        t = t[: m.start()] + _one_thing(m)
+    if m := _AND_CLICK_IT.fullmatch(t):
+        return f"{m['go']}click {m['it']}"
+    if m := _ANEW.fullmatch(t):
+        return m["it"]
+    return t if t != text.rstrip(" .!?") else text
+
+
+def straight(text: str) -> str:
+    """The same words in the order of an order. People who speak praise first ("okay good, now …"), begin twice ("go go to …"), and name the thing
+    before they say what to do with it: "all the text you wrote, copy that, open a new tab and paste the same text"."""
+    t = _WELL.sub("", " ".join(text.split()))
+    if typed := _FOR_OTHERS.search(t):  # what follows are words for somebody else: they stay as they are
+        head, tail = t[: typed.start()], t[typed.start() :]
+    else:
+        head, tail = t, ""
+    head = _TWICE.sub(lambda m: m["w"], head)
+    if not tail or re.match(r"send (?:it|that|this)\b", tail, re.IGNORECASE):
+        whole = f"{head}{tail}".rstrip(" .!?")
+        if m := _FIRST_THE_THING.fullmatch(whole):
+            what = re.sub(r"^go to ", "", m["what"], flags=re.IGNORECASE).strip(" ,.")
+            whole = f"{m['does']} {what}{m['rest']}"
+        return _SAME.sub("paste", whole)
+    return f"{head}{tail}"

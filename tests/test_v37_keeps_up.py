@@ -1,0 +1,205 @@
+"""Listening never falls behind, a refused key is told at once, and orders are understood in the way people really say them."""
+
+from __future__ import annotations
+
+import threading
+import time
+import unittest
+from array import array
+from dataclasses import replace
+from typing import Any
+from unittest import mock
+
+import tests  # noqa: F401
+from skyagent import editing, instant, letters, sayings, sense, taskbrain, ui, voice
+from skyagent.config import Settings
+from skyagent.inputs import Control
+from skyagent.voice import BLOCK
+from tests import test_v34_like_a_person as before
+
+
+def one(level: int) -> array[int]:
+    return array("h", [level] * BLOCK)
+
+
+class Listening(unittest.TestCase):
+    """The words are looked at beside the microphone."""
+
+    def setUp(self) -> None:
+        self.cutter = voice.Segmenter(lambda block: max(block) > 60)
+        self.go, self.seen, self.takes = threading.Event(), [], False
+        self.looks = voice.Looks(self.cutter, self.early)
+        self.addCleanup(self.looks.close)
+        self.addCleanup(self.go.set)
+        self.given: list[int] = []
+
+    def early(self, samples: array[int], quiet: float) -> float:
+        self.seen.append(sum(1 for s in samples if s == 1500) // BLOCK)
+        self.go.wait(5)
+        return 0.0 if self.takes and self.looks.claim() else voice.END_SILENCE
+
+    def hear(self, voiced: int, quiet: int) -> None:
+        for level in [1500] * voiced + [5] * quiet:
+            whole = self.cutter.feed(one(level), 0.0)
+            ends = whole is not None
+            if whole is not None:
+                whole = self.looks.ended(whole)
+            elif self.cutter.check_now:
+                self.looks.look()
+            self.looks.answered()
+            if ends and whole is not None:
+                self.given.append(sum(1 for s in whole if s == 1500) // BLOCK)
+
+    def wait(self) -> None:
+        self.go.set()
+        end = time.monotonic() + 5
+        while (self.looks._running or self.looks._next or self.looks._work.is_set()) and time.monotonic() < end:
+            time.sleep(0.005)
+
+    def test_the_microphone_does_not_wait_for_a_slow_look(self) -> None:
+        began = time.monotonic()
+        self.hear(12, 14)
+        self.assertLess(time.monotonic() - began, 1.0)  # the look takes as long as this test likes
+        self.assertEqual(len(self.seen), 1)
+
+    def test_speaking_on_during_a_slow_look_makes_two_sentences(self) -> None:
+        blocks = int(voice.END_SILENCE / voice.BLOCK_SECONDS) + 3
+        self.hear(12, blocks)
+        self.hear(9, 3)
+        self.assertEqual(self.given, [12])
+        self.assertTrue(self.cutter.active)  # and the second one is being heard
+
+    def test_a_short_breath_does_not_cut(self) -> None:
+        self.hear(12, 5)
+        self.hear(9, 3)
+        self.assertEqual(self.given, [])
+
+    def test_words_that_are_carried_out_are_not_given_away_again(self) -> None:
+        self.takes = True
+        self.hear(12, 12)
+        self.wait()
+        self.hear(0, 60)
+        self.assertEqual(self.given, [])
+
+    def test_who_speaks_on_is_not_carried_out_yet(self) -> None:
+        self.takes = True
+        self.hear(12, 5)
+        self.cutter.feed(one(1500), 0.0)  # one more word begins before the look is done
+        self.wait()
+        self.looks.answered()
+        self.hear(6, 1)
+        self.assertTrue(self.cutter.active)
+        self.assertEqual(sum(1 for s in self.cutter.so_far() or [] if s == 1500) // BLOCK, 19)
+
+
+class RefusedKey(unittest.TestCase):
+    def setUp(self) -> None:
+        taskbrain._refused.clear()
+        self.addCleanup(taskbrain._refused.clear)
+        self.settings = Settings(task_ai="online", task_service="nvidia", nvidia_api_key="made-up-key")
+
+    def test_it_is_known_for_this_key_only_and_not_for_ever(self) -> None:
+        mind = taskbrain.choose(self.settings)
+        assert mind is not None
+        self.assertFalse(taskbrain.refused(self.settings))
+        self.assertIsNotNone(taskbrain.talker(self.settings))
+        taskbrain._refused[mind._base] = (mind._key, time.monotonic())
+        self.assertTrue(taskbrain.refused(self.settings))
+        self.assertIsNone(taskbrain.talker(self.settings))  # as if there was no online AI: the ways of the PC are used
+        taskbrain._refused[mind._base] = ("another key", time.monotonic())
+        self.assertFalse(taskbrain.refused(self.settings))
+        taskbrain._refused[mind._base] = (mind._key, time.monotonic() - taskbrain.ONCE_MORE - 1)
+        self.assertFalse(taskbrain.refused(self.settings))
+
+    def test_the_words_name_the_service_and_never_the_key(self) -> None:
+        mind = taskbrain.choose(self.settings)
+        assert mind is not None
+        line = str(mind._no_key())
+        self.assertIn("NVIDIA does not accept your API key", line)
+        self.assertIn("build.nvidia.com", line)
+        self.assertNotIn("made-up-key", line)
+
+
+class AsPeopleSayIt(unittest.TestCase):
+    def does(self, words: str) -> list[tuple[str, dict[str, Any]]]:
+        return [(c.action, c.args) for c in instant.parse(words) or ()]
+
+    def test_praise_and_stutter_before_an_order(self) -> None:
+        for words in ("Okay good now go go to Maple Leaf", "Great, now go to Maple Leaf", "Very good. Now please go to Maple Leaf"):
+            self.assertEqual(self.does(words), self.does("go to Maple Leaf"), words)
+
+    def test_a_long_order_in_one_breath(self) -> None:
+        self.assertEqual([(a, g.get("text")) for a, g in self.does("Okay good. Now go to Maple Leaf and just type hi, this is a test and then click enter")],
+                         [("switch_window", None), ("type", "hi, this is a test"), ("press", None)])
+
+    def test_the_thing_first_and_then_what_to_do(self) -> None:
+        for words, plain in (("the blue button, click on it", "click on the blue button"), ("Go to the Inbox icon, just click that", "click the Inbox icon"), ("the first video, open that", "open the first video")):
+            self.assertEqual(self.does(words)[0], self.does(plain)[0], words)
+
+    def test_again_is_no_part_of_the_name(self) -> None:
+        for words in ("Open Notepad again", "open Notepad once more", "please open Notepad one more time"):
+            self.assertEqual(self.does(words), [("open_app", {"name": "Notepad"})], words)
+
+    def test_any_one_of_them(self) -> None:
+        self.assertEqual(self.does("close one of the tabs"), self.does("close this tab"))
+        self.assertEqual(self.does("close one of these compose windows")[0][0], "cancel_draft")
+
+    def test_words_for_others_stay_as_they_are(self) -> None:
+        for text in ("bye bye", "good now go go go", "uh oh", "that that is is", "close one of the tabs"):
+            self.assertEqual(self.does(f"type {text}"), [("type", {"text": text})], text)
+        self.assertEqual(self.does("type um Birch"), [("type", {"text": "Birch"})])
+        self.assertEqual(sayings.straight("what is a tree"), "what is a tree")
+
+    def test_copy_what_was_written_and_paste_it_elsewhere(self) -> None:
+        for words in ("All the text that you have written, copy that, open a new tab and paste the same text", "copy what you wrote, open a new tab and paste it"):
+            self.assertEqual([e.do for e in editing.understood(words, editing.Now()) or []], ["copy", "do", "paste"], words)
+
+    def test_a_name_that_is_spelled(self) -> None:
+        for said, address in (("Maple leave m a p l e l e a f at gmail.com", "mapleleaf@gmail.com"), ("m for mango a for apple p l e at gmail.com", "maple@gmail.com"), ("double a b c at example.com", "aabc@example.com"),
+                              ("maple leaf 21 at gmail.com", "mapleleaf21@gmail.com"), ("maple dot leaf at example dot com", "maple.leaf@example.com")):
+            self.assertEqual(letters.dictated_address(said), address, said)
+
+    def test_an_order_takes_the_place_of_a_question(self) -> None:
+        for answer in ("Okay, close this tab", "uh close one of the things here on the left", "go to the other window"):
+            self.assertTrue(instant.instead(answer, lambda _: False), answer)
+        for answer in ("maple@example.com", "Maple Leaf", "the second one", "yes"):
+            self.assertEqual(instant.instead(answer, lambda _: False), "", answer)
+
+
+class EnterIsExpected(unittest.TestCase):
+    def test_after_typing_an_address(self) -> None:
+        here = replace(before.world(focus="address"), typed="Birch")
+        for heard in ("We can do.", "Click and her", "quick enter"):
+            self.assertEqual(sense.read([heard], here).text, "press enter", heard)
+        for heard in ("scroll down", "close this tab", "thank you", "open Notepad"):
+            self.assertNotEqual(sense.read([heard], here).text, "press enter", heard)
+        self.assertNotEqual(sense.read(["We can do."], before.world(focus="address")).text, "press enter")
+
+
+class SaidTwice(unittest.TestCase):
+    def test_what_is_wanted_once(self) -> None:
+        for was, now, once in (("Go to Maple Leaf", "go to Maple Leaf.", True), ("open Notepad", "please open Notepad", True), ("scroll down", "scroll down", False), ("press enter", "press enter", False), ("open Notepad", "open Notepad again", False),
+                               ("open a new tab", "open a new tab", False), ("open Notepad", "open Word", False), ("type hello", "type hello", False), ("", "", False)):
+            self.assertEqual(ui.once_is_enough(was, now), once, (was, now))
+
+    def routed(self, words: str, newest: str, open_jobs: int) -> Any:
+        control = Control()
+        app = mock.Mock(era=0, control=control, open_jobs=open_jobs, running=newest, newest=newest, ui_queue=mock.Mock())
+        app.incoming.get.side_effect = [(words, True, None, 0), KeyboardInterrupt]
+        app._beside.return_value = False
+        app.agent.teaching, app.agent.live_now, app.agent._changes = False, False, ["opened"]
+        app.agent.about_text.return_value, app.agent.aside.return_value = False, "minimized it"
+        with self.assertRaises(KeyboardInterrupt):
+            ui.App._router(app)
+        return app
+
+    def test_not_opened_twice_while_it_is_being_opened(self) -> None:
+        self.assertFalse(self.routed("open Notepad", "open Notepad", 1).add_job.called)
+
+    def test_a_window_order_does_not_overtake_what_was_said_before(self) -> None:
+        self.assertTrue(self.routed("minimize", "close this tab", 2).add_job.called)
+        self.assertTrue(self.routed("minimize", "find me a long book", 1).agent.aside.called)
+
+
+if __name__ == "__main__":
+    unittest.main()

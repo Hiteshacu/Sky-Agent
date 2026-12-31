@@ -1754,7 +1754,7 @@ class Tasker(_Base):
                 raise ValueError("search_web needs the words to search for as its text")
             return str(self._execute("web_search", {"query": text[:200]}, None, control))
         if action == "ask_user":
-            return f"the user answered “{text[:120]}” with: {self._question(text or 'What should I do here?')}"
+            return f"the user answered “{text[:120]}” with: {self._question(text or 'What should I do here?', words=True)}"
         raise ValueError(f"unknown action {action}")
 
     def _plain_click(self, element: screen.Element, observation: screen.Observation, control: Control) -> str:

@@ -379,6 +379,8 @@ class Live(_Base):
             if not deeds:
                 if wish.done and answer is None and wish.checking:
                     return self._live_end(wish, steps)  # what they said was done; only the second look is missing
+                if answer is None and not steps and getattr(mind, "is_refused", bool)() is True:
+                    return None  # what can be done without the online AI is done
                 if steps and answer is None:
                     return RunResult(f"{_sentence(steps)} Then {_no_answer(mind)}. Please say what is still missing.", False, steps)
                 if answer is None:  # half a guess by rules is worse than nothing
@@ -623,7 +625,7 @@ class Live(_Base):
         if deed.kind == "sky":
             return self._sky(deed.text, control)
         if deed.kind == "ask":
-            return f"asked “{deed.text[:120]}”, the user answered: {self._question(deed.text)}"
+            return f"asked “{deed.text[:120]}”, the user answered: {self._question(deed.text, words=True)}"
         raise ValueError(f"unknown action {deed.kind}")
 
     def _not_theirs(self, element: screen.Element, said: str, now: screen.Observation) -> str:
@@ -738,6 +740,8 @@ def _made_up(text: str, known: str) -> bool:
 
 
 def _no_answer(mind: Any) -> str:
+    if getattr(mind, "is_refused", lambda: False)() is True:
+        return f"{taskbrain.place(mind.service)} refused your API key"
     return f"{taskbrain.place(mind.service)} takes no more questions this minute (the limit of your key)" if getattr(mind, "crowded", False) else "the AI did not answer in time"
 
 

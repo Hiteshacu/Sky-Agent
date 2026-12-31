@@ -433,6 +433,8 @@ class Meant(onsite.OnSite):
             with control.wondering():
                 answer: Mapping[str, Any] = mind.decide([{"role": "system", "content": PROMPT}, {"role": "user", "content": f"<page>\n{self._what_is_open(o)}\n</page>\n\nSENTENCE: {text}" + (f"\n(Another recogniser heard: {' / '.join(others)})" if others else "") + note}],
                                                     FORM, lambda: control.stopped or time.monotonic() > ends, 160)
+        except taskbrain.KeyRefused:
+            return ()  # as if there was no online AI
         except (groq.GroqError, OSError, RuntimeError):
             control.checkpoint()
             self._no_answer, self._slow_at = text, time.monotonic()

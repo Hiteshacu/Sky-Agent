@@ -39,6 +39,8 @@ _SMALLEST = 2_400_000_000  # bytes on disk: smaller models choose the wrong step
 # Seconds until a service that has too much to do is asked again, a minute in all. NVIDIA's free one said no to two of three questions by
 # chance, however long the pause was: many short ones bring the answer sooner than a few long ones. A pause that the service names goes first.
 _works: set[str] = set()  # addresses where the key was accepted: a later "no" is about one model
+_refused: dict[str, tuple[str, float]] = {}  # addresses that did not accept the key: which key, and when
+ONCE_MORE = 120.0  # seconds until a refused key is tried again: it may have been allowed meanwhile
 AGAIN = (1.0, 1.0, 2.0, 2.0, *(3.0,) * 18)
 HEDGE = 6.0  # seconds after which a second model of a free key is asked too; answers mostly take half a second to 3
 QUICKEST, SLOWEST = 45.0, 150.0  # seconds for an online answer, without and with thinking first
@@ -47,6 +49,19 @@ BUDGET = 1200  # words Nemotron may think before a hard answer
 _NO_MONEY = re.compile(r"insufficient_quota|credit balance|billing_error|billing_not_active|used all available credits|spending limit", re.IGNORECASE)
 _NOT_FOR_WORDS = re.compile(r"image|imagine|audio|realtime|video|voice|embed|transcri|tts|moderation|search|instruct|build|codex", re.IGNORECASE)
 _found: tuple[float, list[str]] = (-1e9, [])
+
+
+class KeyRefused(GroqError):
+    """The service does not accept the key. No other question will do better, so nobody waits for one."""
+
+
+on_refused: list[Callable[[str], object]] = []  # told once for each key, in words for the user
+
+
+def refused(settings: Settings) -> bool:
+    """Is it known that the service does not take the key of the online AI? Then everything goes on as if there was no online AI."""
+    mind = choose(settings) if settings.task_ai == "online" else None
+    return mind is not None and mind.is_refused()
 
 
 def on_this_pc(fresh: bool = False) -> list[str]:
@@ -189,6 +204,16 @@ class TaskBrain:
         text = self._online(messages, stop, most, False) if self.online else self._laptop(messages, None, stop, most)
         return text.rsplit("</think>", 1)[-1].strip()
 
+    def is_refused(self) -> bool:
+        if not self.online:
+            return False
+        key, when = _refused.get(self._base, ("", 0.0))
+        return bool(key) and key == self._key and time.monotonic() - when < ONCE_MORE
+
+    def _no_key(self) -> KeyRefused:
+        page = provider.key_page if (provider := providers.PROVIDERS.get(self._service)) else ""
+        return KeyRefused(f"{self._at} does not accept your API key, so the online AI cannot work now. Please make a new key" + (f" at {urllib.parse.urlsplit(page).hostname}" if page else "") + " and enter it: ⋯ → Choose the AI.")
+
     _cut = False  # was the last answer cut off, because it was too long?
 
     def line_ready(self) -> None:
@@ -265,6 +290,8 @@ class TaskBrain:
     def _online(self, messages: Sequence[Mapping[str, Any]], stop: Callable[[], bool], most: int, deep: bool, form: Mapping[str, Any] | None = None) -> str:
         """The first model of the service that can answer now. One that is full, slow or gone is replaced for this question by the next
         one, which gets the same question with the whole state of the work in it. If none of them can, it waits as long as ``patience`` says."""
+        if self.is_refused():
+            raise self._no_key()
         provider = providers.PROVIDERS.get(self._service)
         shows = any(m.get("picture") for m in messages)  # then only a model that can see is of use
         others = provider.models if provider and not self.exact else ()
@@ -357,6 +384,7 @@ class TaskBrain:
                                 if since < now - took and (now - since <= relay.TARDY or not self.hedge):  # the others are counted as slow already
                                     relay.outrun(f"{self._base} {other}")
                         _works.add(self._base)
+                        _refused.pop(self._base, None)
                         self._cut, self.last, self.crowded = cut, model, False
                         self.lost += max(0.0, time.monotonic() - began - took)
                         return text
@@ -372,7 +400,12 @@ class TaskBrain:
                     page = provider.key_page if provider else ""
                     raise GroqError(f"There is no credit left at {self._at}. Please add some there" + (f" ({urllib.parse.urlsplit(page).hostname})" if page else "") + ", or choose another AI in Settings, Tasks.")
                 elif status == 401 or status == 403 and (self._base not in _works or self.exact or len(models) - len(gone) < 2):
-                    raise GroqError(f"{self._at} did not accept the key. Please check it in Settings, Tasks.")
+                    first_time = _refused.get(self._base, ("",))[0] != self._key
+                    _refused[self._base] = self._key, time.monotonic()
+                    fault = self._no_key()
+                    for tell in on_refused if first_time else ():
+                        tell(str(fault))
+                    raise fault
                 elif status in (400, 422) and held:  # this one does not take a form: from now on it gets it in words only
                     mine.formless = True
                 elif status in (400, 422) and mine.refused < 2:  # this model does not know the switch for thinking, or only the newer names
@@ -630,7 +663,8 @@ def choose(settings: Settings) -> TaskBrain | None:
 
 def talker(settings: Settings) -> TaskBrain | None:
     """The AI for talks and letters, if the user chose an online one; else the small one on this PC does them (brain.py)."""
-    return choose(settings) if settings.task_ai == "online" else None
+    mind = choose(settings) if settings.task_ai == "online" else None
+    return None if mind is None or mind.is_refused() else mind
 
 
 def check(settings: Settings) -> list[str]:
@@ -639,6 +673,8 @@ def check(settings: Settings) -> list[str]:
     if mind is None:
         return [] if settings.task_ai == "off" else [f"✗ {about(settings)}"]
     began = time.monotonic()
+    if mind.is_refused():
+        _refused.pop(mind._base, None)  # it is asked for again: perhaps it is allowed now
     try:
         mind.decide([{"role": "system", "content": "You check a connection."}, {"role": "user", "content": "Is 7 more than 3?"}],
                     {"type": "object", "properties": {"answer": {"type": "string", "enum": ["yes", "no"]}}, "required": ["answer"]}, lambda: False, 20)  # fmt: skip

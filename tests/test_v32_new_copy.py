@@ -186,7 +186,7 @@ class TwoTogether(unittest.TestCase):
 
 class Thinking(unittest.TestCase):
     def setUp(self) -> None:
-        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works, relay._slow, relay._until, relay._row, relay._takes):
+        for known in (taskbrain._says_no, taskbrain._no_form, taskbrain._works, taskbrain._refused, relay._slow, relay._until, relay._row, relay._takes):
             self.addCleanup(known.clear)
             known.clear()
         patch = mock.patch.object(taskbrain.TaskBrain, "_online", REAL_ONLINE)

@@ -217,6 +217,20 @@ _SPOKEN_DOMAIN = re.compile(
     r"(?P<domain>[\w-]+(?:\s*(?:\.|\bdot\b|\bpoint\b)\s*[\w-]+)+)", re.IGNORECASE)
 
 
+def _spelled_last(local: str) -> str:
+    """"Maple Leaf, m a p l e a c u": who says the name and then spells it means the letters, also if the name was heard a little differently."""
+    words = [w for w in re.split(r"[\s,]+", re.sub(r"(?<=\b[A-Za-z])[-.](?=[A-Za-z]\b)", " ", local)) if w]
+    at = len(words)
+    while at and (len(words[at - 1]) == 1 or at == len(words) and len(words) > 1 and words[at - 1].isdigit()):
+        at -= 1
+    letters = words[at:]
+    before = [w for w in words[:at] if w.lower() not in ("as", "in", "that", "is", "spelled", "spelt", "spelling", "it's", "i", "mean", "so")]
+    spelled = "".join(letters)
+    if len(letters) < 3 or not before or names.likeness("".join(before), spelled) < 0.5:
+        return local.strip(" ,")
+    return spelled
+
+
 def dictated_address(text: str) -> str | None:
     """One candidate to read back to the user. Empty means incomplete or conflicting spellings.
 
@@ -235,6 +249,9 @@ def dictated_address(text: str) -> str | None:
         start = part.end()
         local = re.sub(r"\s+(?:dot|point)\s+", ".", local, flags=re.IGNORECASE)
         local = re.sub(r"\s+under ?score\s+", "_", local, flags=re.IGNORECASE)
+        local = re.sub(r"\b([a-z])[,.]? (?:for|as in|like in|like)[,.]? [a-z]{3,}\b", r"\1", local, flags=re.IGNORECASE)  # "m for mango"
+        local = re.sub(r"\bdouble ([a-z0-9])\b", r"\1 \1", local, flags=re.IGNORECASE)
+        local = _spelled_last(local)
         # Commas and dashes separating individual dictated letters are not recipients.
         local = re.sub(r"\b(?:[A-Za-z][,.-]\s*){2,}[A-Za-z]\b",
                        lambda m: "".join(re.findall("[a-z]", m[0], re.IGNORECASE)), local)
