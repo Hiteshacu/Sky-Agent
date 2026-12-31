@@ -569,11 +569,125 @@ def _named_field(text: str, world: World) -> tuple[str, float, tuple[str, ...]] 
             tries.append((" ".join(rest[1:] if boxed else rest), " ".join(words[:count]), 0.72 if boxed else 0.85))
     best: tuple[str, float, tuple[str, ...]] | None = None
     for what, name, needed in tries:
+        if re.fullmatch(r"(?:this|that|it|them|these|those|something)", what.strip(), re.IGNORECASE):
+            continue  # "put this in the message" is not the word "this"
         found = rank(name, fields, ("field",))
         if found and found[0][0] >= needed and (best is None or found[0][0] > best[1]):
             what = _for_field(what, found[0][1].name, world)
             best = _say(Command("type_in", {"field": name, "text": what}), found[0][1]), min(0.97, found[0][0]) - _strange(what, world), ()
     return best
+
+
+_TYPES = r"(?:type|write|put|enter|add|insert|fill in|(?<=just )(?:right|rite|ride)|(?<=and )(?:thanks?|tie|tight|time|typed|types|tape|right))"  # and what is written for them, after "just" and "and"
+_INTO_A_FIELD = re.compile(
+    r"(?:(?:and|now|then|okay|ok|so|please|just|next)[, ]+)*(?:(?:go|come|move)(?: and)? (?=click|tap|press)|(?:go|come|move) (?:to|in|into|on|over) |(?:and|any|an|the) (?=(?:the |my )?(?:message|subject|body)\b)|(?=in|on|under|inside|click|tap|press))"
+    r"(?:(?:click|tap|press|select)(?: (?:on|over|in|into|inside|at|to))*|in|into|on|under|inside)?\s*(?:the |my |your |this |that |a )?(?P<field>[\w'’@-]+(?: [\w'’@-]+){0,4}?)"
+    r"(?: (?:field|box|bar|column|section|line|area|part|input|text box))?[, ]+(?:(?:and|then|please|just|simply|now|also|can you|could you|you can|you|only)[, ]+)*"
+    rf"{_TYPES}(?: down| in)?[:,]? (?P<text>.+)", re.IGNORECASE | re.DOTALL)
+_TO_HEARD = r"(?:to|two|too|2|tool|tube|tune|toe|do)"  # the shortest name a box can have
+_TO_BEHIND = re.compile(rf"(?:(?:and|now|then|also|please|just)[, ]+)*(?:add|put|type|write|enter|insert) (?P<text>\S+(?: \S+){{0,6}}?)(?: also| too)? (?:in|into|to|on) (?:the |a )?{_TO_HEARD}(?: (?:field|box|line|section))?", re.IGNORECASE)
+_ADDRESS_LAST = re.compile(rf"(?P<lead>(?:[\w'’]+[, ]+){{0,5}}?){_TYPES} (?P<text>.+)", re.IGNORECASE | re.DOTALL)
+_SAME_FIELD = {"message": ("message body", "body", "text"), "body": ("message body",), "mail": ("message body",), "email": ("email address", "message body"), "text": ("message body",), "search": ("search mail",),
+               "to": ("to recipients", "recipients"), "two": ("to recipients", "recipients"), "too": ("to recipients", "recipients"), "2": ("to recipients", "recipients")}  # fmt: skip
+
+
+def a_draft(world: World) -> bool:
+    """Is an email open that is being written?"""
+    boxes = [names.plain(t.name) for t in world.of("field")]
+    return any(re.match(r"(?:add a )?subject\b", b) for b in boxes) and any(re.search(r"\bto\b|recipient|message|body", b) for b in boxes)
+
+
+_IN_THE_TO = re.compile(rf"(?:(?:and|now|then|okay|so)[, ]+)*(?:in|on|into) (?:the |a )?{_TO_HEARD}(?: (?:field|box|line|section))?[, ]+(?:(?:please|just)[, ]+)*{_TYPES} (?P<text>.+)", re.IGNORECASE)
+_CLOSE_THIS = re.compile(r"(?:please |now |just )*(?P<verb>close|save|discard) (?:this|the|my) (?P<what>\w+)", re.IGNORECASE)
+
+
+def names_a_box(text: str) -> bool:
+    """May this sentence be about a box that is on the screen? Then it is worth a look before anything else is thought of."""
+    whole = " ".join(text.split())
+    t = instant._clean(whole)
+    return bool(_INTO_A_FIELD.fullmatch(whole) or _CHANGE_FIELD.fullmatch(whole) or _TO_BEHIND.fullmatch(t) or _IN_THE_TO.fullmatch(t)
+                or (m := _CLOSE_THIS.fullmatch(t)) and m["what"].lower() not in _CLOSED_BY_NAME or re.search(r"@|\bat\b.*(?:\.|\bdot\b)", t) and _ADDRESS_LAST.fullmatch(t))
+
+
+def in_a_draft(heard: Sequence[str], world: World) -> Reading | None:
+    """What is said while an email is being written, as far as it is certain: who gets it, and closing it. The small word "to" is heard as "two", "tool" or "tube"."""
+    from . import letters
+
+    if not a_draft(world):
+        return None
+    def to(who: str) -> Reading:
+        who = re.sub(r"^(?:(?:uh|um|er)[, ]+)*(?:(?:it )?to\s+)?", "", who.strip(" ."), flags=re.IGNORECASE)
+        return Reading(f'type "{letters.dictated_address(who) or who}" in the "To" field', 0.97)
+
+    for text in heard:
+        t = instant._clean(" ".join(text.split()))
+        if m := _TO_BEHIND.fullmatch(t):
+            return to(m["text"])
+        if m := _IN_THE_TO.fullmatch(t):
+            return to(m["text"])
+        if m := _CLOSE_THIS.fullmatch(t):
+            if m["what"].lower() not in _CLOSED_BY_NAME and alike(m["what"], "draft") >= 0.6:
+                return Reading(f"{m['verb'].lower()} this draft", 0.9)
+    for text in heard:  # an address is typed: only one line of an email takes it, whatever became of the words before
+        t = instant._clean(" ".join(text.split()))
+        if (m := _ADDRESS_LAST.fullmatch(t)) and not re.search(r"\b(?:subject|body|message|mail|search|name|cc|bcc|address bar|box|field)\b", m["lead"], re.IGNORECASE) and len(m["text"].split()) <= 7:
+            if (address := letters.dictated_address(m["text"])) and re.search(r"@|\bat\b", m["text"]):
+                return Reading(f'type "{address}" in the "To" field', 0.95 if m["lead"] else 0.9) if m["lead"] else None
+    return None
+
+
+_CLOSED_BY_NAME = frozenset("tab tabs window page chat browser app program email mail message menu box file folder document video dialog popup panel".split())
+
+
+def into_a_field(text: str, world: World) -> Reading | None:
+    """"In the To just type …", "now in the message write …", "click over the subject and type …": a box that is on the screen, and the words for it."""
+    m = _INTO_A_FIELD.fullmatch(" ".join(text.split()).strip(" "))
+    if m is None or "terminal" in m["field"].lower() or instant._WRITE_IT_THERE.fullmatch(instant._clean(text)):
+        return None
+    said = re.sub(r" (?:field|box|bar|column|section|line|area|part|input|text)$", "", m["field"].lower())
+    if instant._field_name(said) == "To" and not any(re.match(r"(?:to|recipients?)\b", names.plain(t.name)) for t in world.of("field")):
+        return None  # the line is closed up just now: no other box is meant
+    fields = world.of("field")
+    exact = next((t for name in (said, *_SAME_FIELD.get(said, ())) for t in fields if names.plain(t.name) == name), None)
+    found = [(1.0, exact)] if exact else rank(said, fields, ("field",)) if len(said) > 2 else []
+    if not found or found[0][0] < 0.85 or len(found) > 1 and found[0][0] - found[1][0] < 0.03 and names.plain(found[0][1].name) != names.plain(found[1][1].name):
+        return None
+    words = re.sub(r"^(?:(?:uh|um|er)[, ]+)+", "", m["text"].strip(), flags=re.IGNORECASE)
+    words = re.sub(r"^eye (?=(?:will|am|have|can|could|would|was|want|need|think|hope|ll|m|ve)\b)", "I ", words, flags=re.IGNORECASE)
+    if words.endswith(".") and not re.search(r"[.!?]", words[:-1]):
+        words = words[:-1]  # the recogniser's mark behind one sentence, not the user's
+    if _ENDS_WITH_AN_ORDER.search(words):
+        return None  # "… and then click send": more than one thing
+    return Reading(_say(Command("type_in", {"field": said, "text": _for_field(words, found[0][1].name, world)}), found[0][1]), 0.97)
+
+
+_CHANGE_FIELD = re.compile(r"(?:(?:and|now|then|okay|ok|so|please|just)[, ]+)*(?:change|set|update|correct)(?: the text (?:in|of))? (?:the |my |this )?(?P<field>[\w'’-]+(?: [\w'’-]+){0,3}?)(?: (?:field|box|line|section))? (?:to|as|into) (?P<text>.+)", re.IGNORECASE | re.DOTALL)
+
+
+def over_a_field(text: str, world: World) -> Reading | None:
+    """"Change the subject to picnic", "set the name to Maple Leaf": a box with exactly this name is here, and gets other words."""
+    m = _CHANGE_FIELD.fullmatch(" ".join(text.split()).strip(" ."))
+    if m is None or _ENDS_WITH_AN_ORDER.search(m["text"]):
+        return None
+    said = names.plain(m["field"])
+    there = next((t for name in (said, *_SAME_FIELD.get(said, ())) for t in world.of("field") if names.plain(t.name) == name), None)
+    return Reading(f'write "{_tidy(m["text"])}" over the "{_short(there.name)}" field', 0.97) if there else None
+
+
+def the_button(heard: Sequence[str], world: World) -> str:
+    """"Save and close it", and a button here is called "Save & close": the whole sentence is its name. "" if there is none, or several."""
+    called: dict[str, str] = {}
+    for t in world.of("control"):
+        called.setdefault(" ".join(w for w in names.plain(t.name.replace("&", " and ")).split() if w != "and"), t.name)
+    for text in heard:
+        said = re.sub(r"\s+(?:it|this|that|now|please|(?:the |this )?(?:e-?mail|draft|page|form|file))$", "", names.plain(instant._clean(text)))
+        words = [w for w in said.split() if w != "and"]
+        if len(words) > 1 and "and" in said.split() and (name := called.get(" ".join(words))):
+            return f'click "{_short(name)}"'
+    return ""
+
+
+_ENDS_WITH_AN_ORDER = re.compile(r"(?:,|\.| and| then) (?:then )?(?:press|hit|click|tap|send it|(?:in|on|under) (?:the |my )?[\w ]{2,20} (?:just |please )?(?:type|write|put|enter|add))\b", re.IGNORECASE)
 
 
 def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple[str, float, tuple[str, ...]]:
@@ -596,6 +710,8 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
         return clause, 0.97 - _strange(str(args["what"]) + " " + clause, world), ()
     if command.action == "scroll" and args.get("where") and not re.search(r"\b(?:up|down|left|right|top|bottom|end|beginning|start|more|further|lower|higher)\b", clause, re.IGNORECASE):
         return clause, 0.85, ()  # "scroll icon": the direction was not heard, and the other recogniser may have it
+    if command.action == "remove_person":
+        return clause, 0.95, ()
     if command.action not in _TARGETS:
         return clause, 0.9 if command.action in ("message", "email", "research") else 1.0, ()
     key, kinds = _TARGETS[command.action]
@@ -604,6 +720,8 @@ def _grounded(command: Command, clause: str, world: World, blind: bool) -> tuple
         return clause, 1.0, ()
     if said.lower() in ("browser", "web browser", "the browser", "this browser", "my browser", "the window in front"):
         return clause, 1.0, ()
+    if command.action == "type_in" and said in ("To", "Cc", "Bcc") and any(re.search(r"\bsubject\b", t.name, re.IGNORECASE) for t in world.of("field")):
+        return clause, 0.97, ()  # the line of a draft that is open; it may be closed up just now, and then it is no field
     if command.action == "type_in":
         command = Command("type_in", args := {**args, "text": _for_field(str(args["text"]), said, world)})
     if args.get("button"):
@@ -739,8 +857,8 @@ def mend(text: str, world: World, search: bool = False) -> str:
     in_bar = search or world.focus in ("address", "search") or (world.browser and not world.focus)
     if in_bar and len(bare.split()) <= 3:
         found = rank(bare, known, ("site", "word", "browser", "app"))
-        if found and found[0][0] >= (0.86 if search else 0.78):
-            return found[0][1].name
+        if found and found[0][0] >= (0.86 if search else 0.78) and (names.plain(found[0][1].name) == names.plain(bare) or not (search and _unknown(bare, world) == 0)):
+            return found[0][1].name  # "photos" are photos, and not Google Photos
         if " " in bare and _unknown(bare, world) > 0 and (found := rank(bare, world.of("control"), ())) and found[0][0] >= 0.86:
             return _short(found[0][1].name)  # looked for in a list that is on the screen
     if in_bar:
@@ -768,7 +886,7 @@ def mend(text: str, world: World, search: bool = False) -> str:
 # -------------------------------------------------------------------------- sentences
 
 _JOINT = re.compile(r"\s*[.;,?!]\s+(?:and\s+)?(?:then\s+)?(?:after that\s+)?|\s+(?:and|end|an)\s+(?:then\s+|after that\s+)?|\s+then\s+", re.IGNORECASE)
-_CHANGES_SCREEN = ("open_app", "open_url", "switch_window", "tab", "open_profile", "open_folder", "click_name", "web_search", "click_nth", "open_result")
+_CHANGES_SCREEN = ("open_app", "open_url", "switch_window", "tab", "open_profile", "open_folder", "click_name", "web_search", "click_nth", "open_result", "open_row")
 
 
 _WHERE = re.compile(r"\W*(?:(?:ok|okay|now|so|then|and|please|uh|um)\W+)*(?:in|into|on|under|inside|with)\s+(?:(?:the|my|a|this|that)\s+)?(?:(?!and\b)[\w'-]+\s*){1,4}", re.IGNORECASE)
@@ -1076,11 +1194,19 @@ def bare_order(text: str) -> str:
     return rest if instant.parse(rest) else ""
 
 
+_GO_AND_CLICK = re.compile(r"^\W*(?:(?:now|then|and|please|just|okay|ok)\W+)*go (?:and |ahead and |just )?(?=(?:click|tap|press) (?:on |over |the |my )?\w)", re.IGNORECASE)
+
+
 def read(heard: Sequence[str], world: World) -> Reading:
     """The best reading of a sentence. ``heard``: what each recogniser wrote, the better one first."""
     heard = list(dict.fromkeys(instant.said_once(once(h.strip())) for h in heard if h.strip() and not _STUCK.search(h)))
     if not heard:
         return Reading("", 0.0)
+    heard = list(dict.fromkeys(re.sub(r"^((?:click|tap|press) (?:on |over )?(?:the |my )?(?!here|there|it|this|that)\w.*?),? (?:over )?there\W*$", r"\1", _GO_AND_CLICK.sub("", h), flags=re.IGNORECASE) for h in heard))
+    if any('" field then type "' in h for h in heard) or (row := next((r for h in heard if (r := instant.lines_in_a_row(h))), "")):
+        return Reading(next((h for h in heard if '" field then type "' in h), "") or row, 0.97)
+    if button := the_button(heard, world):
+        return Reading(button, 0.97)
     if world.browser and world.front:  # "the new tab of the Chrome", with Chrome in front
         heard = [_OF_THE_BROWSER.sub(lambda m: "" if any(names.plain(m["b"]) in names.plain(f) for f in world.front) else m[0], h) for h in heard]
     if world.focus:  # nobody "takes" a name; where words can go, "type" was said

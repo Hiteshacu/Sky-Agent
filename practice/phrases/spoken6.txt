@@ -1,0 +1,16 @@
+# An email, said piece by piece, and a browser that is opened. A real user said that these did not work at all.
+desk|(will you |please )*open "?google chrome"?|will you please open Google Chrome
+desk|(open|go to|switch to) "?gmail"?.*(click|press)( on)? "?compose"?|go to Gmail and click on compose
+mail|(click( on| over)?|press) "?compose"?|go click over compose
+mail|click( on| over)? "?compose"?( and write an email)?|go click over compose and write an email
+mail|type "?maple ?@ ?example\.com"? in the "to.*"( field)?|in the to, just type maple at example dot com
+mail|type "?maple"? in the "?to.*|add Maple in the to
+mail|type "lunch on friday" in the "subject" field|now in the subject type lunch on Friday
+mail|type "i will be there at noon" in the "message body" field|in the message just write I will be there at noon
+mail|type "how are you\??" in the "message body" field|click over the message box and type how are you
+mail|type "library" in the "search mail" field|in the search bar type library
+mail|open the (e-?mail|mail) from "?oak ?tree"?|open the email from Oak Tree
+mail|(write "picnic" over the "subject" field|change the subject to picnic)|change the subject to picnic
+mail|(close|save and close) (this|the) (draft|e-?mail)|close this draft
+mail|click( on)? "?send"?|click on send
+mail|(remove|take) "?maple"? (from|out of) the (recipients|to)|remove Maple from the recipients

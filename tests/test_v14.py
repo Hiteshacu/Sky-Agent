@@ -86,9 +86,9 @@ class Mail(MailBase):
 
     def test_recipient_then_subject(self):
         with patch.object(self.agent, "_open_page", side_effect=AssertionError("draft already open")):
-            result = self.do("Okay here too I'm writing an email to Ceedar Tree", "yes")
+            result = self.do("Okay here too I'm writing an email to Ceedar Tree")
             self.assertTrue(result.success, result)
-            self.assertIn("cedar@example.com", self.asked[0])
+            self.assertEqual(self.asked, [])
             self.assertEqual(self.mail.people, ["cedar@example.com"])
             for words in ("In go to subject", "Go to the subject, second column.", "second row"):
                 result = self.do(words)
@@ -97,7 +97,7 @@ class Mail(MailBase):
             self.assertFalse(self.mail.closed)
 
     def test_correction_is_a_command(self):
-        result = self.do("I'm writing an email to Ceedar Tree", "go to the subject")
+        result = self.do("I'm writing an email to Somebody Unknown", "go to the subject")
         self.assertTrue(result.success, result)
         self.assertEqual(self.mail.people, [])
         self.assertEqual(self.mail.focus, "Subject")

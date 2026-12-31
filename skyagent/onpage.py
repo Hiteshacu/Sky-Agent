@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from . import apps, followups, inputs, media, modes, names, safety, screen
-from .fields import is_address
+from .fields import is_address, same_box
 
 if TYPE_CHECKING:
     from typing import Any as _Base
@@ -1151,6 +1151,9 @@ class OnPage(_Base):
         if order.args["here"]:
             return True
         own = _OWN_THINGS.search(box.name)
+        last = getattr(self, "_typed", None)
+        if last is not None and last.box is not None and last.window == o.window.hwnd and time.monotonic() - last.at < 90 and same_box(last.box, box):
+            return True  # a moment ago they looked for something here
         return not own and not order.args["find"] and (_site(host) in _KNOWN or bool(self._named_site) and _site(host) == self._named_site)
 
     def _page_search(self, args: dict[str, Any], c: Control) -> str:

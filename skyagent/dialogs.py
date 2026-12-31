@@ -87,7 +87,7 @@ class SettingsDialog:
         page = new_page("Working")
         add("Mode", "mode", "choice", values=list(modes.NAMES))
         add("Default browser", "preferred_browser", "choice", values=list(apps.BROWSERS))
-        add("Browser profile", "browser_profile", "choice", values=["ask", "last", *dict.fromkeys(p.name for p in names.profiles(s.preferred_browser))])
+        add("Browser profile", "browser_profile", "choice", values=["last", "ask", *dict.fromkeys(p.name for p in names.profiles(s.preferred_browser))])
         note("ask: when a browser has several profiles, I ask each time which one to open. last: the one used last.")
         add("New emails in", "mail_service", "choice", values=["gmail", "outlook"])
         add("Speed of the mouse", "speed", "choice", values=list(inputs.SPEEDS))

@@ -516,16 +516,19 @@ def _letter(text: str) -> Command | None:
 _QUOTED = tuple((re.compile(pattern, re.IGNORECASE | re.DOTALL), action) for pattern, action in (
     (r'(?:(?P<button>right|double) )?click "(?P<name>[^"]+)"', "click_name"), (r'go to the "(?P<name>[^"]+)" tab', "tab"), (r'switch to "(?P<title>[^"]+)"', "switch_window"),
     (r'close "(?P<name>[^"]+)"', "close_app"), (r'(?P<do>minimize|maximize|restore) "(?P<name>[^"]+)"', "window"),
-    (r'where is "(?P<name>[^"]+)"', "show_where"), (r'go to the "(?P<name>[^"]+)" field', "focus_field"), (r'clear (?P<mine>what you typed in )?the "(?P<field>[^"]+)" field', "clear_field"), (r'type "(?P<text>.+)" in the "(?P<field>[^"]+)" field', "type_in"), (r'turn (?P<on>on|off) "(?P<name>[^"]+)"', "turn"),
+    (r'where is "(?P<name>[^"]+)"', "show_where"), (r'go to the "(?P<name>[^"]+)" field', "focus_field"), (r'clear (?P<mine>what you typed in )?the "(?P<field>[^"]+)" field', "clear_field"), (r'type "(?P<text>.+)" in the "(?P<field>[^"]+)" field', "type_in"), (r'write "(?P<text>.+)" over the "(?P<field>[^"]+)" field', "write_over"), (r'turn (?P<on>on|off) "(?P<name>[^"]+)"', "turn"),
 ))  # fmt: skip
 _FIELD = r"(?:the |my |this )?(?P<field>[\w' -]{2,40}?) (?:field|box|bar|column|cell|input|textbox|text box|area|section|line)s?"
 _LINES = r"(?:subject(?: line)?|recipients?|receivers?|cc|bcc|message body|body)"  # the lines of an email need no "field" behind them
+_BOXES = r"(?:(?:first |last |full |user ?|company |middle )?name|surname|(?:phone|mobile)(?: number)?|e-?mail(?: address| id)?|city|town|street|zip(?: code)?|pin ?code|company|message|search|(?:to|two)(?= (?:just|please|type|write|put|enter|add)\b))"  # and what most forms have
 _PLEASE = r",?\s+(?:(?:please|just|kindly|now|i (?:want|need) you to|can you|could you|would you)\s+)*"
 _FILL = (
     re.compile(rf"(?:type|write|enter|put|fill|fill in|insert|add)\s+(?P<text>.+?)\s+(?:in|into|inside|on|to)\s+{_FIELD}", re.IGNORECASE | re.DOTALL),
     re.compile(rf"(?:in|into|on|under|as)\s+{_FIELD}{_PLEASE}(?:type|write|enter|put|fill in|insert|add)\s+(?P<text>.+)", re.IGNORECASE | re.DOTALL),
     re.compile(rf"(?:in|into|on|under|as)\s+(?:the |my )?(?P<field>{_LINES}){_PLEASE}(?:type|write|enter|put|fill in|insert|add)\s+(?P<text>.+)", re.IGNORECASE | re.DOTALL),
     re.compile(rf"(?:type|write|enter|put|fill in|insert|add)\s+(?P<text>.+?)\s+(?:in|into|under|as|to|on)\s+(?:the |my )?(?P<field>{_LINES})", re.IGNORECASE | re.DOTALL),
+    re.compile(r"(?:type|write|enter|put|add|insert)\s+(?P<text>\S+(?: \S+){0,7}?)\s+(?:in|into|to|on)\s+the (?P<field>to|two|too)", re.IGNORECASE),
+    re.compile(rf"(?:in|into|under)\s+(?:the |my )?(?P<field>{_BOXES}){_PLEASE}(?:type|write|enter|put|fill in|insert|add)\s+(?P<text>.+)", re.IGNORECASE | re.DOTALL),
     re.compile(r"fill(?: in)?\s+(?:the |my )?(?P<field>[\w' -]{2,40}?)(?: field| box)?\s+(?:with|as)\s+(?P<text>.+)", re.IGNORECASE | re.DOTALL),
     re.compile(r"(?:set|change)\s+(?:the |my )?(?P<field>[\w' -]{2,40}?)(?: field| box)\s+to\s+(?P<text>.+)", re.IGNORECASE | re.DOTALL),
     re.compile(r"enter\s+(?P<text>.+?)\s+as\s+(?:the |my )?(?P<field>[\w' -]{2,40}?)", re.IGNORECASE | re.DOTALL),
@@ -576,7 +579,7 @@ def _field_name(said: str) -> str:
     low = " ".join(said.lower().split())
     if re.fullmatch(r"to|two|too|tool|2|(?:the )?(?:recipients?|receivers?)", low):
         return "To"
-    return {"subject line": "Subject", "subject": "Subject", "cc": "Cc", "bcc": "Bcc", "body": "Message Body", "message body": "Message Body"}.get(low, said.strip())
+    return {"subject line": "Subject", "subject": "Subject", "cc": "Cc", "bcc": "Bcc", "body": "Message Body", "message body": "Message Body", "title of the email": "Subject", "title of the mail": "Subject"}.get(low, said.strip())
 
 
 _DESTINATION = re.compile(
@@ -673,6 +676,12 @@ def _general(t: str) -> Command | None:
         return Command("clear_draft", {"ask": True, "mine": True})  # it takes words back; it must not leave the page they are on
     if m := _CANCEL_DRAFT.fullmatch(low):
         return Command("cancel_draft", {"verb": m["verb"], "app": m["what"] if m["verb"] == "close" and not m["draft"] else ""})
+    if m := _REMOVE_PERSON.fullmatch(t):
+        return Command("remove_person", {"name": m["name"].strip(" \"“”'"), "line": _field_name(m["line"] or "") if m["line"] else ""})
+    if m := _WRITE_OVER.fullmatch(t):
+        return Command("write_over", {"text": m["text"].strip(" \"“”'"), "field": _field_name(m["line"])})
+    if re.fullmatch(r"(?:clear|empty|erase|wipe)(?: out)? (?:the |my |this )?(?:message|e-?mail|mail)(?: text| body)?", low):
+        return Command("clear_field", {"field": "Message Body", "mine": False})
     if m := _CLEAR_FIELD.fullmatch(t):
         said = (m["line"] or m["field"]).strip()
         if m["line"] or _field_name(said) == "To" or not re.search(rf"\b(?:{_NTH}|this|that|whole|entire|every|all|text|message|current|chat|type|typing|input|writing)\b", said, re.IGNORECASE):
@@ -718,6 +727,8 @@ def _general(t: str) -> Command | None:
         what = (m["what"] or "").lower()
         if not (what in ("link", "result", "option") and n in _ORDINALS and _browser(t)):  # those of a search page
             return Command("click_nth", {"n": -1 if n == "last" else _ORDINALS.get(n) or int(re.sub(r"\D", "", n)), "what": "" if what == "one" else what})
+    if (m := _ROW_FROM.fullmatch(t)) and not re.search(r"\b(?:and|then)\b", m["who"], re.IGNORECASE):
+        return Command("open_row", {"what": m["what"].lower(), "who": re.sub(r"(?:,.*| for me| please| would you| now)+$", "", m["who"], flags=re.IGNORECASE).strip(" \"“”'")})
     if m := _SNAP.fullmatch(t):
         return Command("press", {"keys": f"win+{m['side'].lower()}"})
     if m := _RENAME.fullmatch(t):
@@ -742,6 +753,12 @@ _CLEAR_FIELD = re.compile(
     rf"(?:(?:is |are )?(?:in|into|from|inside|on) )?(?:the |my )?(?:(?P<line>{_LINES})|(?P<field>[\w' -]{{2,30}}?) (?:field|box|section)s?)(?: (?:of|in) (?:the |this )?(?:e-?mail|mail|form|page))?", re.IGNORECASE)
 _CANCEL_DRAFT = re.compile(r"(?P<verb>cancel|discard|close|abandon|throw away|delete)(?: (?:the|this|that|my))?(?: (?:new|current|whole))? (?:(?P<draft>draft(?: e-?mail| mail)?|(?:e-?mail|mail) draft|compose window|(?:new )?email i am writing)|(?P<what>e-?mail|mail))(?: window)?")
 _TAKE_BACK = re.compile(r"undo (?:(?:what|everything|whatever) (?:you|i) (?:have |'ve )?(?:just )?(?:did|done|typed|wrote|written|entered|added)|(?:your|the|my) last (?:change|action|step|thing))|take (?:that|it) back|remove what (?:you|i) (?:have )?(?:just )?(?:added|entered)")
+_REMOVE_PERSON = re.compile(
+    r"(?:remove|delete|take(?: out)?|erase|drop) (?!(?:everything|all|anything|whatever|what|the (?:text|words?|names?|address(?:es)?|people|recipients?)|this|that|it|him|her|them)\b)(?P<name>[^\s].{1,60}?)(?: out)? (?:from|of|in) (?:the |your |my )?"
+    r"(?:(?P<line>to|two|cc|bcc|recipients?)(?: (?:line|field|section|list|box))?|(?:this |my )?(?:e-?mail|mail|draft))", re.IGNORECASE)
+_WRITE_OVER = re.compile(r"(?:change|set|make|update|replace|rewrite|correct) (?:the |my )?(?P<line>subject(?: line)?|message body|body|title of (?:the )?(?:e-?mail|mail))(?: (?:to|as|with|into))? (?P<text>.+)", re.IGNORECASE)
+_ROW_FROM = re.compile(  # one line of a list, told by who it is from or what it is about
+    r"(?:open|click(?: on)?|show(?: me)?|go to|select|tap(?: on)?)(?: up)? (?:the |that |my )?(?:(?:last|latest|newest|new|unread|first) )?(?P<what>e-?mail|mail|message|conversation|thread)s? (?:(?:that (?:is|came) |which (?:is|came) |i got )?(?:from|by)|about|called|titled|with the subject) (?:the |my )?(?P<who>.{2,60})", re.IGNORECASE)
 _FOCUS_FIELD = re.compile(
     rf"(?:go|come|move|get|jump|switch|return)(?: back| over)? (?:to|into|in) (?:the |my )?(?:(?P<field>[\w' -]{{2,30}}?) (?:field|box|section|input|line)|(?P<line>{_LINES}))(?: (?:of|in) (?:the |this |my )?(?:e-?mail|mail|form|page|message|draft))?", re.IGNORECASE)
 _WRITE_IT_THERE = re.compile(  # first the words, then what to do with them
@@ -949,9 +966,40 @@ def _new_tab_once(text: str) -> str:
     return m[1] if (m := re.fullmatch(r"\W*(?:a )?new tab[\s,.]+((?:please |just )*(?:open|give me|make) (?:a|one) new tab)\W*", text, re.IGNORECASE)) else ""
 
 
+_WRITES = r"(?:type|write|put|enter|add|insert)"
+_LINE = r"(?:the |my )?(?:to|two|too|cc|bcc|subject(?: line)?|(?:message |mail |email )?(?:body|message)|recipients?)(?: (?:field|box|line|section))?"
+_NEXT_LINE = re.compile(rf"(?:[.,;]\s*(?:(?:and|then)\s+)*|\s+(?:(?:and|then)\s+)+)(?=(?:in|into|on|under)\s+{_LINE}[, ]+(?:(?:please|just|you can)\s+)*{_WRITES}\b)", re.IGNORECASE)
+_LINE_BEHIND = re.compile(rf"(?:{_WRITES}\s+)?(?P<text>\S.*?)\s+(?:in|into|to|on|under|as)\s+(?P<field>{_LINE})(?:[.,;]?\s*(?:(?:and|then)\s+)*(?=\S)|$)", re.IGNORECASE)
+
+
+def lines_in_a_row(text: str) -> str:
+    """Several lines of one email in one breath: "write maple@example.com in the to and lunch in the subject". "" if it is not that."""
+    t = _clean(text)
+    if '"' in t:
+        return ""
+    parts = [p for p in _NEXT_LINE.split(t) if p.strip()]
+    if len(parts) > 1:
+        done = [parse_one[0] for p in parts if (parse_one := _parse(p)) and len(parse_one) == 1]
+        if len(done) == len(parts) and all(c.action in ("type_in", "compose") for c in done):
+            return " then ".join(p if c.action == "compose" else f'type "{c.args["text"]}" in the "{c.args["field"]}" field' for p, c in zip(parts, done))
+        return ""
+    if not re.match(rf"{_WRITES}\b", t, re.IGNORECASE):
+        return ""
+    found, at = [], 0
+    while m := _LINE_BEHIND.match(t, at):
+        found.append((m["text"], _field_name(re.sub(r"^(?:the|my) | (?:field|box|line|section)$", "", m["field"], flags=re.IGNORECASE))))
+        at = m.end()
+    fields = [f for _, f in found]
+    if at < len(t) or len(found) < 2 or len(set(fields)) < len(fields) or any(len(x) > 300 for x, _ in found):
+        return ""
+    return " then ".join(f'type "{x}" in the "{f}" field' for x, f in found)
+
+
 def in_order(text: str) -> str:
     """The order in the words Sky uses itself, if people said it in another way: without praise before it, a word said twice or "again" behind it."""
     if not re.search(r"[\"“”]", text):
+        if row := lines_in_a_row(text):
+            return row
         for said in (_new_tab_once(text), _corrected(text), sayings.without_praise(text), sayings.straight(sayings.plainer(text)), _without_remark(text)):
             if said and names.plain(said) != names.plain(text) and _parse(said):
                 return said
@@ -964,6 +1012,8 @@ _THESE_TWO = re.compile(r"(?:put|show|arrange|place|set) (?:these|the|both|my)(?
 def _parse(text: str) -> list[Command] | None:
     if several := keys_wish(_clean(text)):
         return several
+    if re.search(r"\b(?:to|two|too|cc|bcc|subject|body|message)\b", text, re.IGNORECASE) and (row := lines_in_a_row(text)):
+        return _parse(row)
     # Split an explicit hand-off before a destination field can swallow the next instruction.
     if not re.match(r"(?:type|dictate|message|email)\b", _clean(text), re.I):
         pair = re.split(r"[, ]+(?:and then|then|and) (?=(?:go to|focus|move to) (?:the )?subject\b)", text, maxsplit=1, flags=re.I)

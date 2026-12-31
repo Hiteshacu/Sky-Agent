@@ -171,7 +171,7 @@ class Browsers(_Base):
     def _open_browser(self, browser: str, new_window: bool, control: Control) -> str | None:
         """Open a browser with the profile the user chooses; None if there is nothing to choose."""
         place = self._which_profile(browser)
-        if place is None:
+        if place is None:  # one profile, or the one used last: apps.py opens it without the browser's own list of people
             return None
         control.checkpoint()
         return str(self._open_place(place, new_window, control))

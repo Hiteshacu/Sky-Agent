@@ -110,6 +110,12 @@ class Profiles(Played):
             patch.start()
             self.addCleanup(patch.stop)
         self.agent._is_locked = lambda hwnd: False  # type: ignore[method-assign]
+        self.agent.settings.browser_profile = "ask"
+
+    def test_nobody_is_asked_unless_they_wished_it(self) -> None:
+        self.agent.settings.browser_profile = Settings().browser_profile
+        self.assertTrue(self.do("will you please open Google Chrome").success)
+        self.assertEqual((self.asked, len(self.opened)), ([], 1))
 
     def test_asked_and_answered(self) -> None:
         for answer, folder in (("Cedar", "Default"), ("the second one", "Default"), ("open the third one", "Profile 3"), ("Maple", "Profile 1"), ("sedar", "Default")):

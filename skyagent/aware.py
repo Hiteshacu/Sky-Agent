@@ -40,7 +40,7 @@ from . import (
     tasker,
     winapi,
 )
-from .fields import chosen, is_address, same_box
+from .fields import chosen, is_address, same_box, words_in
 from .groq import GroqError
 from .instant import Command
 from .meant import FEW_WORDS
@@ -113,6 +113,24 @@ def clickable_words(observation: screen.Observation) -> list[screen.Element]:
     start = 10_000
     taken = {names.plain(e.name) for e in observation.elements if e.name}
     return [screen.Element(start + i, _SEEN, text, rect) for i, (rect, text) in enumerate(observation.texts[:250]) if 1 < len(text) <= 80 and names.plain(text) not in taken]
+
+
+def rows_with(who: str, observation: screen.Observation) -> list[screen.Element]:
+    """Lines of a list that have every word of ``who`` in them, as it was heard; from the top down."""
+    wanted = [w for w in names.plain(who).split() if w not in ("the", "a", "an", "my", "of")]
+    pages = [e.rect for e in observation.elements if e.kind == "document"]
+    page = max(pages, key=lambda r: r.width * r.height, default=None)
+    found = []
+    for e in observation.elements:
+        if e.kind not in ("listitem", "dataitem", "treeitem", "link", "button") or e.rect.width < 180 or not 12 <= e.rect.height <= 160 or page and not page.contains(*e.center):
+            continue
+        there = names.plain(e.name).split()
+        more = names.plain(e.name).replace(" ", "") != "".join(wanted) and len(there) > len(wanted)  # a button with only that name is no line of a list
+        there += [a + b for a, b in zip(there, there[1:])]  # "Oaktree" is Oak Tree
+        if wanted and more and all(any(w == t or len(w) > 3 and names.likeness(w, t) >= 0.82 for t in there) for w in wanted):
+            found.append(e)
+    outer = [e for e in found if not any(o is not e and o.rect.contains(*e.center) and o.rect.width * o.rect.height > e.rect.width * e.rect.height for o in found)]
+    return sorted(outer, key=lambda e: e.rect.top)
 
 
 def items(observation: screen.Observation, what: str) -> list[screen.Element]:
@@ -370,6 +388,10 @@ class Aware(Writing, _Base):
 
     def _heard(self, texts: list[str]) -> Reading:
         texts = list(dict.fromkeys(instant.in_order(t) for t in texts))
+        if self.mode == modes.DRIVE and any(sense.names_a_box(t) for t in texts):  # "in the subject just type …": the boxes that are here come before everything else that "in …" may mean
+            world = self.look()
+            if there := sense.in_a_draft(texts, world) or next((r for t in texts if (r := sense.into_a_field(t, world) or sense.over_a_field(t, world))), None):
+                return there
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
         if self.for_the_quick_look(texts):
@@ -710,6 +732,22 @@ class Aware(Writing, _Base):
         element = found[n - 1 if n > 0 else n]
         return self._click_element(element, context, control)
 
+    def _do_open_row(self, args: dict[str, Any], context: Any, control: Control) -> str:
+        """"Open the email from Oak Tree": the first line of a list that has these words. The newest stands on top."""
+        who, what = str(args.get("who") or ""), str(args.get("what") or "")
+        found = rows_with(who, context.observation)
+        for _ in range(8):  # the list may still be coming
+            if found or context.observation.window.process not in screen.BROWSER_PROCESSES:
+                break
+            control.sleep(0.25)
+            context.observation = self._observe()
+            found = rows_with(who, context.observation)
+        if not found:
+            if what in ("message", "conversation"):  # "the conversation with ..." may be a chat or a button with that name
+                return str(self._do_click_name({"name": who}, context, control))
+            raise LookupError(f"I see no {what or 'line'} from or about “{who}” in this list")
+        return self._click_element(found[0], context, control)
+
     def _nth_further_down(self, first: list[screen.Element], what: str, n: int, context: Any, control: Control) -> str:
         """The eighth video is not on the screen yet: go down and count on, each one only once."""
         counted = {e.name: e for e in first}
@@ -825,6 +863,18 @@ class Aware(Writing, _Base):
         said = str(self._do_type_text({"id": element.id, "text": text}, context, control))
         after = self._after_typing(text, context, control)
         return (said.removesuffix(f" into {element.label()}") if " into " in after[:7] else said) + after
+
+    def _do_write_over(self, args: dict[str, Any], context: Any, control: Control) -> str:
+        """"Change the subject to picnic": other words in place of those in this box."""
+        name, text = str(args.get("field") or ""), str(args.get("text") or "")
+        element = self._find_or_scroll({"name": name}, context, control, fields=True)
+        old = words_in(element, context.observation)
+        if old is None:
+            raise LookupError("I cannot read what is in this box, so I changed nothing")
+        if old.strip():
+            self._clear_box(element, old, {}, context.observation, control)
+            context.observation = self._observe()
+        return self._do_type_in({"field": element.name or name, "text": text}, context, control)
 
     # ------------------------------------------------------- switches and names
 

@@ -558,9 +558,10 @@ class Skills(_Base):
         app = letters.MAIL_APPS.get(app.lower(), "") or self.settings.mail_service
         address = COMPOSE.get(app, COMPOSE["gmail"])
         self.host.status(f"Opening {app.title()}…")
-        self._opened = self._open_page(address, args.get("browser"), control).hwnd or 0
-        control.sleep(1.0)
-        self._expected = self._opened or self._front()
+        if not (not args.get("app") and not args.get("browser") and self._new_mail_here(control)):
+            self._opened = self._open_page(address, args.get("browser"), control).hwnd or 0
+            control.sleep(1.0)
+            self._expected = self._opened or self._front()
 
         def field(pattern: re.Pattern[str]) -> Any:
             return lambda o: next((e for e in o.elements if e.kind in ("edit", "combobox", "group", "document", "custom") and pattern.search(e.name) and _in(e.rect, _page(o))

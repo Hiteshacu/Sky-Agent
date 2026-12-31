@@ -79,27 +79,30 @@ class Speech(unittest.TestCase):
 class Compose(MailBase):
     def test_contact_lookup_then_spelling(self):
         result = self.do("Okay in the two section I want you to write uh to Test ACU",
-                         "t e s t a c u at example dot com", "yes")
+                         "t e s t a c u at example dot com")
         self.assertTrue(result.success, result)
-        self.assertIn("testacu@example.com", self.asked[-1])
+        self.assertEqual(len(self.asked), 1)  # for the address; the address itself is not asked about again
         self.assertEqual(self.mail.people[-1], "testacu@example.com")
         self.assertNotIn("enter", self.mail.events)
         self.assertFalse(self.mail.closed)
 
     def test_repeated_address_becomes_one_recipient(self):
-        self.assertTrue(self.do("In the tool section write it to Cedar ACU at example.com c-e-d-a-r-a-c-u at example.com", "yes").success)
+        self.assertTrue(self.do("In the tool section write it to Cedar ACU at example.com c-e-d-a-r-a-c-u at example.com").success)
         self.assertEqual(self.mail.people[1:], ["cedaracu@example.com"])
-        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.asked, [])
 
     def test_conflicting_address_is_not_added(self):
         result = self.do("In the To field write it to bob at example.com rob at example.com", "cancel")
         self.assertFalse(result.success)
         self.assertEqual(self.mail.events, [])
 
-    def test_confirmation_declined(self):
-        result = self.do("In the two section write A B C at example.com", "no")
-        self.assertFalse(result.success)
-        self.assertEqual(self.mail.events, [])
+    def test_a_spoken_address_goes_in_without_a_question(self):
+        result = self.do("In the two section write A B C at example.com")
+        self.assertTrue(result.success, result)
+        self.assertEqual(self.mail.people[-1], "abc@example.com")
+        self.assertIn("abc@example.com", result.summary)  # it is told, and sending asks
+        self.assertEqual(self.asked, [])
+        self.assertNotIn("ctrl+enter", self.mail.events)
 
     def test_command_replaces_address_prompt(self):
         result = self.do("In the two section write Unknown Person", "go to the subject")

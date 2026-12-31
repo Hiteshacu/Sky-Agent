@@ -201,7 +201,7 @@ Local contact suggestions come from `data\contacts.json` when running the projec
 | "Delete the message", "… for me", "… for everyone" | Deletes the last message **it sent itself** in this chat, up to 15 minutes later, after an Allow that shows the message. If "for everyone" is not offered it deletes nothing. For any other message it says how to do it by hand |
 | "Delete" | Asks what: the unsent text, the selected file or the last message |
 | "Go back to the same tab", "go to the first tab, no, the WhatsApp tab" | Returns to the tab you worked in before. If you correct yourself, the last name counts |
-| "Open Chrome" | If Chrome has several profiles it shows them with numbers and asks which one. Say the name or the number, or click the number. What you open next stays in that window and profile. A locked profile is waited for while you type its password |
+| "Open Chrome" | Opens the profile you used last, without a question. "Open Chrome with Maple" opens another one, and "always ask which profile" brings the question back: then the profiles are shown with numbers. What you open next stays in that window and profile. A locked profile is waited for while you type its password |
 | "Always ask which profile", "always open Chrome with the College profile", "use Edge as my browser", "use Outlook for email", "ask me before every action", "speak your answers" | Changes the setting, from now on |
 | "In a new tab open WhatsApp" | One tab, in the browser window you are working in. An empty tab that is open already is used |
 | "Open Chrome and search best laptops" | Done at once, without AI |
@@ -306,7 +306,7 @@ Set `ONLINE_AI = True` in `skyagent/product.py` and restart. Understanding, writ
 
 ## Notes for this PC
 
-- **Browsers:** Chrome, Comet, Edge and Firefox. "Open Chrome" asks which profile you want. To change that, say "don't ask me about the profile", or see ⋯ → Settings → Browser profile.
+- **Browsers:** Chrome, Comet, Edge and Firefox. "Open Chrome" opens the profile you used last. To be asked each time, say "always ask which profile", or see ⋯ → Settings → Browser profile.
 - **WhatsApp desktop is not installed**, so "open WhatsApp" opens **web.whatsapp.com**. If it is not signed in, the agent asks you to scan the QR code with your phone and waits.
 - **Single monitor, 125% scaling**: handled (the app is DPI-aware).
 

@@ -140,6 +140,10 @@ _SORT_OF_POST = re.compile(r"\W*(?:(?:new|create|add|make|a|upload) )*(?:(?:phot
 _BEGINS_A_TEXT = re.compile(r"\W*(?:reply(?: to)?(?: all| everyone)?|answer|respond|forward|write (?:a )?(?:reply|comment|review)|(?:add|leave) a (?:comment|review)|comment)\W*", re.IGNORECASE)
 
 
+def begins_a_text(element: Element) -> bool:
+    return bool(_BEGINS_A_TEXT.fullmatch(element.name.strip()))
+
+
 def only_opens(element: Element, observation: Observation) -> bool:
     """"Post" in the menu "Create", beside "Story": nothing is written on this screen, so there is nothing that it could send.
     "Reply" above a mail that is only shown opens an empty answer."""

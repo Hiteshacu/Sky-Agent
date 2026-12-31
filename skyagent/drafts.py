@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from . import inputs, instant, letters, names, product, safety, screen, sense, skills
 from .fields import Added, Typed, boxes, chosen, page_identity, same_box, words_in
 from .safety import Declined, Level, Risk, Unverified
+from .winapi import Rect
 from .writing import _choice
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ _KEEPS = re.compile(r"\b(?:save|keep)\b.*\bclose\b|\bclose\b.*\b(?:save|keep)\b"
 _THROWS = re.compile(r"^(?:discard|delete|throw away)\b(?: (?:this |the )?(?:draft|message|email|mail))?(?!.*\b(?:chat|conversation|account)\b)", re.IGNORECASE)
 _TAKES_OUT = re.compile(r"\b(?:remove|delete|close)\b|^[×✕x]$", re.IGNORECASE)
 _WRITE = re.compile(r"\W*(?:(?:please|okay|ok|now|and|just|so)\W+)*(?:type|write|put|enter|add)\s+(.+)", re.IGNORECASE)
+_NEW_MAIL = re.compile(r"(?:compose|new (?:e-?mail|message|mail)|write (?:an? )?(?:e-?mail|message))(?: \(.*\))?", re.IGNORECASE)
 SURE_PERSON, RIVAL = 0.8, 0.07
 
 
@@ -142,7 +144,13 @@ class Drafts(_Base):
         def ready(o: screen.Observation) -> bool:
             return bool(self._address_line("To", o))
 
-        seen = context.observation
+        seen: screen.Observation = context.observation
+        new = next((e for e in seen.elements if e.kind in ("button", "link", "splitbutton", "custom", "group") and _NEW_MAIL.fullmatch(" ".join(e.name.split()))), None) if not self._draft_is_empty(seen) else None
+        if new is not None:  # the mail program is open already: its own button, as a person would do it
+            drafts = sum(e.editable and bool(skills._SUBJECT.search(e.name)) for e in seen.elements)
+            inputs.click(*new.center, control)
+            seen, _ = self._until(lambda o: sum(e.editable and bool(skills._SUBJECT.search(e.name)) for e in o.elements) > drafts and ready(o), control, 5, "Opening a new email…")
+            self._draft_at = None
         if not ready(seen):
             service = self.settings.mail_service
             self._opened = self._open_page(skills.COMPOSE.get(service, skills.COMPOSE["gmail"]), None, control).hwnd or 0
@@ -160,6 +168,30 @@ class Drafts(_Base):
         self._do_add_person({"line": "To", "name": args["to"]}, context, control)
         return "verified the recipient in To and left the draft unsent"
 
+    def _new_mail_here(self, control: Control) -> bool:
+        """The mail program is in front and no email is open in it: its own button opens a new one, and nothing is loaded anew."""
+        try:
+            now: screen.Observation = self._observe()
+        except (OSError, RuntimeError):
+            return False
+        if any(e.editable and skills._SUBJECT.search(e.name) for e in now.elements):
+            return self._draft_is_empty(now)
+        new = next((e for e in now.elements if e.kind in ("button", "link", "splitbutton", "custom", "group") and _NEW_MAIL.fullmatch(" ".join(e.name.split()))), None)
+        if new is None:
+            return False
+        inputs.click(*new.center, control)
+        self._draft_at = None
+        self._opened = self._expected = now.window.hwnd
+        return bool(self._until(lambda o: any(e.editable and skills._SUBJECT.search(e.name) for e in o.elements), control, 5)[1])
+
+    def _draft_is_empty(self, o: screen.Observation) -> bool:
+        """Is there a new email already that nothing was written into?"""
+        subject = next((e for e in o.elements if e.editable and skills._SUBJECT.search(e.name)), None)
+        if subject is None or (words_in(subject, o) or "").strip():
+            return False
+        lines = skills.address_lines(o, self._in_draft(o))
+        return bool(lines) and not any(any(skills.people_in(line, o, {})) for _, line in lines)
+
     def _do_draft_second(self, args: dict[str, Any], context: Any, control: Control) -> str:
         if not self._address_line("To", context.observation):
             raise LookupError("I need an open email draft to identify the second field.")
@@ -169,7 +201,27 @@ class Drafts(_Base):
         """"To", "Cc" or "Bcc" if this is what the name means in the draft that is open."""
         what = {"to": "To", "cc": "Cc", "bcc": "Bcc"}.get(names.plain(name).removesuffix(" recipients"), "To" if skills._TO.search(name) else "")
         subject = any(e.editable and skills._SUBJECT.search(e.name) for e in observation.elements)
+        if what == "To" and subject and self._closed_line(observation) is not None:
+            return what
         return what if subject and any(w == what for w, _ in skills.address_lines(observation, self._in_draft(observation))) else ""
+
+    def _closed_line(self, o: screen.Observation) -> Rect | None:
+        """Mail programs close the address line when one leaves it: then there is only "Recipients", or the people, just above the subject. A click opens it."""
+        anchor = self._in_draft(o)
+        area = skills.panel(o, anchor)
+        subjects = [e for e in o.elements if e.editable and skills._SUBJECT.search(e.name) and (area is None or area.contains(*e.center))]
+        if len(subjects) != 1 or any(w == "To" for w, _ in skills.address_lines(o, anchor)):
+            return None
+        s = subjects[0].rect
+        above = [(r, t) for r, t in [*((e.rect, e.name) for e in o.elements if not e.editable), *o.texts]
+                 if s.top - 80 < r.center[1] < s.top and s.left - 60 < r.center[0] < s.right + 20 and r.height < 60 and (skills._TO.search(t.strip()) or skills._ADDRESS.search(t))]
+        return max(above, key=lambda a: (bool(skills._TO.search(a[1].strip())), a[0].center[1]))[0] if above else None
+
+    def _open_line(self, control: Control) -> None:
+        now = self._observe()
+        if (closed := self._closed_line(now)) is not None:
+            inputs.click(*closed.center, control)
+            self._until(lambda o: any(w == "To" for w, _ in skills.address_lines(o, self._in_draft(o))), control, 1.5)
 
     def _line_with_cursor(self, observation: screen.Observation) -> str:
         """The address line the cursor is in; "" if it is somewhere else."""
@@ -181,6 +233,9 @@ class Drafts(_Base):
     def _do_add_person(self, args: dict[str, Any], context: Any, control: Control) -> str:
         """Put somebody into the To, Cc or Bcc line of the draft that is open."""
         what = str(args.get("line") or "To")
+        if what == "To":
+            self._open_line(control)
+            context.observation = self._observe()
         anchor = self._in_draft(context.observation)
 
         def line(o: screen.Observation) -> screen.Element | None:
@@ -215,20 +270,8 @@ class Drafts(_Base):
                     if letters.dictated_address(to) is None and instant.parse(to):
                         raise safety.Instead(to)
                     continue
-                if not skills._ADDRESS.fullmatch(to) or self._spoken:
-                    answer = self._question(f"Add {candidate} to this draft? Say yes or give the corrected address.")
-                    if not re.fullmatch(r"(?:yes|correct|yeah|right|ok|okay|add it)[.!?]*", answer, re.IGNORECASE):
-                        replacement = instant.directed(answer)
-                        if replacement and replacement.args.get("field") in ("To", "Cc", "Bcc"):
-                            to = answer
-                            continue
-                        if instant.parse(answer):
-                            raise safety.Instead(answer)
-                        if letters.dictated_address(answer) is None:
-                            raise Declined("I did not add an address.", final=True)
-                        to = answer
-                        continue
-                to = candidate
+                # It is written into the draft without a question: that sends nothing, the user sees it, and before sending the address is named again.
+                to = self._as_shown(candidate)
             now, line = self._until(pick, control, 1.5 if attempt else 6)
             if line is None:
                 raise LookupError("I cannot find the “To” field")
@@ -282,6 +325,20 @@ class Drafts(_Base):
                 if letters.dictated_address(to) is None and instant.parse(to):
                     raise safety.Instead(to)
         raise Declined("I could not find an address, so nobody was added. The email is still a draft.", final=True)
+
+    def _as_shown(self, address: str) -> str:
+        """The address as it stands in this window, if one there sounds just like the one that was heard: "mapel@…" is "maple@…". Another number is another person."""
+        try:
+            now = self._observe()
+        except (OSError, RuntimeError):
+            return address
+        name, _, host = address.partition("@")
+        shown = {a.lower() for text in (now.window.title, *(e.name for e in now.elements), *(t for _, t in now.texts)) for a in skills._ADDRESS.findall(text or "")}
+        shown |= {a.address.lower() for a in self._added}
+        if not self._spoken or address in shown:
+            return address
+        near = [a for a in shown if a.endswith("@" + host) and re.sub(r"\D", "", a) == re.sub(r"\D", "", address) and names.likeness(names.plain(a.split("@")[0]).replace(" ", ""), names.plain(name).replace(" ", "")) >= 0.86]
+        return near[0] if len(near) == 1 else address
 
     def _other_names(self, said: str) -> list[str]:
         """The name in what the other recogniser wrote: "Please write Maple Leaf" also names somebody."""
@@ -349,6 +406,36 @@ class Drafts(_Base):
         if not away or here is None or [p for p in skills.people_in(here, seen, known)[0] if p in others] != others:
             raise Unverified(f"I tried to take out {added.address}, but the line does not look as it should. Please check it")
         self._added.remove(added)
+
+    def _do_remove_person(self, args: dict[str, Any], context: Any, control: Control) -> str:
+        """"Remove Maple from the recipients": one person who was named; everybody else stays."""
+        said, what = str(args.get("name") or ""), str(args.get("line") or "To")
+        if what == "To":
+            self._open_line(control)
+            context.observation = self._observe()
+        observation, anchor = context.observation, self._in_draft(context.observation)
+
+        def line(o: screen.Observation) -> screen.Element | None:
+            return next((e for w, e in skills.address_lines(o, self._in_draft(o) or anchor) if w == what), None)
+
+        element = line(observation)
+        if element is None:
+            raise LookupError(f"I see no {what} line of an open email here")
+        hwnd = observation.window.hwnd
+        known = {a.shown: a.address for a in self._added if a.window == hwnd}
+        heard = letters.address(said)
+        people = [p for p in skills.people_in(element, observation, known)[0] if skills._ADDRESS.search(p)]
+        also = [str(c.args["name"]) for t in self.also_heard for c in instant.parse(t) or () if c.action == "remove_person"]
+        good = [p for p in people if heard.lower() in p.lower() or person_fit(said, p) >= SURE_PERSON] or [p for p in people if any(person_fit(a, p) >= SURE_PERSON for a in also)]
+        if len(good) != 1:
+            raise LookupError(f"I see {'several people' if good else 'nobody'} called “{said}” in the {what} line")
+        address = skills._ADDRESS.findall(good[0])[0]
+        added = next((a for a in self._added if a.window == hwnd and a.address.lower() == address.lower()), None)
+        if added is None:
+            added = Added(hwnd, good[0].split(" <")[0], address)
+            self._added = [*self._added[-19:], added]
+        self._take_out(added, line, control)
+        return f"took {address} out of the {what} line"
 
     # -------------------------------------------------------------- the boxes
 
@@ -445,6 +532,8 @@ class Drafts(_Base):
             anchor = self._which(open_now[:9], "email", observation, f"There are {len(open_now)} drafts open. Which one? Say its number.")
         anchor = anchor or observation.focused or open_now[0]
         n = 2 if verb in ("discard", "throw away", "delete") else 0
+        if not n and verb == "close" and self._draft_button(_KEEPS, observation, anchor) is not None:
+            n = 1  # nothing is lost
         if not n:
             answer = self.host.ask("What shall I do with this email?\n1. Close it and keep the draft\n2. Discard it") or ""
             n = _choice(answer, 2, ["close it and keep the draft", "discard it"]) or (1 if re.search(r"\b(?:keep|close|save)\b", answer, re.IGNORECASE) else 0)

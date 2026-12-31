@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset=utf-8><title>Inbox (2) - you@example.com - Leaf Mail</title><style>
+body{font:15px Arial;margin:0}#top{padding:10px;background:#eef}#top input{width:520px;height:28px}#side{position:absolute;top:60px;left:10px;width:180px}#list{position:absolute;top:60px;left:210px;width:560px}
+.row{padding:12px;border-bottom:1px solid #ddd;cursor:pointer}.win{position:fixed;bottom:0;width:480px;height:480px;border:1px solid #888;background:#fff}.win .h{background:#dde;padding:6px;display:flex;justify-content:space-between}
+.line{padding:6px;border-bottom:1px solid #ddd;position:relative;min-height:26px}.line input{border:0;width:330px;height:24px;outline:0;font:inherit}textarea{width:460px;height:260px;border:0;outline:0;font:inherit;padding:8px}.sug{position:absolute;left:40px;top:34px;background:#fff;border:1px solid #aaa;z-index:9}.sug div{padding:8px;cursor:pointer}
+</style></head><body>
+<div id=top><b>Leaf Mail</b> <input id=q aria-label="Search mail" placeholder="Search mail"> <button aria-label="Search mail" onclick="find()">🔍</button></div>
+<div id=side><p><button id=new onclick="compose()">Compose</button></p><p><a href="#in" onclick="log('folder inbox')">Inbox 2 unread</a></p><p><a href="#st" onclick="log('folder starred')">Starred</a></p><p><a href="#se" onclick="log('folder sent')">Sent</a></p><p><a href="#dr" onclick="log('folder drafts')">Drafts</a></p></div>
+<div id=list></div>
+<script>
+// A mail page that behaves as the well-known ones do: a new letter is a small window at the bottom, its address line closes up when one leaves it, addresses become little buttons, and suggestions cover the subject.
+const LOG=[],post=()=>fetch('/state',{method:'POST',body:JSON.stringify({log:LOG})});window.log=x=>{LOG.push(x);post()};
+const BOOK=['Maple Leaf <maple@example.com>','Maple Grove <grove@example.com>','Oak Tree <oak@example.com>','Birch Wood <birchwood7@example.com>'];
+const MAILS=[['City Library','Your book is due','“The Quiet River” is due back on 4 January.'],['Maple Leaf','Lunch?','Shall we have lunch on Friday?'],['Oak Tree','Photos','Here are the photos of the garden.']];
+const $=i=>document.getElementById(i),esc=x=>x.replace(/</g,'&lt;');
+const draw=()=>{$('list').innerHTML=MAILS.map((m,i)=>`<div class=row role=link onclick="show(${i})"><b>${m[0]}</b> ${m[1]}</div>`).join('')};draw();
+window.show=i=>{log('read '+MAILS[i][0]);$('list').innerHTML=`<p><button onclick="log('list');draw()">Back to Inbox</button></p><h2>${MAILS[i][1]}</h2><p>From: ${MAILS[i][0]}</p><p>${MAILS[i][2]}</p><p><button onclick="log('reply');compose(BOOK.find(b=>b.startsWith('${MAILS[i][0]}')))">Reply</button></p>`};
+window.find=()=>{const v=$('q').value.toLowerCase();log('search '+$('q').value);$('list').innerHTML=(MAILS.map((m,i)=>m.join(' ').toLowerCase().includes(v)?`<div class=row role=link onclick="show(${i})"><b>${m[0]}</b> ${m[1]}</div>`:'').join('')||'<p>No messages matched your search.</p>')};$('q').onkeydown=e=>{if(e.key=='Enter')find()};
+let n=0;window.compose=first=>{const k=++n;log('compose '+k);const w=document.createElement('div');w.className='win';w.style.right=(20+(k-1)%2*500)+'px';const T=[];
+ w.innerHTML=`<div class=h><span>New Message</span><span><button aria-label="Minimize">_</button> <button aria-label="Save & close" id=x${k}>x</button></span></div><div class=line id=r${k}></div><div class=line><input id=su${k} aria-label="Subject" placeholder="Subject"></div><textarea id=bo${k} aria-label="Message Body"></textarea><div style=padding:6px><button id=se${k} aria-label="Send (Ctrl-Enter)">Send</button> <button id=di${k} aria-label="Discard draft (Ctrl-Shift-D)">🗑</button></div>`;document.body.append(w);
+ const line=$('r'+k),say=()=>log(`draft ${k} to ${T.join(',')}`),chips=()=>T.map(t=>`<span role=button tabindex=0 data-to="${t}" aria-label="${t}">${t}</span>`).join(' ');
+ const closed=()=>{line.innerHTML=T.length?`<span>To</span> ${chips()}`:'<div role=button aria-label="Recipients" tabindex=0>Recipients</div>';};
+ const open=()=>{line.innerHTML=`<span>To</span> ${chips()} <input id=to${k} role=combobox aria-label="To recipients" autocomplete=off><div class=sug hidden></div>`;const i=$('to'+k),s=line.querySelector('.sug');
+  const take=x=>{x=(x.match(/[\w.+-]+@[\w.-]+/)||[''])[0];if(!x)return false;T.push(x);say();open();return true};
+  i.oninput=()=>{const v=i.value.toLowerCase(),f=v?BOOK.filter(b=>b.toLowerCase().includes(v)):[];s.hidden=!f.length;s.style.top=(i.offsetTop+i.offsetHeight+4)+'px';s.innerHTML=f.map(b=>`<div role=option>${esc(b)}</div>`).join('');s.querySelectorAll('div').forEach(d=>d.onclick=e=>{e.stopPropagation();take(d.textContent)})};
+  i.onkeydown=e=>{if(/^(Enter|Tab|,)$/.test(e.key)&&i.value){const f=s.querySelector('div');take(!s.hidden&&f&&e.key!=','?f.textContent:i.value)}};
+  i.onblur=()=>setTimeout(()=>{if(line.contains(document.activeElement)||!document.contains(i))return;if(i.value.includes('@'))take(i.value);closed()},120);i.focus()};
+ line.onclick=e=>{if(e.target.dataset.to)e.target.focus();else if(!line.querySelector('input'))open()};
+ line.onkeydown=e=>{const t=e.target.dataset&&e.target.dataset.to;if(t&&/^(Backspace|Delete)$/.test(e.key)){T.splice(T.indexOf(t),1);say();open()}};
+ if(first){T.push(first.match(/<(.*)>/)[1]);closed();$('bo'+k).focus()}else open();
+ $('su'+k).onchange=$('su'+k).onblur=()=>{if($("su"+k).value)log(`draft ${k} subject ${$('su'+k).value}`)};$('bo'+k).oninput=()=>{clearTimeout(w.t);w.t=setTimeout(()=>log(`draft ${k} text ${$('bo'+k).value.replace(/\n/g,'/')}`),150)};$('su'+k).oninput=()=>{clearTimeout(w.s);w.s=setTimeout(()=>log(`draft ${k} subject ${$('su'+k).value}`),150)};
+ $('x'+k).onclick=()=>{log('closed '+k);w.remove()};$('di'+k).onclick=()=>{log('discarded '+k);w.remove()};$('se'+k).onclick=()=>{log(`SENT ${T.join()}|${$('su'+k).value}|${$('bo'+k).value}`);w.remove()}};
+</script></body></html>

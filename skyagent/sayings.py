@@ -249,6 +249,8 @@ _THINGS = r"(?:tabs?|windows?|pages?|pop-?ups?|dialogs?|menus?|files?|videos?|e-
 _SPEAKS_OF = re.compile(rf"(?!{_DOES}\b|(?:go|type|write|say|send|search|find|make|put|show|scroll)\b)[^,.;]{{0,60}}\b(?P<thing>(?:this|that|the|my) (?:[a-z]+ )?{_THINGS})(?=[,.;]| (?:is|was|are|isn't|has|looks|seems|keeps|takes|anymore|any ?more|any longer|now|here|too|at all|right now)\b)[^,.;]{{0,40}}[,.;] (?:so |then |please |just |now |you can |can you |could you )*(?P<does>{_DOES}) (?:it|that|this|them)\b(?P<rest> (?:and|then) .+)?(?: (?:please|now|for me))*", re.IGNORECASE)
 _ONE_OF_THOSE = re.compile(rf"\b(?P<kind>{_THINGS})\b(?P<between>.{{0,40}}?\b(?:the|and) (?:next|other|previous|last|first|second|third|fourth|fifth)) one\b", re.IGNORECASE)
 _SHORTER = (
+    (re.compile(r"^(?:(?:now|then|and|please|just) )*go (?:and |ahead and |just )?(?=(?:click|tap|press) (?:on |over |the |my )?\w)", re.IGNORECASE), ""),
+    (re.compile(r"\b(click|tap) (?:over|upon|on top of|onto) (?=\w)", re.IGNORECASE), r"\1 on "),
     (re.compile(r"\bclose (?:in|aid|at|eat|id)$", re.IGNORECASE), "close it"),  # how "close it" is often heard
     (re.compile(r"\bopen (?:a|an|one)(?: new)? (excel|word|powerpoint|notepad) (?:sheet|file|document|workbook|presentation|page|window)(?: for me)?\b", re.IGNORECASE), r"open \1"),
     (re.compile(r"^(?:i need|i want|i'd like|give me|show me) (?:to see )?(?=(?:the |my )?[a-z]+ settings$)", re.IGNORECASE), "open "),

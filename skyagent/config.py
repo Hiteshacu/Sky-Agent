@@ -86,7 +86,8 @@ class Settings:
     pause_when_user_moves_mouse: bool = True
     resume_seconds: int = 1  # it goes on by itself when the user has not touched anything for this long
     preferred_browser: str = "chrome"
-    browser_profile: str = "ask"  # for a browser with several profiles: ask | last | the name of the one to open
+    browser_profile: str = "last"  # for a browser with several profiles: last | ask | the name of the one to open
+    since: int = 2  # which defaults this file was written with: see load()
     mail_service: str = "gmail"  # where new emails are written: gmail | outlook
     # Research opens pages in your browser and writes into Notepad. Off: Groq searches by itself.
     research_in_browser: bool = True
@@ -132,6 +133,9 @@ class Settings:
         known = {n for n, v in plain.items() if n in data and _same_kind(data[n], v)}  # a wrong value must not stop the program
         if "resume_seconds" not in data and data.get("mark_color") == "yellow":
             del data["mark_color"]  # the old standard colour, not the user's choice
+        if data.get("since", 1) == 1:  # "ask" was the default, not a choice, and being asked at every "open Chrome" was what annoyed most
+            known -= {"browser_profile"} if data.get("browser_profile") == "ask" else set()
+        known -= {"since"}
         return cls(**{k: lock.open_(str(v)) if k.endswith("_key") else v for k, v in data.items() if k in known})  # type: ignore[arg-type]
 
     def save(self) -> None:

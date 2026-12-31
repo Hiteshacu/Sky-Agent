@@ -88,6 +88,7 @@ from .sketch import Sketching
 from .skills import Skills
 from .tasker import Tasker
 from .workshop import Workshop
+from .writing import TYPED_AGAIN
 from .daily import Daily
 from .desk import Desk
 from .editing import Editing
@@ -1111,7 +1112,7 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
             if command.action in _LOOKS_FIRST:
                 blind = self.mode == modes.DRIVE and (command.action == "press" and command.args.get("keys") in _NO_LOOK or command.action == "scroll" and not {"where", "id"} & {k for k, v in command.args.items() if v})
                 # A click looks once more just before it is made (_recheck): the look that was needed to understand the words will do here.
-                context = TurnContext(self._glance() if blind else self._look_once() if not index and command.action in ("click_name", "click_nth") else self._observe())
+                context = TurnContext(self._glance() if blind else self._look_once() if not index and command.action in ("click_name", "click_nth", "open_row") else self._observe())
                 if not self._expected or not winapi.user32.IsWindow(self._expected):
                     self._expected = 0
                 self._expected = self._expected or context.observation.window.hwnd
@@ -1694,7 +1695,7 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
             "switch_window": 'switch to "{title}"', "press": "press {keys}", "press_keys": "press {keys}",
             "scroll": "scroll {direction}", "close_app": "close {name}", "research": "research {topic} in your browser",
             "go_back": "go back to the {what} you were in", "clear_draft": "erase the unsent text", "clear_field": "erase what is in {field}", "delete_what": "ask what to delete", "cancel_draft": "ask whether to keep or discard the draft", "open_tab": "open {name} in a new tab", "focus_field": "put the cursor into {name}", "redraft": 'write "{text}" instead of the unsent text', "retype": 'type "{text}" instead', "delete_message": "delete the message that was sent last",
-            "click_nth": "click number {n} of the list", "click_number": "click number {n}", "type_in": 'type "{text}" into the field {field}', "turn": "switch {name}", "rename": 'rename the selected file to "{text}"',
+            "click_nth": "click number {n} of the list", "open_row": "open the {what} from {who}", "write_over": 'write "{text}" over what is in {field}', "remove_person": "take {name} out of the email", "click_number": "click number {n}", "type_in": 'type "{text}" into the field {field}', "turn": "switch {name}", "rename": 'rename the selected file to "{text}"',
             "open_profile": "open the browser profile {name}", "message": 'write "{text}" to {person}', "email": "write an email to {to}", "tab": "go to the tab {name}", "send": "send it", "open_folder": "open {name}", "window": "{do} {name}", "volume": "set the volume to {percent}%", "media": "{do} the music or video", "mute": "switch the sound off or on", "brightness": "change the brightness of the screen", "screenshot": "take a picture of the screen", "full_video": "show the video on the full screen", "find_on_page": "look for {text} on this page", "side_by_side": "put two windows side by side", "global_key": "press {keys}", "open_result": "open search result {n}", "look_at": "go to the {where} part", "which_browser": "ask which browser", "drag": "drag something", "insert_result": "put in {result}", "click_here": "click where the pointer is",
         }.get(name)  # fmt: skip
         if details:
@@ -1968,10 +1969,18 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
         self._do_type_text({"text": self.results[key], "id": args.get("id")}, context, control)
         return f"put {key} ({len(self.results[key])} characters) into the field"
 
+    def _opens_an_answer(self, element: screen.Element, observation: screen.Observation) -> bool:
+        """"Reply" under a mail that is only read opens an empty answer and sends nothing. As soon as anything is written here, or a box cannot be read, it may be the button that sends: then I ask."""
+        if not safety.begins_a_text(element) or not safety.only_opens(element, observation):
+            return False
+        if any(m.box is not None and not safety.is_search_field(m.box) and any(e.editable and same_box(m.box, e) for e in observation.elements) for m in self._mine):
+            return False
+        return not any(e.editable and e.kind != "document" and not safety.is_search_field(e) and words_in(e, observation) != "" for e in observation.elements)
+
     def _do_click(self, args: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         (x, y), element = self._point(args, context)
         if context is not None:
-            now = self._approved(safety.for_click(element), context.observation.window.hwnd)
+            now = None if element is not None and self._opens_an_answer(element, context.observation) else self._approved(safety.for_click(element), context.observation.window.hwnd)
             if now is not None:  # time has passed: the same thing, where it is now
                 if element is None:
                     raise LookupError("the screen has changed, so I did not click")
@@ -2059,7 +2068,7 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
             name = str(args.get("name") or "")
             place = None if args.get("kind") else apps.places.find(name, 0.85)
             app = None if args.get("kind") else self.app_index.find(name)
-            if apps.browser_key(name) or place or (app and names.likeness(name, app.name) > 0.9):
+            if apps.browser_key(name) or place or (app and names.likeness(name, app.name) > 0.9) or site and not button and not args.get("kind"):
                 return self._do_open_app({"name": name}, None, control)
             raise
         if not button and (opened := self._open_icon(element, context, control)):
@@ -2095,6 +2104,9 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
             raise LookupError("in Background mode I do not click at the pointer")
         assert context is not None
         x, y = winapi.cursor_pos()
+        if str(args.get("button") or "left") == "left" and self._typed_a_search(context.observation, x, y):
+            inputs.press("enter", control)
+            return "pressed Enter"
         under = touch.root_at(x, y)
         if self.host.own_window(under):
             raise Declined("The mouse is over my own window. Put it where I shall click, or say the name of the thing.", final=True)
@@ -2111,6 +2123,15 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
         self._touch(x, y, control, button, element, self._expected)
         self._recorded = None
         return f"{button + ' ' if button != 'left' else ''}clicked {f'“{skills.short_name(element, context.observation)}”' if element and element.name else 'at the pointer'}"
+
+    def _typed_a_search(self, observation: screen.Observation, x: int, y: int) -> bool:
+        """"Click", said after words were typed into a search or address box, means: go. Unless the mouse was put on something else that can be clicked."""
+        last, box, focus = self._typed, observation.focused, self._focus(observation)
+        by_me = bool(last.text) and last.window == observation.window.hwnd and time.monotonic() - last.at <= TYPED_AGAIN and focus in ("search", "address")
+        if not by_me and not (focus == "search" and (words_in(box, observation) or "").strip()):  # or the user typed there with the keyboard
+            return False
+        under = [e for e in observation.elements if e.rect.contains(x, y) and e.name and e.kind in ("button", "link", "listitem", "menuitem", "checkbox", "radio", "tabitem", "combobox", "edit")]
+        return not under or box is not None and any(e.id == box.id for e in under)
 
     def _do_do_shown(self, _: dict[str, Any], context: TurnContext | None, control: Control) -> str:
         """"Do it", after I have pointed at something: click exactly that."""
@@ -2717,13 +2738,13 @@ def _research_summary(outcome: browse.Outcome) -> str:
     return f"I read {len(outcome.pages)} pages in your browser about {outcome.topic}.{where}\n{short[:900]}"
 
 
-_WATCHED = frozenset({"click_name", "click_here", "click_nth", "click_number", "do_shown", "open_result"})
-_LOOKS_FIRST = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number", "find_on_page"})
-_NEEDS_TARGET = frozenset({"do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
+_WATCHED = frozenset({"open_row", "click_name", "click_here", "click_nth", "click_number", "do_shown", "open_result"})
+_LOOKS_FIRST = frozenset({"write_over", "remove_person", "open_row", "do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "scroll", "type", "press", "click_name", "click_here", "open_result", "look_at", "type_in", "turn", "click_nth", "retype", "rename", "numbers", "click_number", "find_on_page"})
+_NEEDS_TARGET = frozenset({"write_over", "remove_person", "open_row", "do_shown", "nudge", "format", "clear_field", "delete_what", "cancel_draft", "focus_field", "take_back", "add_person", "clear_draft", "redraft", "delete_message", "type_in", "turn", "click_nth", "retype", "rename", "click_number", "send", "drag", "look_at", "open_result", "click", "click_name", "click_here", "type_text", "insert_result", "type", "press_keys", "press", "scroll"})
 _NOT_SCREEN = frozenset({"wait", "show_user", "ask_user", "ask_groq"})
 _YOU = r"(?:yourself|you|sky(?: agent)?|this (?:agent|assistant)|your ?self)"
 _UPDATES = re.compile(rf"(?:please |can you |could you )*(?:update {_YOU}(?: now)?|(?:look|check|search) for (?:an? |any |new )*(?:updates?|versions?) (?:of|for|to) {_YOU}|(?:is|are) there (?:an? |any |new |newer )*(?:updates?|versions?) (?:of|for) {_YOU}|(?:install|get) (?:the |your )?(?:new|newest|latest) version of {_YOU}|check for sky(?: agent)? updates?)(?: please)?", re.IGNORECASE)
-_MOVES_TARGET = frozenset({"do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
+_MOVES_TARGET = frozenset({"open_row", "do_shown", "nudge", "go_back", "turn", "click_nth", "click_number", "message", "email", "tab", "open_tab", "choose_profile", "cancel_draft", "open_profile", "open_folder", "window", "which_browser", "close_app", "open_result", "open_app", "open_url", "web_search", "switch_window", "click", "click_name", "click_here"})
 _SEARCH_ENGINE = re.compile(r"\b(?:google|bing|duckduckgo|new tab|startpage|ecosia)\b", re.IGNORECASE)
 _BROWSER_BAR = re.compile(r"address|search bar|omnibox|search or enter", re.IGNORECASE)
 _HANDED_ON = {"answer_choices", "play", "bus_search", "visit_site", "form"}  # when these do not get on, the task AI goes on
@@ -2785,9 +2806,9 @@ def _doing(command: instant.Command) -> str:
     words = {
         "read_question": "Reading the visible question", "answer_choices": "Checking the question and options",
         "bus_search": "Checking the bus route and dates", "visit_site": f"Opening {name}", "play": f"Looking for {a.get('what') or 'another one'}",
-        "open_app": f"Opening {name}", "click_name": f"Clicking {name}", "type": f"Typing “{str(a.get('text'))[:40]}”", "type_in": f"Filling in {name}", "switch_window": f"Going to {name}", "tab": f"Going to {name}",
+        "open_app": f"Opening {name}", "open_row": f"Looking for {a.get('who')}", "click_name": f"Clicking {name}", "type": f"Typing “{str(a.get('text'))[:40]}”", "type_in": f"Filling in {name}", "switch_window": f"Going to {name}", "tab": f"Going to {name}",
         "web_search": f"Searching for {name}", "scroll": f"Scrolling {a.get('direction', '')}", "press": f"Pressing {a.get('keys')}", "close_app": f"Closing {name}", "window": f"{str(a.get('do', '')).title()} {name}", "message": f"Writing to {name}",
-        "open_tab": f"Opening {name} in a new tab", "add_person": f"Adding {name}", "email": "Writing an email", "send": "Getting it ready to send", "focus_field": f"Going to {name}", "clear_field": f"Emptying {name}",
+        "open_tab": f"Opening {name} in a new tab", "add_person": f"Adding {name}", "remove_person": f"Taking out {name}", "write_over": f"Changing {name}", "email": "Writing an email", "send": "Getting it ready to send", "focus_field": f"Going to {name}", "clear_field": f"Emptying {name}",
         "clear_draft": "Removing the unsent text", "cancel_draft": "Looking at the draft", "delete_message": "Looking for the message", "delete_what": "Looking what can be deleted", "take_back": "Taking it back",
         "show_where": f"Looking for {name}", "do_shown": "Clicking what I showed you", "nudge": "Clicking beside it", "format": f"Setting {a.get('how')}", "choose_profile": "Looking at the profiles", "open_profile": f"Opening {name}",
     }  # fmt: skip
