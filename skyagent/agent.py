@@ -2569,6 +2569,8 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
         links = screen.links(page)
         found = browse.results((x.name, x.url) for x in links)
         number = int(args.get("n") or 1)
+        if not found:
+            return self._do_click_nth({"n": number, "what": "link"}, context, control)
         if number > len(found):
             raise LookupError(f"there are only {len(found)} results here")
         name, url = found[number - 1]

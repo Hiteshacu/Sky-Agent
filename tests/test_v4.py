@@ -385,6 +385,11 @@ class BrowseTests(unittest.TestCase):
             ("PCMag", target), ("Laptop guide 2026", "https://www.rtings.com/laptop#top"),
         ])  # fmt: skip
         self.assertEqual(found, [("The Best Laptops We've Tested", target), ("Laptop guide 2026", "https://www.rtings.com/laptop")])
+        own = browse.results([  # who searches "Gmail" gets pages of Google itself
+            ("Google apps", "https://www.google.com/intl/en/about/products"), ("Sign in to your account", "https://accounts.google.com/a"),
+            ("Gmail: Private and secure email Google https://www.google.com › gmail", "https://www.google.com/gmail/about/"), ("Gmail - Google Workspace mail.google.com › mail", "https://mail.google.com/mail/"),
+        ])  # fmt: skip
+        self.assertEqual([url for _, url in own], ["https://www.google.com/gmail/about/", "https://mail.google.com/mail/"])
         for url, ok in (("https://m.youtube.com/watch?v=1", False), ("https://a.com/x.PDF", False), ("https://a.com/x", True), ("https://netflix.com", True)):
             self.assertEqual(browse.readable(url), ok, url)
 

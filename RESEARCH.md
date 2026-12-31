@@ -304,6 +304,8 @@ Read on 31 December, after the owner said: it is not like Skydive, mainly the li
 | First action | often while the person still speaks | after the last word | often in a pause, before the last word; never in the middle of a word |
 | Numbers | HANDOVER.md, "New on 31 December" | | |
 
+**A recogniser that writes while one speaks** was looked for, because Skydive never waits for the end of a sentence: [Nemotron streaming on a processor](https://softcery.com/lab/hosting-nemotron-asr-streaming-on-a-cpu), [what others use](https://openwhispr.com/blog/local-streaming-speech-to-text), [RealtimeSTT](https://github.com/KoljaB/RealtimeSTT). Tried here and left out: no better, and too heavy (numbers in HANDOVER.md). When a person is finished: [500 to 1000 ms of silence is usual](https://www.uniphore.com/blog/part-2-knowing-when-to-speak/); Sky already acts on a whole order before that.
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

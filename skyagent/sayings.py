@@ -366,7 +366,7 @@ def corrected(text: str) -> tuple[str, str] | None:
 _REMARK = re.compile(r"(?!(?:if|when|while|until|once|as soon as|whenever)\b)(?:(?:oh|oops|ouch|hey|hmm|no|yes|well|ah|but|sorry|because)[, ]+)*(?:(?:i|i'm|i've|i'll|we|we're|it|it's|that|that's|this|there|there's|he|she|they|you|too|not|enough|wrong|what a)\b(?! (?:(?:really )?(?:want|need|would like|'d like|wish) (?:you )?to|can|could|should|must|will|would|have to)\b)|(?:the|my|your|these|those) [\w ]{1,40}\b(?:is|are|was|were|has|does|looks|seems|keeps|won't|can't|isn't|doesn't)\b)[^,.;!?]{0,80}", re.IGNORECASE)
 
 
-_SURELY_A_REMARK = re.compile(r"(?:(?:oh|oops|no|well|sorry|ah)[, ]+)*(?:(?:that's|that is|that was|this is|it's|it is|it was)(?: \w+){0,3} (?:wrong|bad|enough|fine|good|great|perfect|page|tab|window|one|loud|quiet|dark|bright|big|small|far|much|slow|fast|boring|right|nice)|too (?:far|much|loud|quiet|fast|slow|big|small|high|low|long|short|dark|bright)|(?:i|we) (?:didn't|did not|don't|do not) (?:want|need|like|mean) (?:that|this|it|these|those)(?: \w+)?(?: anymore| any more)?|(?:not|wrong) (?:this|that|the)? ?\w+(?: one)?|enough|oops|oh no)", re.IGNORECASE)
+_SURELY_A_REMARK = re.compile(r"(?:(?:oh|oops|no|well|sorry|ah)[, ]+)*(?:(?:that's|that is|that was|this is|it's|it is|it was)(?: \w+){0,3} (?:wrong|bad|enough|fine|good|great|perfect|page|tab|window|one|loud|quiet|dark|bright|big|small|far|much|slow|fast|boring|right|nice)|too (?:far|much|loud|quiet|fast|slow|big|small|high|low|long|short|dark|bright)|(?:i|we) (?:didn't|did not|don't|do not) (?:want|need|like|mean) (?:that|this|it|these|those)(?: \w+)?(?: anymore| any more)?|(?:not|wrong) (?:this|that|the)? ?\w+(?: one)?|enough|oops|whoops|oh no)", re.IGNORECASE)
 
 
 _TOLD_WHY = re.compile(r"(?:(?:okay|ok|so|well|oh|now|because|hey|oops) )*(?:i|i'm|i've|i'll|we|we're|it|it's|this|that|that's|there|there's|they|he|she|you|nobody|somebody|someone|everyone|nothing|something|(?:the|my|this|these|our) [\w']+)(?: [\w'-]+){2,12}", re.IGNORECASE)  # who says why speaks a whole sentence first
@@ -382,7 +382,9 @@ def without_remark(text: str) -> str:
     parts[0] = _WELL.sub("", parts[0], count=1) or parts[0]  # "okay fine that's all for now, just minimize this window"
     if not 2 <= len(parts) <= 6 or _FOR_OTHERS.search(parts[0]) and not _REMARK.fullmatch(parts[0]):
         return ""
-    small = re.compile(r"(?:(?:oh|oops|ouch|hey|hmm|no|yes|well|ah|sorry|okay|ok|so|please)[, ]*)+", re.IGNORECASE)
+    small = re.compile(r"(?:(?:oh|oops|whoops|ouch|hey|hmm|no|yes|well|ah|sorry|okay|ok|so|please)[, ]*)+", re.IGNORECASE)
+    if len(parts) == 2 and re.fullmatch(r"(?:oh )?(?:oops|whoops|ouch|oh no)", parts[0], re.IGNORECASE):
+        return parts[1]
     first = next((i for i, p in enumerate(parts) if not small.fullmatch(p) and not _REMARK.fullmatch(p) and not (_TOLD_WHY.fullmatch(p) and not _GOES_ON.search(p))), len(parts))
     if 0 < first < len(parts) and any(_REMARK.fullmatch(p) or _TOLD_WHY.fullmatch(p) or re.fullmatch(r"(?:oh |oh no )?(?:oops|whoops|ouch|oh no|damn)", p, re.IGNORECASE) for p in parts[:first]):
         order = ", ".join(parts[first:])

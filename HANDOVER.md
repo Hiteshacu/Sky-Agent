@@ -1,6 +1,6 @@
 # Hand-over note
 
-Written on 23 December 2026 and brought up to date on 29 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
+Written on 23 December 2026 and brought up to date on 31 December, so that the work can go on from another computer or from a phone. It covers what was asked for, what was built, where it stopped and what comes next.
 
 ## In short
 
@@ -917,6 +917,52 @@ The old and the new version ran on the first 41 under the same conditions, three
 
 **An update could leave Sky closed.** The Windows check that failed once before and that nobody understood failed again, and this time the files told why: the installer started Sky while its own mark "I am installing" still existed; Sky saw the mark and left, and nobody started it again. The installer takes the mark away first now (`build_tools/prepare.py`, `Ready`). It is part of the installer, so it helps from the next version on.
 
+### New on 31 December: a film of 24 spoken orders, listening that keeps up, and orders as people say them
+
+The owner sent a film of the program on a laptop and said: "there is a lot of gap", "it's not working as experience". Every sentence was compared with what Sky did (names and chats are not written down here). The causes, and what was done:
+
+| What was said | What happened | Cause | Now |
+|---|---|---|---|
+| any wish that needs the AI | "key refused", or "did not answer in time", after up to 7 s | NVIDIA refused the key | the key is tried once at the start, a refused key is told at once in plain words, and what works without AI goes on (`taskbrain.KeyRefused`) |
+| "click enter" after typing | chat: "Yes, we can!" | heard as "We can do." | after typing into a search or address box, Enter is the order that is expected (`World.waits_for_enter`) |
+| "type um … Gmail" | "um" was typed | taken word for word | fillers are left out |
+| "go to compose", said twice | two empty mails | the first one was still being done | the same order again, while the first is being done, counts once (`ui.once_is_enough`) |
+| "click on the first link", after a search for a Google service | "only 0 results" | all addresses of Google were taken for its menu | a link that shows its address is a result (`browse._WITH_ADDRESS`) |
+| an address spelled letter by letter | "couldn't verify one address" | spelling | `letters._spelled_last` |
+| "close one of the windows", during a question | taken as the answer | every sentence was an answer | an order replaces the question (`skills.Instead`) |
+| "close this tab", then "minimize" | done 18 s later, after the other one | an order overtook the waiting one | it waits its turn |
+| "okay good, now go to … and just type …, and then click enter" | nothing | went to the AI, and the key was refused | understood without AI |
+| "all the text that you have written, copy that, open a new tab and paste it" | nothing | the same | the same |
+
+**Not changed:** the question which Chrome profile (that PC has 16). Asking was the owner's decision. Who does not want it says "always use the last profile".
+
+**Listening keeps up.** The words were recognised on the thread of the microphone, up to four times for one sentence, so the sound piled up. Now that happens beside it (`voice.Looks`), and what was recognised is not done twice (`ears.KEPT`). Measured with 12 sentences, pauses of 1.2 s, 2 cores and 2 other programs that work hard: a sentence was understood 5.9 s after its last word (middle; worst 9.1), now 1.6 s (worst 2.4). The words appear after 0.2 s instead of 3.3 s. One thread for each quick recogniser is quicker than two.
+
+**Orders as people say them (`sayings.py`), without any AI:** praise and reasons before the order ("the computer is slow open the task manager"), slips taken back ("open Word, no wait, open Excel"), the thing named first ("Notepad, close it"), two orders without a pause, keys several times ("press tab three times"), "search Amazon for …", capital letters. Dictated words stay as they were said, with their question mark. What may be shortened is only what means the same everywhere (`instant._everywhere`).
+
+**Measured, everyday sentences, the version of the film → now.** Each list was written before it was run. "First" is the first run of the new version, before anything was mended for that list: only that number says how sentences go that nobody prepared.
+
+| List, typed | Film's version | First | Now |
+|---|---|---|---|
+| `everyday3.txt`, 79 | 51 | list used for mending | 79 |
+| `everyday4.txt`, 60 | 51 | 51 | 58 |
+| `everyday5.txt`, 40 | 22 | 19, when the film's version had 17 (nine expectations were still wrong) | 39 |
+| `everyday6.txt`, 60 | 29 | 35 | 60 |
+| `everyday7.txt`, 42 | 26 | 28 | 38 |
+
+Read the column "First": for sentences nobody prepared the gain is small. These rules cannot know everything; the rest is for the online AI (`live.py`), and it could not be tried, because the key was refused.
+
+| The same lists, spoken by made-up voices | Film's version | Now |
+|---|---|---|
+| near, 235 sentences | 121 | 212 |
+| in a room with echo and a fan | 101 | 162 |
+
+"Right" here: the same thing would be done as for the typed sentence (`practice/listen.py --same`). The sentences were used for mending. They showed faults that typed ones had hidden: "type hello, how are you" was cut at the comma, "go to YouTube and search for …" searched outside YouTube, "press the download button" opened the folder Downloads.
+
+**Tried and left out:** a recogniser that writes while one speaks (Nemotron speech streaming 0.6b, 560 ms). 41 sentences each, right near / in the room: 14 / 7, the present ones 23 / 5, 19 / 5 and 21 / 5 (judge). It needs 0.42 s of work for each second of sound. Not better, and too heavy beside the others.
+
+**Online ears** (31 December, before that, with a key that still worked): 46 sentences in a noisy room, hearing alone: 19 whole right, the best one on the PC 9. 40 unread sentences from voice to action: 25 before, 29 with it. The difference is small enough to be chance.
+
 ### New on 1 January: "Better hearing" can be downloaded again
 
 On the laptop "Better hearing" never became ready: Sky got the 487 MB, refused them and threw them away, and would have done so at every start, on every PC with 12 GB or more. The sherpa-onnx project had replaced the archive on 25 December ([issue 4595](https://github.com/k2-fsa/sherpa-onnx/issues/4595): its encoder is more exact now), so size and SHA-256 in `ears.MODELS` were those of the old one. The check did what it is for.
@@ -1172,6 +1218,10 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**The film of 31 December again, on the same laptop, first of all:** make a new key at build.nvidia.com (both keys that were tried were refused: error 403, the same as for a made-up key), double-click `Update Sky Agent.bat`, and look whether the start says that the key works. Then say the same sentences. Write down the seconds, and each sentence that did something else.
+
+**With a key that works, from here:** `practice/anyapp.py`, `practice/interrupted.py`, and the lists `everyday6.txt` and `everyday7.txt` for the sentences that go to the AI ("job", "unknown"). Then write an eighth list and run it once, unread: that is the number that counts.
 
 **Better hearing with a real voice, on the laptop:** update, start once with internet, wait for "Better hearing is ready", then say the sentences that were misheard before. With the made-up voices: `practice/listen.py --better`.
 

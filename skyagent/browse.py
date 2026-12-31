@@ -35,6 +35,7 @@ ENGINES = (
 )
 _SEARCH_HOSTS = re.compile(r"(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|gstatic\.com|googleusercontent\.com|microsoft\.com|msn\.com)$")
 _THEIR_HELP = re.compile(r"^(?:(?:learn|support|answers|devblogs)\.microsoft|(?:developers?|cloud)\.google)\.com$")  # pages of their own to read, not the search
+_WITH_ADDRESS = re.compile(r"https?://|\w\.\w{2,} ?›")  # a result shows its address, a menu does not: who searches "Gmail" gets Google's own pages
 _NOT_READABLE = re.compile(  # needs a login, or is not text
     r"(^|\.)(youtube\.com|youtu\.be|facebook\.com|instagram\.com|tiktok\.com|pinterest\.[a-z.]+|x\.com|twitter\.com|"
     r"linkedin\.com|threads\.net|play\.google\.com|apps\.apple\.com)$"
@@ -99,7 +100,7 @@ def results(found: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
             continue
         url = real_address(link).split("#")[0]
         host = _host(url)
-        if not url.startswith("http") or not host or _SEARCH_HOSTS.search(host) and not _THEIR_HELP.match(host) or len(name.strip()) < 8:
+        if not url.startswith("http") or not host or _SEARCH_HOSTS.search(host) and not _THEIR_HELP.match(host) and not _WITH_ADDRESS.search(name) or len(name.strip()) < 8:
             continue
         if url not in kept or len(name) > len(kept[url][0]):
             kept[url] = (name.strip(), url)

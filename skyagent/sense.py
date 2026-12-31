@@ -780,14 +780,13 @@ def _clauses(text: str) -> list[str]:
         return [text.strip()]  # first the words, then "please write it there"
     parts, last = [], 0
     marks = list(_JOINT.finditer(text))
-    dictated = bool(re.match(r"\W*(?:\w+\W+){0,3}?(?:type|write|message|tell(?! (?:me|us)\b)|send|mail|email|e-mail|text|say)\b", text, re.IGNORECASE))
-    if dictated:
-        # Its own words may contain anything; only a clear command ends them.
-        ends = r"(?:press|hit|click|send it|open|close|search|scroll|go)\b"
-    else:
-        ends = rf"(?:{'|'.join(_VERBS)}|tell|read|summari[sz]e|research|email|mail|put|save|unmute|mute|increase|decrease|reduce|visit|right-click|double-click)\b"
+    dictated = re.match(r"\W*(?:\w+\W+){0,3}?(?P<verb>type|write|message|tell(?! (?:me|us)\b)|send|mail|email|e-mail|text|say)\b", text, re.IGNORECASE)
+    # Its own words may contain anything; only a clear command ends them.
+    of_text = r"(?:press|hit|click|send it|open|close|search|scroll|go)\b"
+    of_order = rf"(?:{'|'.join(_VERBS)}|tell|read|summari[sz]e|research|email|mail|put|save|unmute|mute|increase|decrease|reduce|visit|right-click|double-click)\b"
     for mark in marks:
         rest = text[mark.end() :]
+        ends = of_text if dictated and mark.end() > dictated.start("verb") else of_order  # "open Word and type meeting notes": the text begins behind "type"
         if _WHERE.fullmatch(text[last : mark.start()]):
             continue  # "in the subject, please write ...": one thing
         while (shorter := instant._POLITE.sub("", rest)) != rest:
@@ -993,7 +992,7 @@ def _sentence(text: str, world: World) -> Reading:
         return Reading(text, 0.9 - _unknown(text, world))
     # One part that makes no sense spoils the whole; a part more or less must not.
     sure = 0.7 * min(scores) + 0.3 * sum(scores) / len(scores)
-    if len(parts) > 1 and sure >= SURE and len(whole := instant.parse(text) or []) == 1 and whole[0].action in ("open_url", "web_search"):
+    if len(parts) > 1 and sure >= SURE and len(whole := instant.parse(text) or []) == 1 and whole[0].action in ("open_url", "web_search") and not re.search(r"[.!?;] \w", text):
         return Reading(text, sure)  # "go to YouTube and search for piano music" is one wish: cut in two, the search would leave the site
     return Reading(" then ".join(said), sure, choices if len(parts) == 1 else ())
 

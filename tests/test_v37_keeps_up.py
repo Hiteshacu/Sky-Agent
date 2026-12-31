@@ -214,6 +214,14 @@ class Spoken(unittest.TestCase):
         self.assertEqual(sense.read(["type hello, how are you"], here).text, "type hello, how are you")
         self.assertEqual(sense.read(["type hello, then press enter"], here).text, "type hello then press enter")
 
+    def test_a_program_and_a_text_for_it(self) -> None:
+        here = sense.World(things=[sense.Thing("Word", "app")])
+        self.assertEqual(sense.read(["Open Word and type Meeting Notes."], here).text, "open Word then type Meeting Notes")
+
+    def test_a_task_of_several_sentences_is_no_search(self) -> None:
+        task = "Search for a bottle here. Tell me the price of each bottle. Do not add anything to the basket."
+        self.assertIn(" then ", sense.read([task], sense.World()).text)
+
     def test_a_search_on_a_site_stays_on_the_site(self) -> None:
         commands = instant.parse(sense.read(["Go to YouTube and search for piano music."], before.world()).text) or []
         self.assertEqual([c.action for c in commands], ["open_url"])
@@ -249,7 +257,7 @@ class Spoken(unittest.TestCase):
 
     def test_a_button_is_no_folder(self) -> None:
         for words in ("press the download button", "click the documents link"):
-            self.assertNotIn("folder", sense.read([words], sense.World(things=(sense.Thing("Downloads", "folder"), sense.Thing("Documents", "folder")))).text, words)
+            self.assertNotIn("folder", sense.read([words], sense.World(things=[sense.Thing("Downloads", "folder"), sense.Thing("Documents", "folder")])).text, words)
 
     def test_a_search_in_a_named_site(self) -> None:
         for words in ("search Amazon for a kettle", "go to Amazon and look for a kettle"):
