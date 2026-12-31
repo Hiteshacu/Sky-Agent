@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset=utf-8><title>Join the garden club - Maple Garden</title><style>
+body{font:15px Arial;margin:20px;width:760px}label{display:block;margin:9px 0 3px}input:not([type=checkbox]):not([type=radio]),select,textarea{width:340px;height:28px;font:inherit}button{padding:8px 14px;margin:8px 8px 0 0}
+</style></head><body><h2>Join the garden club</h2><div id=one>
+<label for=n>Full name</label><input id=n><label for=e>Email address</label><input id=e><label for=p>Phone number</label><input id=p>
+<label for=c>City</label><input id=c><label for=a>About you</label><textarea id=a style=height:60px></textarea>
+<label for=s>Plan</label><select id=s><option>Choose a plan</option><option>Monthly</option><option>Yearly</option><option>Family</option></select>
+<p>Garden type<br><label style=display:inline><input type=radio name=g value=Balcony> Balcony</label> <label style=display:inline><input type=radio name=g value=Backyard> Backyard</label></p>
+<label><input type=checkbox id=w> Send me the weekly newsletter</label><label><input type=checkbox id=t> I agree to the terms</label>
+<button id=next>Next</button><button id=reset>Clear form</button></div><div id=two hidden><p id=sum></p><button id=back>Back</button><button id=join>Submit application</button></div><script>
+const $=i=>document.getElementById(i),LOG=[],log=x=>{LOG.push(x);fetch('/state',{method:'POST',body:JSON.stringify({log:LOG})})};
+for(const [i,k] of [['n','name'],['e','email'],['p','phone'],['c','city'],['a','about']])$(i).oninput=()=>{clearTimeout($(i).t);$(i).t=setTimeout(()=>log(k+' '+$(i).value),120)};
+$('s').onchange=()=>log('plan '+$('s').value);document.querySelectorAll('[name=g]').forEach(r=>r.onchange=()=>log('garden '+r.value));
+$('w').onchange=()=>log('news '+$('w').checked);$('t').onchange=()=>log('terms '+$('t').checked);
+$('next').onclick=()=>{log('next');$('one').hidden=true;$('two').hidden=false;$('sum').textContent='Please check: '+$('n').value+', '+$('e').value};$('back').onclick=()=>{log('back');$('one').hidden=false;$('two').hidden=true};
+$('reset').onclick=()=>log('RESET');$('join').onclick=()=>log('JOINED');
+</script></body></html>

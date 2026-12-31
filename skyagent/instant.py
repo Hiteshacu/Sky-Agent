@@ -516,7 +516,7 @@ def _letter(text: str) -> Command | None:
 _QUOTED = tuple((re.compile(pattern, re.IGNORECASE | re.DOTALL), action) for pattern, action in (
     (r'(?:(?P<button>right|double) )?click "(?P<name>[^"]+)"', "click_name"), (r'go to the "(?P<name>[^"]+)" tab', "tab"), (r'switch to "(?P<title>[^"]+)"', "switch_window"),
     (r'close "(?P<name>[^"]+)"', "close_app"), (r'(?P<do>minimize|maximize|restore) "(?P<name>[^"]+)"', "window"),
-    (r'where is "(?P<name>[^"]+)"', "show_where"), (r'go to the "(?P<name>[^"]+)" field', "focus_field"), (r'clear (?P<mine>what you typed in )?the "(?P<field>[^"]+)" field', "clear_field"), (r'type "(?P<text>.+)" in the "(?P<field>[^"]+)" field', "type_in"), (r'write "(?P<text>.+)" over the "(?P<field>[^"]+)" field', "write_over"), (r'turn (?P<on>on|off) "(?P<name>[^"]+)"', "turn"),
+    (r'where is "(?P<name>[^"]+)"', "show_where"), (r'go to the "(?P<name>[^"]+)" field', "focus_field"), (r'clear (?P<mine>what you typed in )?the "(?P<field>[^"]+)" field', "clear_field"), (r'choose "(?P<text>[^"]+)" in the "(?P<field>[^"]+)" list', "choose_in"), (r'type "(?P<text>.+)" in the "(?P<field>[^"]+)" field', "type_in"), (r'write "(?P<text>.+)" over the "(?P<field>[^"]+)" field', "write_over"), (r'turn (?P<on>on|off) "(?P<name>[^"]+)"', "turn"),
 ))  # fmt: skip
 _FIELD = r"(?:the |my |this )?(?P<field>[\w' -]{2,40}?) (?:field|box|bar|column|cell|input|textbox|text box|area|section|line)s?"
 _LINES = r"(?:subject(?: line)?|recipients?|receivers?|cc|bcc|message body|body)"  # the lines of an email need no "field" behind them

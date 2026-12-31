@@ -63,6 +63,8 @@ _DANGER = re.compile(
 _SEARCH_FIELD = re.compile(
     r"search|address|url|find|filter|query|location|omnibox|go to|lookup|zoeken|खोज", re.IGNORECASE
 )
+_SOMEONES_ADDRESS = re.compile(  # a line of a form, where Enter may hand the form in
+    r"\b(?:e-?mail|street|home|house|postal|postcode|delivery|shipping|billing|mailing|work|office|business|permanent|current|present|full|your|company|residential) address\b|\baddress (?:line|\d)", re.IGNORECASE)
 _COMPOSER = re.compile(
     r"message|reply|comment|type a|write|compose|post|tweet|chat|caption|status|send|prompt|\bask\b|follow[- ]?up|how can i help",
     re.IGNORECASE,
@@ -116,6 +118,8 @@ def _label(element: Element | None) -> str:
 
 
 def is_search_field(field: Element) -> bool:
+    if _SOMEONES_ADDRESS.search(field.name) and not re.search(r"search|find|filter|look ?up", field.name, re.IGNORECASE):
+        return False
     return bool(_SEARCH_FIELD.search(f"{field.name} {field.automation_id} {field.class_name}"))
 
 

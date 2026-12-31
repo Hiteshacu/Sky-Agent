@@ -1,0 +1,15 @@
+# An ordinary form, box by box, spoken. Written before it was heard.
+form|type "?maple leaf"? in the "(full )?name" field|in the name just type Maple Leaf
+form|type "?maple@example\.com"? in the "email.*" field|now in the email type maple at example dot com
+form|type "?riverside"? in the "city" field|click over the city and type Riverside
+form|(write "?lakeside"? over the "city" field)|change the city to Lakeside
+form|type "?i love roses"? in the "about.*" field|in the about you write I love roses
+form|choose "?yearly"? in the "plan" list|choose yearly in the plan
+form|choose "?monthly"? in the "plan" list|set the plan to monthly
+form|click "?balcony"?|select balcony
+form|turn on ".*newsletter"|tick the newsletter
+form|turn off ".*newsletter"|untick the newsletter
+form|clear the "phone.*" field|clear the phone number
+form|write "?oak tree"? over the "(full )?name" field|write Oak Tree in the name instead
+form|click "?next"?|go and click over next
+form|(click "submit application"|submit it)|submit it

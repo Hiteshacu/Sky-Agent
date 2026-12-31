@@ -37,8 +37,11 @@ SCREENS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
     "mail": ("Maple mail", ("Compose", "Inbox", "Starred", "Sent Items", "Drafts", "Settings", "Log in", "Send", "Help"), ("To recipients", "Subject", "Message Body", "Search mail"), ("Inbox - Maple mail", "Train times")),
     "quiz": ("Practice quiz", ("Primary key", "Foreign key", "Unique index", "Stored procedure", "Previous", "Next question", "Clear answer", "Mark for review", "Submit quiz"), ("Your answer",), ("Practice quiz",)),
     "bus": ("Coast Bus Tickets", ("Offers", "Help", "Login", "Search buses", "View seats", "Sea Breeze", "Coast King", "Green Hills", "City Runner", "Lower deck", "Upper deck", "Udupi", "Bangalore"), ("From", "To", "Date of journey"), ("Coast Bus Tickets",)),
+    "form": ("Join the garden club", ("Plan", "Balcony", "Backyard", "Send me the weekly newsletter", "I agree to the terms", "Next", "Back", "Clear form", "Submit application"), ("Full name", "Email address", "Phone number", "City", "About you"), ("Join the garden club",)),
     "desk": ("Notes", ("File", "Edit", "View"), ("Text editor",), ()),
 }
+
+KINDS = {"Plan": "combobox", "Balcony": "radio", "Backyard": "radio", "Send me the weekly newsletter": "checkbox", "I agree to the terms": "checkbox"}
 
 
 def world(name: str) -> World:
@@ -46,7 +49,7 @@ def world(name: str) -> World:
     things = [*(Thing(n, "control") for n in controls), *(Thing(n, "field") for n in fields), *(Thing(n, "tab") for n in tabs)]
     things += [Thing(n, "window") for n in ("Google Chrome", "Notepad", title)]
     apps = ["Notepad", "Calculator", "Excel", "Word", "Settings", "Visual Studio Code", "File Explorer", "WhatsApp", "Google Chrome", "Spotify", "Camera", "Paint", "Photos", "Clock", "Maps", "Weather"]
-    spots = tuple(sight.Spotted(n, "button", Rect(100, 100 + 40 * i, 300, 130 + 40 * i)) for i, n in enumerate(controls))
+    spots = tuple(sight.Spotted(n, KINDS.get(n, "button"), Rect(100, 100 + 40 * i, 300, 130 + 40 * i)) for i, n in enumerate(controls))
     return World(things + sense.on_this_pc(apps, ["chrome", "edge"], [], []), "text" if name == "desk" else "", name != "desk", "", ears.common_words(), (title, "Google Chrome") if name != "desk" else ("Notepad",), (), spots, Rect(0, 0, 1900, 1000))
 
 

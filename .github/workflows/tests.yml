@@ -104,7 +104,7 @@ jobs:
         run: python practice/check_pages.py
       - name: One sentence after the other on an open page, without an AI
         if: always()
-        run: python -u practice/converse.py video player shop feed letters letters2
+        run: python -u practice/converse.py video player shop feed letters letters2 form
       - name: The same pages through each kind of API
         if: always()
         run: |

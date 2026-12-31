@@ -6,10 +6,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from skyagent import config, instant, safety, sense
+from skyagent import config, forms, instant, safety, sense
 from skyagent.aware import rows_with
 from skyagent.config import Settings
 from skyagent.sense import Thing, World
+from skyagent.sight import Spotted
 from skyagent.winapi import Rect
 from tests.test_v13 import MailBase
 from tests.test_v9 import Played, element, observation
@@ -68,6 +69,67 @@ class Said(unittest.TestCase):
                 element(3, "link", "Oak Tree Older", rect=Rect(200, 180, 700, 220)), element(4, "button", "Oak Tree", rect=Rect(200, 220, 700, 260))]  # fmt: skip
         self.assertEqual([e.id for e in rows_with("oaktree", observation("chrome.exe", rows))], [2, 3])
         self.assertEqual(rows_with("Birch", observation("chrome.exe", rows)), [])
+
+
+class Forms(unittest.TestCase):
+    kinds = (("Plan", "combobox"), ("Balcony", "radio"), ("Send me the weekly newsletter", "checkbox"), ("Next", "button"), ("Yearly report", "link"))
+    world = World([*(Thing(n, "field") for n in ("Full name", "City", "Phone number")), *(Thing(n, "control") for n, _ in kinds)], "text", True, "", frozenset("your side river oak tree".split()), (), (),
+                  tuple(Spotted(n, k, Rect(10, 40 * i, 200, 40 * i + 30)) for i, (n, k) in enumerate(kinds)), Rect(0, 0, 900, 900), False, frozenset({"Phone number"}))  # fmt: skip
+
+    def said(self, *texts: str, last: tuple[str, str] = ("", "")) -> str:
+        if not any(forms.may_be(t, last[0]) for t in texts):
+            return ""
+        found = forms.read(texts, self.world, last, self.world.common)
+        self.assertTrue(found is None or instant.parse(found.text), found)
+        return found.text if found else ""
+
+    def test_lists(self) -> None:
+        for text in ("choose monthly in the plan", "set the plan to monthly", "in the plan select monthly", "the plan should be monthly", "make my plan monthly"):
+            self.assertEqual(self.said(text), 'choose "monthly" in the "Plan" list', text)
+        self.assertEqual(self.said("no make it family", last=("list", "Plan")), 'choose "family" in the "Plan" list')
+        self.assertEqual(self.said("no make it family"), "")
+        self.assertEqual(self.said("select balcony", last=("list", "Plan")), "", "that is something else on this page")
+
+    def test_the_entry_that_is_meant(self) -> None:
+        entries = ["Choose a plan", "Monthly", "Yearly", "Family (4 people)"]
+        self.assertEqual([forms.option(t, entries) for t in ("yearly", "Monthly.", "weekly")], [2, 1, -1])
+        self.assertEqual(forms.option("Oak", ["Oak", "Oak"]), -1)
+
+    def test_ticks(self) -> None:
+        newsletter = '"Send me the weekly newsletter"'
+        self.assertEqual(self.said("tick the newsletter"), f"turn on {newsletter}")
+        self.assertEqual(self.said("take the newsletter"), f"turn on {newsletter}")  # as it is heard in a noisy room
+        self.assertEqual(self.said("untick the newsletter"), f"turn off {newsletter}")
+        self.assertEqual(self.said("untick it", last=("tick", "Send me the weekly newsletter")), f"turn off {newsletter}")
+        self.assertEqual(self.said("untick it"), "")
+
+    def test_boxes(self) -> None:
+        self.assertEqual(self.said("phone number is 555 0100"), 'type "555 0100" in the "Phone number" field')
+        for text in ("the phone number is wrong", "the city is Riverside", "phone number is missing"):  # no value, or the box is full
+            self.assertEqual(self.said(text), "", text)
+        self.assertEqual(self.said("write Oak Tree in the name instead"), 'write "Oak Tree" over the "Full name" field')
+        self.assertEqual(self.said("clear the city"), 'clear the "City" field')
+
+    def test_nothing_of_this_name(self) -> None:
+        for text in ("set the volume to 50", "choose the red one in the gallery", "turn the music off", "take a screenshot", "clear the history", "set the plan to monthly and submit it"):
+            self.assertEqual(self.said(text), "", text)
+
+    def test_a_button_with_these_words_comes_first(self) -> None:
+        with_button = World([*self.world.things, Thing("Clear city", "control")], "text", True, spots=self.world.spots)
+        self.assertIsNone(forms.read(["clear the city"], with_button))
+
+    def test_the_words_both_recognisers_agree_on(self) -> None:
+        def best(*words: str) -> str:
+            found = sense.best_words([sense.Reading(f'type "{w}" in the "City" field', 0.97) for w in words], self.world.common)
+            return found.text.split('"')[1] if found else ""
+
+        self.assertEqual(best("river side", "Riverside"), "Riverside")
+        self.assertEqual(best("lexon tree", "Oak Tree"), "Oak Tree")
+        self.assertEqual(best("oak tree", "your tree"), "oak tree")
+
+    def test_someones_address_is_no_search(self) -> None:
+        for name, search in (("Email address", False), ("Street address", False), ("Address line 1", False), ("Address and search bar", True), ("Search for an address", True), ("Find your address", True)):
+            self.assertEqual(safety.is_search_field(element(1, "edit", name, editable=True)), search, name)
 
 
 class Draft(MailBase):

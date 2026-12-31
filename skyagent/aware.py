@@ -21,6 +21,7 @@ from . import (
     drawing,
     ears,
     eyes,
+    forms,
     guess,
     inputs,
     instant,
@@ -202,6 +203,7 @@ class Aware(Writing, _Base):
     def _wake_up(self) -> None:
         self._looking = threading.Lock()
         self._seen: tuple[float, int, str, World] | None = None
+        self._last_set = (0.0, "", "")  # when, "list" or "tick", and its name: for "no, make it yearly"
         self._fixed: tuple[float, list[Thing]] | None = None
         self._last_look: tuple[float, int, screen.Observation] | None = None  # when, after how many inputs, and what was seen
         self._doubts: dict[str, Reading] = {}
@@ -266,7 +268,8 @@ class Aware(Writing, _Base):
             open_now = self._windows()
             things += [Thing(n, "window") for w in open_now for n in apps.window_names(w)[:4]]
             front = tuple(n for w in open_now if w.hwnd == window for n in apps.window_names(w)[:4])
-            world = World(things + self._always(), focus, browser, "", self._common, front, menu, spots, observation.window_rect if observation else None, loading)
+            empty = frozenset(e.name or e.near for e in observation.elements if e.editable and not (e.value or "").strip()) if observation else frozenset()
+            world = World(things + self._always(), focus, browser, "", self._common, front, menu, spots, observation.window_rect if observation else None, loading, empty)
             self._seen = (time.monotonic(), window, title, world)
             return self._with_typed(world, window)
 
@@ -357,7 +360,7 @@ class Aware(Writing, _Base):
         focused = observation.focused
         if focused is None or not (focused.editable or focused.kind in ("edit", "document") and observation.window.process not in screen.BROWSER_PROCESSES):
             return ""
-        if observation.window.process in screen.BROWSER_PROCESSES and re.search(r"address|location", focused.name, re.IGNORECASE):
+        if is_address(focused, observation) or observation.window.process in screen.BROWSER_PROCESSES and re.search(r"address and search|location bar", focused.name, re.IGNORECASE):
             return "address"
         return "search" if safety.is_search_field(focused) else "chat" if safety.is_composer(focused) else "text"
 
@@ -390,8 +393,10 @@ class Aware(Writing, _Base):
         texts = list(dict.fromkeys(instant.in_order(t) for t in texts))
         if self.mode == modes.DRIVE and any(sense.names_a_box(t) for t in texts):  # "in the subject just type …": the boxes that are here come before everything else that "in …" may mean
             world = self.look()
-            if there := sense.in_a_draft(texts, world) or next((r for t in texts if (r := sense.into_a_field(t, world) or sense.over_a_field(t, world))), None):
+            if there := sense.in_a_draft(texts, world) or sense.best_words([r for t in texts if (r := sense.into_a_field(t, world) or sense.over_a_field(t, world))], self._common):
                 return there
+        if self.mode == modes.DRIVE and any(forms.may_be(t, self._just_set()[0]) for t in texts) and (there := forms.read(texts, self.look(), self._just_set(), self._common)):
+            return there
         if self.mode == modes.DRIVE and not product.ONLINE_AI and (on := next((t for t in texts if self.is_for_page(t)), "")):
             return Reading(on, 0.95)
         if self.for_the_quick_look(texts):
@@ -556,6 +561,8 @@ class Aware(Writing, _Base):
             close = [e for e in close if e.kind != _SEEN]
         # A row and the text or link inside it are one target.
         close = [e for e in close if not any(o is not e and _overlap(o.rect, e.rect) and (o.kind != _SEEN, o.rect.width * o.rect.height) > (e.kind != _SEEN, e.rect.width * e.rect.height) for o in close)]
+        if len(close) > 1 and observation.window.process in screen.BROWSER_PROCESSES and (page := next((e.rect for e in observation.elements if e.kind == "document"), None)):
+            close = [e for e in close if page.contains(*e.center)] or close  # "click Back": the page has such a button, so the browser's own is not meant
         if fields and len(close) > 1 and (here := self._draft_in_use(observation)):  # two emails side by side: the one that was worked on
             close = [e for e in close if here.contains(*e.center)] or close
         return close[0] if len(close) == 1 else self._which(close[:9], name, observation)
@@ -864,6 +871,48 @@ class Aware(Writing, _Base):
         after = self._after_typing(text, context, control)
         return (said.removesuffix(f" into {element.label()}") if " into " in after[:7] else said) + after
 
+    def _just_set(self) -> tuple[str, str]:
+        """The list or tick that was set last, if nothing was typed since and it is not long ago: "no, make it yearly", "untick it"."""
+        at, kind, name = self._last_set
+        return (kind, name) if at > self._typed.at and time.monotonic() - at < 90 else ("", "")
+
+    def _do_choose_in(self, args: dict[str, Any], context: Any, control: Control) -> str:
+        """"Set the plan to monthly": the entry of a list, which opens for it."""
+        name, wanted = str(args.get("field") or ""), str(args.get("text") or "")
+        lists = [e for e in context.observation.elements if e.kind == "combobox" and (e.name or e.near)]
+        box = next((e for e in lists if (e.name or e.near) == name), None) or max(lists, key=lambda e: sense.fit(name, Thing(e.name or e.near, "control")), default=None)
+        if box is None or sense.fit(name, Thing(box.name or box.near, "control")) < SURE:
+            raise LookupError(f"I see no list called “{name[:40]}” here")
+        label = box.name or box.near or name
+
+        def entries(o: screen.Observation) -> list[screen.Element]:
+            return [e for e in o.elements if e.kind in ("listitem", "menuitem") and e.name and e.rect.width > 0]
+
+        before = {(e.name, e.rect) for e in entries(context.observation)}
+        self._click_element(box, context, control)
+        there: list[screen.Element] = []
+        for _ in range(10):
+            control.sleep(0.12)
+            now = self._observe()
+            there = [e for e in entries(now) if (e.name, e.rect) not in before] or there
+            if there and (at := forms.option(wanted, [e.name for e in there])) >= 0:
+                context.observation, context.stale = now, False
+                self._click_element(there[at], context, control)
+                self._last_set = (time.monotonic(), "list", label)
+                return self._list_shows(label, there[at].name, control)
+        with contextlib.suppress(OSError, RuntimeError):
+            inputs.press("esc", control)
+        raise LookupError(f"the list “{label[:40]}” has no “{wanted[:40]}”" + (f", only {', '.join(e.name[:30] for e in there[:8])}" if there else ""))
+
+    def _list_shows(self, label: str, entry: str, control: Control) -> str:
+        """Does the list show it now?"""
+        for _ in range(6):
+            control.sleep(0.12)
+            now = next((e for e in self._observe().elements if e.kind == "combobox" and (e.name or e.near) == label), None)
+            if now is not None and names.plain(entry) in names.plain(f"{now.value} {now.name}"):
+                return f"chose “{entry[:60]}” in “{label[:40]}”"
+        raise safety.Unverified(f"I clicked “{entry[:60]}” in the list “{label[:40]}”, but I cannot see that it is chosen")
+
     def _do_write_over(self, args: dict[str, Any], context: Any, control: Control) -> str:
         """"Change the subject to picnic": other words in place of those in this box."""
         name, text = str(args.get("field") or ""), str(args.get("text") or "")
@@ -908,6 +957,7 @@ class Aware(Writing, _Base):
             control.sleep(0.15)
             now = next((e for e in self._observe().elements if e.kind == element.kind and (e.name, e.near) == (element.name, element.near) and _overlap(e.rect, element.rect)), None)
             if now is None or now.selected == on:
+                self._last_set = (time.monotonic(), "tick", element.name or element.near)
                 return f"turned {'on' if on else 'off'} “{(element.name or element.near)[:50]}”" if now else f"clicked “{(element.name or element.near)[:50]}”; I cannot see whether it is {'on' if on else 'off'} now"
         raise RuntimeError(f"I clicked “{(element.name or element.near)[:50]}”, but it is still {'off' if on else 'on'}")
 

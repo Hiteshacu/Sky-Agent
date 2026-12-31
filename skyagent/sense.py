@@ -52,6 +52,7 @@ class World:
     spots: tuple[sight.Spotted, ...] = ()  # everything on the screen with its place
     area: Rect | None = None  # the window in front
     loading: bool = False  # a page whose contents cannot be read yet
+    empty: frozenset[str] = frozenset()  # the names of boxes with nothing in them
 
     def of(self, *kinds: str) -> list[Thing]:
         return [t for t in self.things if t.kind in kinds]
@@ -551,6 +552,11 @@ def _say(command: Command, thing: Thing) -> str:
 
 
 def _for_field(text: str, field: str, world: World) -> str:
+    if re.search(r"\be-?mail\b", field, re.IGNORECASE) and not re.search(r"\b(?:search|body|message|subject)\b", field, re.IGNORECASE):
+        from . import letters
+
+        if address := letters.dictated_address(text):
+            return address
     if re.search(r"\b(?:search|find|address|url)\b", field, re.IGNORECASE):
         return mend(text, world, search=True)
     return mend(text, World(world.things, "text", False, "", world.common))
@@ -654,6 +660,7 @@ def into_a_field(text: str, world: World) -> Reading | None:
         return None
     words = re.sub(r"^(?:(?:uh|um|er)[, ]+)+", "", m["text"].strip(), flags=re.IGNORECASE)
     words = re.sub(r"^eye (?=(?:will|am|have|can|could|would|was|want|need|think|hope|ll|m|ve)\b)", "I ", words, flags=re.IGNORECASE)
+    words = words.rstrip(" ,")
     if words.endswith(".") and not re.search(r"[.!?]", words[:-1]):
         words = words[:-1]  # the recogniser's mark behind one sentence, not the user's
     if _ENDS_WITH_AN_ORDER.search(words):
@@ -661,6 +668,25 @@ def into_a_field(text: str, world: World) -> Reading | None:
     return Reading(_say(Command("type_in", {"field": said, "text": _for_field(words, found[0][1].name, world)}), found[0][1]), 0.97)
 
 
+def best_words(found: Sequence[Reading], common: frozenset[str]) -> Reading | None:
+    """Each recogniser's words for the same box: which of them were said? "river side" and "Riverside" are Riverside, "Lexon" loses against words that exist."""
+    if not found:
+        return None
+    parts = [(r, m) for r in found if (m := _WORDS_IN.fullmatch(r.text))]
+    if len(parts) < 2 or parts[0][0] is not found[0] or any((m[1], m["rest"]) != (parts[0][1][1], parts[0][1]["rest"]) for _, m in parts):
+        return found[0]
+
+    def points(m: re.Match[str]) -> tuple[int, int]:
+        words = re.findall(r"[\w'’@.+-]+", m["text"])
+        return -sum(w.lower().strip(".") not in common and not w[:1].isupper() and not w[:1].isdigit() and "@" not in w for w in words), -sum(bool(re.fullmatch(r"(?:[A-Z]\.)+|[a-hj-z]", w)) for w in words)
+
+    joined = {"".join(names.plain(m["text"]).split()) for _, m in parts}
+    if len(joined) == 1:
+        return min(parts, key=lambda p: (len(p[1]["text"].split()), sum(c.isupper() for c in p[1]["text"]) == 0))[0]
+    return max(parts, key=lambda p: points(p[1]))[0]
+
+
+_WORDS_IN = re.compile(r'(type|write|choose) "(?P<text>.+)" (?P<rest>(?:in|over) the "[^"]+" (?:field|list))', re.DOTALL)
 _CHANGE_FIELD = re.compile(r"(?:(?:and|now|then|okay|ok|so|please|just)[, ]+)*(?:change|set|update|correct)(?: the text (?:in|of))? (?:the |my |this )?(?P<field>[\w'’-]+(?: [\w'’-]+){0,3}?)(?: (?:field|box|line|section))? (?:to|as|into) (?P<text>.+)", re.IGNORECASE | re.DOTALL)
 
 

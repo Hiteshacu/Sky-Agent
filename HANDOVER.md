@@ -934,7 +934,7 @@ The owner sent a film of the program on a laptop and said: "there is a lot of ga
 | "okay good, now go to … and just type …, and then click enter" | nothing | went to the AI, and the key was refused | understood without AI |
 | "all the text that you have written, copy that, open a new tab and paste it" | nothing | the same | the same |
 
-**Not changed:** the question which Chrome profile (that PC has 16). Asking was the owner's decision. Who does not want it says "always use the last profile".
+**Not changed:** the question which Chrome profile (that PC has 16). Asking was the owner's decision. Who does not want it says "always use the last profile". (Changed later the same day, see below: nobody is asked now unless they wish it.)
 
 **Listening keeps up.** The words were recognised on the thread of the microphone, up to four times for one sentence, so the sound piled up. Now that happens beside it (`voice.Looks`), and what was recognised is not done twice (`ears.KEPT`). Measured with 12 sentences, pauses of 1.2 s, 2 cores and 2 other programs that work hard: a sentence was understood 5.9 s after its last word (middle; worst 9.1), now 1.6 s (worst 2.4). The words appear after 0.2 s instead of 3.3 s. One thread for each quick recogniser is quicker than two.
 
@@ -965,6 +965,39 @@ Read the column "First": for sentences nobody prepared the gain is small. These 
 **Tried and left out:** a recogniser that writes while one speaks (Nemotron speech streaming 0.6b, 560 ms). 41 sentences each, right near / in the room: 14 / 7, the present ones 23 / 5, 19 / 5 and 21 / 5 (judge). It needs 0.42 s of work for each second of sound. Not better, and too heavy beside the others.
 
 **Online ears** (31 December, before that, with a key that still worked): 46 sentences in a noisy room, hearing alone: 19 whole right, the best one on the PC 9. 40 unread sentences from voice to action: 25 before, 29 with it. The difference is small enough to be chance.
+
+### New on 31 December, last: an email said piece by piece, any form, and fewer questions
+
+The owner said: Chrome asks for a profile again and again; "go click over Compose", "in the to just type …" and "click" after a search never worked.
+
+| What was wrong | Why | Now |
+|---|---|---|
+| "Open Chrome" asked which profile | it was the default | the profile used last; "always ask which profile" brings the question back. An old settings file with the old default changes too (`config.since`) |
+| "In the to just type …" | "to" is heard as "two", "tool", "tube"; the box was looked for last | boxes that are on the screen come first (`sense.in_a_draft`, `into_a_field`, `over_a_field`) |
+| An address was asked back | an old rule | it goes in as it was said; **sending still asks** and shows it |
+| "Click" after words in a search box did nothing | a click at the mouse | it is Enter, if the mouse was not put on something else |
+| "Save and close it" closed the whole tab | read as Ctrl+S and Ctrl+W | the button with that name |
+| "Reply" asked for an Allow | looked like sending | asks only when something is written |
+| "Set the plan to monthly", "untick it", "phone number is …" | only email was known | `forms.py`: boxes, lists and ticks of any form, by the names on the screen |
+| A box "Email address" was taken for a search box, so Enter there did not ask | the word "address" | `safety._SOMEONES_ADDRESS` |
+| "Click Back" with a Back button on the page asked which one | the browser has one too | the one on the page |
+
+**Measured**, on practice pages (not real Gmail), without an AI. Each second list was written before it was run:
+
+| Typed, on the page | First run | Now |
+|---|---|---|
+| `letters` (email, 18) | 5 | 18 |
+| `letters2` (email, 21) | 8 | 21 |
+| `form` (21) | 9 | 20 |
+
+In `form` one check was changed after the first run: "agree to the terms" asks first, and that is right. Open: "my email is …" when the box is full already is remembered, not typed.
+
+| Spoken, 8 made-up voices | Before: near, noisy room | Now: near, noisy room |
+|---|---|---|
+| `spoken6.txt`, email and Chrome (120) | 60, 43 | 119, 76 |
+| `spoken7.txt`, a form (112) | not measured | 108, 57 |
+
+The older spoken lists stayed the same (133 of 140 near, 106 of 140 in a room), also the everyday lists (384 of 387) and the pages (31 of 31). **In a noisy room about four of ten sentences still fail**, mostly because both recognisers write other words.
 
 ### New on 1 January: "Better hearing" can be downloaded again
 
@@ -1221,6 +1254,10 @@ The real Qwen guessed 20 of the sentences that failed: 11 right (3 would be done
 How to run it: `SKY_VOICES` = folder of kokoro-multi-lang-v1_0, `SKY_SPEECH` = folder of the recognisers, numpy, then `bash practice/on_linux/tests.sh practice/listen.py --each 3 --set spoken2.txt` (`--better`, `--typed`, `-v`). One at a time: two of them beside Qwen filled 16 GB, and the system ended Qwen in the middle of a task.
 
 ## Next steps
+
+**Email and forms on the laptop, first of all:** update, open Gmail, and say one after the other: "go click over compose", "in the to just type maple at example dot com", "now in the subject type lunch", "in the message write …", "close this email". Then a real form with a list and a tick. Write down each sentence that failed, and what the yellow line said it had heard.
+
+**A noisy room:** `practice/listen.py --set spoken7.txt` with `room`. Both recognisers often write other words there; a better microphone or "Better hearing" may help more than rules. Not measured.
 
 **The film of 31 December again, on the same laptop, first of all:** make a new key at build.nvidia.com (both keys that were tried were refused: error 403, the same as for a made-up key), double-click `Update Sky Agent.bat`, and look whether the start says that the key works. Then say the same sentences. Write down the seconds, and each sentence that did something else.
 

@@ -386,6 +386,7 @@ skyagent/
   guess.py     the task AI guesses an unclear sentence from its sound and the screen; rules check the guess
   sight.py     what a box without a name is for, places and colours, telling what is on the screen
   fields.py    text boxes: which one, what is in it, did the words arrive
+  forms.py     boxes, lists and ticks of any form, by their names on the screen
   writing.py   typing, unsent drafts, approvals for the exact words, deleting a message
   drafts.py    people and lines of an open email, discarding it, taking back what was done
   browsers.py  which browser profile and window; one new tab
@@ -457,7 +458,7 @@ The graph follows the design of [Graphiti](https://github.com/getzep/graphiti) (
 | Research with a written report | Yes, in your own browser tabs |
 | Works without internet and without usage limits | Sky Agent does (after the first download). Skydive needs both an account and the internet |
 
-Sky Agent also has things these two pages do not mention: background mode, dry run, routines, the question which browser profile, deleting only its own messages, and checking after every "sent", "deleted" and "closed".
+Sky Agent also has things these two pages do not mention: background mode, dry run, routines, deleting only its own messages, and checking after every "sent", "deleted" and "closed".
 
 **Still different from Skydive:**
 - Skydive listens and acts continuously. Sky Agent acts at a pause: plain commands after about half a second, the rest after 0.8 seconds.

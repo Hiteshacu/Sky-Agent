@@ -306,6 +306,19 @@ Read on 31 December, after the owner said: it is not like Skydive, mainly the li
 
 **A recogniser that writes while one speaks** was looked for, because Skydive never waits for the end of a sentence: [Nemotron streaming on a processor](https://softcery.com/lab/hosting-nemotron-asr-streaming-on-a-cpu), [what others use](https://openwhispr.com/blog/local-streaming-speech-to-text), [RealtimeSTT](https://github.com/KoljaB/RealtimeSTT). Tried here and left out: no better, and too heavy (numbers in HANDOVER.md). When a person is finished: [500 to 1000 ms of silence is usual](https://www.uniphore.com/blog/part-2-knowing-when-to-speak/); Sky already acts on a whole order before that.
 
+## Email by voice, and other open projects (31 December)
+
+Reviewers say that Skydive [opens the mail page and presses Compose before the request is finished](https://www.macstories.net/stories/openais-skydive-redefines-computer-use-again/), [asks who gets it and what to write](https://www.xda-developers.com/tried-openais-skydive-everything-i-thought-chatgpt-would-be-four-years-ago/) and [stops before sending](https://www.ayautomate.com/blog/openai-skydive). Only the short texts in the search results could be read.
+
+| Project (only its description was read, nothing copied) | Licence | How it hears and acts |
+|---|---|---|
+| [Kelpie](https://github.com/HenriGrimm/Kelpie) | Apache-2.0 | the same kind of speech model as Sky; thinks in the pause; a small model on a graphics card with 8 GB |
+| [Paraglide](https://github.com/sharat0/paraglide) | MIT | hold a key; acts when it is let go; names that sound alike |
+| [Zuruf](https://github.com/Pusselz/zuruf) | MIT | opens pages from half a sentence, never types from one; OpenAI's cloud |
+| [Jarvis](https://github.com/karrisubhash/jarvis) | none, so not usable | email through Google's own interface, not on the screen |
+
+None of them tells how often it is right. What Sky took as an idea: the names on the screen come before everything else a sentence may mean.
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.
