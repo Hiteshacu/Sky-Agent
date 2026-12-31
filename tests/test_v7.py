@@ -287,6 +287,7 @@ class FirstStartTests(unittest.TestCase):
         app.ears.ready, app.ears.readings.return_value, app.pending = True, ["open Chrome"], None
         app._special.return_value = ""
         app.agent.heard.return_value.text = "open Chrome"
+        app.agent.for_the_quick_look.return_value = False
         self.assertEqual(ui.App._understood(app, bytes(60), app.agent), "open Chrome")
         app.agent.groq.transcribe.assert_not_called()
 

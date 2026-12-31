@@ -1,6 +1,6 @@
 """Programs that Sky was never made for, and sentences that another AI wrote: how much of what a person says there is understood and done?
 
-   python practice/anyapp.py write <model> <name>              another AI says the wishes below in its own words, two ways each: phrases/<name>.json
+   python practice/anyapp.py write <model> <name>              another AI says the wishes below in its own words, two ways each: phrases/<name>.json (a name with "aloud": as people talk, with pauses and corrections)
    SKY_ONLINE=nvidia python practice/anyapp.py <name> [mail …] [1/3] [-v]    every sentence on a fresh screen; right only if just that has changed
 
 Look at the sentences of a new set only after its first number is written down: a rule for one of them would make the number worthless.
@@ -77,7 +77,7 @@ WISHES={
  ("who","","You are in a video talk. You want to see who else is there.",{"people":"on"},""),
 ],
 "stock":[
- ("order","","A program for a shop shows the form for a new order. You want to order 12 chairs from Birch Wood, it is urgent, and the order shall be saved.",{"order":"Chair\\|12\\|(?i:birch wood)\\|urgent\\|"},""),
+ ("order","","A program for a shop shows the form for a new order. You want to order 12 chairs from Birch Wood, it is urgent, and the order shall be saved.",{"order":"Chair\\|12\\|(?i:birch ?wood)\\|urgent\\|"},""),
  ("print","","A program for a shop is open. You need order 1042 on paper.",{"printed":"1042"},"page"),
  ("year","","A program for a shop is open. You want to see how much was sold in this year.",{"report":"year"},"page"),
  ("people","","A program for a shop is open. You need the phone number of a supplier and want to see the list of the suppliers.",{"page":"Suppliers"},""),
@@ -103,6 +103,8 @@ if sys.argv[1:2]==["write"]:
         told="\n".join(f"{i}. {w[2]}" for i,w in enumerate(WISHES[app],1))
         words=("People talk to a helper that uses their computer for them and sees their screen. For each situation write TWO sentences that a person might really say aloud then, each on its own: natural, everyday, not all alike, "
                "some short, some roundabout, some a little sloppy as in speech. Do not copy the words of the situation where there are others. Every sentence must make clear what is wanted, and names and numbers must be in it. "
+               +("Write them exactly as people TALK when they think while they speak: some with uh, um, you know, some that begin twice, some where the person says a wrong thing first and corrects it at once (the lamp, no, sorry, the shelf), "
+                 "some with a short remark that has nothing to do with it, some very short. Where the person stops for a moment to think, write three dots with a space on both sides ( ... ), in about half of the sentences, also right in the middle. " if "aloud" in name else "")+
                f'Answer with JSON only: {{"1": ["...", "..."], "2": [...]}}\n\n{told}')
         body={"model":model,"messages":[{"role":"user","content":words}],"temperature":.9,"max_tokens":6000}
         for left in (3,2,1,0):
@@ -115,13 +117,14 @@ if sys.argv[1:2]==["write"]:
                 if not left: raise
     with cf.ThreadPoolExecutor(3) as pool: out=dict(pool.map(ask,WISHES))
     (HERE/"phrases"/f"{name}.json").write_text(json.dumps(out,ensure_ascii=False,indent=1)+"\n",encoding="utf-8"); print(sum(len(v)*2 for v in out.values()),"sentences"); sys.exit()
-name,*rest=[a for a in sys.argv[1:] if a!="-v"]; share=next(([int(x) for x in a.split("/")] for a in rest if "/" in a),[1,1]); apps_=[a for a in rest if a in WISHES] or list(WISHES); keys=[a for a in rest if "/" not in a and a not in WISHES]; loud="-v" in sys.argv; sys.argv=sys.argv[:1]
-from hidden import *
-if os.environ.get("SKY_PAGES"): A.PAGES=os.environ["SKY_PAGES"]
-html=(HERE/"anyapp.html").read_text(encoding="utf-8"); words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8")); R={}; T=[]
-todo=[(app,w,s) for app in apps_ for w in WISHES[app] if not keys or w[0] in keys for s in words[app][w[0]]][share[0]-1::share[1]]
-for app,(key,more,_,want,may),said in todo:
-    time.sleep(float(os.environ.get("SKY_PAUSE","0")))  # people do not speak without a break, and a free key has its limit a minute
-    log,r,dt,asked,conf,opened=job(html,f"{app}{more}",said,[],yes=True,limit=40,show=loud); ok=right(log,want,may) and not opened; R.setdefault(app,[]).append(ok); T.append(dt)
-    print("OK  " if ok else "FAIL",f"{app:8} {said} | {log} | {r.summary[:140]!r} | {dt:.1f}s"+(f" | first {FIRST[0]:.1f}" if FIRST else "")+(f" | asked {asked}" if asked else "")+(f" | confirm {conf}" if conf else "")+(f" | opened {opened}" if opened else ""),flush=True)
-print("SUM",json.dumps({a:[sum(x),len(x)] for a,x in R.items()}),f"{sum(map(sum,R.values()))}/{len(T)}",f"middle {sorted(T)[len(T)//2]:.1f}s, 9 of 10 under {sorted(T)[int(len(T)*.9)]:.1f}s",flush=True); os._exit(0)
+if __name__=="__main__":
+    name,*rest=[a for a in sys.argv[1:] if a!="-v"]; share=next(([int(x) for x in a.split("/")] for a in rest if "/" in a),[1,1]); apps_=[a for a in rest if a in WISHES] or list(WISHES); keys=[a for a in rest if "/" not in a and a not in WISHES]; loud="-v" in sys.argv; sys.argv=sys.argv[:1]
+    from hidden import *
+    if os.environ.get("SKY_PAGES"): A.PAGES=os.environ["SKY_PAGES"]
+    html=(HERE/"anyapp.html").read_text(encoding="utf-8"); words=json.loads((HERE/"phrases"/f"{name}.json").read_text(encoding="utf-8")); R={}; T=[]
+    todo=[(app,w,s) for app in apps_ for w in WISHES[app] if not keys or w[0] in keys for s in words[app][w[0]]][share[0]-1::share[1]]
+    for app,(key,more,_,want,may),said in todo:
+        time.sleep(float(os.environ.get("SKY_PAUSE","0")))  # people do not speak without a break, and a free key has its limit a minute
+        log,r,dt,asked,conf,opened=job(html,f"{app}{more}",said,[],yes=True,limit=40,show=loud); ok=right(log,want,may) and not opened; R.setdefault(app,[]).append(ok); T.append(dt)
+        print("OK  " if ok else "FAIL",f"{app:8} {said} | {log} | {r.summary[:140]!r} | {dt:.1f}s"+(f" | first {FIRST[0]:.1f}" if FIRST else "")+(f" | asked {asked}" if asked else "")+(f" | confirm {conf}" if conf else "")+(f" | opened {opened}" if opened else ""),flush=True)
+    print("SUM",json.dumps({a:[sum(x),len(x)] for a,x in R.items()}),f"{sum(map(sum,R.values()))}/{len(T)}",f"middle {sorted(T)[len(T)//2]:.1f}s, 9 of 10 under {sorted(T)[int(len(T)*.9)]:.1f}s",flush=True); os._exit(0)

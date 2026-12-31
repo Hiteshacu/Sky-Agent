@@ -538,7 +538,9 @@ def model_name(typed: str) -> str:
 
 
 def _openly(message: Mapping[str, Any]) -> dict[str, Any]:
-    """A message as OpenAI and those like it want it. ``picture``: a JPEG; the words come first, so the AI knows what to look for."""
+    """A message as OpenAI and those like it want it. ``picture``: a JPEG; the words come first, so the AI knows what to look for. ``sound``: a WAV."""
+    if message.get("sound"):
+        return {"role": message["role"], "content": [{"type": "text", "text": message["content"]}, {"type": "input_audio", "input_audio": {"data": message["sound"], "format": "wav"}}]}
     if not message.get("picture"):
         return {k: v for k, v in message.items() if k != "picture"}
     return {"role": message["role"], "content": [{"type": "text", "text": message["content"]}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{message['picture']}"}}]}

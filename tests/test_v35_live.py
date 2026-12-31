@@ -12,7 +12,7 @@ from unittest import mock
 
 import tests  # noqa: F401
 from skyagent import agent as am
-from skyagent import live, modes, relay, safety, screen, taskbrain, tasker
+from skyagent import live, modes, relay, safety, screen, taskbrain, tasker, ui
 from skyagent.config import Settings
 from skyagent.groq import GroqError
 from skyagent.inputs import Control
@@ -108,6 +108,7 @@ class Lines(unittest.TestCase):
     def test_what_the_ai_writes(self) -> None:
         self.assertEqual([(d.kind, d.number, d.name, d.text) for d in live.read('click Rent, 3 May [4]\ndouble [7]\ntype Find [11]: garden\nadd [2]: more\nkey ctrl + s\nscroll down\nopen Notepad\nlook')],
                          [("click", 4, "Rent, 3 May", ""), ("double", 7, "", ""), ("type", 11, "Find", "garden"), ("add", 2, "", "more"), ("key", 0, "", "ctrl+s"), ("scroll", 0, "", "down"), ("open", 0, "", "Notepad"), ("look", 0, "", "")])
+        self.assertEqual([(d.kind, d.number, d.name, d.text) for d in live.read("type Write a message: back in five\ntype : garden")], [("type", 0, "Write a message", "back in five"), ("type", 0, "", "garden")])
 
     def test_with_its_kind_or_without_a_number(self) -> None:
         self.assertEqual([(d.name, d.number) for d in live.read('click button "Star" [9]\nclick OK')], [("Star", 9), ("OK", 0)])
@@ -404,6 +405,76 @@ class Meanwhile(unittest.TestCase):
         self.assertEqual((work.did, len(work.mind_.asked)), ([], 1))  # thought, but nothing done
         work._live("Put it in the archive.", Control(), [])
         self.assertEqual((work.did, len(work.mind_.asked)), (["click Archive"], 2))
+
+
+class AfterABreath(unittest.TestCase):
+    """People stop to think. What they say then belongs to what they said before, also if that is done already."""
+
+    def test_a_reason_does_not_undo_it(self) -> None:
+        work = Work(Mind("click Archive [1]", "done it is in the archive", "click Archive [1]", "done"))
+        work.hears_now()
+        work._live("Archive the offer.", Control(), [])
+        work.hears_now()
+        said = work._live("I do not need it.", Control(), [])
+        self.assertEqual(work.did, ["click Archive"])
+        self.assertEqual((said.summary, said.success), ("", True))  # no "Done" twice
+        self.assertIn("Archive the offer … I do not need it.", work.mind_.asked[2])
+        self.assertIn("1. click Archive", work.mind_.asked[2])
+
+    def test_a_correction_and_one_more_wish_are_done(self) -> None:
+        work = Work(Mind("click Birch Roofing, offer [2]", "done it is open", "click Goat School, news [3]", "done"))
+        work.hears_now()
+        work._live("Open the offer.", Control(), [])
+        work.hears_now()
+        work._live("No, the one of the school.", Control(), [])
+        self.assertEqual(work.did, ["click Birch Roofing, offer", "click Goat School, news"])
+
+    def test_once_more_is_done_once_more(self) -> None:
+        work = Work(Mind("click Archive [1]", "done", "click Archive [1]", "done"))
+        work.hears_now()
+        work._live("Put it in the archive.", Control(), [])
+        work.hears_now()
+        work._live("And that one again.", Control(), [])
+        self.assertEqual(work.did, ["click Archive"] * 2)
+
+    def test_later_words_are_a_wish_of_their_own(self) -> None:
+        work = Work(Mind("click Archive [1]", "done", "click Goat School, news [3]", "done"))
+        work.hears_now()
+        work._live("Put it in the archive.", Control(), [])
+        work._live_last = (work._live_last[0] - live.BREATH - 1, work._live_last[1])
+        work.hears_now()
+        work._live("Open the news.", Control(), [])
+        self.assertIn("SAID: Open the news.", work.mind_.asked[2])
+        self.assertNotIn("…", work.mind_.asked[2].partition("SAID")[2])
+
+    def test_another_part_of_the_program_did_the_first_half(self) -> None:
+        work = Work(Mind("done"))
+        work._was_done("Hide the list.", "Clicked “Hide list”.")
+        work.hears_now()
+        work._live("I do not need it now.", Control(), [])
+        self.assertIn("1. Clicked “Hide list”.", work.mind_.asked[0])
+
+    def test_all_that_was_heard_of_both_halves_is_told(self) -> None:
+        work = Work(Mind("click Archive [1]", "done", "done"))
+        work.also_heard = ("blow the background", "blur the background")
+        work.hears_now()
+        work._live("blow the background", Control(), [])
+        work.also_heard = ("it is a mess", "it is a miss")
+        work.hears_now()
+        work._live("it is a miss", Control(), [])
+        self.assertIn("blur the background / it is a mess", work.mind_.asked[2])
+
+    def test_what_was_heard_before_is_not_taken_for_this_sentence(self) -> None:
+        work = Work(Mind("click Archive [1]", "done"))
+        work.also_heard = ("Open the weather for tomorrow.",)
+        work._live("Put it in the archive.", Control(), [])
+        self.assertNotIn("weather", work.mind_.asked[0])
+
+
+class OnlyASound(unittest.TestCase):
+    def test_every_recogniser_makes_something_else_of_it(self) -> None:
+        for heard, sound in ((["Long.", "Oh"], True), (["Archive."], False), (["Archive.", "archive"], False), (["Open it", "Open"], False)):
+            self.assertEqual(ui._only_a_sound(heard), sound, heard)
 
 
 class Who(unittest.TestCase):

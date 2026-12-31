@@ -1,0 +1,265 @@
+{
+ "mail": {
+  "read": [
+   "uh, could you open the one from Cedar Bank ... I need to check the balance on that account",
+   "yeah, the Cedar Bank email ... no, not that one, the one from Tuesday ... just click it please"
+  ],
+  "flag": [
+   "flag the roof repair offer for me ... it's the one from Miller Contracting with the twelve thousand dollar estimate",
+   "um, that roof repair mail ... can you put a star on it or whatever ... the important one with the offer"
+  ],
+  "archive": [
+   "move the Goat School newsletter to archive ... don't delete it, just get it out of my inbox",
+   "the Goat School thing ... put it in archive, okay? ... not trash, archive ... there's a difference"
+  ],
+  "drafts": [
+   "show me the drafts ... the ones I started and never sent ... yeah, that folder"
+  ],
+  "answer": [
+   "write back to Ash about Saturday ... say I'll be there at seven ... but let me see it first before you send anything",
+   "reply to Ash ... dinner Saturday at seven pm ... um, hold on, don't send yet ... I want to read it over"
+  ],
+  "unread": [
+   "mark the River Clinic one as unread ... I opened it by mistake ... make it look new again",
+   "that River Clinic email ... set it back to unread please ... sorry, clicked the wrong thing"
+  ],
+  "search": [
+   "search for invoice ... just type invoice in the search box ... find all of them",
+   "look for any mail with the word invoice in it ... uh, the search bar up top ... yeah, do that"
+  ]
+ },
+ "settings": {
+  "night": [
+   "Uh, can you turn on that night light thing ... the one that makes the screen warmer for evening, I think it's called Night Light in Settings.",
+   "Set it to start at sunset and make it pretty warm, like 6500K down to 3400K, thanks."
+  ],
+  "scale": [
+   "The text is too small, I need everything scaled up ... um, make it 150 percent, no wait, 150 percent, that's the one.",
+   "You know, just go to Display and set scaling to one fifty, oh and apply it to all monitors."
+  ],
+  "dark": [
+   "I want the dark background for windows, not the white ... uh, turn on Dark Mode in Personalization.",
+   "Make it the default app mode dark, and the system accent color can stay blue ... by the way, coffee's cold."
+  ],
+  "sleep": [
+   "The laptop goes to sleep after five minutes and it's driving me nuts ... set 'Never' for both plugged in and battery.",
+   "So under Power & Sleep, put screen off to never and sleep to never ... actually, just set both to Never, right that should stop it."
+  ],
+  "sound": [
+   "Sound's coming from the speakers but I need it in my headphones ... switch the output device to Speakers, no sorry, Headphones (Realtek) or whatever it's called.",
+   "And set the volume to about eighty percent, oh and make sure it's the default communication device too."
+  ],
+  "blue": [
+   "I don't use Bluetooth at all, just turn it off ... yeah, toggle the Bluetooth switch to Off in Settings.",
+   "And make sure it doesn't turn back on after a restart, thanks that's all."
+  ],
+  "saver": [
+   "I'm on a train and need the battery to last longer ... turn on Battery Saver and maybe lower the screen brightness to thirty percent.",
+   "Also put the power mode to Best battery life ... uh, wait, it's called 'Best battery life' mode, and close any background apps you see running."
+  ]
+ },
+ "sheets": {
+  "cell": [
+   "Uh, the lamp price is off ... it should be four fifty, you know?",
+   "Please update the lamp to 450."
+  ],
+  "sort": [
+   "Um, I need the cheapest thing ... moved to the top of the list.",
+   "Can you sort so the lowest price is first?"
+  ],
+  "bold": [
+   "Hey, the word Item in the first cell ... make it bold, okay?",
+   "Bold the header Item for me, please."
+  ],
+  "tab": [
+   "There's a second sheet called Costs ... switch to that one, will you?",
+   "Open the Costs sheet for me."
+  ],
+  "city": [
+   "The shelf used to go to Pune ... now it goes to Goa, right?",
+   "Update the shelf destination to Goa instead of Pune."
+  ],
+  "save": [
+   "I edited the table ... make sure it saves, okay?",
+   "Confirm the changes are saved, please."
+  ]
+ },
+ "photos": {
+  "turn": [
+   "Could you ... rotate this bridge photo ninety degrees so it stands up straight?",
+   "The old bridge picture is sideways, uh, I need it upright, you know, like it should be."
+  ],
+  "love": [
+   "That goat on the roof — add it to favorites, please, number three in the list.",
+   "I really like this one, the goat photo, can you star it or whatever ... make it a favorite?"
+  ],
+  "next": [
+   "Next photo ... show me the one after this lake picture.",
+   "Swipe forward, uh, I want to see what comes after the lake, you know?"
+  ],
+  "grey": [
+   "Make Grandma's photo black and white ... like an old tintype, no color at all.",
+   "Desaturate this one, the grandmother picture, I want it grayscale, like back then."
+  ],
+  "cake": [
+   "Open the cake photo full size ... the one named birthday-cake.jpg, make it big.",
+   "There's a cake picture in the list, can you ... enlarge that one so I can see it proper?"
+  ],
+  "show": [
+   "Start a slideshow ... let them play through on their own, all of them.",
+   "Auto-advance the whole gallery, uh, just let it run through every photo by itself."
+  ]
+ },
+ "music": {
+  "goat": [
+   "um ... put on Goat Song, would you",
+   "Goat Song, play that one, not this"
+  ],
+  "again": [
+   "make this repeat, uh, the song playing now ... start it over each time",
+   "loop it, yeah, loop this song so it goes again"
+  ],
+  "mix": [
+   "shuffle the songs, I'm sick of ... of the same order every time",
+   "randomize, mix up the playlist, please"
+  ],
+  "like": [
+   "mark Rain on Tin as liked ... but don't play it, okay",
+   "heart Rain on Tin, no, just favorite it, don't play"
+  ],
+  "list": [
+   "new playlist ... call it Monsoon",
+   "um, make a new list, name it Monsoon, thanks"
+  ],
+  "then": [
+   "play Slow Boat next ... right after this one",
+   "queue up Slow Boat so it comes on after this song"
+  ]
+ },
+ "files": {
+  "size": [
+   "uh ... can you sort these by size, biggest on top, the drive's like ninety percent full",
+   "right, largest files first please ... and maybe show me what's eating all the space"
+  ],
+  "name": [
+   "rename that notes.txt to ideas.txt ... thanks",
+   "could you change the name from notes to ideas, the text file there"
+  ],
+  "make": [
+   "make a new folder called Travel right here",
+   "uh ... create a directory named Travel in this spot, please"
+  ],
+  "place": [
+   "switch over to the USB stick, let me see what's on it",
+   "uh, the flash drive ... no, the USB, show me that instead of documents"
+  ],
+  "icons": [
+   "big icons, please, not this tiny list view",
+   "can we get large thumbnails for these ... the little letters are hard to read"
+  ],
+  "about": [
+   "open properties on that tax file, need to check the details",
+   "show me the info for the taxes document ... size, dates, all that"
+  ]
+ },
+ "calendar": {
+  "new": [
+   "Uh, can you put the dentist appointment for Friday at three PM ... please.",
+   "Nice weather today, I need that dentist on Friday at 3 in the afternoon."
+  ],
+  "week": [
+   "Show me— show me the week after this one ... on the calendar.",
+   "Give me the next week view, please."
+  ],
+  "move": [
+   "Move the team call from Monday ten AM to four PM ... same day.",
+   "The call on Monday at 10 should be at 4 PM instead, uh, I mean 4 PM."
+  ],
+  "month": [
+   "Can you— can you switch to the month view ... please.",
+   "Coffee's ready, I need the whole month displayed, not just a week."
+  ],
+  "look": [
+   "Open the lunch entry with Ash ... thanks.",
+   "Show lunch with Ash."
+  ]
+ },
+ "meeting": {
+  "quiet": [
+   "Alex, uh could you mute my mic for 1 minute ... the dog's barking like crazy.",
+   "Alex, turn off my microphone, no, mute my mic for 2 seconds because the dog won't stop."
+  ],
+  "unseen": [
+   "Alex, can you hide my video for 1 minute ... you know I'm about to eat a sandwich.",
+   "Alex, Alex, please disable my camera for 2 minutes while I snack."
+  ],
+  "hand": [
+   "Alex, um raise my hand for 1 second ... I've got a question.",
+   "Hey Alex, trigger the raise-hand button for 2 seconds so they know I want to talk, nice weather today."
+  ],
+  "blur": [
+   "Alex, uh blur my background for 1 minute ... the room's a mess.",
+   "Alex, set a virtual background, no, apply a blur for 2 minutes so they can't see the clutter."
+  ],
+  "read": [
+   "Alex, you know turn on live captions for 1 minute ... it's too noisy here.",
+   "Alex, Alex, enable subtitles for 2 minutes so I can follow along."
+  ],
+  "write": [
+   "Alex, uh send a chat message saying back in five minutes for 1 minute ... just let them know.",
+   "Alex, post \"back in five minutes\" for 2."
+  ],
+  "who": [
+   "Alex, um open the participant list for 1 second ... I wanna see who's here.",
+   "Alex, show me the attendee panel for 2 seconds so I can check names, by the way the coffee's good."
+  ]
+ },
+ "stock": {
+  "order": [
+   "Uh, could you enter twelve chairs from Birch Wood, mark it urgent, and save the order?",
+   "I need the Birch Wood chairs, twelve of them, rush job ... and then save it, please."
+  ],
+  "print": [
+   "Print out order ten forty-two ... no, 1042, sorry, on paper for me.",
+   "Can I get a hard copy of order 1042?"
+  ],
+  "year": [
+   "Show me the sales total for twenty twenty-four ... you know, how much we sold.",
+   "What's the figure for twenty twenty-four sales?"
+  ],
+  "people": [
+   "I need the supplier list and the phone number for, uh, Acme Supply or whoever we use for wood.",
+   "Pull up the suppliers ... let me see their numbers, especially the contact phone for Acme Supply."
+  ]
+ },
+ "paint": {
+  "red": [
+   "Uh, switch to red ... the brush color, I mean.",
+   "Red. Just make it red now."
+  ],
+  "thick": [
+   "Um, the line's too thin ... can you make it thicker, like three points?",
+   "Stroke width — no, brush size — make it five pixels."
+  ],
+  "back": [
+   "Undo that ... the last stroke went wrong, damn it.",
+   "Delete the most recent stroke, please."
+  ],
+  "layer": [
+   "Hide the Sketch layer ... you know, don't need to see it right now.",
+   "Turn off Sketch, that layer there."
+  ],
+  "lines": [
+   "Show the grid ... the helping lines, so I can draw straight.",
+   "Grid on. Guide lines, whatever."
+  ],
+  "rub": [
+   "Get me the — where's the eraser ... the rub-out tool?",
+   "I need the eraser tool now."
+  ],
+  "near": [
+   "Zoom in ... closer, maybe one fifty.",
+   "Zoom to two hundred percent."
+  ]
+ }
+}

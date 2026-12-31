@@ -61,17 +61,18 @@ def speaker():
 
 _TTS = []
 # The voices silently leave out words that are not in their list, which looks like bad hearing: these are added to it.
-_ADDED = {"subscriptions": "s ə b s k ɹ ˈ ɪ p ʃ ə n z", "students": "s t ˈ u d ə n t s", "whatsapp": "w ˈ ʌ t s ˌ æ p", "spotify": "s p ˈ ɑ t ə f ˌ I", "downloads": "d ˈ W n l ˌ O d z", "highlights": "h ˈ I l ˌ I t s", "udupi": "ˈ u d ʊ p i", "melodies": "m ˈ ɛ l ə d i z", "videos": "v ˈ ɪ d i ˌ O z"}
-_SPOKEN = {"28 december": "twenty eighth december"}
+_ADDED = {"subscriptions": "s ə b s k ɹ ˈ ɪ p ʃ ə n z", "students": "s t ˈ u d ə n t s", "whatsapp": "w ˈ ʌ t s ˌ æ p", "spotify": "s p ˈ ɑ t ə f ˌ I", "downloads": "d ˈ W n l ˌ O d z", "highlights": "h ˈ I l ˌ I t s", "udupi": "ˈ u d ʊ p i", "melodies": "m ˈ ɛ l ə d i z", "videos": "v ˈ ɪ d i ˌ O z", "backgrounds": "b ˈ æ k ɡ ɹ ˌ W n d z", "details": "d ˈ i t A l z", "emails": "ˈ i m ˌ A l z", "everything's": "ˈ ɛ v ɹ i θ ˌ ɪ ŋ z", "favourites": "f ˈ A v ə ɹ ɪ t s", "finishes": "f ˈ ɪ n ɪ ʃ ɪ z", "grandma's": "ɡ ɹ ˈ æ n d m ˌ ɑ z", "icons": "ˈ I k ˌ ɑ n z", "lamp's": "l ˈ æ m p s", "minutes": "m ˈ ɪ n ɪ t s", "minutes'": "m ˈ ɪ n ɪ t s", "monday's": "m ˈ ʌ n d ˌ A z", "opened": "ˈ O p ə n d", "participants": "p ɑ ɹ t ˈ ɪ s ə p ə n t s", "room's": "ɹ ˈ u m z", "selected": "s ə l ˈ ɛ k t ɪ d", "that's": "ð ˈ æ t s", "thumbnails": "θ ˈ ʌ m n ˌ A l z", "wanted": "w ˈ ɑ n t ɪ d", "week's": "w ˈ i k s", "what's": "w ˈ ʌ t s", "whatever's": "w ˌ ʌ t ˈ ɛ v ə ɹ z", "apps": "ˈ æ p s", "coffee's": "k ˈ ɔ f i z", "degrees": "d ə ɡ ɹ ˈ i z", "dog's": "d ˈ ɔ ɡ z", "drive's": "d ɹ ˈ I v z", "favorites": "f ˈ A v ə ɹ ə t s", "line's": "l ˈ I n z", "makes": "m ˌ A k s", "monitors": "m ˈ ɑ n ə ɾ ə ɹ z", "phone's": "f ˈ O n z", "sound's": "s ˈ W n d z", "subtitles": "s ˈ ʌ b t ˌ I ɾ ᵊ l z", "supplier's": "s ə p l ˈ I ə ɹ z", "weather's": "w ˈ ɛ ð ə ɹ z", "where's": "w ˌ ɛ ɹ z", "jamie": "ʤ ˈ A m i", "realtek": "ɹ ˈ i l t ˌ ɛ k", "slideshow": "s l ˈ I d ʃ ˌ O"}
+_SPOKEN = {"28 december": "twenty eighth december", "1042": "ten forty two", "10am": "ten a m", "4pm": "four p m", "3 ?pm": "three p m", "150%": "a hundred and fifty percent", "150": "a hundred and fifty", "450": "four hundred and fifty", "480": "four hundred and eighty", "12": "twelve", "125": "a hundred and twenty five", "3": "three", "7": "seven", "4": "four", "5": "five", "txt": "t x t", "brb": "b r b", "jpg": "j p g", "pdf": "p d f", "usb": "u s b", "3400k": "thirty four hundred k", "6500k": "sixty five hundred k", "1": "one", "2": "two", "6": "six", "8": "eight", "10": "ten", "200%": "two hundred percent", "200": "two hundred"}
 
 
 def _all_words(text: str) -> str:
     """As it is spoken; an error if the voices do not know a word."""
+    text = re.sub(r"\.(?=txt\b|com\b)", " dot ", text)
     for a, b in _SPOKEN.items():
-        text = re.sub(rf"\b{a}\b", b, text, flags=re.IGNORECASE)
+        text = re.sub(rf"(?<!\w){a}(?!\w)", b, text, flags=re.IGNORECASE)
     if not _KNOWN:
         _KNOWN.update(line.split(" ", 1)[0].lower() for line in (ROOT / "lexicon-us-en.txt").read_text(encoding="utf-8").splitlines())
-    if missing := [w for w in re.findall(r"[\w']+", text.lower()) if w not in _KNOWN and w not in _ADDED]:
+    if missing := [w for w in re.findall(r"\w+(?:'\w+)?", text.lower()) if w not in _KNOWN and w not in _ADDED]:
         sys.exit(f"the voices do not know {missing}: add them to _ADDED")
     return text
 

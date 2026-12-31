@@ -515,6 +515,10 @@ class Agent(Live, Meant, Aware, Browsers, Drafts, Skills, Quiz, Choices, Events,
                     inputs.release_modifiers()
         if not self._beside and (work := self.unfinished.work) and work.anew and work.running:
             self.unfinished.done() if result.success else self.unfinished.rest()
+        if own_kind != "live" and not self._beside:
+            self._live_last = None
+            if result.success and steps:
+                self._was_done(task, result.summary)
         if not ignored:
             self.remember(task, result.summary)
             self._answers = [*self._answers[-4:], result.summary] if result.success and result.summary else self._answers

@@ -8,6 +8,7 @@ Everything is carried out by the same functions as the user's own commands, so w
 
 from __future__ import annotations
 
+import difflib
 import itertools
 import re
 import threading
@@ -31,6 +32,7 @@ LOOKS = 7  # so often the AI may look anew for one sentence; what needs more is 
 SOONER = 1.2  # seconds, after which a second model is asked as well
 LONGEST = 9.0  # seconds for one answer
 REMEMBERED, FOR = 5, 600.0  # sentences of the talk that are told, and for how many seconds
+BREATH = 4.0  # seconds after which more words may still belong to the last sentence: people stop to think, and what was clear is done by then
 PROMPT = """You are the hands of a person who talks to their Windows computer. You get what they just SAID and the WINDOW in front of them. Answer with the actions that do it: one on each line, in order, nothing else, no explanations. They are carried out at once.
 
 THE ACTIONS (instead of what stands in < > you write what it is here)
@@ -87,6 +89,7 @@ _NEWS = re.compile(r"\W*(?P<what>wish|answer|stop|other)\b\W*(?P<rest>.*)", re.I
 _LINE = re.compile(r"""\W*(?:
     (?P<click>click|double|right|press|select|tap)(?:[ -]click)?\s+(?P<called>.*?)\s*(?:\[(?P<n>\d{1,3})\]\W*)?
   | (?P<write>type|add|choose)\s+(?P<label>[^\[\]]*?)\s*\[(?P<box>\d{1,3})\]\s*[:|]?\s*(?P<words>.*)
+  | (?P<put>type|add)\s+(?P<into>[^\[\]:|]{1,60}?)\s*:\s*(?P<this>\S.*)
   | (?P<bare>type|add)\s*[:|]\s*(?P<text>.*)
   | key\s+(?P<key>[\w+ ]{1,30})
   | scroll\s+(?P<way>up|down)
@@ -108,6 +111,7 @@ _OPENS_MORE = re.compile(r"\W*(?:(?:show |see )?more(?: (?:options|actions|tools
 _PAIRS = (("on", "off"), ("show", "hide"), ("raise", "lower"), ("start", "stop"), ("play", "pause"), ("mute", "unmute"), ("read", "unread"), ("open", "close"), ("expand", "collapse"), ("enable", "disable"),
           ("connect", "disconnect"), ("lock", "unlock"), ("pin", "unpin"), ("follow", "unfollow"), ("like", "unlike"), ("flag", "unflag"), ("star", "unstar"), ("add", "remove"), ("follow", "following"))  # fmt: skip
 _CALM = frozenset("press scroll tab window volume mute click_here click_number numbers take_back again side_by_side restore_browser do_shown clear_draft delete_what cancel_draft draft_second choose_profile which_browser retype go_back open_tab open_profile look_at research tell".split())  # orders that are what they say, whatever is on the screen
+_ONCE_MORE = re.compile(r"\b(?:again|once more|one more|more|further|another|next|twice|still|even|back|undo)\b", re.IGNORECASE)  # the same button may be meant a second time
 _THE_WEB = re.compile(r"\b(?:google|bing|the web|(?:the )?internet|online|youtube|wikipedia|amazon|website|search engine)\b", re.IGNORECASE)
 
 
@@ -135,6 +139,8 @@ def read(answer: str) -> list[Deed]:
             deeds.append(Deed({"double": "double", "right": "right"}.get(m["click"].lower(), "click"), int(m["n"] or 0), name=_bare(m["called"])))
         elif m["write"]:
             deeds.append(Deed("add" if m["write"].lower() == "add" else "type", int(m["box"]), _bare(m["words"]), _bare(m["label"])))
+        elif m["put"]:  # without its number
+            deeds.append(Deed(m["put"].lower(), 0, _bare(m["this"]), _bare(m["into"])))
         elif m["bare"]:
             deeds.append(Deed(m["bare"].lower(), 0, _bare(m["text"])))
         elif m["key"]:
@@ -169,6 +175,13 @@ class Wish:
     told: str = ""
     checking = False  # all that the AI wrote was done; the next look only tells whether that was enough
     without: Deed | None = None  # the last action, if nothing came of it
+    heard: list[str] = field(default_factory=list)  # what other recognisers made of the parts before the last one
+    also: tuple[str, ...] = ()  # and of the last part
+    went_on = False  # its last words came after a breath, when the first ones were carried out already
+
+    def others(self, task: str) -> list[str]:
+        """What else was heard in place of these words."""
+        return [t for t in dict.fromkeys(self.also) if names.plain(t) != names.plain(task) and _same_words(t, task)][:3]
 
     def words(self, agent: Any) -> str:
         """All that the user said themselves: other words are not typed as theirs."""
@@ -179,7 +192,7 @@ class Ahead:
     """The AI was asked before the sentence was over."""
 
     def __init__(self, words: str) -> None:
-        self.words, self.at, self.screen = words, time.monotonic(), ""
+        self.words, self.at, self.screen, self.heard = words, time.monotonic(), "", words
         self.answer: Future[str] = Future()
 
 
@@ -194,6 +207,9 @@ class Live(_Base):
     _live_wrote = False  # something was written or chosen for this wish: then there is something to save
     _live_ahead: Ahead | None = None
     _live_talk: list[tuple[float, str, str]] = []  # when, what was said, what came of it
+
+    _live_last: tuple[float, Wish] | None = None  # the wish that was just done, and when
+    _speech_at = 0.0  # when the user began to speak
 
     BY_ITSELF = ("start",)  # work of its own, whatever window is in front
 
@@ -281,9 +297,33 @@ class Live(_Base):
         self.live_now, self._live_wrote, self._live_pressed = True, False, []
         self._live_once, self._live_new = None, frozenset()
         try:
-            return self._live_work(mind, Wish(task, said=[task]), control, steps)
+            wish = self._all_said(task)
+            wish.also = tuple(self.also_heard)
+            self._live_last = None
+            result = self._live_work(mind, wish, control, steps)
+            if result is not None:
+                self._live_last = time.monotonic(), wish
+            return result
         finally:
             self.live_now = False
+
+    def _was_done(self, task: str, came: str) -> None:
+        """Another part of the program did it: what they say after a breath can still belong to it."""
+        self._live_last = time.monotonic(), Wish(task, [came], said=[task])
+
+    def hears_now(self) -> None:
+        """The user begins to speak."""
+        self._speech_at = time.monotonic()
+
+    def _all_said(self, task: str) -> Wish:
+        """What they want: these words, or the last ones and these. "Turn that off" … "I do not use it": the second part is no wish of its own."""
+        last = self._live_last
+        if last is None or not self._speech_at or self._speech_at - last[0] > BREATH or time.monotonic() - self._speech_at > 60:
+            return Wish(task, said=[task])
+        old = last[1]
+        wish = Wish(f"{old.task.rstrip(' .')} … {task}", list(old.done), set() if _ONCE_MORE.search(task) else set(old.finished), [*old.said, task], heard=[*old.heard, *old.others(old.said[-1] if old.said else old.task)][-4:])
+        wish.went_on = True
+        return wish
 
     def _live_mind(self) -> Any:
         mind = taskbrain.talker(self.settings)
@@ -346,6 +386,8 @@ class Live(_Base):
         """Something was said in the middle of the work. What it is, is asked by itself: so a question or a word to somebody else does not disturb the work."""
         began = time.monotonic()
         asked = [{"role": "system", "content": MEANWHILE}, {"role": "user", "content": f"WINDOW\n{window}\n\nThe wish: {wish.task}\n" + "".join(f"Done: {d}\n" for d in wish.done) + f"Heard: {words}"}]
+        if others := [t for t in dict.fromkeys(self.also_heard) if names.plain(t) != names.plain(words) and _same_words(t, words)][:2]:
+            asked[1]["content"] += f"\n(Or, by other recognisers: {' / '.join(others)})"
         told: list[tuple[str, str]] = []
         everybody = mind.only
         # The small quick model sorts half of such sentences wrongly (a question, a word to the family). It is asked only if the good ones are full.
@@ -377,7 +419,7 @@ class Live(_Base):
     def _live_answer(self, mind: Any, wish: Wish, now: screen.Observation, seen: tasker.View, control: Control) -> str | None:
         """What the AI writes for this moment; None if nothing came in time. The first answer may be there already: it was asked while the user still spoke."""
         ahead, self._live_ahead = self._live_ahead, None
-        if ahead and not wish.done and ahead.words == names.plain(wish.task) and time.monotonic() - ahead.at < 8 and ahead.screen == screen.change_signature(now):
+        if ahead and (not wish.done or wish.went_on and not wish.checking) and ahead.words == names.plain(wish.task) and time.monotonic() - ahead.at < 8 and ahead.screen == screen.change_signature(now):
             while not ahead.answer.done():
                 control.checkpoint()
                 if control.has_messages:
@@ -399,16 +441,19 @@ class Live(_Base):
         super().begin_ahead(text)
         words = names.plain(text)
         last = self._live_ahead
-        if relay.tight() or len(words.split()) < 3 or last and (last.words == words or time.monotonic() - last.at < 0.7) or not self.for_the_quick_look([text]):
+        if relay.tight() or len(words.split()) < 3 or last and (last.heard == words or time.monotonic() - last.at < 0.7) or not self.for_the_quick_look([text]):
             return
-        ahead = self._live_ahead = Ahead(words)
+        wish = self._all_said(text)
+        wish.also = tuple(self.also_heard)
+        ahead = self._live_ahead = Ahead(names.plain(wish.task))
+        ahead.heard = words
 
         def work() -> None:
             try:
                 now = self._look_once()
                 ahead.screen = screen.change_signature(now)
                 began = time.monotonic()
-                question = self._live_question(Wish(text), shown(now, tasker.view(now, self._words(now), roomy=True)))
+                question = self._live_question(wish, shown(now, tasker.view(now, self._words(now), roomy=True)))
                 ahead.answer.set_result(self._live_mind().answer(question, lambda: self._live_ahead not in (ahead, None) or time.monotonic() - began > LONGEST, 400))
             except Exception as error:  # noqa: BLE001 - only a short cut: it is asked again when the work begins
                 ahead.answer.set_exception(error)
@@ -444,14 +489,17 @@ class Live(_Base):
             if same in wish.finished and not fresh:  # the same once more would undo it, or do it twice
                 continue
             fresh = fresh or same not in wish.finished
-            acted = True
             try:
                 did = self._live_deed(deed, seen, wish.words(self), now if deed is deeds[0] else self._observe(), control, wish.task)
             except safety.Declined:
                 raise
             except (LookupError, ValueError, OSError, RuntimeError, safety.Unverified) as error:
-                wish.done.append(f"NOT done: {_named(deed, seen)}. Reason: {error}"[:300])
+                failed = f"NOT done: {_named(deed, seen)}. Reason: {error}"[:300]
+                if failed in wish.done:  # it was told that already, and wants the same again
+                    continue
+                wish.done.append(failed)
                 return "look"
+            acted = True
             if deed.kind == "click" and thing is not None:
                 self._live_pressed.append(thing.name)
             self._live_wrote = self._live_wrote or deed.kind in ("type", "add")
@@ -604,6 +652,8 @@ class Live(_Base):
         from .agent import RunResult
 
         task = wish.task
+        if wish.went_on and not steps and not wish.told and not wish.answered:
+            return RunResult("", True, steps)  # a remark about what was done already
         if not steps and not wish.told and not wish.answered:  # nothing was pressed: "Done" would be a lie
             why = next((d.split("Reason: ", 1)[1] for d in reversed(wish.done) if "Reason: " in d), "")
             return RunResult(f"I did nothing: {why.rstrip('.')}." if why else "I did nothing. It looks as if it is like that already.", not why, steps)
@@ -613,13 +663,16 @@ class Live(_Base):
 
     def _live_question(self, wish: Wish, window: str) -> list[dict[str, Any]]:
         task, done = wish.task, wish.done
-        others = [t for t in dict.fromkeys(self.also_heard) if names.plain(t) != names.plain(task)][:3]
+        others = [*wish.heard, *wish.others(wish.said[-1] if wish.said else task)]
         earlier = [f"- “{said[:160]}” -> {came[:160]}" for at, said, came in self._live_talk if time.monotonic() - at < FOR]
+        if wish.went_on:
+            earlier = earlier[:-1]  # it stands in SAID
         parts = [f"WINDOW\n{window}"]
         if earlier:
             parts.append("BEFORE\n" + "\n".join(earlier))
-        parts.append(f"SAID: {task}" + (f"\n(Other recognisers heard: {' / '.join(others)[:300]})" if others else "")
-                     + (f"\nTheir last words, which count if SAID does not fit them: “{wish.said[-1][:300]}”" if len(wish.said) > 1 else ""))
+        parts.append(f"SAID: {task}" + ("\n(At “…” they stopped to think, and what they had said until then was begun: DONE tells what is done of it. If a part of that is missing, do it. What they said after “…” can be a reason, a remark, a thank-you, the same "
+                     "in other words, or words to somebody else: nothing is to be done for that, and if all is done the answer is only: done. Or it is a correction: put it right. Or one more wish: do it.)" if wish.went_on else "") + (f"\n(Other recognisers heard: {' / '.join(others)[:500]}. Any of them can be the right one.)" if others else "")
+                     + (f"\nTheir last words, which count if SAID does not fit them: “{wish.said[-1][:300]}”" if len(wish.said) > 1 and not wish.went_on else ""))
         if done:
             parts.append("DONE for it so far, and the WINDOW is how it looks now:\n" + "\n".join(f"{i}. {d}" for i, d in enumerate(done, 1)) + "\nLook at how it is NOW. Is all of what they asked for done? Then answer only: done <what shows it>. If a part is missing (the switch on the page that opened, the button for the thing that is chosen now), answer with the actions for that part, and nothing they did not ask for.")
         return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n\n".join(parts)}]
@@ -642,6 +695,11 @@ def _for_a_cell(box: screen.Element, now: screen.Observation) -> bool:
     """Is this the line above a table, which shows what is in the chosen cell?"""
     cells = [e for e in now.elements if e.kind in _CELLS]
     return bool(cells) and not safety.is_search_field(box) and (bool(re.search(r"\bformula\b", box.name, re.IGNORECASE)) or bool(box.value) and any(e.selected and box.value in (e.value, _CELL_NAME.sub("", e.name).strip()) for e in cells))
+
+
+def _same_words(a: str, b: str) -> bool:
+    """Two recognisers about the same sentence, and not something that was said before it."""
+    return difflib.SequenceMatcher(None, names.plain(a), names.plain(b)).ratio() > 0.5
 
 
 def _made_up(text: str, known: str) -> bool:

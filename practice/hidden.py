@@ -142,6 +142,7 @@ def clicked(x,y,c,button="left",count=1,ready=None):
     elif x>620 and x<700 and y>495: dialog_open()
 inputs.click=clicked; am.Agent._glance=lambda s: s._observe()
 FIRST=[]  # when the first thing was done on the page
+BEGAN=[0.0]
 def noted(do): return lambda *a,**k: (FIRST.append(time.time()),do(*a,**k))[1]
 inputs.press=lambda k,c,repeat=1: [dialog_key(k) if picking() else PAGE.ask("key",t=k) for _ in range(repeat)]
 def typed(t,c,soft_breaks=False,left=None):
@@ -224,7 +225,7 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True,meanwhile=None):
         a=A(config.Settings.load(),Host()); a.settings.local_model=os.environ.get("SKY_MODEL") or a.settings.local_model
         if ONLINE: go_online(a.settings)
         a.mind.save=lambda: None; config.Settings.save=lambda s: None; c=Control(); t=threading.Timer(limit*SLOW,c.stop); t.daemon=True; t.start()
-        s=time.time(); FIRST.clear(); inputs.click,inputs.press,inputs.type_text=[f if getattr(f,"noted",0) else noted(f) for f in (inputs.click,inputs.press,inputs.type_text)]
+        s=time.time(); BEGAN[:]=[s]; FIRST.clear(); inputs.click,inputs.press,inputs.type_text=[f if getattr(f,"noted",0) else noted(f) for f in (inputs.click,inputs.press,inputs.type_text)]
         for f in (inputs.click,inputs.press,inputs.type_text): f.noted=1
         SAID.clear()
         if meanwhile:  # as in the app (ui._router): what is said while a sentence is carried out goes to the work, and what comes too late is the next sentence
@@ -232,7 +233,8 @@ def job(html,q,text,answers=(),yes=False,limit=110,show=True,meanwhile=None):
                 while time.time()-s<.3 if meanwhile[0]=="at once" else not FIRST: time.sleep(.02)
                 c.tell(meanwhile[1])
             threading.Thread(target=talk,daemon=True).start()
-        for said in [text] if isinstance(text,str) else text:
+        if callable(text): r=text(a,c)  # a voice (aloud.py)
+        for said in [text] if isinstance(text,str) else () if callable(text) else text:
             if not isinstance(text,str): print("   SAID:",said,flush=True)
             r=a.run(a.heard([said]).text,c,mode="drive",spoken=True)
             if not isinstance(text,str): print("   ->",r.success,r.summary[:300].replace("\n"," / "),f"({time.time()-s:.0f}s)",flush=True)

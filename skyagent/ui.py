@@ -25,6 +25,7 @@ from . import (
     ears,
     followups,
     guard,
+    hearsound,
     inputs,
     instant,
     jobs,
@@ -69,6 +70,7 @@ _UNFINISHED = frozenset(
 )
 _LONG = re.compile(r"(?:please |now |sky |can you |could you |i want you to )*(?:book|reserve|compare|list|read (?:each|every|all|the)|fill|find (?:me )?(?:the |a |an )|solve|answer|design|make|create|build|remind|tell me (?:when|once|as soon as)|let me know|wait (?:until|till)|every|put (?:the|all|my)|collect|rename|sort|organi[sz]e|tidy|teach|research|copy|replace|remove (?:the|every)|delete (?:the|every)|select (?:from|the)|move the|insert|add)\b")
 _TAIL = re.compile(r"\W*(?:in|on|of|from|at|inside) (?:the|my|this|that) \w+(?: \w+)?\W*", re.IGNORECASE)  # where something is, and no order
+UNCLEAR = 3  # sentences that the recognisers here heard differently; then the online AI's better ears are offered, once
 JUDGED_EARLY = 8 * 16_000  # samples: what is longer is judged once, at its end
 _FREE_WORDS = re.compile(r"(?:please |now |sky |can you |could you )*(?:type|write|find|search|look for|google|play)\b")
 _COUNTS = re.compile(r"\b(?:click|open|select|choose|play|press|tap|pick|go to)(?: on)? (?:the )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last|\d+(?:st|nd|rd|th))$")
@@ -123,6 +125,11 @@ class Job:
     era: int | None = None  # how often "stop" had been said when it was given; see App.stop
 
 
+def _only_a_sound(readings: list[str]) -> bool:
+    """A cough or "uh": every recogniser makes another single word of it."""
+    return len({_plain(r) for r in readings}) > 1 and all(len(r.split()) == 1 for r in readings)
+
+
 def _plain(text: str) -> str:
     text = re.sub(r"[^\w' ]+", " ", text.lower().replace("\u2019", "'"))
     text = re.sub(r"^(hey |ok |okay )?sky( agent)? ", "", " ".join(text.split()))
@@ -151,6 +158,7 @@ class App:
         self.doubtful = False  # the recognisers did not agree on the last words
         self.heard_at: tuple[str, float] = ("", 0.0)  # the last spoken words that were taken
         self.ears = ears.Ears()
+        self.hearsound, self.unclear = hearsound.Sound(), 0
         self.ears.better = settings.exact_hearing
         self.getting_ears = self.getting_brain = self.getting_better = self.better_changed = False
         self.showing = threading.Event()  # a piece of speech is just being shown
@@ -911,11 +919,28 @@ class App:
         elif not self.pending:
             self.panel.hide_bubble()
         self.ready()
+        self._offer_online_ears()
         self._warn_about_quota()
         if self.settings.speak_replies and result.summary:
             self.speaker.say(result.summary.replace(offline.UNSURE, "").partition("\n\nI checked every instruction:")[0])
         if not self.panel.at_top and not self.panel.moved and not self.open_jobs:
             self.panel.go_home()
+
+    def _offer_online_ears(self) -> None:
+        """Asked once, when it was hard to hear a few times: the voice leaves this PC only after a yes."""
+        if self.unclear < UNCLEAR or self.settings.online_ears != hearsound.ASK or self.pending or self.open_jobs:
+            return
+        self.unclear = 0
+        place = providers.PROVIDERS[self.settings.task_service].title.partition(" (")[0]
+
+        def answer(on: bool) -> None:
+            self.settings.online_ears = hearsound.ON if on else hearsound.OFF
+            self.settings.save()
+            self.panel.hide_bubble()
+            self.write("Good, from now on it hears with me. You can switch it off under Settings, Voice." if on else "All right, your voice stays on this laptop.", "muted")
+
+        self.panel.say(f"I could not hear some of your sentences well. {place}'s AI hears better, also in a noisy room. For that I would send it the sound of what you say while I listen, "
+                       "and the names in the window. Until now your voice stays on this laptop. Shall I?", said="", seconds=0, buttons=[("Yes, send it", lambda: answer(True), True), ("No", lambda: answer(False), False)])
 
     def _warn_about_quota(self) -> None:
         """Say it once when Groq's free requests for today are nearly gone."""
@@ -1104,6 +1129,8 @@ class App:
 
     def _take_early(self, samples: array[int], quiet: float, agent: Agent) -> float:
         offline = not product.ONLINE_AI
+        if offline and not self.settings.wake_word and not self.pending:  # with a wake word, what others say is nobody's business
+            self.hearsound.begin(self.settings, samples, agent.names_here())
         readings = self.ears.readings(samples, agent.names_here()) if offline else [self.ears.hear(samples)]
         text = readings[0] if readings else ""
         if offline and text and not self.pending and not self._special(readings):
@@ -1117,6 +1144,7 @@ class App:
             woken = _WAKE.match(text)
             words = text[woken.end() :] if woken else ""
         if words and not self.busy and not self.pending:
+            agent.also_heard = tuple(readings) if offline else ()
             agent.begin_ahead(words)
         plain = _plain(words)
         if plain in STOP_WORDS and (self.busy or self.pending or self.open_jobs):
@@ -1157,6 +1185,15 @@ class App:
             return readings
         return [judged] if agent.clear(_WAKE.sub("", judged, count=1) if self.settings.wake_word else judged) else [judged, *(r for r in readings if r != judged)]
 
+    def _with_the_sound(self, samples: array[int], readings: list[str], agent: Agent) -> list[str]:
+        """And what the online AI heard in the sound itself, if it may. Nobody waits for it if all is clear already."""
+        if not readings or not agent.for_the_quick_look(readings):
+            return readings
+        differ = len({_plain(r) for r in readings}) > 1
+        if differ and self.settings.online_ears == hearsound.ASK and hearsound.possible(self.settings):
+            self.unclear += 1
+        return hearsound.with_it(readings, self.hearsound.hearing(samples, hearsound.WAITS if differ else 0.0))
+
     def _understood(self, wav: bytes, agent: Agent) -> str:
         """The words in a recording: from Whisper, or from this PC when Whisper is slow, busy or away."""
         settings = self.settings
@@ -1170,6 +1207,8 @@ class App:
             readings = self.ears.readings(samples, agent.names_here())
             if self.ears.judges and not self._special(readings):
                 readings = App._weighed(self, samples, readings, agent)
+            if not settings.wake_word and not self.pending and not self._special(readings):
+                readings = App._with_the_sound(self, samples, readings, agent)
             if settings.wake_word and readings:
                 woken = [r for r in readings if _WAKE.match(r)]
                 if woken and not self.pending:
@@ -1182,6 +1221,8 @@ class App:
             self.doubtful = len(plain) > 1 and not (plain <= YES_WORDS or plain <= ALLOW_WORDS)
             if special := self._special(readings):
                 return special
+            if not self.pending and _only_a_sound(readings) and not any(instant.parse(r) or agent.sees(r) for r in readings):
+                return ""
             agent.also_heard = tuple(readings)
             if self.pending:
                 if self.pending.kind == "ask":
@@ -1263,6 +1304,7 @@ class App:
                 self.speaker.silence()
             self._look_ahead()
             if self.agent:
+                self.agent.hears_now()
                 guard.safely("line", self.agent.line_ready)
         # While speaking, and then long enough to transcribe and understand it.
         self.hold_until = time.monotonic() + (60 if on else 8)

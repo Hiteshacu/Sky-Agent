@@ -177,7 +177,9 @@ class SettingsDialog:
             add("Names on this PC", "share_names", "check", text="send names of browser profiles, desktop shortcuts and open apps along, so they are heard right")
             add("Language (en, hi, … or empty)", "voice_language", "text")
         else:
-            note("Your voice is understood on this laptop, in English. It is not sent anywhere.")
+            note("Your voice is understood on this laptop, in English. It is not sent anywhere, unless you allow the next one.")
+            add("Online ears", "online_ears", "choice", values=["ask", "on", "off"])
+            note("on: the sound of what you say while I listen, and the names in the window, also go to your online AI (only NVIDIA so far). It hears about twice as many sentences right in a noisy room. ask: I ask you once, when I could not hear you well.")
             megabytes = ears.MODELS[ears.BETTER][1] // 1_000_000
             if ears.better_possible():
                 add("Better hearing", "exact_hearing", "check", text="hear words more exactly, with a larger speech recognition")
