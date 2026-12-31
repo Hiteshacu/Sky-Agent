@@ -82,14 +82,18 @@ def picture(name):
 
 for name, q, said, many in RUNS:
     log.clear(); Fixed.asked = 0
-    folder = tempfile.mkdtemp()
-    browser = subprocess.Popen([apps.browser_exe("chrome" if name.startswith("card") else "edge"), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder}", *([] if name.startswith("card") else ["--force-renderer-accessibility"]), "--start-maximized", "--new-window", f"http://127.0.0.1:{server.server_port}/?{q}"])
-    edge, ends = 0, time.monotonic() + 40
-    while not edge and time.monotonic() < ends:
-        time.sleep(0.5)
-        edge = next((w.hwnd for w in winapi.app_windows() if w.title.startswith("Tree Questions")), 0)
+    for again in (False, True):  # the first start of a browser on a fresh machine can take longer than this
+        folder = tempfile.mkdtemp()
+        browser = subprocess.Popen([apps.browser_exe("chrome" if name.startswith("card") else "edge"), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder}", *([] if name.startswith("card") else ["--force-renderer-accessibility"]), "--start-maximized", "--new-window", f"http://127.0.0.1:{server.server_port}/?{q}"])
+        edge, ends = 0, time.monotonic() + 40
+        while not edge and time.monotonic() < ends:
+            time.sleep(0.5)
+            edge = next((w.hwnd for w in winapi.app_windows() if w.title.startswith("Tree Questions")), 0)
+        if edge:
+            break
+        picture(f"{name}-not-open"); print("     ", name, "the browser did not open", "again" if again else "in 40 s, once more"); browser.kill()
     if not edge:
-        faults.append(name); print("FAIL", name, "the browser did not open"); browser.kill(); continue
+        faults.append(name); print("FAIL", name, "the browser did not open"); continue
     winapi.focus_window(edge); time.sleep(2.5)
     agent = am.Agent(Settings(), Host())
     if name == "card button" and quiz:  # what a program sees from the first look on
