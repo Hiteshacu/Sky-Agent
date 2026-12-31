@@ -471,6 +471,24 @@ class AfterABreath(unittest.TestCase):
         self.assertNotIn("weather", work.mind_.asked[0])
 
 
+class InTheMiddle(unittest.TestCase):
+    def test_a_reason_in_the_middle_changes_nothing(self) -> None:
+        for sorted_as in ("same", "I am not sure what that is"):
+            work, control = Work(Mind()), Control()
+
+            work.mind_.answers = [lambda: "click Archive [1]", *(lambda: sorted_as for _ in range(1 if sorted_as == "same" else 2)), "click Archive [1]", "done"]
+            did = work._did
+
+            def once(what: str, did: Any = did, control: Control = control) -> str:
+                if not work.did:
+                    control.tell("I do not need it.")
+                return str(did(what))
+
+            work._did = once  # type: ignore[method-assign]
+            work._live("Archive the offer.", control, [])
+            self.assertEqual(work.did, ["click Archive"], sorted_as)
+
+
 class OnlyASound(unittest.TestCase):
     def test_every_recogniser_makes_something_else_of_it(self) -> None:
         for heard, sound in ((["Long.", "Oh"], True), (["Archive."], False), (["Archive.", "archive"], False), (["Open it", "Open"], False)):

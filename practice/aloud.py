@@ -72,6 +72,7 @@ def talk(wave):
                     if quiet<=0: cutter.finish(); continue
                     cutter.end_silence=quiet
                 if cutter.heard and not was: agent.hears_now(); agent.look_quietly() if not app.busy else None
+                if got is not None and loud and app.hearsound._asked: threading.Thread(target=lambda f=app.hearsound._asked[2],t=time.time(): print(f"   the online ear, {time.time()-SPOKE[0]:+.1f}: {f.exception(5) or f.result()!r} after {time.time()-t:.1f} more"),daemon=True).start()
                 if got is not None: app._heard(app._understood(voice.to_wav(got),agent),0)
                 while not app.ui_queue.empty(): app.ui_queue.get_nowait()
             state.over=True

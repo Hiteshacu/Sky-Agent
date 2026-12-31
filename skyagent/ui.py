@@ -1130,7 +1130,7 @@ class App:
     def _take_early(self, samples: array[int], quiet: float, agent: Agent) -> float:
         offline = not product.ONLINE_AI
         if offline and not self.settings.wake_word and not self.pending:  # with a wake word, what others say is nobody's business
-            self.hearsound.begin(self.settings, samples, agent.names_here())
+            self.hearsound.begin(self.settings, samples, quiet, agent.names_here())
         readings = self.ears.readings(samples, agent.names_here()) if offline else [self.ears.hear(samples)]
         text = readings[0] if readings else ""
         if offline and text and not self.pending and not self._special(readings):

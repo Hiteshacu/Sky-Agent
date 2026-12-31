@@ -288,6 +288,22 @@ Read on 28 December, after the owner said: it must be interactive, not trained f
 
 **In Sky:** `live.py`. What it reaches, and with which test: HANDOVER.md, "New on 29 December".
 
+## Listening like Skydive
+
+Read on 31 December, after the owner said: it is not like Skydive, mainly the listening. The films on YouTube could not be watched from the computer in the cloud (YouTube asks it to sign in); only their titles and descriptions were read, and written reports about the launch film.
+
+- [OpenAI's help page](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) and [a report on the launch film and the system card](https://dev.to/its-tahir/openai-hasnt-published-a-paper-on-skydive-so-i-pieced-together-how-it-works-from-the-livestream-19j2): the **sound itself** goes into the model, mixed with pictures of the screen and its own thoughts. Nothing writes the words down first. It can start before the sentence is over, takes new orders while it works, tells talk in the room from orders, waits a few seconds before it sends or deletes, and gives way to the user's mouse.
+- [Skydive-Neo](https://arxiv.org/abs/2612.36607), an open copy: sound in pieces of 240 ms; first action 463 ms after the last word; 14 of 20 spoken scenarios right (a corrected number, "no, 800", a question in the middle, "coffee's cold, go on", pauses to think). Its reason for no recogniser: written words lose stress, pauses and "no".
+- [ScreenASR-Bench](https://arxiv.org/html/2610.16260v1): with the screen beside the sound, a model gets 84 % instead of 59 % of the names that stand there; the screen as a **list of words** is as good as a picture. [Seeing the Context](https://arxiv.org/html/2603.07263): the danger is that names of the screen are written that nobody said.
+- [RASSG](https://arxiv.org/html/2610.14659v1): acting before the sentence is over saves 5 seconds. What makes it safe is to take back quickly what was wrong. [When Intent Arrives Late](https://arxiv.org/html/2610.00272v1): a pause **before** the important word makes most systems act too early; no length of silence is a safe sign.
+
+| | Skydive | Sky before | Sky now |
+|---|---|---|---|
+| What the AI gets | sound and pictures | written words and the names in the window | the same, and with a yes the sound too (`hearsound.py`) |
+| A pause to think | goes on listening, acts already | cut the sentence in two, the second half was a new order | acts on the first half, the second half belongs to it (`live._all_said`) |
+| First action | often while the person still speaks | after the last word | often in a pause, before the last word; never in the middle of a word |
+| Numbers | HANDOVER.md, "New on 31 December" | | |
+
 ## Not done yet
 
 - Freely formed things (faces, animals, cloth). The shapes are boxes, cylinders, cones, balls, rings, outlines, turned shapes and letters.

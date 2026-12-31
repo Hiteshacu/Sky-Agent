@@ -19,12 +19,12 @@ from typing import Any
 
 from . import names, providers, relay, taskbrain, voice
 from .config import Settings
-from .ears import _only_quiet_since
 
 ON, OFF, ASK = "on", "off", "ask"
 LONGEST = 3.0  # seconds for one answer; after that it is of no use
 SHORTEST, MOST = 0.6, 25  # seconds of sound: a click and a lecture are not sent
 WAITS = 0.7  # seconds that the sentence waits for it if the recognisers here do not agree
+PAUSE = 2.0  # seconds: a sentence is over after at most so much quiet
 LIKE = 0.45  # so much of it has to be like something that was heard here
 PROMPT = """You write down what a person says to their Windows computer. You get the sound, and as background the names in the window in front of them.
 - Write exactly the words that are spoken, all of them, also "uh", "no" and corrections, and nothing else. No answer, no explanation.
@@ -42,18 +42,21 @@ def possible(settings: Settings) -> str:
 
 class Sound:
     def __init__(self) -> None:
-        self._asked: tuple[array[int], Future[str]] | None = None
+        self._asked: tuple[array[int], int, Future[str]] | None = None  # the recording, where the speech in it ended, and the answer
 
-    def begin(self, settings: Settings, samples: array[int], there: Iterable[str]) -> None:
-        """The user has paused: it may listen already. Returns at once."""
+    def begin(self, settings: Settings, samples: array[int], quiet: float, there: Iterable[str]) -> None:
+        """The user has paused, for ``quiet`` seconds until now: it may listen already. Returns at once."""
         model = possible(settings)
-        if settings.online_ears != ON or not model or not SHORTEST <= len(samples) / voice.SAMPLE_RATE <= MOST or relay.tight():
+        if settings.online_ears != ON or not model or not SHORTEST <= len(samples) / voice.SAMPLE_RATE <= MOST:
             return
-        if self._asked and _only_quiet_since(self._asked[0], samples):
+        if relay.resting(f"{providers.PROVIDERS[settings.task_service].base} {model}"):  # it refused just now
             return
+        end = len(samples) - int(quiet * voice.SAMPLE_RATE)
+        if self._asked and self._is_it(samples) and abs(self._asked[1] - end) < voice.SAMPLE_RATE // 10:
+            return  # the same pause, a moment later
         mind = taskbrain.TaskBrain(model, True, settings.other_keys()[settings.task_service], settings.task_service, exact=True)
         answer: Future[str] = Future()
-        self._asked = samples, answer
+        self._asked = samples, end, answer
         asked = question(samples, there)
         ends = time.monotonic() + LONGEST
 
@@ -65,12 +68,17 @@ class Sound:
 
         threading.Thread(target=work, name="sky-sound", daemon=True).start()
 
+    def _is_it(self, samples: array[int]) -> bool:
+        """The recording that was sent, which may have gone on since? What the room adds to a pause is not compared: a noisy one is never quiet."""
+        assert self._asked is not None
+        return len(samples) >= len(self._asked[0]) and samples[: len(self._asked[0])] == self._asked[0]
+
     def hearing(self, samples: array[int], wait: float) -> str:
         """What it heard in this sentence, if that is known within ``wait`` seconds."""
-        if self._asked is None or not _only_quiet_since(self._asked[0], samples):
+        if self._asked is None or not self._is_it(samples) or len(samples) - self._asked[1] > PAUSE * voice.SAMPLE_RATE:
             return ""
         try:
-            return self._asked[1].result(wait)
+            return self._asked[2].result(wait)
         except Exception:  # noqa: BLE001 - too late, refused, no internet
             return ""
 

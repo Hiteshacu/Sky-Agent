@@ -22,7 +22,7 @@ def online(ears: str = "on", service: str = "nvidia") -> Settings:
 
 
 class Sent(unittest.TestCase):
-    def asked(self, settings: Settings, samples: array[int] = SENTENCE, times: int = 1, answer: Any = "Turn off Bluetooth.") -> tuple[hearsound.Sound, list[Any]]:
+    def asked(self, settings: Settings, samples: array[int] = SENTENCE, times: int = 1, answer: Any = "Turn off Bluetooth.", resting: bool = False) -> tuple[hearsound.Sound, list[Any]]:
         it, questions = hearsound.Sound(), list[Any]()
 
         def say(_: Any, messages: Any, *__: Any) -> str:
@@ -31,9 +31,9 @@ class Sent(unittest.TestCase):
                 raise answer
             return str(answer)
 
-        with mock.patch.object(taskbrain.TaskBrain, "answer", say), mock.patch.object(hearsound.relay, "tight", return_value=False):
+        with mock.patch.object(taskbrain.TaskBrain, "answer", say), mock.patch.object(hearsound.relay, "resting", return_value=resting):
             for _ in range(times):
-                it.begin(settings, samples, ["Bluetooth", "Sound"])
+                it.begin(settings, samples, 0.3, ["Bluetooth", "Sound"])
             if it._asked:
                 it.hearing(samples, 2)
         return it, questions
@@ -50,7 +50,8 @@ class Sent(unittest.TestCase):
         self.assertIn("Bluetooth | Sound", questions[0][1]["content"])
         self.assertTrue(base64.b64decode(questions[0][1]["sound"]).startswith(b"RIFF"))
         self.assertEqual(it.hearing(SENTENCE, 1), "Turn off Bluetooth.")
-        self.assertEqual(it.hearing(SENTENCE + array("h", [5] * 4000), 1), "Turn off Bluetooth.")  # and a moment of quiet
+        self.assertEqual(it.hearing(SENTENCE + array("h", [500] * 8000), 1), "Turn off Bluetooth.")  # and a pause in a noisy room
+        self.assertEqual(it.hearing(SENTENCE * 3, 1), "")  # they went on speaking
         self.assertEqual(it.hearing(array("h", [700, -700] * 16_000), 1), "")  # another sentence
 
     def test_a_click_and_a_lecture_are_not_sent(self) -> None:
@@ -61,9 +62,12 @@ class Sent(unittest.TestCase):
         self.assertEqual(self.asked(online(), answer=OSError("no line"))[0].hearing(SENTENCE, 1), "")
         self.assertEqual(self.asked(online(), answer="-")[0].hearing(SENTENCE, 1), "")
 
+    def test_it_is_left_alone_when_it_refused(self) -> None:
+        self.assertEqual(self.asked(online(), resting=True)[1], [])
+
     def test_nobody_waits_long(self) -> None:
         it = hearsound.Sound()
-        it._asked = SENTENCE, hearsound.Future()
+        it._asked = SENTENCE, len(SENTENCE), hearsound.Future()
         began = time.monotonic()
         self.assertEqual(it.hearing(SENTENCE, 0.05), "")
         self.assertLess(time.monotonic() - began, 0.5)
