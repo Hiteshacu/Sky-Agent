@@ -100,6 +100,13 @@ _LINE = re.compile(r"""\W*(?:
   | (?P<alone>done)\b(?P<proof>.*)
   | (?P<single>look|task|nothing)\W*
 )""", re.IGNORECASE | re.VERBOSE)
+# The small quick model knows what to do, but does not always write it as it was asked to.
+_WRITTEN = (
+    (re.compile(r"""(\w+)\s+\[(\d{1,3})\]\s*((?:[a-z]+ )?["“][^"”]+["”])\s*(.*)"""), r"\1 \3 [\2]\4"),  # click [2] text "Goat Song"
+    (re.compile(r"""(type|add|choose)\s+["“]([^"”]+)["”]\s+(?:in|into|in the|into the)\s+([^\[\]:]+?)\s*\[(\d{1,3})\]\W*""", re.IGNORECASE), r"\1 \3 [\4]: \2"),  # type "5 minutes" into list "Sleep after" [7]
+    (re.compile(r"""open\s+([^\[\]]+?)\s*\[(\d{1,3})\]\W*""", re.IGNORECASE), r"click \1 [\2]"),  # open "Power" [9]: what has a number is in the window, and no program
+    (re.compile(r"""((?:click|double|right)\s[^\[\]]*\[\d{1,3}\])\s*(?:done|then|look)\b.*""", re.IGNORECASE), r"\1"),  # click Next [3] done next page
+)
 _CELLS = ("dataitem", "cell")
 _CELL_NAME = re.compile(r"^[A-Z]{1,3}[1-9]\d{0,5}\b")
 # What cannot be taken back, or is seen by others, is only pressed if their own words ask for it; the AI's good intentions do not count.
@@ -118,6 +125,10 @@ _ONCE_MORE = re.compile(r"\b(?:again|once more|one more|more|further|another|nex
 _THE_WEB = re.compile(r"\b(?:google|bing|the web|(?:the )?internet|online|youtube|wikipedia|amazon|website|search engine)\b", re.IGNORECASE)
 
 
+class Undoes(LookupError):
+    """It would take back what was done a moment ago for the same wish."""
+
+
 @dataclass(frozen=True)
 class Deed:
     kind: str
@@ -132,7 +143,11 @@ def read(answer: str) -> list[Deed]:
     for line in re.sub(r"```\w*", "", answer).splitlines():
         if not line.strip():
             continue
-        m = _LINE.fullmatch(line.strip())
+        written = line.strip()
+        for other, right in _WRITTEN:
+            if (as_asked := other.fullmatch(written)) and not (deeds and deeds[-1].kind in ("type", "add", "say") and not _LINE.fullmatch(written)):
+                written = as_asked.expand(right)
+        m = _LINE.fullmatch(written)
         if m is None:
             if deeds and deeds[-1].kind in ("type", "add", "say"):  # a text of several lines
                 deeds[-1] = Deed(deeds[-1].kind, deeds[-1].number, f"{deeds[-1].text}\n{line.rstrip()}", deeds[-1].name)
@@ -499,6 +514,8 @@ class Live(_Base):
                 did = self._live_deed(deed, seen, wish.words(self), now if deed is deeds[0] else self._observe(), control, wish.task)
             except safety.Declined:
                 raise
+            except Undoes:  # the button has changed its name because it was pressed: that is no work left to do
+                continue
             except (LookupError, ValueError, OSError, RuntimeError, safety.Unverified) as error:
                 failed = f"NOT done: {_named(deed, seen)}. Reason: {error}"[:300]
                 if failed in wish.done:  # it was told that already, and wants the same again
@@ -554,6 +571,8 @@ class Live(_Base):
             element = self._there_now(element, now)
             if deed.kind in ("double", "right"):
                 return str(self._execute("click", {"id": element.id, "double": deed.kind == "double", "button": "right" if deed.kind == "right" else "left"}, context, control))
+            if deed.kind == "click" and any(opposite(element.name or element.near, was) for was in self._live_pressed):
+                raise Undoes(f"“{element.name[:40]}” would undo what was done a moment ago")
             if deed.kind != "add" and deed.kind != "type" and (why := self._not_theirs(element, said, now)):
                 raise LookupError(why)
             commits = deed.kind == "click" and tasker._commits(element) and not safety.only_opens(element, now)
@@ -607,8 +626,6 @@ class Live(_Base):
         label = (element.name or element.near).strip()
         if element.kind in ("listitem", "dataitem", "tab", "text", "ocr", "edit", "combobox") or safety.only_opens(element, now):
             return ""
-        if any(opposite(label, was) for was in self._live_pressed):
-            return f"“{label[:40]}” would undo what was done a moment ago: it is done already"
         sends = bool(_SENDS.search(label)) and safety.for_click(element).level != safety.Level.NONE
         unasked = (tasker._commits(element) and tasker.not_asked_for(label, said) and not (sends and _TELLS.search(said)) or sends and bool(_ONLY_WRITTEN.search(said)) and not re.search(r"\b(?:and|then|please) (?:send|post)\b", said, re.IGNORECASE)
                    or bool(_LEAVES.fullmatch(label)) and not _TO_LEAVE.search(said)

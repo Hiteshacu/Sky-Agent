@@ -117,6 +117,31 @@ class Lines(unittest.TestCase):
         deeds = live.read('type Message [3]: Dear Maple,\nsee you soon.\nclick "OK"')
         self.assertEqual([(d.kind, d.text, d.name) for d in deeds], [("type", "Dear Maple,\nsee you soon.", "Message"), ("click", "", "OK")])
 
+    def test_the_same_in_other_forms(self) -> None:
+        for written, meant in (
+            ('click [2] text "Goat Song"', ("click", 2, "Goat Song", "")),
+            ('type "5 minutes" into list "Sleep after" [7]', ("type", 7, "Sleep after", "5 minutes")),
+            ('open "Power and battery" [9]', ("click", 9, "Power and battery", "")),
+            ('click "Turn camera off" [3] done click camera off', ("click", 3, "Turn camera off", "")),
+            ("open Notepad", ("open", 0, "", "Notepad")),
+            ("type Find [11]: open the gate [4]", ("type", 11, "Find", "open the gate [4]")),
+        ):
+            self.assertEqual([(d.kind, d.number, d.name, d.text) for d in live.read(written)], [meant])
+
+    def test_a_button_that_changed_its_name_is_no_work_left(self) -> None:
+        off, on = (window(thing(1, "button", f"Turn camera {way}"), thing(2, "button", "Chat"), title=f"Meet {way}") for way in ("off", "on"))
+        work = Work(Mind("click Turn camera off [1]", "click Turn camera on [1]"), off)
+        did = work._did
+
+        def pressed(what: str) -> str:
+            did(what)
+            work.now = on if "camera" in what else work.now
+            return what
+
+        work._did = pressed  # type: ignore[method-assign]
+        said = work._live("Hide my video.", Control(), [])
+        self.assertEqual((work.did, said.success, len(work.mind_.asked), work.jobs), (["click Turn camera off"], True, 2, []))
+
     def test_talk_is_no_action(self) -> None:
         self.assertEqual(live.read("I think the user wants the archive."), [])
         self.assertEqual([d.kind for d in live.read("click Star [1]\nThis is because of the star\nclick Bin [2]")], ["click"])

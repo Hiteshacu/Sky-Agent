@@ -1,7 +1,7 @@
 """The sound of a sentence goes to an AI that can hear, if the user allowed that.
 
 The recognisers on this PC write words, and what they hear wrong is lost: "turn off the pills" for "turn off Bluetooth" in a noisy room. An AI
-that gets the sound itself, and beside it the names in the window, hears twice as many such sentences right (18 of 43 instead of 9; made-up
+that gets the sound itself, and beside it the names in the window, hears twice as many such sentences right (19 of 46 instead of 9; made-up
 voices, practice/aloud.py). It is asked while the recognisers here still work, so that hardly any time is lost, and never waited for if they agree.
 What it says is one more hearing. If it is something quite different, or nothing comes in time, the words from this PC count as before."""
 
